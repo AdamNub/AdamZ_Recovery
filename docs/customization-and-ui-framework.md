@@ -4,7 +4,7 @@
 The customization module provides Adamz Midnight and Adamz Daylight presets, opaque ARGB
 tokens, bounded spacing/typography/radius/motion metrics, WCAG contrast checks (4.5:1 normal
 text, 7:1 high-contrast text, 3:1 accent/background), and reduced-motion validation requiring
-zero motion scale. An injected atomic profile-store contract supports validated save/restore. `PosixThemeProfileStore` provides versioned, bounded, mode-0600 storage with no-follow reads and atomic replacement. The pinned TWRP appearance page separately persists its active palette tokens and reduced-motion preference through TWRP DataManager variables; the POSIX store is not yet wired to a product-selected settings path. Invalid profiles never replace the active theme.
+zero motion scale. An injected atomic profile-store contract supports validated save/restore. `PosixThemeProfileStore` provides versioned, bounded, mode-0600 storage with no-follow reads and atomic replacement. The pinned TWRP appearance page separately persists its active palette tokens, high-contrast mode and reduced-motion preference through TWRP DataManager variables; the POSIX store is not yet wired to a product-selected settings path. Invalid profiles never replace the active theme.
 
 Theme import/export, live preview and per-component GPU blur/refraction are not included yet. The pinned TWRP minui renderer supports rounded translucent surfaces, layered shadows, borders and specular highlights.
 
@@ -30,4 +30,4 @@ The TWRP integration adds a native `<glass>` GUI object backed by the Adamz glas
 The renderer uses minui translucent fills, rounded scanlines, border and specular overlays.
 The pinned minui API has no backdrop blur or shader support; true refractive Liquid Glass is
 therefore not claimed. The custom dashboard routes into TWRP's existing recovery pages.
-The appearance page persists palette and reduced-motion preferences in TWRP DataManager.
+The appearance page persists palette, high-contrast and reduced-motion preferences in TWRP DataManager.
