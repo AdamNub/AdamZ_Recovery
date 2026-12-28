@@ -15,7 +15,9 @@ bool Valid(const GlassRect& r, const GlassSurfaceStyle& s) {
     return std::isfinite(s.corner_radius) && s.corner_radius >= 0.0F &&
            s.corner_radius <= max_radius && std::isfinite(s.blur_radius) &&
            s.blur_radius >= 0.0F && s.blur_radius <= 32.0F &&
-           s.border_width <= 8 && s.border_width <= static_cast<unsigned>(std::min(r.width, r.height));
+           s.border_width <= 8 && s.border_width <= static_cast<unsigned>(std::min(r.width, r.height)) &&
+           std::isfinite(s.fresnel_strength) && s.fresnel_strength >= 0.0F &&
+           s.fresnel_strength <= 1.0F;
 }
 std::uint8_t ScaleAlpha(std::uint8_t alpha, float scale) {
     return static_cast<std::uint8_t>(std::clamp(
@@ -112,24 +114,33 @@ GlassRenderResult GlassComponentRenderer::DrawSurface(
         if (style.border_width > 0) {
             const unsigned bw = std::min<unsigned>(style.border_width,
                 static_cast<unsigned>(std::max(1, width / 2)));
-            canvas.FillRect({rect.x + left, rect.y + y, static_cast<int>(bw), 1}, style.border);
+            const float edge_position = rect.height > 1
+                ? std::abs((2.0F * static_cast<float>(y) /
+                    static_cast<float>(rect.height - 1)) - 1.0F) : 1.0F;
+            GlassColor fresnel_edge = style.border;
+            fresnel_edge.alpha = ScaleAlpha(style.border.alpha,
+                0.72F + 0.28F * style.fresnel_strength * edge_position);
+            canvas.FillRect({rect.x + left, rect.y + y, static_cast<int>(bw), 1}, fresnel_edge);
             canvas.FillRect({rect.x + left + width - static_cast<int>(bw),
-                             rect.y + y, static_cast<int>(bw), 1}, style.border);
+                             rect.y + y, static_cast<int>(bw), 1}, fresnel_edge);
         }
     }
 
     if (style.border_width > 0) {
+        GlassColor fresnel_rim = style.border;
+        fresnel_rim.alpha = ScaleAlpha(style.border.alpha, 0.75F + 0.25F * style.fresnel_strength);
         canvas.FillRect({rect.x + static_cast<int>(radius), rect.y,
                          std::max(0, rect.width - 2 * static_cast<int>(radius)), border_width},
-                        style.border);
+                        fresnel_rim);
         canvas.FillRect({rect.x + static_cast<int>(radius), rect.y + rect.height - border_width,
                          std::max(0, rect.width - 2 * static_cast<int>(radius)), border_width},
-                        style.border);
+                        fresnel_rim);
     }
 
     // Specular top edge and a faint lower edge provide the glass cue.
     const int highlight_height = std::max(1, std::min(3, rect.height / 16));
     GlassColor highlight = style.highlight;
+    highlight.alpha = ScaleAlpha(highlight.alpha, 0.65F + 0.35F * style.fresnel_strength);
     canvas.FillRect({rect.x + static_cast<int>(radius), rect.y + border_width,
                      std::max(0, rect.width - 2 * static_cast<int>(radius)),
                      highlight_height}, highlight);
