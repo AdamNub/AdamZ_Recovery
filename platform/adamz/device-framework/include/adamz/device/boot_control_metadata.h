@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "adamz/device/slot_topology.h"
+#include "adamz/device/partition_mapping.h"
 
 namespace adamz::device {
 
@@ -51,7 +52,9 @@ core::Result<ParsedBootControlMetadata> ParseBootloaderControlV1(
 class IBootControlMetadataSource {
 public:
     virtual ~IBootControlMetadataSource() = default;
-    virtual core::Result<BootControlMetadataEvidence> ReadBootControlMetadata() = 0;
+    virtual core::Result<BootControlMetadataEvidence> ReadBootControlMetadata(
+        const PartitionCatalogSnapshot& catalog,
+        const std::vector<VerifiedPartitionMapping>& mappings) = 0;
 };
 
 // Read-only parser and consistency gate. The source adapter must independently
@@ -61,6 +64,7 @@ public:
     core::Result<VerifiedBootControlMetadata> Discover(
         const PartitionCatalogSnapshot& catalog,
         const VerifiedSlotTopology& topology,
+        const std::vector<VerifiedPartitionMapping>& mappings,
         IBootControlMetadataSource& source) const;
 };
 
