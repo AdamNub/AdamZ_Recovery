@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cstdint>
@@ -71,10 +72,10 @@ std::vector<std::uint8_t> MakeSuperImage(BoringSslSha256Provider& sha) {
     PutName(b, t, "system"); Put32(b, t + 36, 0);
     Put32(b, t + 40, 0); Put32(b, t + 44, 1); Put32(b, t + 48, 0);
     Put64(b, t + 52, 8); Put32(b, t + 60, 0);
-    Put64(b, t + 64, 16); Put32(b, t + 72, 0);
+    Put64(b, t + 64, 32); Put32(b, t + 72, 0);
     PutName(b, t + 76, "default"); Put32(b, t + 112, 0);
     Put64(b, t + 116, 8192);
-    Put64(b, t + 124, 0); Put32(b, t + 132, 512);
+    Put64(b, t + 124, 32); Put32(b, t + 132, 512);
     Put32(b, t + 136, 0); Put64(b, t + 140, 1024 * 1024);
     PutName(b, t + 148, "super"); Put32(b, t + 184, 0);
 
