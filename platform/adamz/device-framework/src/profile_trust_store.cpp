@@ -73,9 +73,11 @@ core::Result<ProfileTrustStoreState> ProfileTrustStore::Load() {
     std::set<std::vector<std::uint8_t>> public_keys;
     std::set<std::string> revoked(state.permanently_revoked_key_ids.begin(),
                                   state.permanently_revoked_key_ids.end());
-    if (revoked.size() != state.permanently_revoked_key_ids.size()) {
+    if (revoked.size() != state.permanently_revoked_key_ids.size() ||
+        !std::is_sorted(state.permanently_revoked_key_ids.begin(),
+                        state.permanently_revoked_key_ids.end())) {
         return core::Result<ProfileTrustStoreState>::Failure(
-            TrustError("Persisted revocation history contains duplicates"));
+            TrustError("Persisted revocation history is duplicate or non-canonical"));
     }
     for (const auto& id : revoked) {
         if (!ValidId(id)) return core::Result<ProfileTrustStoreState>::Failure(
@@ -134,9 +136,11 @@ core::Result<ProfileTrustStoreState> ProfileTrustStore::Apply(
     std::set<std::vector<std::uint8_t>> public_keys;
     std::set<std::string> revoked(update.permanently_revoked_key_ids.begin(),
                                   update.permanently_revoked_key_ids.end());
-    if (revoked.size() != update.permanently_revoked_key_ids.size()) {
+    if (revoked.size() != update.permanently_revoked_key_ids.size() ||
+        !std::is_sorted(update.permanently_revoked_key_ids.begin(),
+                        update.permanently_revoked_key_ids.end())) {
         return core::Result<ProfileTrustStoreState>::Failure(
-            TrustError("Update revocation history contains duplicates"));
+            TrustError("Update revocation history is duplicate or non-canonical"));
     }
     for (const auto& id : revoked) {
         if (!ValidId(id)) {
