@@ -2,6 +2,7 @@ diff --git a/gui/Android.bp b/gui/Android.bp
 --- a/gui/Android.bp
 +++ b/gui/Android.bp
 @@ -87,4 +87,5 @@
+
 -    static_libs: [
 -        "libotautil",
 -        "libpng"
@@ -11,6 +12,7 @@ diff --git a/gui/Android.bp b/gui/Android.bp
 +        "libpng"
 +    ],
 +    whole_static_libs: ["libadamz_twrp_ui"]
+
 diff --git a/gui/objects.hpp b/gui/objects.hpp
 --- a/gui/objects.hpp
 +++ b/gui/objects.hpp
@@ -49,3 +51,23 @@ diff --git a/gui/pages.cpp b/gui/pages.cpp
 +		}
  		else if (type == "action")
  		{
+@@ -521,11 +528,12 @@
+ }
+ 
+-int Page::Render(void)
+-{
+-	// Render background
+-	gr_color(mBackground.red, mBackground.green, mBackground.blue, mBackground.alpha);
+-	gr_fill(0, 0, gr_fb_width(), gr_fb_height());
+-
+-	// Render remaining objects
++int Page::Render(void)
++{
++	// Render background
++	gr_color(mBackground.red, mBackground.green, mBackground.blue, mBackground.alpha);
++	gr_fill(0, 0, gr_fb_width(), gr_fb_height());
++	ResetTwrpGlassFrameCapture();
++
++	// Render remaining objects
+ 	std::vector<RenderObject*>::iterator iter;
+ 	for (iter = mRenders.begin(); iter != mRenders.end(); iter++)
