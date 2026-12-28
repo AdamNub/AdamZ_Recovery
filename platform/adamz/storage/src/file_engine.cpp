@@ -40,8 +40,7 @@ bool StorageFileEngine::ValidEntry(const StorageEntry& entry) const {
            name != "." && name != ".." &&
            name.find('/') == std::string::npos &&
            name.find('\\') == std::string::npos &&
-           !HasControlCharacter(name) &&
-           (!entry.writable || !entry.directory || entry.readable || entry.writable);
+           !HasControlCharacter(name);
 }
 
 core::Result<StoragePage> StorageFileEngine::ListPage(
