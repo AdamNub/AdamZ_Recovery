@@ -23,6 +23,20 @@ struct OperationRequest {
     std::uint64_t now_unix_seconds{0};
 };
 
+struct OperationReadiness {
+    bool ready{false};
+    std::string hardware_id;
+    std::string evidence_reference;
+    std::string reason;
+};
+
+// Mandatory fail-closed gate. Implementations must obtain fresh device evidence.
+class IOperationReadinessGate {
+public:
+    virtual ~IOperationReadinessGate() = default;
+    virtual OperationReadiness Check(const OperationRequest& request) = 0;
+};
+
 struct OperationSubmission {
     OperationSnapshot snapshot;
     recovery::BridgeResult bridge_result;
@@ -35,6 +49,7 @@ public:
                          OperationStateMachine& states,
                          security::PolicyEngine& policy,
                          security::AuthorizationRegistry& authorizations,
+                         IOperationReadinessGate& readiness_gate,
                          recovery::IRecoveryBridge& bridge);
 
     // Runs identity and preflight checks, applies policy, consumes any
@@ -47,6 +62,7 @@ private:
     OperationStateMachine& states_;
     security::PolicyEngine& policy_;
     security::AuthorizationRegistry& authorizations_;
+    IOperationReadinessGate& readiness_gate_;
     recovery::IRecoveryBridge& bridge_;
 };
 
