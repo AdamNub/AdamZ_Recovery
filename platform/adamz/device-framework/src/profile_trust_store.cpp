@@ -117,6 +117,15 @@ core::Result<ProfileTrustStoreState> ProfileTrustStore::Apply(
         }
         if (key.revoked) revoked.insert(key.key_id);
     }
+    // A previously trusted key may not silently disappear. It must remain
+    // present or be explicitly added to the permanent revocation history.
+    for (const auto& previous : current.value().keys) {
+        const bool retained = ids.count(previous.key_id) != 0;
+        if (!retained && revoked.count(previous.key_id) == 0) {
+            return core::Result<ProfileTrustStoreState>::Failure(
+                TrustError("Update removes a trusted key without permanent revocation"));
+        }
+    }
     if (revoked.size() > 4096) {
         return core::Result<ProfileTrustStoreState>::Failure(
             TrustError("Revocation history exceeds the supported limit"));
