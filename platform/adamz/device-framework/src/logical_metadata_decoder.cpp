@@ -51,7 +51,7 @@ bool Geometry(const std::vector<std::uint8_t>& b,std::size_t o,const ISha256Prov
     g->struct_size<52||g->struct_size>4096||!In(b.size(),o,g->struct_size)||
     !U32(b,o+40,&g->size)||!U32(b,o+44,&g->slots)||!U32(b,o+48,&g->block)||
     !Digest(sha,b,o,g->struct_size,8,true)) return false;
- return g->size&&g->size%kSector==0&&g->slots>=1&&g->slots<=3&&
+ return g->size&&g->size<=16*1024*1024&&g->size%kSector==0&&g->slots>=1&&g->slots<=3&&
         g->block>=kSector&&g->block%kSector==0&&(g->block&(g->block-1))==0;
 }
 struct Desc { std::uint32_t offset,count,entry; };
@@ -106,22 +106,27 @@ core::Result<LogicalMetadataModel> LogicalMetadataDecoder::Decode(
  LogicalMetadataModel out; out.hardware_id=hardware; out.catalog_generation=generation; out.metadata_slot=slot; out.source_evidence_reference=evidence;
  out.geometry={a.size,a.slots,a.block,kMetadataStart+std::uint64_t(slot)*a.size,
                kMetadataStart+std::uint64_t(a.slots)*a.size+std::uint64_t(slot)*a.size};
+ const char slot_suffix=static_cast<char>('a'+slot);
  std::set<std::string> names;
  for(std::uint32_t i=0;i<d[3].count;++i) {
   std::size_t o=tab(3)+i*64; LogicalMetadataBlockDevice x; std::uint32_t align,off,flags;
   if(!U64(image,o,&x.first_logical_sector)||!U32(image,o+8,&align)||!U32(image,o+12,&off)||
      !U64(image,o+16,&x.size_bytes)||!ReadName(image,o+24,36,&x.name)||!U32(image,o+60,&flags)||
      !x.size_bytes||x.first_logical_sector>x.size_bytes/kSector||(align&&(align%kSector||off>=align))||
-     (flags&~1U)||!names.insert(x.name).second)
+     (flags&~1U))
    return core::Result<LogicalMetadataModel>::Failure(Bad("Malformed block-device entry."));
+  if(flags&1U) x.name += std::string("_")+slot_suffix;
+  if(!names.insert(x.name).second) return core::Result<LogicalMetadataModel>::Failure(Bad("Duplicate block-device name after slot suffixing."));
   out.block_devices.push_back(std::move(x));
  }
  names.clear();
  for(std::uint32_t i=0;i<d[2].count;++i) {
   std::size_t o=tab(2)+i*48; LogicalMetadataGroup x; std::uint32_t flags;
   if(!ReadName(image,o,36,&x.name)||!U32(image,o+36,&flags)||!U64(image,o+40,&x.maximum_size_bytes)||
-     (flags&~1U)||!names.insert(x.name).second)
+     (flags&~1U))
    return core::Result<LogicalMetadataModel>::Failure(Bad("Malformed group entry."));
+  if(flags&1U) x.name += std::string("_")+slot_suffix;
+  if(!names.insert(x.name).second) return core::Result<LogicalMetadataModel>::Failure(Bad("Duplicate group name after slot suffixing."));
   out.groups.push_back(std::move(x));
  }
  struct RawExtent { std::uint64_t sectors,data; std::uint32_t type,source; };
@@ -141,8 +146,10 @@ core::Result<LogicalMetadataModel> LogicalMetadataDecoder::Decode(
   std::size_t o=tab(0)+i*52; LogicalMetadataPartition p; std::uint32_t first,count,group;
   if(!ReadName(image,o,36,&p.name)||!U32(image,o+36,&p.attributes)||!U32(image,o+40,&first)||
      !U32(image,o+44,&count)||!U32(image,o+48,&group)||(p.attributes&~15U)||!count||
-     first>extents.size()||count>extents.size()-first||group>=out.groups.size()||!names.insert(p.name).second)
+     first>extents.size()||count>extents.size()-first||group>=out.groups.size())
    return core::Result<LogicalMetadataModel>::Failure(Bad("Malformed logical partition entry."));
+  if(p.attributes&2U) p.name += std::string("_")+slot_suffix;
+  if(!names.insert(p.name).second) return core::Result<LogicalMetadataModel>::Failure(Bad("Duplicate partition name after slot suffixing."));
   p.group_name=out.groups[group].name; std::uint64_t logical=0;
   for(std::uint32_t n=0;n<count;++n) {
    if(extent_claimed[first+n]) return core::Result<LogicalMetadataModel>::Failure(Bad("An extent is assigned to multiple partitions."));
