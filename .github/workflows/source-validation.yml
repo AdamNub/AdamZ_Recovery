@@ -1,0 +1,41 @@
+name: Adamz Recovery source validation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "platform/adamz/**"
+      - "manifests/**"
+      - "scripts/**"
+      - ".github/workflows/**"
+  pull_request:
+    paths:
+      - "platform/adamz/**"
+      - "manifests/**"
+      - "scripts/**"
+      - ".github/workflows/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  source-validation:
+    name: Manifest, Soong and CMake validation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Validate manifest, source lock, remote revisions and build references
+        run: python3 scripts/validate-adamz-tree.py --verify-remote-revisions
+      - name: Configure host CMake build
+        run: cmake -S platform/adamz/core -B build/adamz-host -DADAMZ_BUILD_TESTS=ON -DADAMZ_BUILD_FUZZERS=OFF -DCMAKE_BUILD_TYPE=Debug
+      - name: Build all host targets
+        run: cmake --build build/adamz-host --parallel 2
+      - name: Run complete host test suite
+        run: ctest --test-dir build/adamz-host --output-on-failure --parallel 2
