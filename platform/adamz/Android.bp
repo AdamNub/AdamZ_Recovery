@@ -9,6 +9,7 @@ cc_library_static {
         "workflows/src/recovery_workflow.cpp",
         "ui-framework/src/glass_renderer.cpp",
         "ui-framework/src/navigation.cpp",
+        "ui-framework/src/workflow_screens.cpp",
         "ui-framework/src/dashboard.cpp",
         "security/src/authorization.cpp",
         "security/src/audit_log.cpp",
@@ -106,6 +107,17 @@ cc_test {
     name: "adamz_theme_engine_tests",
     srcs: ["customization/tests/theme_engine_tests.cpp"],
     local_include_dirs: ["customization/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_workflow_screens_tests",
+    srcs: ["ui-framework/tests/workflow_screens_tests.cpp"],
+    local_include_dirs: ["ui-framework/include", "workflows/include"],
     static_libs: ["libadamz_core"],
     recovery: true,
     test_suites: ["device-tests"],
