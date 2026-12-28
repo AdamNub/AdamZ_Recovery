@@ -4,15 +4,18 @@
 #include <vector>
 
 #include "adamz/device/device_identity_verifier.h"
+#include "adamz/device/profiled_boot_control_source.h"
 #include "adamz/device/signed_profile_bundle.h"
 
 namespace adamz::device {
 
-// Canonical AZPF v1 binary payload decoder. Fields are encoded in the fixed
-// order documented in docs/signed-device-profile-bundles.md.
+// AZPF v1 carries identity rules. AZPF v2 additionally carries an
+// authenticated, exact AOSP boot_control v1 region for each profile.
 class SignedDeviceProfilePayloadDecoder final {
 public:
     core::Result<std::vector<DeviceIdentityProfileRule>> Decode(
+        const VerifiedDeviceProfilePayload& payload) const;
+    core::Result<std::vector<BootControlRegionProfile>> DecodeBootControlRegions(
         const VerifiedDeviceProfilePayload& payload) const;
 };
 
