@@ -61,3 +61,8 @@ Implemented a pure DeviceCompatibilityAssessor over VerifiedDeviceDiscovery. It 
 ## Operation preflight integration 0.1
 
 The operation coordinator now requires a non-optional readiness gate. The device-framework adapter performs a fresh verified discovery and compatibility assessment for each submitted operation, requires the assessed hardware identity to match the Recovery Bridge identity, and allows only the explicit `inspect` operation with a capability marked ready for read-only use. The gate executes before bridge preflight and before any one-time approval is consumed. Missing, stale, unknown, blocked, mismatched, or non-read-only readiness fails closed. Host tests assert that a denied gate neither consumes a scoped approval nor reaches bridge submission. This integration remains source-level until CI, Android Soong compilation, and recovery-device validation complete.
+
+
+## Read-only device inspection 0.1
+
+Added a read-only inspection facade over fresh verified device discovery and compatibility assessment. The report contains verified identity, catalog generation, slot topology, and sanitized partition metadata; it deliberately omits block-device paths and opaque mapping references. Every inspection refreshes discovery, and the facade exposes no write, mount, flash, or format operation. Destructive capability remains explicitly false. A host test covers report content, read-only constraints, and generation refresh. Android Soong test declaration is included; CI and Android recovery compilation remain to be verified.
