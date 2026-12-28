@@ -4,7 +4,10 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 BUILD_TOP="${1:-$PWD}"
 RECOVERY="$BUILD_TOP/bootable/recovery"
-PATCH="$ROOT/ui/adamz/patches/0001-twrp-glass-panel.patch"
+PATCHES=(
+    "$ROOT/ui/adamz/patches/0001-twrp-glass-panel.patch"
+    "$ROOT/ui/adamz/patches/0002-adamz-dashboard-theme.patch"
+)
 EXPECTED="5c3d206a5eeb3d446bcda8248a405a4b278bab5c"
 
 if [[ ! -d "$RECOVERY/.git" ]]; then
@@ -18,11 +21,13 @@ if [[ "$ACTUAL" != "$EXPECTED" ]]; then
     exit 1
 fi
 
-if git -C "$RECOVERY" apply --reverse --check "$PATCH" >/dev/null 2>&1; then
-    echo "Adamz TWRP glass integration is already applied."
-    exit 0
-fi
-
-git -C "$RECOVERY" apply --check "$PATCH"
-git -C "$RECOVERY" apply "$PATCH"
-echo "Applied Adamz glass panel integration to pinned TWRP source."
+for PATCH in "${PATCHES[@]}"; do
+    if git -C "$RECOVERY" apply --reverse --check "$PATCH" >/dev/null 2>&1; then
+        echo "Already applied: $(basename "$PATCH")"
+        continue
+    fi
+    git -C "$RECOVERY" apply --check "$PATCH"
+    git -C "$RECOVERY" apply "$PATCH"
+    echo "Applied: $(basename "$PATCH")"
+done
+echo "Applied Adamz TWRP UI integration and dashboard theme."
