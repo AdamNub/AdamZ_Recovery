@@ -95,6 +95,12 @@ int main() {
     malformed_length[length_text] = '6';
     assert(!decoder.Decode(Authenticated(malformed_length)).ok());
 
+    auto noncanonical_offset = Payload(2);
+    // Offset text "2048" starts after the final three preceding fields.
+    const std::size_t offset_text = noncanonical_offset.size() - 12 - 4 - 6 + 2;
+    noncanonical_offset[offset_text] = '0';
+    assert(!decoder.Decode(Authenticated(noncanonical_offset)).ok());
+
     FakeTree tree;
     FakeBoot boot;
     SignedProfileBoundDeviceIdentityVerifier identity_verifier(tree, boot, v1);
