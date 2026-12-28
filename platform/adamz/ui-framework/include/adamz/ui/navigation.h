@@ -12,4 +12,14 @@ public:
  const std::vector<NavigationItem>& Items()const noexcept;
 private: std::vector<NavigationItem> items_; std::string selected_id_;
 };
+class DockModel {
+public:
+ bool SetPinnedItems(const NavigationModel& navigation, std::vector<std::string> ids);
+ std::vector<NavigationItem> VisibleItems(const NavigationModel& navigation,
+     const std::vector<std::string>& available_capabilities) const;
+ const std::vector<std::string>& PinnedIds() const noexcept;
+private:
+ std::vector<std::string> pinned_ids_;
+};
+
 }
