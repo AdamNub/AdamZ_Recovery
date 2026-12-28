@@ -6,7 +6,9 @@ Adamz Recovery combines a purpose-built recovery platform, a premium Liquid Glas
 
 ## Project status
 
-The project is in the architecture and design phase. This repository currently records the approved Step 1 system architecture; it is not yet a bootable recovery image or a completed implementation.
+The six architecture/planning stages are documented. The project has now entered source-workspace bootstrap: a pinned TWRP 12.1 manifest baseline, an Adamz nashc local manifest, a source revision record, and an initialization script are published.
+
+**This is not yet a build-ready Adamz device port or a bootable recovery image.** The nashc AERA tree and RR kernel are synchronized only as references, not as active Adamz device/kernel projects. The source workspace has not yet completed a clean `repo sync` or a device build.
 
 ## Product principles
 
@@ -18,24 +20,32 @@ The project is in the architecture and design phase. This repository currently r
 - Optional capabilities are modular and isolated from the recovery engine.
 - **No AI:** no local models, cloud AI services, or AI-dependent features.
 
-## Architecture
+## Architecture and engineering documentation
 
-Read [ARCHITECTURE.md](ARCHITECTURE.md) for the complete overview, then explore:
+- [System architecture](ARCHITECTURE.md)
+- [TWRP foundation strategy](docs/twrp-foundation-strategy.md)
+- [Repository structure](docs/repository-structure.md)
+- [Manifest strategy](docs/manifest-strategy.md)
+- [Universal device-porting standard](docs/device-porting-standard.md)
+- [Build pipeline](docs/build-pipeline.md)
+- [Validation gates](docs/validation-gates.md)
+- [Test strategy](docs/test-strategy.md)
+- [Release process](docs/release-process.md)
 
-- [System overview](docs/system-overview.md)
-- [Component boundaries](docs/component-boundaries.md)
-- [Security architecture](docs/security-architecture.md)
-- [Failure handling](docs/failure-handling.md)
-- [Design principles](docs/design-principles.md)
+## Source workspace
 
-## Planned development sequence
+- [Manifest documentation](manifests/README.md)
+- [Adamz nashc local manifest](manifests/adamz-nashc.xml)
+- [Source revision record](manifests/source-lock.json)
+- [Workspace initialization script](scripts/init-nashc-source.sh)
 
-1. System architecture — documented in this repository.
-2. TWRP foundation and upstream strategy.
-3. Repository structure and source manifest.
-4. Universal device-porting standard.
-5. First reference target: Realme 8 4G (RMX3085 / nashc).
-6. Incremental build, test, and subsystem verification.
+Initialize a clean workspace by running:
+
+```bash
+./scripts/init-nashc-source.sh
+```
+
+See the manifest documentation for prerequisites, pinned revisions, and current limitations.
 
 ## Scope boundary
 
