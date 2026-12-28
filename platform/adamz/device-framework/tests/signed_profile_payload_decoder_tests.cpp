@@ -10,15 +10,15 @@ using namespace adamz::device;
 
 class FakeTree final : public IDeviceTreeIdentitySource {
 public:
-    core::Result<DeviceTreeIdentityEvidence> ReadIdentityEvidence() override {
-        return core::Result<DeviceTreeIdentityEvidence>::Success(
+    adamz::core::Result<DeviceTreeIdentityEvidence> ReadIdentityEvidence() override {
+        return adamz::core::Result<DeviceTreeIdentityEvidence>::Success(
             {"Example Phone", {"vendor,board-x"}, "tree-fixture"});
     }
 };
 class FakeBoot final : public IAndroidBootIdentitySource {
 public:
-    core::Result<AndroidBootIdentityEvidence> ReadBootIdentityEvidence() override {
-        return core::Result<AndroidBootIdentityEvidence>::Success(
+    adamz::core::Result<AndroidBootIdentityEvidence> ReadBootIdentityEvidence() override {
+        return adamz::core::Result<AndroidBootIdentityEvidence>::Success(
             {"Acme", "Example Phone", "boardx", "soc-x1", "boot-fixture"});
     }
 };
