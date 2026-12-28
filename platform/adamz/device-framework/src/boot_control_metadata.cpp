@@ -45,8 +45,8 @@ core::Result<ParsedBootControlMetadata> ParseBootloaderControlV1(
         return core::Result<ParsedBootControlMetadata>::Failure(
             Invalid("AOSP bootloader_control v1 must be exactly 32 bytes."));
     }
-    if (bytes[0] != '_' || (bytes[1] < 'a' || bytes[1] > 'd') ||
-        bytes[2] != 0 || bytes[3] != 0) {
+    if ((bytes[0] < 'a' || bytes[0] > 'd') ||
+        bytes[1] != 0 || bytes[2] != 0 || bytes[3] != 0) {
         return core::Result<ParsedBootControlMetadata>::Failure(
             Invalid("Bootloader control active-slot suffix is malformed."));
     }
@@ -62,14 +62,14 @@ core::Result<ParsedBootControlMetadata> ParseBootloaderControlV1(
         return core::Result<ParsedBootControlMetadata>::Failure(
             Invalid("Bootloader control slot count or reserved fields are invalid."));
     }
-    const std::size_t active_index = static_cast<std::size_t>(bytes[1] - 'a');
+    const std::size_t active_index = static_cast<std::size_t>(bytes[0] - 'a');
     if (active_index >= slot_count) {
         return core::Result<ParsedBootControlMetadata>::Failure(
             Invalid("Active slot is outside the declared slot count."));
     }
 
     ParsedBootControlMetadata parsed;
-    parsed.active_slot.assign(1, static_cast<char>(bytes[1]));
+    parsed.active_slot.assign(1, static_cast<char>(bytes[0]));
     parsed.version = bytes[8];
     parsed.slot_count = slot_count;
     parsed.recovery_tries_remaining = recovery_tries;
