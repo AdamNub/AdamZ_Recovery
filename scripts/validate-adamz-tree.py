@@ -71,7 +71,8 @@ def verify_commit(url: str, revision: str, label: str, patches: list[Path] | Non
                         [compiler, "-std=c++17", "-Wall", "-Wextra", "-Werror",
                          "-fsyntax-only", "-I", str(ROOT / "tests/twrp-stubs"),
                          "-I", str(ROOT / "platform/adamz/ui-framework/include"),
-                         "-I", temp, "-I", str(Path(temp) / "minuitwrp/include"),
+                         "-I", temp, "-I", str(Path(temp) / "gui/include"),
+                         "-I", str(Path(temp) / "minuitwrp/include"),
                          str(adapter_source)],
                         check=True, timeout=60,
                     )
