@@ -52,11 +52,13 @@ public:
  core::Result<bool> Advance(std::uint64_t expected,std::uint64_t next) override {
   if(!available)return core::Result<bool>::Failure(
    {core::ErrorCode::kIoFailure,"anchor unavailable","test-anchor",false,false});
+  if(fail_next_advance){fail_next_advance=false;return core::Result<bool>::Success(false);}
   if(sequence!=expected || next<=expected)return core::Result<bool>::Success(false);
   sequence=next;return core::Result<bool>::Success(true);
  }
  std::uint64_t sequence{1};
  bool available{true};
+ bool fail_next_advance{false};
 };
 class MemoryPersistence final : public IProfileTrustStorePersistence {
 public:
@@ -125,6 +127,12 @@ int main(){
  anchor.sequence=4;
  assert(!store.Load().ok()); // Reject a signed snapshot older than the protected counter.
  anchor.sequence=3;
+ // If the durable file commit succeeds but the protected counter is temporarily
+ // unavailable, Apply fails closed and the next verified Load reconciles it.
+ anchor.fail_next_advance=true;
+ auto interrupted=MakeUpdate(&crypto,4,true,{"profile-key-2"});
+ assert(!store.Apply(interrupted).ok());
+ auto reconciled=store.Load();assert(reconciled.ok()&&anchor.sequence==4);
  persistence.available=false;
  assert(!store.Load().ok());
  return 0;
