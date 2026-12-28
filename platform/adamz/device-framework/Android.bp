@@ -12,6 +12,7 @@ cc_library_static {
         "src/signed_profile_bundle.cpp",
         "src/signed_profile_payload_decoder.cpp",
         "src/profile_trust_store.cpp",
+        "src/profile_trust_store.cpp",
         "src/boringssl_ed25519_verifier.cpp",
         "src/bionic_system_property_reader.cpp",
         "src/logical_metadata.cpp",
@@ -69,6 +70,20 @@ cc_test {
 cc_test {
     name: "adamz_signed_profile_payload_decoder_recovery_tests",
     srcs: ["tests/signed_profile_payload_decoder_tests.cpp"],
+    static_libs: ["libadamz_liblp_metadata"],
+    include_dirs: [
+        "platform/adamz/core/include",
+        "platform/adamz/recovery-bridge/include",
+    ],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_profile_trust_store_recovery_tests",
+    srcs: ["tests/profile_trust_store_tests.cpp"],
     static_libs: ["libadamz_liblp_metadata"],
     include_dirs: [
         "platform/adamz/core/include",
