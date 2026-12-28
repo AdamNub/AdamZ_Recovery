@@ -54,7 +54,7 @@ int main(){
  auto bad_both=bad_checksum;bad_both[12288+12]=1;
  assert(!decoder.Decode(bad_both,"hw",9,0,"fixture:super",sha).ok());
  auto truncated=bytes;truncated.resize(9000);
- assert(decoder.Decode(truncated,"hw",9,0,"fixture:super",sha).ok());
+ assert(!decoder.Decode(truncated,"hw",9,0,"fixture:super",sha).ok());
  assert(!decoder.Decode(bytes,"hw",9,1,"fixture:super",sha).ok());
  auto bad_table=bytes;bad_table[8192+128+52+8]=2;bad_table[12288+128+52+8]=2;
  assert(!decoder.Decode(bad_table,"hw",9,0,"fixture:super",sha).ok());
