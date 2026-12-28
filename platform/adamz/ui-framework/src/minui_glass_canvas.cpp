@@ -144,13 +144,27 @@ bool BlurPanel(const adamz::ui::GlassRect& rect, float radius) {
     if (!adamz::ui::BlurRgba8888(low.data(), blurred.data(), low_width, low_height, low_radius))
         return false;
 
+    const float center_x = (static_cast<float>(panel_left) + panel_right) * 0.5F;
+    const float center_y = (static_cast<float>(panel_top) + panel_bottom) * 0.5F;
+    const float half_width = std::max(1.0F, static_cast<float>(panel_right - panel_left) * 0.5F);
+    const float half_height = std::max(1.0F, static_cast<float>(panel_bottom - panel_top) * 0.5F);
     for (int y = panel_top; y < panel_bottom; ++y) {
         const float ly = (static_cast<float>(y - top) + 0.5F) /
                          static_cast<float>(kDownsample) - 0.5F;
         for (int x = panel_left; x < panel_right; ++x) {
             const float lx = (static_cast<float>(x - left) + 0.5F) /
                              static_cast<float>(kDownsample) - 0.5F;
-            WriteRgba(surface, x, y, Bilinear(blurred, low_width, low_height, lx, ly));
+            const float nx = (static_cast<float>(x) - center_x) / half_width;
+            const float ny = (static_cast<float>(y) - center_y) / half_height;
+            const float dispersion = 0.45F * std::clamp(std::sqrt(nx * nx + ny * ny), 0.0F, 1.0F);
+            const auto red = Bilinear(blurred, low_width, low_height,
+                                      lx + nx * dispersion, ly + ny * dispersion);
+            const auto green = Bilinear(blurred, low_width, low_height, lx, ly);
+            const auto blue = Bilinear(blurred, low_width, low_height,
+                                       lx - nx * dispersion, ly - ny * dispersion);
+            const std::uint32_t chromatic = (red & 0x000000FFU) |
+                (green & 0x0000FF00U) | (blue & 0x00FF0000U) | 0xFF000000U;
+            WriteRgba(surface, x, y, chromatic);
         }
     }
     gr_blit(g_frame_capture, rect.x, rect.y, rect.width, rect.height, rect.x, rect.y);
