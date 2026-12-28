@@ -10,17 +10,11 @@
 
 namespace adamz::device {
 
-// Read-only location data that must come from a reviewed, authenticated
-// device profile. This structure is configuration, never authorization.
-struct BootControlRegionProfile {
-    std::string hardware_id;
-    std::string profile_reference;
-    std::string source_partition;
-    std::uint64_t byte_offset{0};
-    std::uint32_t byte_length{0};
-    std::string evidence_reference;
-};
+class VerifiedDeviceProfilePayload;
 
+// Read-only location data decoded exclusively from an authenticated AZPF v2
+// payload. The source itself accepts the opaque verified payload, not a
+// caller-constructed region descriptor.
 class IReadOnlyPartitionRegionReader {
 public:
     virtual ~IReadOnlyPartitionRegionReader() = default;
@@ -30,15 +24,15 @@ public:
         std::uint32_t byte_length) = 0;
 };
 
-// Resolves a profile-defined metadata region through a catalog-bound opaque
-// partition mapping. The reader implementation owns safe FD/device resolution;
-// this adapter never accepts or opens a filesystem path.
+// Resolves a signed-profile-defined metadata region through a catalog-bound
+// opaque partition mapping. No filesystem path is accepted or opened here.
 class ProfiledBootControlMetadataSource final : public IBootControlMetadataSource {
 public:
     ProfiledBootControlMetadataSource(
         PartitionCatalogSnapshot catalog,
         std::vector<VerifiedPartitionMapping> mappings,
-        BootControlRegionProfile profile,
+        const VerifiedDeviceProfilePayload& authenticated_profile,
+        std::string expected_profile_reference,
         IReadOnlyPartitionRegionReader& reader);
 
     core::Result<BootControlMetadataEvidence> ReadBootControlMetadata() override;
@@ -46,7 +40,8 @@ public:
 private:
     PartitionCatalogSnapshot catalog_;
     std::vector<VerifiedPartitionMapping> mappings_;
-    BootControlRegionProfile profile_;
+    const VerifiedDeviceProfilePayload& authenticated_profile_;
+    std::string expected_profile_reference_;
     IReadOnlyPartitionRegionReader& reader_;
 };
 
