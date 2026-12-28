@@ -12,7 +12,7 @@ using namespace adamz::device;
 
 class FakeReader final : public IReadOnlyPartitionRegionReader {
 public:
-    core::Result<std::vector<std::uint8_t>> Read(
+    adamz::core::Result<std::vector<std::uint8_t>> Read(
         const std::string& target, std::uint64_t offset,
         std::uint32_t length) override {
         ++calls;
@@ -20,12 +20,12 @@ public:
         last_offset = offset;
         last_length = length;
         if (fail) {
-            return core::Result<std::vector<std::uint8_t>>::Failure(
-                {core::ErrorCode::kIoFailure, "fixture read failure", "fixture", false, false});
+            return adamz::core::Result<std::vector<std::uint8_t>>::Failure(
+                {adamz::core::ErrorCode::kIoFailure, "fixture read failure", "fixture", false, false});
         }
         auto result = bytes;
         if (short_read && !result.empty()) result.pop_back();
-        return core::Result<std::vector<std::uint8_t>>::Success(std::move(result));
+        return adamz::core::Result<std::vector<std::uint8_t>>::Success(std::move(result));
     }
     std::vector<std::uint8_t> bytes = std::vector<std::uint8_t>(kBootloaderControlV1Size, 0x5a);
     int calls{0};
