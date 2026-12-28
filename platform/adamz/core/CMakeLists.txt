@@ -36,6 +36,7 @@ add_library(adamz_core
     ../device-framework/src/profiled_boot_control_source.cpp
     ../device-framework/src/linux_read_only_partition_reader.cpp
     ../device-framework/src/current_catalog_block_device_resolver.cpp
+    ../device-framework/src/linux_block_mapping_probe.cpp
     ../device-framework/src/logical_metadata.cpp
     ../device-framework/src/logical_metadata_decoder.cpp
 )
@@ -159,6 +160,9 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_current_catalog_block_device_resolver_tests ../device-framework/tests/current_catalog_block_device_resolver_tests.cpp)
     target_link_libraries(adamz_current_catalog_block_device_resolver_tests PRIVATE adamz_core)
     add_test(NAME adamz_current_catalog_block_device_resolver_tests COMMAND adamz_current_catalog_block_device_resolver_tests)
+    add_executable(adamz_linux_block_mapping_probe_tests ../device-framework/tests/linux_block_mapping_probe_tests.cpp)
+    target_link_libraries(adamz_linux_block_mapping_probe_tests PRIVATE adamz_core)
+    add_test(NAME adamz_linux_block_mapping_probe_tests COMMAND adamz_linux_block_mapping_probe_tests)
 
     add_executable(adamz_logical_metadata_tests ../device-framework/tests/logical_metadata_tests.cpp)
     target_link_libraries(adamz_logical_metadata_tests PRIVATE adamz_core)
