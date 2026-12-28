@@ -28,9 +28,13 @@ public:
     adamz::core::OperationReadiness Check(
         const adamz::core::OperationRequest&) override {
         ++checks;
-        return {allowed, "fixture-hw-01", allowed ? "compatibility:evidence" : "",
-                allowed ? "fixture ready" : "fixture denied"};
+        const bool safe = allowed && hardware_id == "fixture-hw-01" &&
+            request.risk == adamz::security::RiskLevel::kReadOnly &&
+            request.operation_type == "inspect";
+        return {safe, hardware_id, safe ? "compatibility:evidence" : "",
+                safe ? "fixture ready" : "fixture denied"};
     }
+    std::string hardware_id{"fixture-hw-01"};
     bool allowed{true};
     int checks{0};
 };
@@ -180,6 +184,24 @@ int main() {
     assert(mock_bridge.submit_count == submissions_before_denial);
     assert(coordinator_approvals.ConsumeApproval(
         "grant-readiness-denied", protected_scope, 1000).ok());
+
+    // A caller cannot relabel a destructive operation as read-only.
+    auto forged_read_only = coordinator_request;
+    forged_read_only.operation_id = "op-forged-read-only";
+    forged_read_only.operation_type = "wipe";
+    forged_read_only.risk = adamz::security::RiskLevel::kReadOnly;
+    const int submissions_before_forged = mock_bridge.submit_count;
+    assert(!coordinator.Submit(forged_read_only).ok());
+    assert(mock_bridge.submit_count == submissions_before_forged);
+
+    // Fresh discovery and bridge identity must agree exactly.
+    readiness_gate.hardware_id = "different-hardware";
+    auto mismatched_identity = coordinator_request;
+    mismatched_identity.operation_id = "op-identity-mismatch";
+    const int submissions_before_mismatch = mock_bridge.submit_count;
+    assert(!coordinator.Submit(mismatched_identity).ok());
+    assert(mock_bridge.submit_count == submissions_before_mismatch);
+    readiness_gate.hardware_id = "fixture-hw-01";
 
     readiness_gate.allowed = true;
     coordinator_request.operation_id = "op-coordinator";
