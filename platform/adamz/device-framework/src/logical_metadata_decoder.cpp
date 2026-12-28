@@ -104,6 +104,11 @@ core::Result<LogicalMetadataModel> LogicalMetadataDecoder::Decode(
  if(cursor!=ts) return core::Result<LogicalMetadataModel>::Failure(Bad("Table descriptors do not cover tables_size."));
  auto tab=[&](int i){return h+hs+d[i].offset;};
  LogicalMetadataModel out; out.hardware_id=hardware; out.catalog_generation=generation; out.metadata_slot=slot; out.source_evidence_reference=evidence;
+ std::uint32_t header_flags=0;
+ if(hs>=132 && !U32(image,h+128,&header_flags))
+  return core::Result<LogicalMetadataModel>::Failure(Bad("Expanded metadata header flags are truncated."));
+ out.virtual_ab_device=(header_flags&1U)!=0;
+ out.overlays_active=(header_flags&2U)!=0;
  out.geometry={a.size,a.slots,a.block,kMetadataStart+std::uint64_t(slot)*a.size,
                kMetadataStart+std::uint64_t(a.slots)*a.size+std::uint64_t(slot)*a.size};
  const char slot_suffix=static_cast<char>('a'+slot);
