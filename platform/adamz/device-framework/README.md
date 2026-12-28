@@ -195,3 +195,12 @@ The fixture suite now covers both a device-mapper logical partition and a physic
 `VerifiedDeviceDiscoveryService` coordinates the existing read-only discovery layers into one generation-bound result. It refreshes the partition catalog through `PartitionDiscoveryService`, requires a verified hardware identity, obtains live mapping evidence for that exact snapshot and validates it with `PartitionMappingVerifier`, then obtains slot-topology evidence and validates it with `SlotTopologyVerifier`. Before returning, it re-reads the catalog without mutating it and rejects the result if another discovery replaced the catalog while probes were running. Any failed stage returns an error and no new verified session object.
 
 The service does not itself attest providers, authenticate sysfs, prove topology evidence is truthful, read boot-control metadata, or authorize writes. The mapping and topology sources remain privileged platform adapters whose correctness must be independently reviewed. A successful result is a consistent metadata snapshot for one catalog generation, not a production hardware trust boundary. CMake and Soong test declarations are present; compilation and execution remain pending.
+
+
+### Boot-control metadata integrated discovery 0.2
+
+VerifiedDeviceDiscoveryService now includes parsed boot-control metadata in the same discovery result for A/B, Virtual A/B and multi-slot devices. Such devices fail closed if no boot-control source is supplied, if the source read fails, or if the bootloader record disagrees with the verified slot topology. Non-A/B devices leave the optional boot-control result empty.
+
+The source interface receives the exact current PartitionCatalogSnapshot and the verified mappings from that discovery run. ProfiledBootControlMetadataSource was changed to consume this live context rather than retaining a catalog/mapping snapshot in its constructor; this prevents a source created for an earlier generation from being accidentally reused after rediscovery. Its metadata region remains selected from an authenticated AZPF v2 profile and read only through an opaque verified mapping and injected read-only region reader.
+
+Tests were updated for integrated success, missing source, source failure, CRC/active-slot validation and per-call generation binding. This remains source-level work: no compile, test execution or device validation is claimed.
