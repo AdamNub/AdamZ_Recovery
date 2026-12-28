@@ -27,3 +27,15 @@ Requires CMake 3.16+ and a C++17 compiler.
 ## Safety
 
 This is a host-testable platform foundation only. It is not a recovery image and must not be used to perform device writes.
+
+## Operation Coordinator
+
+The initial `OperationCoordinator` is the policy-gated orchestration path from a caller request to the Recovery Bridge. It requires a registered capability marked `kSupportedTested`, verified device identity, complete passing preflight evidence, a policy allow decision, and (for high/critical risk) a matching unexpired single-use authorization grant.
+
+The coordinator returns in `kRunning` after bridge acceptance. It does not claim completion; a future monitor must consume bridge progress and perform verification before the operation can become successful.
+
+The host integration test uses a synthetic `MockRecoveryBridge` that performs no device I/O. It is not a substitute for device integration tests.
+
+### Remaining limitations
+
+Capability registration and trusted identity evidence still need secure providers. Authorization is in-memory. Concrete bridge implementations, progress monitoring, durable audit, robust cancellation semantics and hardware validation remain pending. This is an orchestration baseline, not a production destructive-operation engine.
