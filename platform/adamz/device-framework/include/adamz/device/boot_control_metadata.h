@@ -8,7 +8,7 @@
 
 namespace adamz::device {
 
-constexpr std::size_t kBootloaderControlV1Size = 56;
+constexpr std::size_t kBootloaderControlV1Size = 32;
 
 struct BootControlSlotMetadata {
     std::uint8_t priority{0};
