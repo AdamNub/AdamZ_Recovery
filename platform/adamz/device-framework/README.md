@@ -69,3 +69,11 @@ The harness and CMake target have been added but have not been compiled or run. 
 AOSP references:
 - https://android.googlesource.com/platform/system/core/+/refs/heads/main/fs_mgr/liblp/include/liblp/metadata_format.h
 - https://android.googlesource.com/platform/system/core/+/refs/heads/android14-release/fs_mgr/liblp/reader.cpp
+
+## Linux partition discovery adapter boundary 0.1
+
+`LinuxPartitionDiscoveryProvider` converts normalized Linux sysfs inventory records into the common partition catalog format. It consumes an injected inventory source and a separate verified-device-identity source. It excludes unnamed whole disks and entries without Android `PARTNAME`, rejects duplicate or malformed names, missing evidence, zero sizes and byte-conversion overflow, and converts sysfs 512-byte sector counts into bytes.
+
+The adapter deliberately reports filesystem type as unknown and sets both mountable and writable to false. The sysfs read-only flag is retained as input evidence but is not treated as proof that a partition is safe to modify. Kernel device names and raw paths are not exported into the catalog. Device identity is never inferred from sysfs names and must be supplied by an independent identity source.
+
+This increment adds the normalized provider boundary and fake-source tests only. A production POSIX sysfs reader, bootloader/device-tree identity verifier, fstab/GPT correlation, dynamic-partition reconciliation, freshness guarantees and privileged probe authentication are still pending. It does not open device nodes or perform block I/O.
