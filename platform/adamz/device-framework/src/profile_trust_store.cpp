@@ -51,9 +51,10 @@ std::vector<std::uint8_t> CanonicalUpdate(const SignedProfileTrustStoreUpdate& u
 ProfileTrustStore::ProfileTrustStore(
     const IEd25519SignatureVerifier& crypto,
     std::vector<std::uint8_t> pinned_root_public_key,
-    IProfileTrustStorePersistence& persistence)
+    IProfileTrustStorePersistence& persistence,
+    IMonotonicSequenceAnchor& sequence_anchor)
     : crypto_(crypto), root_public_key_(std::move(pinned_root_public_key)),
-      persistence_(persistence) {}
+      persistence_(persistence), sequence_anchor_(sequence_anchor) {}
 
 core::Result<ProfileTrustStoreState> ProfileTrustStore::Load() {
     if (root_public_key_.size() != 32) {
@@ -94,6 +95,21 @@ core::Result<ProfileTrustStoreState> ProfileTrustStore::Load() {
     if (!crypto_.Verify(root_public_key_, CanonicalUpdate(authenticated), state.root_signature)) {
         return core::Result<ProfileTrustStoreState>::Failure(
             TrustError("Persisted trust-store root signature verification failed"));
+    }
+    auto anchored = sequence_anchor_.Read();
+    if (!anchored.ok()) return core::Result<ProfileTrustStoreState>::Failure(anchored.error());
+    if (anchored.value() > state.sequence) {
+        return core::Result<ProfileTrustStoreState>::Failure(
+            TrustError("Persisted trust-store snapshot is older than the hardware sequence anchor"));
+    }
+    if (anchored.value() < state.sequence) {
+        // Recover a crash after durable snapshot commit but before anchor advance.
+        auto advanced = sequence_anchor_.Advance(anchored.value(), state.sequence);
+        if (!advanced.ok()) return core::Result<ProfileTrustStoreState>::Failure(advanced.error());
+        if (!advanced.value()) {
+            return core::Result<ProfileTrustStoreState>::Failure(
+                TrustError("Could not reconcile the hardware sequence anchor"));
+        }
     }
     return loaded;
 }
@@ -175,6 +191,12 @@ core::Result<ProfileTrustStoreState> ProfileTrustStore::Apply(
     if (!committed.value()) {
         return core::Result<ProfileTrustStoreState>::Failure(
             TrustError("Concurrent trust-store update; reload and retry"));
+    }
+    auto anchored = sequence_anchor_.Advance(current.value().sequence, next.sequence);
+    if (!anchored.ok()) return core::Result<ProfileTrustStoreState>::Failure(anchored.error());
+    if (!anchored.value()) {
+        return core::Result<ProfileTrustStoreState>::Failure(
+            TrustError("Monotonic sequence anchor rejected the trust-store update"));
     }
     return core::Result<ProfileTrustStoreState>::Success(std::move(next));
 }
