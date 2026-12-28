@@ -5,6 +5,7 @@ cc_library_static {
         "src/partition_catalog.cpp",
         "src/partition_discovery.cpp",
         "src/verified_device_discovery.cpp",
+        "src/compatibility_assessment.cpp",
         "src/linux_partition_provider.cpp",
         "src/linux_sysfs_reader.cpp",
         "src/device_tree_identity.cpp",
@@ -338,6 +339,20 @@ cc_test {
 cc_test {
     name: "adamz_verified_device_discovery_recovery_tests",
     srcs: ["tests/verified_device_discovery_tests.cpp"],
+    static_libs: ["libadamz_liblp_metadata"],
+    include_dirs: [
+        "platform/adamz/core/include",
+        "platform/adamz/recovery-bridge/include",
+    ],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_compatibility_assessment_recovery_tests",
+    srcs: ["tests/compatibility_assessment_tests.cpp"],
     static_libs: ["libadamz_liblp_metadata"],
     include_dirs: [
         "platform/adamz/core/include",
