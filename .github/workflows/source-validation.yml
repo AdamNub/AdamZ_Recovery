@@ -7,6 +7,8 @@ on:
       - "platform/adamz/**"
       - "manifests/**"
       - "scripts/**"
+      - "ui/adamz/**"
+      - "docs/**"
       - ".github/workflows/**"
   pull_request:
     paths:
