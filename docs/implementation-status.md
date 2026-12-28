@@ -34,3 +34,5 @@ Gate 1: source foundations. Core implementation and initial cross-module contrac
 The liblp decoder fuzz harness is an opt-in Clang/libFuzzer target. It uses a deterministic fake digest provider to explore structural parsing and bounds; it is not cryptographic conformance testing. No fuzz run or sanitizer result is claimed.
 
 No device-specific porting is authorized by this tracker. A device port begins only after the universal platform release candidate gate passes.
+
+| Signed profile payload AZPF v2 | Specified | Decoder supports v1 identity-only and v2 signed boot-control region descriptors; exact 32-byte region and decimal offset validated | Decoder tests added; execution pending | Pending |
