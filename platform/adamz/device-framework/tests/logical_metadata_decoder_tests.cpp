@@ -67,5 +67,8 @@ int main(){
  assert(!decoder.Decode(bytes,"hw",9,1,"fixture:super",sha).ok());
  auto bad_table=bytes;bad_table[8192+128+52+8]=2;bad_table[12288+128+52+8]=2;
  assert(!decoder.Decode(bad_table,"hw",9,0,"fixture:super",sha).ok());
+ auto divergent_backup=bytes;
+ Name(divergent_backup,12288+128,"vendor");
+ assert(!decoder.Decode(divergent_backup,"hw",9,0,"fixture:super",sha).ok());
  return 0;
 }
