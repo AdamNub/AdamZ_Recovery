@@ -1,0 +1,51 @@
+#include "adamz/ui/twrp_glass_panel_factory.h"
+
+#include "adamz/ui/glass_renderer.h"
+#include "adamz/ui/minui_glass_canvas.h"
+#include "objects.hpp"
+
+#include <memory>
+
+namespace {
+using rapidxml::xml_node;
+
+adamz::ui::GlassColor ToGlassColor(const COLOR& color) {
+    return {color.red, color.green, color.blue, color.alpha};
+}
+
+class TwrpGlassPanel final : public GUIObject, public RenderObject {
+public:
+    explicit TwrpGlassPanel(xml_node<>* node)
+        : GUIObject(node), canvas_(adamz::ui::CreateMinuiGlassCanvas()) {
+        LoadPlacement(FindNode(node, "placement"), &mRenderX, &mRenderY,
+                      &mRenderW, &mRenderH);
+        style_.tint = ToGlassColor(LoadAttrColor(node, "tint", COLOR(25, 32, 49, 176)));
+        style_.border = ToGlassColor(LoadAttrColor(node, "border", COLOR(160, 184, 255, 112)));
+        style_.highlight = ToGlassColor(LoadAttrColor(node, "highlight", COLOR(255, 255, 255, 76)));
+        style_.shadow = ToGlassColor(LoadAttrColor(node, "shadow", COLOR(0, 0, 0, 72)));
+        style_.corner_radius = static_cast<float>(LoadAttrInt(node, "radius", 18));
+        style_.blur_radius = static_cast<float>(LoadAttrInt(node, "blur", 12));
+        const int border = LoadAttrInt(node, "border_width", 1);
+        style_.border_width = border < 0 ? 9U : static_cast<unsigned>(border);
+        style_.reduce_motion = LoadAttrInt(node, "reduce_motion", 0) != 0;
+    }
+
+    int Render() override {
+        if (!isConditionTrue()) return 0;
+        if (!canvas_) return -1;
+        const auto result = renderer_.DrawSurface(
+            *canvas_, {mRenderX, mRenderY, mRenderW, mRenderH}, style_);
+        return result == adamz::ui::GlassRenderResult::kInvalid ? -1 : 0;
+    }
+
+private:
+    adamz::ui::GlassComponentRenderer renderer_;
+    adamz::ui::GlassSurfaceStyle style_;
+    std::unique_ptr<adamz::ui::IGlassCanvas> canvas_;
+};
+}  // namespace
+
+TwrpGlassPanelHandles CreateTwrpGlassPanel(rapidxml::xml_node<>* node) {
+    auto* panel = new TwrpGlassPanel(node);
+    return {panel, panel};
+}
