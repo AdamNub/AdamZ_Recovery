@@ -43,7 +43,7 @@ core::Result<VerifiedDeviceDiscovery> VerifiedDeviceDiscoveryService::Discover()
 
     // Re-read the catalog before publishing. If another refresh replaced it
     // while mapping/topology probes ran, this result is stale and must fail.
-    auto current = partitions_.Refresh();
+    auto current = partitions_.Snapshot();
     if (!current.ok()) {
         return core::Result<VerifiedDeviceDiscovery>::Failure(current.error());
     }
