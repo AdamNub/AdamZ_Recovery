@@ -11,6 +11,7 @@ add_library(adamz_core
     ../workflows/src/recovery_workflow.cpp
     ../ui-framework/src/glass_renderer.cpp
     ../ui-framework/src/navigation.cpp
+    ../ui-framework/src/workflow_screens.cpp
     ../ui-framework/src/dashboard.cpp
     ../security/src/authorization.cpp
     ../security/src/audit_log.cpp
@@ -94,6 +95,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_posix_theme_profile_store_tests ../customization/tests/posix_theme_profile_store_tests.cpp)
     target_link_libraries(adamz_posix_theme_profile_store_tests PRIVATE adamz_core)
     add_test(NAME adamz_posix_theme_profile_store_tests COMMAND adamz_posix_theme_profile_store_tests)
+
+    add_executable(adamz_workflow_screens_tests ../ui-framework/tests/workflow_screens_tests.cpp)
+    target_link_libraries(adamz_workflow_screens_tests PRIVATE adamz_core)
+    add_test(NAME adamz_workflow_screens_tests COMMAND adamz_workflow_screens_tests)
 
     add_executable(adamz_glass_renderer_tests ../ui-framework/tests/glass_renderer_tests.cpp)
     target_link_libraries(adamz_glass_renderer_tests PRIVATE adamz_core)
