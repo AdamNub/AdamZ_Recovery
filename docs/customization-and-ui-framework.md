@@ -6,7 +6,7 @@ tokens, bounded spacing/typography/radius/motion metrics, WCAG contrast checks (
 text, 7:1 high-contrast text, 3:1 accent/background), and reduced-motion validation requiring
 zero motion scale. An injected atomic profile-store contract supports validated save/restore. `PosixThemeProfileStore` provides versioned, bounded, mode-0600 storage with no-follow reads and atomic replacement. The pinned TWRP appearance page separately persists its active palette tokens, high-contrast mode and reduced-motion preference through TWRP DataManager variables; the POSIX store is not yet wired to a product-selected settings path. Invalid profiles never replace the active theme.
 
-Theme import/export, live preview and per-component GPU blur/refraction are not included yet. The pinned TWRP minui renderer supports rounded translucent surfaces, layered shadows, borders and specular highlights.
+Theme import/export, live preview and per-component GPU blur/refraction are not included yet. The pinned TWRP minui renderer supports rounded translucent surfaces, shared per-frame software backdrop blur, layered shadows, borders and specular highlights.
 
 ## UI framework and dashboard
 The UI model provides a configurable three-to-five-item floating-dock model, validated navigation IDs, a bounded destination count, capability-filtered
