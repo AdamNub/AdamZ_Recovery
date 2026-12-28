@@ -3,6 +3,15 @@
 
 #include "adamz/core/capability_registry.h"
 #include "adamz/core/operation_state_machine.h"
+#include "adamz/recovery/bridge.h"
+#include "adamz/security/policy.h"
+#include "adamz/storage/storage.h"
+#include "adamz/backup/backup.h"
+#include "adamz/update/update.h"
+#include "adamz/network/provider.h"
+#include "adamz/plugins/plugin_manifest.h"
+#include "adamz/remote/session.h"
+#include "adamz/device/profile.h"
 
 using adamz::core::Capability;
 using adamz::core::CapabilityRegistry;
