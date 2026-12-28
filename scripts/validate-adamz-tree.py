@@ -55,11 +55,11 @@ def verify_commit(url: str, revision: str, label: str, patches: list[Path] | Non
                     fail("Adamz TWRP theme is missing glass surfaces")
                 variables = {node.get("name"): node for node in ui_theme.iter("variable")}
                 for name in ("background_color", "accent_color", "tw_adamz_mode",
-                             "tw_adamz_reduce_motion"):
+                             "tw_adamz_reduce_motion", "tw_adamz_high_contrast"):
                     if name not in variables:
                         fail(f"Adamz TWRP theme is missing persistent variable {name}")
                 for name in ("background_color", "accent_color", "tw_adamz_mode",
-                             "tw_adamz_reduce_motion"):
+                             "tw_adamz_reduce_motion", "tw_adamz_high_contrast"):
                     if variables[name].get("persist") != "1":
                         fail(f"Adamz TWRP theme variable {name} is not persistent")
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, ET.ParseError) as exc:
