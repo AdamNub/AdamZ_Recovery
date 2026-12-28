@@ -18,7 +18,7 @@ class DashboardPresenter{
 public:
  explicit DashboardPresenter(IUiActionDispatcher& dispatcher);
  std::vector<DashboardTile> Build(const DashboardSnapshot&,const std::vector<QuickAction>&)const;
- bool Invoke(const DashboardSnapshot&,const QuickAction&,bool user_confirmed,IUiActionDispatcher&)const;
+ bool Invoke(const DashboardSnapshot&,const QuickAction&,bool user_confirmed)const;
 private:IUiActionDispatcher& dispatcher_;
 };
 }
