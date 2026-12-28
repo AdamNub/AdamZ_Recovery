@@ -9,6 +9,7 @@ add_library(adamz_core
     src/operation_state_machine.cpp
     src/operation_coordinator.cpp
     src/operation_monitor.cpp
+    src/operation_journal.cpp
 )
 target_include_directories(adamz_core PUBLIC
     include
@@ -30,4 +31,11 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_core_tests tests/core_tests.cpp)
     target_link_libraries(adamz_core_tests PRIVATE adamz_core)
     add_test(NAME adamz_core_tests COMMAND adamz_core_tests)
+
+    add_executable(adamz_operation_journal_tests
+        tests/operation_journal_tests.cpp
+    )
+    target_link_libraries(adamz_operation_journal_tests PRIVATE adamz_core)
+    add_test(NAME adamz_operation_journal_tests
+        COMMAND adamz_operation_journal_tests)
 endif()
