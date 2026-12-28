@@ -47,6 +47,18 @@ Initialize a clean workspace by running:
 
 See the manifest documentation for prerequisites, pinned revisions, and current limitations.
 
+## Master platform architecture
+
+The universal platform architecture baseline is documented in:
+
+- [Master source architecture](docs/master-source-architecture.md)
+- [Repository catalog and ownership](docs/repository-catalog.md)
+- [Module API contracts](docs/module-api-contracts.md)
+- [Dependency and trust graph](docs/dependency-and-trust-graph.md)
+- [Platform implementation roadmap](docs/platform-implementation-roadmap.md)
+
+These documents complete the platform-level architecture specification. They are not implementation evidence: source modules, repositories, tests, and a bootable image remain future engineering work. Device-specific porting remains deferred until the universal platform gates are passed.
+
 ## Scope boundary
 
 Adamz Recovery is a recovery environment, not a replacement Android operating system. Full Android compilation belongs on a connected PC or build server, not on the recovery device itself.
