@@ -1,17 +1,15 @@
 #pragma once
 
-#include <string>
+#include <optional>
 #include <vector>
 
+#include "adamz/device/boot_control_metadata.h"
 #include "adamz/device/partition_discovery.h"
 #include "adamz/device/current_catalog_block_device_resolver.h"
 #include "adamz/device/slot_topology.h"
 
 namespace adamz::device {
 
-// Supplies raw topology observations for one exact catalog generation.
-// The source is not trusted merely because it implements this interface;
-// SlotTopologyVerifier independently checks its claims against the catalog.
 class ISlotTopologyEvidenceSource {
 public:
     virtual ~ISlotTopologyEvidenceSource() = default;
@@ -23,19 +21,20 @@ struct VerifiedDeviceDiscovery {
     PartitionCatalogSnapshot catalog;
     std::vector<VerifiedPartitionMapping> mappings;
     VerifiedSlotTopology topology;
+    // Present only when a verified A/B-like topology has matching, parsed
+    // boot-control metadata. Non-A/B devices legitimately leave it empty.
+    std::optional<VerifiedBootControlMetadata> boot_control;
 };
 
-// Coordinates read-only identity/partition discovery, live block mapping,
-// and slot-topology validation into one generation-bound result. Any stage
-// failure returns no session result; callers must not reuse an older result
-// as if it described the current device.
 class VerifiedDeviceDiscoveryService final {
 public:
     VerifiedDeviceDiscoveryService(
         PartitionDiscoveryService& partitions,
         IPartitionMappingEvidenceSource& mappings,
-        ISlotTopologyEvidenceSource& topology)
-        : partitions_(partitions), mappings_(mappings), topology_(topology) {}
+        ISlotTopologyEvidenceSource& topology,
+        IBootControlMetadataSource* boot_control_source = nullptr)
+        : partitions_(partitions), mappings_(mappings), topology_(topology),
+          boot_control_source_(boot_control_source) {}
 
     core::Result<VerifiedDeviceDiscovery> Discover();
 
@@ -43,8 +42,10 @@ private:
     PartitionDiscoveryService& partitions_;
     IPartitionMappingEvidenceSource& mappings_;
     ISlotTopologyEvidenceSource& topology_;
+    IBootControlMetadataSource* boot_control_source_;
     PartitionMappingVerifier mapping_verifier_;
     SlotTopologyVerifier topology_verifier_;
+    BootControlMetadataDiscovery boot_control_discovery_;
 };
 
 }  // namespace adamz::device
