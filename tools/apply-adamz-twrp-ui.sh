@@ -10,7 +10,7 @@ PATCHES=(
 )
 EXPECTED="5c3d206a5eeb3d446bcda8248a405a4b278bab5c"
 
-if [[ ! -d "$RECOVERY/.git" ]]; then
+if [[ ! -e "$RECOVERY/.git" ]]; then
     echo "ERROR: bootable/recovery is not a Git checkout: $RECOVERY" >&2
     exit 1
 fi
