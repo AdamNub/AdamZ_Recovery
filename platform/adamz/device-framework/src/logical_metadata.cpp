@@ -159,12 +159,16 @@ core::Result<VerifiedLogicalMetadata> LogicalMetadataValidator::Validate(
             return core::Result<VerifiedLogicalMetadata>::Failure(
                 Denied("Logical partitions exceed their group's declared maximum size."));
         }
+        if (partition_bytes > std::numeric_limits<std::uint64_t>::max() - used) {
+            return core::Result<VerifiedLogicalMetadata>::Failure(
+                Invalid("Group usage accounting overflows."));
+        }
         used += partition_bytes;
     }
 
     return core::Result<VerifiedLogicalMetadata>::Success(VerifiedLogicalMetadata{
         catalog.generation, model.metadata_slot, model.block_devices, model.groups,
-        model.partitions, model.source_evidence_reference});
+        model.partitions, model.source_evidence_reference, model.virtual_ab_device, model.overlays_active});
 }
 
 }  // namespace adamz::device
