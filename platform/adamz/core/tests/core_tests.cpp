@@ -26,7 +26,7 @@ using adamz::core::OperationStateMachine;
 class MockReadinessGate final : public adamz::core::IOperationReadinessGate {
 public:
     adamz::core::OperationReadiness Check(
-        const adamz::core::OperationRequest&) override {
+        const adamz::core::OperationRequest& request) override {
         ++checks;
         const bool safe = allowed && hardware_id == "fixture-hw-01" &&
             request.risk == adamz::security::RiskLevel::kReadOnly &&
