@@ -17,6 +17,7 @@ add_library(adamz_core
     ../device-framework/src/partition_catalog.cpp
     ../device-framework/src/partition_mapping.cpp
     ../device-framework/src/partition_safety_guard.cpp
+    ../device-framework/src/slot_topology.cpp
 )
 target_include_directories(adamz_core PUBLIC
     include
@@ -87,6 +88,13 @@ if(ADAMZ_BUILD_TESTS)
     target_link_libraries(adamz_partition_safety_guard_tests PRIVATE adamz_core)
     add_test(NAME adamz_partition_safety_guard_tests
         COMMAND adamz_partition_safety_guard_tests)
+
+    add_executable(adamz_slot_topology_tests
+        ../device-framework/tests/slot_topology_tests.cpp
+    )
+    target_link_libraries(adamz_slot_topology_tests PRIVATE adamz_core)
+    add_test(NAME adamz_slot_topology_tests
+        COMMAND adamz_slot_topology_tests)
 
     add_executable(adamz_storage_registry_tests
         ../storage/tests/provider_registry_tests.cpp
