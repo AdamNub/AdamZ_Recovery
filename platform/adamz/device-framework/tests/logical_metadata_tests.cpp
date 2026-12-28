@@ -15,11 +15,11 @@ int main() {
     model.hardware_id = "hw-1";
     model.catalog_generation = 4;
     model.metadata_slot = 0;
-    model.geometry = {4096, 2, 512, 4096, 12288};
+    model.geometry = {4096, 1, 512, 8192, 12288};
     model.block_devices = {{"super", 1024 * 1024, 0}};
     model.groups = {{"default", 16384}};
     model.partitions = {
-        {"system", "default", 0, {{0, 8, "super", 16}}},
+        {"system", "default", 0, {{0, 8, device::LogicalExtentTarget::kLinear, "super", 16}}},
         {"vendor", "default", 0, {{0, 4, "super", 32}}}};
     model.source_evidence_reference = "liblp:decoded:1";
 
@@ -63,7 +63,7 @@ int main() {
     assert(!validator.Validate(catalog, size_mismatch).ok());
 
     auto uncatalogued = model;
-    uncatalogued.partitions.push_back({"product", "default", 0, {{0, 1, "super", 40}}});
+    uncatalogued.partitions.push_back({"product", "default", 0, {{0, 1, device::LogicalExtentTarget::kLinear, "super", 40}}});
     assert(!validator.Validate(catalog, uncatalogued).ok());
     return 0;
 }
