@@ -24,5 +24,8 @@ int main(){
  Check(p.Invoke(s,a[1],true)&&d.calls==2,"confirmed action only submits Core request");
  Check(!p.Invoke(s,a[2],true),"unavailable capability cannot dispatch");
  Check(p.Build(s,std::vector<QuickAction>(13,a[0])).empty(),"oversized dashboard rejected");
+ auto duplicates=p.Build(s,{a[0],a[0]});Check(duplicates.size()==1,"duplicate dashboard action ids collapsed");
+ auto unknown_risk=a[0];unknown_risk.risk=static_cast<ActionRisk>(99);
+ Check(!p.Invoke(s,unknown_risk,true)&&d.calls==2,"unknown action risk rejected");
  std::cout<<"All UI framework tests passed\n";
 }
