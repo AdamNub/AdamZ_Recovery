@@ -1,6 +1,5 @@
 #include <cassert>
 #include <fstream>
-#include <iostream>
 #include <string>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -44,14 +43,14 @@ int main() {
     // Physical disk with a kernel-style symlink to its partition directory.
     MakeDirectory(root + "/sda");
     MakeDirectory(root + "/sda/holders");  // Must not be mistaken for a partition.
-    const std::string partition_target = root + "/partition-sda1";
+    const std::string partition_target = root + "-partition-sda1";
     MakeDirectory(partition_target);
     WriteBlockAttributes(root + "/sda", "8:0", "16",
                          "MAJOR=8\nMINOR=0\nDEVNAME=sda\n");
     WriteBlockAttributes(partition_target, "8:1", "8",
                          "MAJOR=8\nMINOR=1\nDEVNAME=sda1\nPARTNAME=vendor_a\n");
     WriteFile(partition_target + "/partition", "1\n");
-    assert(symlink((root + "/partition-sda1").c_str(),
+    assert(symlink(partition_target.c_str(),
                    (root + "/sda/sda1").c_str()) == 0);
 
     adamz::device::PartitionCatalog catalog;
@@ -68,13 +67,6 @@ int main() {
 
     adamz::device::PosixLinuxBlockMappingProbe probe(root);
     auto raw = probe.ReadMappings(snapshot.value());
-    if (!raw.ok()) {
-        std::cerr << "ReadMappings failed: " << raw.error().message << "\\n";
-    } else {
-        std::cerr << "ReadMappings returned " << raw.value().size() << " mappings";
-        for (const auto& item : raw.value()) std::cerr << " [" << item.logical_name << "]";
-        std::cerr << "\\n";
-    }
     assert(raw.ok() && raw.value().size() == 2);
 
     adamz::device::PartitionMappingVerifier verifier;
@@ -108,11 +100,11 @@ int main() {
     assert(!probe.ResolveVerifiedMapping(verified.value()[0]).ok());
 
     unlink((root + "/sda/sda1").c_str());
-    unlink((root + "/partition-sda1/dev").c_str());
-    unlink((root + "/partition-sda1/size").c_str());
-    unlink((root + "/partition-sda1/uevent").c_str());
-    unlink((root + "/partition-sda1/partition").c_str());
-    rmdir((root + "/partition-sda1").c_str());
+    unlink((partition_target + "/dev").c_str());
+    unlink((partition_target + "/size").c_str());
+    unlink((partition_target + "/uevent").c_str());
+    unlink((partition_target + "/partition").c_str());
+    rmdir(partition_target.c_str());
     unlink((root + "/dm-0/dev").c_str());
     unlink((root + "/dm-0/size").c_str());
     unlink((root + "/dm-0/uevent").c_str());
