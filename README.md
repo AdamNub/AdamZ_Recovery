@@ -30,6 +30,7 @@ The architecture baseline is documented and the project has entered source-found
 - [Build pipeline](docs/build-pipeline.md)
 - [Validation gates](docs/validation-gates.md)
 - [Test strategy](docs/test-strategy.md)
+- [Source validation and CI](docs/source-validation.md)
 - [Release process](docs/release-process.md)
 
 ## Source workspace
