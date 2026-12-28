@@ -48,21 +48,41 @@ def verify_commit(url: str, revision: str, label: str, patches: list[Path] | Non
                         check=True, timeout=30,
                     )
                 portrait = ET.parse(Path(temp) / "gui/theme/common/portrait.xml").getroot()
-                ui_theme = ET.parse(Path(temp) / "gui/theme/portrait_hdpi/ui.xml").getroot()
                 pages = {node.get("name") for node in portrait.iter("page")}
                 if not {"main2", "adamz_appearance"}.issubset(pages):
                     fail("Adamz TWRP theme is missing its dashboard or appearance page")
                 if sum(1 for _ in portrait.iter("glass")) < 10:
                     fail("Adamz TWRP theme is missing glass surfaces")
-                variables = {node.get("name"): node for node in ui_theme.iter("variable")}
-                for name in ("background_color", "accent_color", "tw_adamz_mode",
-                             "tw_adamz_reduce_motion", "tw_adamz_high_contrast"):
-                    if name not in variables:
-                        fail(f"Adamz TWRP theme is missing persistent variable {name}")
-                for name in ("background_color", "accent_color", "tw_adamz_mode",
-                             "tw_adamz_reduce_motion", "tw_adamz_high_contrast"):
-                    if variables[name].get("persist") != "1":
-                        fail(f"Adamz TWRP theme variable {name} is not persistent")
+                color_variables = (
+                    "background_color", "accent_color", "accent_color_semitransparent",
+                    "text_color", "text_button_color", "text_success_color", "text_fail_color",
+                    "highlight_color", "caps_highlight_color", "warning", "error", "highlight",
+                    "fileselector_linecolor", "fileselector_highlight_color",
+                    "tw_adamz_mode", "tw_adamz_reduce_motion", "tw_adamz_high_contrast",
+                )
+                layout_variables = (
+                    "adamz_header_y", "adamz_header_height", "adamz_card_width",
+                    "adamz_card_height", "adamz_row2a_y", "adamz_row8_y",
+                    "adamz_row13a_y", "adamz_row19_y", "adamz_dock_y",
+                    "adamz_dock_height", "adamz_dock_button_width",
+                    "adamz_dock_button_height", "adamz_dock1_x", "adamz_dock2_x",
+                    "adamz_dock3_x", "adamz_dock4_x", "adamz_corner_radius",
+                    "adamz_blur_radius",
+                )
+                for variant, expected_width, expected_dock_y in (
+                    ("portrait_hdpi", "468", "1568"),
+                    ("portrait_mdpi", "210", "640"),
+                ):
+                    ui_theme = ET.parse(Path(temp) / f"gui/theme/{variant}/ui.xml").getroot()
+                    variables = {node.get("name"): node for node in ui_theme.iter("variable")}
+                    for name in color_variables + layout_variables:
+                        if name not in variables:
+                            fail(f"Adamz {variant} is missing variable {name}")
+                        if variables[name].get("persist") != "1":
+                            fail(f"Adamz {variant} variable {name} is not persistent")
+                    if variables["adamz_card_width"].get("value") != expected_width or \
+                       variables["adamz_dock_y"].get("value") != expected_dock_y:
+                        fail(f"Adamz {variant} responsive layout metrics are incorrect")
 
                 compiler = shutil.which("clang++") or shutil.which("c++")
                 if compiler:
