@@ -13,6 +13,7 @@ cc_library_static {
         "storage/src/file_engine.cpp",
         "storage/src/mount_monitor.cpp",
         "storage/src/filesystem_provider.cpp",
+        "storage/src/filesystem_management_service.cpp",
         "device-framework/src/partition_catalog.cpp",
         "device-framework/src/partition_discovery.cpp",
         "device-framework/src/verified_device_discovery.cpp",
