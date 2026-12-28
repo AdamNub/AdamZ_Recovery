@@ -38,9 +38,9 @@ The validator consumes decoded fields only. It does not discover devices, open b
 
 ## liblp binary decoder 0.1
 
-`LogicalMetadataDecoder` is a bounded binary reader for Android liblp major version 10, minor versions 0–2. It validates geometry/header/table SHA-256 checksums, descriptor bounds and coverage, version-specific attributes, block-device/group/partition tables, linear and zero extents, slot suffix flags, physical bounds and overlap, and the reserved metadata region. It tries the selected slot's primary metadata copy first and falls back to its backup copy if the primary is invalid. It also falls back to the backup geometry copy when the primary geometry is invalid; two valid but conflicting geometry copies are rejected.
+`LogicalMetadataDecoder` is a bounded binary reader for Android liblp major version 10, minor versions 0–2. It validates geometry/header/table SHA-256 checksums, descriptor bounds and coverage, version-specific attributes, block-device/group/partition tables, linear and zero extents, slot suffix flags, physical bounds and overlap, and the reserved metadata region. It parses both selected-slot metadata copies when present: if both validate, their normalized contents must agree; if only one validates, that copy is used. It also falls back to the backup metadata copy if the primary is invalid. It also falls back to the backup geometry copy when the primary geometry is invalid; two valid but conflicting geometry copies are rejected.
 
-The parser currently applies a 16 MiB metadata-copy cap and bounded table-count limits. It does not yet support every possible liblp extension, compare independently parsed primary and backup metadata when both are valid, probe physical block-device identity, or handle metadata writes. It requires an in-memory image supplied by a trusted caller.
+The parser currently applies a 16 MiB metadata-copy cap and bounded table-count limits. It does not yet support every possible liblp extension, probe physical block-device identity, or handle metadata writes. It requires an in-memory image supplied by a trusted caller.
 
 ## SHA-256 adapter status
 
