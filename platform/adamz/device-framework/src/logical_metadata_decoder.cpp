@@ -194,7 +194,7 @@ core::Result<LogicalMetadataModel> LogicalMetadataDecoder::Decode(
  }
  if(std::find(extent_claimed.begin(),extent_claimed.end(),false)!=extent_claimed.end())
   return core::Result<LogicalMetadataModel>::Failure(Bad("Metadata contains unreferenced extents."));
- const std::uint64_t metadata_region_bytes=2*kMetadataStart+2*std::uint64_t(a.size)*a.slots;
+ const std::uint64_t metadata_region_bytes=kMetadataStart+2*std::uint64_t(a.size)*a.slots;
  const auto& super_device=out.block_devices.front();
  if(super_device.first_logical_sector>super_device.size_bytes/kSector ||
     super_device.first_logical_sector*kSector<metadata_region_bytes)
