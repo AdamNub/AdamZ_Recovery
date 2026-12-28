@@ -16,6 +16,7 @@ cc_library_static {
         "storage/src/filesystem_management_service.cpp",
         "backup/src/backup_preflight.cpp",
         "install/src/install_preflight.cpp",
+        "update/src/update_preflight.cpp",
         "device-framework/src/partition_catalog.cpp",
         "device-framework/src/partition_discovery.cpp",
         "device-framework/src/verified_device_discovery.cpp",
@@ -259,6 +260,19 @@ cc_test {
     local_include_dirs: [
         "core/include", "recovery-bridge/include", "install/include",
         "device-framework/include",
+    ],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_update_preflight_tests",
+    srcs: ["update/tests/update_preflight_tests.cpp"],
+    local_include_dirs: [
+        "core/include", "update/include",
     ],
     static_libs: ["libadamz_core"],
     recovery: true,
