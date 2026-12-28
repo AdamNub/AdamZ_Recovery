@@ -15,6 +15,7 @@ add_library(adamz_core
     ../storage/src/file_engine.cpp
     ../storage/src/mount_monitor.cpp
     ../storage/src/filesystem_provider.cpp
+    ../storage/src/filesystem_management_service.cpp
     ../device-framework/src/partition_catalog.cpp
     ../device-framework/src/partition_discovery.cpp
     ../device-framework/src/verified_device_discovery.cpp
@@ -81,6 +82,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_filesystem_provider_tests ../storage/tests/filesystem_provider_tests.cpp)
     target_link_libraries(adamz_filesystem_provider_tests PRIVATE adamz_core)
     add_test(NAME adamz_filesystem_provider_tests COMMAND adamz_filesystem_provider_tests)
+
+    add_executable(adamz_filesystem_management_service_tests ../storage/tests/filesystem_management_service_tests.cpp)
+    target_link_libraries(adamz_filesystem_management_service_tests PRIVATE adamz_core)
+    add_test(NAME adamz_filesystem_management_service_tests COMMAND adamz_filesystem_management_service_tests)
 
     add_executable(adamz_partition_catalog_tests ../device-framework/tests/partition_catalog_tests.cpp)
     target_link_libraries(adamz_partition_catalog_tests PRIVATE adamz_core)
