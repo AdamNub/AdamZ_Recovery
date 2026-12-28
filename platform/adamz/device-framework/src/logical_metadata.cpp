@@ -4,6 +4,7 @@
 #include <cctype>
 #include <limits>
 #include <set>
+#include <map>
 
 namespace adamz::device {
 namespace {
@@ -89,6 +90,7 @@ core::Result<VerifiedLogicalMetadata> LogicalMetadataValidator::Validate(
     }
 
     std::set<std::string> partition_names;
+    std::map<std::string, std::uint64_t> group_usage;
     std::set<std::string> catalog_names;
     for (const auto& p : catalog.partitions) catalog_names.insert(p.logical_name);
     for (const auto& partition : model.partitions) {
@@ -130,6 +132,19 @@ core::Result<VerifiedLogicalMetadata> LogicalMetadataValidator::Validate(
             return core::Result<VerifiedLogicalMetadata>::Failure(
                 Denied("Logical extent size does not match the catalog partition size."));
         }
+        const std::uint64_t partition_bytes = logical_end * g.logical_block_size;
+        auto& used = group_usage[partition.group_name];
+        const auto group = std::find_if(model.groups.begin(), model.groups.end(),
+            [&](const LogicalMetadataGroup& item) {
+                return item.name == partition.group_name;
+            });
+        if (group == model.groups.end() ||
+            partition_bytes > group->maximum_size_bytes -
+                (used > group->maximum_size_bytes ? group->maximum_size_bytes : used)) {
+            return core::Result<VerifiedLogicalMetadata>::Failure(
+                Denied("Logical partitions exceed their group's declared maximum size."));
+        }
+        used += partition_bytes;
     }
 
     return core::Result<VerifiedLogicalMetadata>::Success(VerifiedLogicalMetadata{
