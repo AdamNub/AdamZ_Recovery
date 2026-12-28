@@ -41,8 +41,25 @@ core::Result<VerifiedDeviceDiscovery> VerifiedDeviceDiscoveryService::Discover()
             verified_topology.error());
     }
 
-    // Re-read the catalog before publishing. If another refresh replaced it
-    // while mapping/topology probes ran, this result is stale and must fail.
+    std::optional<VerifiedBootControlMetadata> verified_boot_control;
+    if (verified_topology.value().scheme != SlotScheme::kNonA) {
+        if (boot_control_source_ == nullptr) {
+            return core::Result<VerifiedDeviceDiscovery>::Failure({
+                core::ErrorCode::kPreconditionFailed,
+                "A/B-like devices require an authenticated boot-control metadata source.",
+                "verified-device-discovery", false, false});
+        }
+        auto boot_control = boot_control_discovery_.Discover(
+            catalog.value(), verified_topology.value(), *boot_control_source_);
+        if (!boot_control.ok()) {
+            return core::Result<VerifiedDeviceDiscovery>::Failure(
+                boot_control.error());
+        }
+        verified_boot_control = std::move(boot_control.value());
+    }
+
+    // Re-read without mutating the catalog. Any concurrent refresh invalidates
+    // all evidence collected for the previous generation.
     auto current = partitions_.Snapshot();
     if (!current.ok()) {
         return core::Result<VerifiedDeviceDiscovery>::Failure(current.error());
@@ -58,7 +75,8 @@ core::Result<VerifiedDeviceDiscovery> VerifiedDeviceDiscoveryService::Discover()
     return core::Result<VerifiedDeviceDiscovery>::Success({
         std::move(catalog.value()),
         std::move(verified_mappings.value()),
-        std::move(verified_topology.value())});
+        std::move(verified_topology.value()),
+        std::move(verified_boot_control)});
 }
 
 }  // namespace adamz::device
