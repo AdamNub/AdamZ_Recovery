@@ -52,21 +52,51 @@ core::Result<VerifiedSlotTopology> SlotTopologyVerifier::Verify(
                 Invalid("Non-A/B topology cannot declare slots or Virtual A/B metadata."));
         }
     } else {
-        if (evidence.active_slot != "a" && evidence.active_slot != "b") {
+        std::vector<std::string> slots = evidence.available_slots;
+        if (slots.empty()) slots = {"a", "b"};
+        if (slots.size() < 2 || slots.size() > 4) {
             return core::Result<VerifiedSlotTopology>::Failure(
-                Invalid("A/B topology requires an unambiguous active slot."));
+                Invalid("Slot topology must declare between two and four slots."));
         }
-        if (evidence.scheme == SlotScheme::kAb && evidence.virtual_ab_metadata_present) {
+        std::set<std::string> unique_slots;
+        for (const auto& slot : slots) {
+            if (slot.size() != 1 || slot[0] < 'a' || slot[0] > 'd' ||
+                !unique_slots.insert(slot).second) {
+                return core::Result<VerifiedSlotTopology>::Failure(
+                    Invalid("Slot suffix list is malformed or contains duplicates."));
+            }
+        }
+        if (*unique_slots.begin() != "a" ||
+            *unique_slots.rbegin() != std::string(1, static_cast<char>('a' + slots.size() - 1))) {
             return core::Result<VerifiedSlotTopology>::Failure(
-                Invalid("Virtual A/B metadata requires the Virtual A/B scheme."));
+                Invalid("Slot suffixes must be contiguous from a."));
+        }
+        if (evidence.active_slot.size() != 1 ||
+            unique_slots.count(evidence.active_slot) == 0) {
+            return core::Result<VerifiedSlotTopology>::Failure(
+                Invalid("Active slot must be one of the explicitly declared slots."));
+        }
+        if (evidence.scheme == SlotScheme::kAb &&
+            (slots.size() != 2 || evidence.virtual_ab_metadata_present)) {
+            return core::Result<VerifiedSlotTopology>::Failure(
+                Invalid("Classic A/B requires exactly two slots and no Virtual A/B metadata."));
         }
         if (evidence.scheme == SlotScheme::kVirtualAb &&
-            !evidence.virtual_ab_metadata_present) {
+            (slots.size() != 2 || !evidence.virtual_ab_metadata_present)) {
             return core::Result<VerifiedSlotTopology>::Failure(
-                Invalid("Virtual A/B scheme requires metadata presence evidence."));
+                Invalid("Virtual A/B requires exactly two slots and metadata presence evidence."));
+        }
+        if (evidence.scheme == SlotScheme::kMultiSlot &&
+            (slots.size() < 3 || evidence.virtual_ab_metadata_present)) {
+            return core::Result<VerifiedSlotTopology>::Failure(
+                Invalid("Multi-slot topology requires three or four non-Virtual-A/B slots."));
         }
     }
 
+    std::vector<std::string> available_slots = evidence.available_slots;
+    if (evidence.scheme != SlotScheme::kNonA && available_slots.empty()) {
+        available_slots = {"a", "b"};
+    }
     std::set<std::string> bases;
     for (const auto& base : evidence.slotted_partition_bases) {
         if (!ValidName(base) || base.size() > 123 ||
@@ -75,9 +105,14 @@ core::Result<VerifiedSlotTopology> SlotTopologyVerifier::Verify(
             return core::Result<VerifiedSlotTopology>::Failure(
                 Invalid("Slotted partition base name is invalid or already suffixed."));
         }
-        if (!bases.insert(base).second ||
-            !HasPartition(catalog, base + "_a") ||
-            !HasPartition(catalog, base + "_b")) {
+        bool all_slots_present = true;
+        for (const auto& slot : available_slots) {
+            if (!HasPartition(catalog, base + "_" + slot)) {
+                all_slots_present = false;
+                break;
+            }
+        }
+        if (!bases.insert(base).second || !all_slots_present) {
             return core::Result<VerifiedSlotTopology>::Failure(
                 Denied("Each declared slotted partition must have unique a and b catalog entries."));
         }
@@ -114,7 +149,7 @@ core::Result<VerifiedSlotTopology> SlotTopologyVerifier::Verify(
     return core::Result<VerifiedSlotTopology>::Success(VerifiedSlotTopology{
         evidence.scheme, evidence.active_slot, evidence.virtual_ab_metadata_present,
         evidence.slotted_partition_bases, evidence.groups, catalog.generation,
-        evidence.probe_evidence_reference});
+        evidence.probe_evidence_reference, available_slots});
 }
 
 }  // namespace adamz::device
