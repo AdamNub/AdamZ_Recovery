@@ -4,10 +4,11 @@
 
 class FixtureFilesystem final : public adamz::storage::IFilesystemProvider {
 public:
+    bool accept_mount{true};
     adamz::core::Result<bool> ValidateMount(
         const adamz::storage::MountSnapshot& snapshot) const override {
         return adamz::core::Result<bool>::Success(
-            snapshot.filesystem_type == "ext4" &&
+            accept_mount && snapshot.filesystem_type == "ext4" &&
             !snapshot.location.opaque_location_id.empty());
     }
 };
@@ -42,6 +43,10 @@ int main() {
         "userdata", "fs.ext4.readonly", FilesystemOperation::kReadMetadata).ok());
     assert(service.ValidateReadOnlyOperation(
         "userdata", "fs.ext4.readonly", FilesystemOperation::kReadFile).ok());
+    provider.accept_mount = false;
+    assert(!service.ValidateReadOnlyOperation(
+        "userdata", "fs.ext4.readonly", FilesystemOperation::kList).ok());
+    provider.accept_mount = true;
     assert(!service.ValidateReadOnlyOperation(
         "userdata", "fs.ext4.readonly", FilesystemOperation::kWriteFile).ok());
     assert(!service.ValidateReadOnlyOperation(
