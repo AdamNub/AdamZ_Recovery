@@ -29,7 +29,7 @@ static std::vector<std::uint8_t> Fixture(const adamz::device::ProfileTrustStoreS
 int main(){
  char path[]="/tmp/adamz-trust-XXXXXX"; char* dir=mkdtemp(path); assert(dir);
  assert(chmod(dir,0700)==0); int fd=open(dir,O_RDONLY|O_DIRECTORY|O_CLOEXEC); assert(fd>=0);
- FakeSha sha; adamz::device::ProfileTrustStoreState initial{1,{{"profile-key-1",std::vector<std::uint8_t>(32,0x11),false}},{}};
+ FakeSha sha; adamz::device::ProfileTrustStoreState initial{1,{{"profile-key-1",std::vector<std::uint8_t>(32,0x11),false}},{},std::vector<std::uint8_t>(64,0x42)};
  auto bytes=Fixture(initial,sha); int seed=openat(fd,"profile-trust-v1.bin",O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC,0600); assert(seed>=0);
  assert(write(seed,bytes.data(),bytes.size())==static_cast<ssize_t>(bytes.size())); assert(fsync(seed)==0); close(seed);
  adamz::device::PosixProfileTrustStorePersistence store(fd,sha);
