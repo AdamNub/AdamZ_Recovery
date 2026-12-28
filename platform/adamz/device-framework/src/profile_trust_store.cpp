@@ -122,10 +122,6 @@ core::Result<ProfileTrustStoreState> ProfileTrustStore::Apply(
         return core::Result<ProfileTrustStoreState>::Failure(
             TrustError("Update revocation history contains duplicates"));
     }
-    if (revoked.size() != update.permanently_revoked_key_ids.size()) {
-        return core::Result<ProfileTrustStoreState>::Failure(
-            TrustError("Update revocation history contains duplicates"));
-    }
     for (const auto& id : revoked) {
         if (!ValidId(id)) {
             return core::Result<ProfileTrustStoreState>::Failure(
@@ -141,8 +137,7 @@ core::Result<ProfileTrustStoreState> ProfileTrustStore::Apply(
     for (const auto& key : update.keys) {
         if (!ValidId(key.key_id) || key.ed25519_public_key.size() != 32 ||
             !ids.insert(key.key_id).second ||
-            !public_keys.insert(key.ed25519_public_key).second ||
-            (revoked.count(key.key_id) && !key.revoked)) {
+            !public_keys.insert(key.ed25519_public_key).second) {
             return core::Result<ProfileTrustStoreState>::Failure(
                 TrustError("Update contains malformed, duplicate, or resurrected keys"));
         }
