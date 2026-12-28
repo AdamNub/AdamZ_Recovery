@@ -104,7 +104,7 @@ core::Result<ParsedBootControlMetadata> ParseBootloaderControlV1(
 
     const auto& active = parsed.slots[active_index];
     if (active.priority == 0 || active.verity_corrupted ||
-        active.tries_remaining == 0) {
+        (!active.successful_boot && active.tries_remaining == 0) {
         return core::Result<ParsedBootControlMetadata>::Failure(
             Denied("Bootloader control marks the selected active slot unbootable."));
     }
