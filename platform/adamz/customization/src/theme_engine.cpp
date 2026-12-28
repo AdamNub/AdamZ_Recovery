@@ -60,6 +60,17 @@ ThemeValidation ValidateTheme(const ThemeProfile& p) {
 ThemeEngine::ThemeEngine():current_(DefaultDarkTheme()){}
 ThemeEngine::ThemeEngine(ThemeProfile p):current_(DefaultDarkTheme()){if(ValidateTheme(p).valid)current_=std::move(p);}
 ThemeValidation ThemeEngine::Apply(const ThemeProfile& p){auto r=ValidateTheme(p);if(r.valid)current_=p;return r;}
+ThemeValidation ThemeEngine::ApplyAndPersist(const ThemeProfile& p,IThemeProfileStore& store){
+ auto result=ValidateTheme(p);if(!result.valid)return result;
+ if(!store.Save(p)){result.valid=false;result.errors.push_back("theme profile persistence failed");return result;}
+ current_=p;return result;
+}
+ThemeValidation ThemeEngine::Restore(IThemeProfileStore& store){
+ ThemeProfile restored;
+ if(!store.Load(restored))return {false,{"theme profile could not be loaded"}};
+ auto result=ValidateTheme(restored);if(!result.valid)return result;
+ current_=std::move(restored);return result;
+}
 const ThemeProfile& ThemeEngine::Current()const noexcept{return current_;}
 void ThemeEngine::Reset(){current_=DefaultDarkTheme();}
 }  // namespace adamz::customization
