@@ -23,11 +23,15 @@ struct LogicalMetadataModel {
  LogicalMetadataGeometry geometry; std::vector<LogicalMetadataBlockDevice> block_devices;
  std::vector<LogicalMetadataGroup> groups; std::vector<LogicalMetadataPartition> partitions;
  std::string source_evidence_reference;
+ bool virtual_ab_device{false};
+ bool overlays_active{false};
 };
 struct VerifiedLogicalMetadata {
  std::uint64_t catalog_generation{0}; std::uint32_t metadata_slot{0};
  std::vector<LogicalMetadataBlockDevice> block_devices; std::vector<LogicalMetadataGroup> groups;
  std::vector<LogicalMetadataPartition> partitions; std::string verification_evidence_reference;
+ bool virtual_ab_device{false};
+ bool overlays_active{false};
 };
 class LogicalMetadataValidator {
 public:
