@@ -101,7 +101,8 @@ Result<MonitoredOperation> OperationMonitor::Poll(
     }
 
     const auto percent = static_cast<std::uint32_t>(
-        (p.completed * 100ULL) / p.total);
+        (static_cast<long double>(p.completed) * 100.0L) /
+        static_cast<long double>(p.total));
     const bool terminal = updated.state == OperationState::kSucceeded ||
         updated.state == OperationState::kFailed ||
         updated.state == OperationState::kCancelled ||
