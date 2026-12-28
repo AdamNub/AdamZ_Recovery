@@ -46,15 +46,12 @@ core::Result<VerifiedLogicalMetadata> LogicalMetadataValidator::Validate(
     }
 
     const auto& g = model.geometry;
-    if (g.metadata_max_size == 0 || g.metadata_max_size > 16 * 1024 * 1024 ||
-        (g.slot_count < 1 || g.slot_count > 3) ||
-        (g.logical_block_size < 512 || g.logical_block_size % 512 != 0 ||
-         (g.logical_block_size & (g.logical_block_size - 1)) != 0) ||
+    if (g.metadata_max_size == 0 || g.metadata_max_size > 16 * 1024 * 1024 || g.metadata_max_size % 512 != 0 ||
+        (g.slot_count < 1 || g.slot_count > 26) ||
+        (g.logical_block_size < 512 || g.logical_block_size % 512 != 0) ||
         g.primary_copy_offset != 8192ULL + static_cast<std::uint64_t>(model.metadata_slot) * g.metadata_max_size ||
         g.backup_copy_offset != 8192ULL + static_cast<std::uint64_t>(g.slot_count) * g.metadata_max_size +
             static_cast<std::uint64_t>(model.metadata_slot) * g.metadata_max_size ||
-        g.primary_copy_offset % g.logical_block_size != 0 ||
-        g.backup_copy_offset % g.logical_block_size != 0 ||
         !Fits(g.primary_copy_offset, g.metadata_max_size, g.backup_copy_offset) ||
         g.backup_copy_offset > std::numeric_limits<std::uint64_t>::max() -
                                     g.metadata_max_size) {
@@ -70,6 +67,15 @@ core::Result<VerifiedLogicalMetadata> LogicalMetadataValidator::Validate(
         model.partitions.size() > 4096) {
         return core::Result<VerifiedLogicalMetadata>::Failure(
             Invalid("Logical metadata table counts are outside supported bounds."));
+    }
+
+    const std::uint64_t metadata_region_bytes =
+        16384ULL + 2ULL * g.metadata_max_size * g.slot_count;
+    const auto& metadata_device = model.block_devices.front();
+    if (metadata_device.first_logical_sector > metadata_device.size_bytes / 512 ||
+        metadata_device.first_logical_sector * 512 < metadata_region_bytes) {
+        return core::Result<VerifiedLogicalMetadata>::Failure(
+            Denied("Super metadata region overlaps logical partition allocation."));
     }
 
     std::set<std::string> device_names;
@@ -115,7 +121,9 @@ core::Result<VerifiedLogicalMetadata> LogicalMetadataValidator::Validate(
 
         std::uint64_t logical_end = 0;
         for (const auto& extent : partition.extents) {
+            const std::uint64_t sectors_per_logical_block = g.logical_block_size / 512;
             if (extent.logical_sector != logical_end || extent.sector_count == 0 ||
+                extent.sector_count % sectors_per_logical_block != 0 ||
                 extent.sector_count > std::numeric_limits<std::uint64_t>::max() - logical_end) {
                 return core::Result<VerifiedLogicalMetadata>::Failure(
                     Denied("Logical extents contain gaps, overlap, or overflow."));
@@ -127,7 +135,8 @@ core::Result<VerifiedLogicalMetadata> LogicalMetadataValidator::Validate(
                     });
                 if (device == model.block_devices.end() ||
                     !Fits(extent.physical_sector, extent.sector_count, device->size_bytes / 512) ||
-                    extent.physical_sector < device->first_logical_sector) {
+                    extent.physical_sector < device->first_logical_sector ||
+                    extent.physical_sector % sectors_per_logical_block != 0) {
                     return core::Result<VerifiedLogicalMetadata>::Failure(
                         Denied("Linear extent references an unknown device or exceeds device bounds."));
                 }
