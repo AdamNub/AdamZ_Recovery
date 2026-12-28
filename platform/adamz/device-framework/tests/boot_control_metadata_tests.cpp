@@ -19,13 +19,13 @@ std::uint32_t Crc32(const std::vector<std::uint8_t>& bytes, std::size_t length) 
 void PutLe32(std::vector<std::uint8_t>& bytes, std::size_t offset, std::uint32_t value) {
     for (unsigned i = 0; i < 4; ++i) bytes[offset + i] = static_cast<std::uint8_t>(value >> (8 * i));
 }
-std::vector<std::uint8_t> MakeRecord(char active = 'a') {
+std::vector<std::uint8_t> MakeRecord(char active = 'a', std::uint8_t declared_slots = 0) {
     std::vector<std::uint8_t> bytes(kBootloaderControlV1Size, 0);
     bytes[0] = '_'; bytes[1] = static_cast<std::uint8_t>(active);
     PutLe32(bytes, 4, 0x42414342);
-    bytes[8] = 1; bytes[9] = 2;
+    bytes[8] = 1; bytes[9] = declared_slots == 0 ? 2 : declared_slots;
     const std::size_t slot_offset = 12 + static_cast<std::size_t>(active - 'a') * 2;
-    if (active >= 'c') bytes[9] = 4;
+    if (declared_slots == 0 && active >= 'c') bytes[9] = 4;
     bytes[slot_offset] = static_cast<std::uint8_t>(15 | (3 << 4) | 0x80);
     PutLe32(bytes, 28, Crc32(bytes, 28));
     return bytes;
@@ -64,7 +64,9 @@ int main() {
     successful_no_tries[12] = 0x8f;
     PutLe32(successful_no_tries, 28, Crc32(successful_no_tries, 28));
     assert(ParseBootloaderControlV1(successful_no_tries).ok());
-    auto four_slot = ParseBootloaderControlV1(MakeRecord('c'));
+    auto three_slot = ParseBootloaderControlV1(MakeRecord('c', 3));
+    assert(three_slot.ok() && three_slot.value().slot_count == 3);
+    auto four_slot = ParseBootloaderControlV1(MakeRecord('c', 4));
     assert(four_slot.ok() && four_slot.value().active_slot == "c" && four_slot.value().slot_count == 4);
 
     auto bad_crc = bytes; bad_crc[12] ^= 1;
@@ -90,11 +92,19 @@ int main() {
     auto verified = discovery.Discover(catalog, topology, source);
     assert(verified.ok() && verified.value().source_partition == "misc");
 
+    auto three_topology = topology;
+    three_topology.scheme = SlotScheme::kMultiSlot;
+    three_topology.active_slot = "c";
+    three_topology.available_slots = {"a", "b", "c"};
+    source.evidence.bytes = MakeRecord('c', 3);
+    auto three_verified = discovery.Discover(catalog, three_topology, source);
+    assert(three_verified.ok() && three_verified.value().metadata.slot_count == 3);
+
     auto multi_topology = topology;
     multi_topology.scheme = SlotScheme::kMultiSlot;
     multi_topology.active_slot = "c";
     multi_topology.available_slots = {"a", "b", "c", "d"};
-    source.evidence.bytes = MakeRecord('c');
+    source.evidence.bytes = MakeRecord('c', 4);
     auto multi_verified = discovery.Discover(catalog, multi_topology, source);
     assert(multi_verified.ok() && multi_verified.value().metadata.slot_count == 4);
 
