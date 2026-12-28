@@ -63,15 +63,14 @@ core::Result<VerifiedSlotTopology> SlotTopologyVerifier::Verify(
                 Invalid("Slot topology must declare between two and four slots."));
         }
         std::set<std::string> unique_slots;
-        for (const auto& slot : slots) {
-            if (slot.size() != 1 || slot[0] < 'a' || slot[0] > 'd' ||
-                !unique_slots.insert(slot).second) {
+        for (std::size_t i = 0; i < slots.size(); ++i) {
+            const std::string expected(1, static_cast<char>('a' + i));
+            if (slots[i] != expected || !unique_slots.insert(slots[i]).second) {
                 return core::Result<VerifiedSlotTopology>::Failure(
-                    Invalid("Slot suffix list is malformed or contains duplicates."));
+                    Invalid("Slot suffixes must be ordered, contiguous and unique from a."));
             }
         }
-        if (unique_slots.size() != slots.size() || *unique_slots.begin() != "a" ||
-            *unique_slots.rbegin() != std::string(1, static_cast<char>('a' + slots.size() - 1))) {
+        if (unique_slots.size() != slots.size()) {
             return core::Result<VerifiedSlotTopology>::Failure(
                 Invalid("Slot suffixes must be contiguous from a."));
         }
