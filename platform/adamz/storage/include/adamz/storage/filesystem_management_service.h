@@ -32,8 +32,7 @@ public:
     // This facade admits only read-only operations on a currently reported
     // read-only mount; it does not create mount points or change mount state.
     // The observation is cached and must be refreshed by a trusted adapter.
-    //
-    //     // read-only mount. It does not execute filesystem I/O or mount syscalls.
+    // No filesystem I/O or mount syscall is performed by this method.
     core::Result<bool> ValidateReadOnlyOperation(
         const std::string& mount_id,
         const std::string& provider_id,
