@@ -28,7 +28,7 @@ diff --git a/gui/theme/common/portrait.xml b/gui/theme/common/portrait.xml
  
  		<style name="main_button_half_height">
  			<highlight color="%highlight_color%"/>
-@@ -183,72 +183,119 @@
+@@ -183,72 +183,193 @@
  			</action>
  		</page>
  
@@ -100,8 +100,7 @@ diff --git a/gui/theme/common/portrait.xml b/gui/theme/common/portrait.xml
 -		</page>
 +		<page name="main2">
 +			<template name="page"/>
-+
-+			<glass radius="28" blur="16" tint="#191E2BB8" border="#5C7DFF70" highlight="#FFFFFF38" shadow="#00000080">
++			<glass radius="28" blur="16" tint="#191E2BB8" border="#5C7DFF70" highlight="#FFFFFF38" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
 +				<placement x="%indent%" y="54" w="%content_width%" h="198"/>
 +			</glass>
 +			<text style="text_l">
@@ -114,102 +113,177 @@ diff --git a/gui/theme/common/portrait.xml b/gui/theme/common/portrait.xml
 +			</text>
 +			<text style="text_m_accent">
 +				<placement x="%indent%" y="%row1a_y%"/>
-+				<text>Offline-first  •  Verified-device operations</text>
++				<text>Offline-first  |  Verified-device operations</text>
 +			</text>
-+
-+			<glass radius="24" blur="14" tint="#191E2BA8" border="#5C7DFF58" highlight="#FFFFFF30">
++			<glass radius="28" blur="16" tint="#191E2BB8" border="#5C7DFF70" highlight="#FFFFFF38" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
 +				<placement x="%indent%" y="%row2a_y%" w="468" h="144"/>
 +			</glass>
-+			<glass radius="24" blur="14" tint="#191E2BA8" border="#5C7DFF58" highlight="#FFFFFF30">
++			<glass radius="28" blur="16" tint="#191E2BB8" border="#5C7DFF70" highlight="#FFFFFF38" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
 +				<placement x="%center_x%" y="%row2a_y%" w="468" h="144"/>
 +			</glass>
-+			<glass radius="24" blur="14" tint="#191E2BA8" border="#5C7DFF58" highlight="#FFFFFF30">
++			<glass radius="28" blur="16" tint="#191E2BB8" border="#5C7DFF70" highlight="#FFFFFF38" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
 +				<placement x="%indent%" y="%row8_y%" w="468" h="144"/>
 +			</glass>
-+			<glass radius="24" blur="14" tint="#191E2BA8" border="#5C7DFF58" highlight="#FFFFFF30">
++			<glass radius="28" blur="16" tint="#191E2BB8" border="#5C7DFF70" highlight="#FFFFFF38" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
 +				<placement x="%center_x%" y="%row8_y%" w="468" h="144"/>
 +			</glass>
-+			<glass radius="24" blur="14" tint="#191E2BA8" border="#5C7DFF58" highlight="#FFFFFF30">
++			<glass radius="28" blur="16" tint="#191E2BB8" border="#5C7DFF70" highlight="#FFFFFF38" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
 +				<placement x="%indent%" y="%row13a_y%" w="468" h="144"/>
 +			</glass>
-+			<glass radius="24" blur="14" tint="#191E2BA8" border="#5C7DFF58" highlight="#FFFFFF30">
++			<glass radius="28" blur="16" tint="#191E2BB8" border="#5C7DFF70" highlight="#FFFFFF38" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
 +				<placement x="%center_x%" y="%row13a_y%" w="468" h="144"/>
 +			</glass>
-+			<glass radius="24" blur="14" tint="#191E2BA8" border="#5C7DFF58" highlight="#FFFFFF30">
++			<glass radius="28" blur="16" tint="#191E2BB8" border="#5C7DFF70" highlight="#FFFFFF38" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
 +				<placement x="%indent%" y="%row19_y%" w="468" h="144"/>
 +			</glass>
-+			<glass radius="24" blur="14" tint="#191E2BA8" border="#5C7DFF58" highlight="#FFFFFF30">
++			<glass radius="28" blur="16" tint="#191E2BB8" border="#5C7DFF70" highlight="#FFFFFF38" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
 +				<placement x="%center_x%" y="%row19_y%" w="468" h="144"/>
 +			</glass>
-+
 +			<button style="adamz_main_button">
 +				<placement x="%indent%" y="%row2a_y%" w="468" h="144"/>
 +				<text>Install</text>
-+				<actions>
-+					<action function="queueclear"/>
-+					<action function="set">tw_selectimage=0</action>
-+					<action function="page">install</action>
-+				</actions>
++				<actions><action function="queueclear"/><action function="set">tw_selectimage=0</action><action function="page">install</action></actions>
 +			</button>
 +			<button style="adamz_main_button">
 +				<placement x="%center_x%" y="%row2a_y%" w="468" h="144"/>
-+				<text>Backup</text>
-+				<action function="page">backup</action>
++				<text>Backup</text><action function="page">backup</action>
 +			</button>
 +			<button style="adamz_main_button">
 +				<placement x="%indent%" y="%row8_y%" w="468" h="144"/>
-+				<text>Restore</text>
-+				<action function="page">restore</action>
++				<text>Restore</text><action function="page">restore</action>
 +			</button>
 +			<button style="adamz_main_button">
 +				<placement x="%center_x%" y="%row8_y%" w="468" h="144"/>
-+				<text>Wipe</text>
-+				<action function="page">wipe</action>
++				<text>Wipe</text><action function="page">wipe</action>
 +			</button>
 +			<button style="adamz_main_button">
 +				<placement x="%indent%" y="%row13a_y%" w="468" h="144"/>
-+				<text>Mount</text>
-+				<action function="page">mount</action>
++				<text>Mount</text><action function="page">mount</action>
 +			</button>
 +			<button style="adamz_main_button">
 +				<placement x="%center_x%" y="%row13a_y%" w="468" h="144"/>
-+				<text>File Manager</text>
-+				<action function="page">filemanagerlist</action>
++				<text>File Manager</text><action function="page">filemanagerlist</action>
 +			</button>
 +			<button style="adamz_main_button">
 +				<placement x="%indent%" y="%row19_y%" w="468" h="144"/>
-+				<text>Advanced Tools</text>
-+				<action function="page">advanced</action>
++				<text>Advanced Tools</text><action function="page">advanced</action>
 +			</button>
 +			<button style="adamz_main_button">
 +				<placement x="%center_x%" y="%row19_y%" w="468" h="144"/>
-+				<text>Reboot</text>
-+				<action function="page">reboot</action>
++				<text>Reboot</text><action function="page">reboot</action>
 +			</button>
-+
-+			<glass radius="28" blur="18" tint="#191E2BCC" border="#5C7DFF80" highlight="#FFFFFF40" shadow="#00000090">
++			<glass radius="28" blur="16" tint="#191E2BB8" border="#5C7DFF70" highlight="#FFFFFF38" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
 +				<placement x="%indent%" y="%row21a_y%" w="%content_width%" h="104"/>
 +			</glass>
 +			<button style="adamz_dock_button">
 +				<placement x="%indent%" y="%row21a_y%" w="234" h="104"/>
-+				<text>Home</text>
-+				<action function="page">main</action>
++				<text>Home</text><action function="page">main</action>
 +			</button>
 +			<button style="adamz_dock_button">
 +				<placement x="270" y="%row21a_y%" w="234" h="104"/>
-+				<text>Tools</text>
-+				<action function="page">advanced</action>
++				<text>Tools</text><action function="page">advanced</action>
 +			</button>
 +			<button style="adamz_dock_button">
 +				<placement x="504" y="%row21a_y%" w="234" h="104"/>
-+				<text>Settings</text>
-+				<action function="page">settings</action>
++				<text>Appearance</text><action function="page">adamz_appearance</action>
 +			</button>
 +			<button style="adamz_dock_button">
 +				<placement x="738" y="%row21a_y%" w="234" h="104"/>
-+				<text>Logs</text>
-+				<action function="page">copylog</action>
++				<text>Logs</text><action function="page">copylog</action>
 +			</button>
++		</page>
++
++		<page name="adamz_appearance">
++			<template name="page"/>
++			<text style="text_l"><placement x="%col1_x_header%" y="%row3_header_y%"/><text>Appearance</text></text>
++			<text style="text_m"><placement x="%col1_x_header%" y="%row4_header_y%"/><text>Theme, accent and motion preferences</text></text>
++			<glass radius="28" blur="16" tint="#191E2BB8" border="#5C7DFF70" highlight="#FFFFFF38" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
++				<placement x="%indent%" y="%row2a_y%" w="468" h="144"/>
++			</glass>
++			<glass radius="28" blur="16" tint="#191E2BB8" border="#5C7DFF70" highlight="#FFFFFF38" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
++				<placement x="%center_x%" y="%row2a_y%" w="468" h="144"/>
++			</glass>
++			<glass radius="28" blur="16" tint="#191E2BB8" border="#5C7DFF70" highlight="#FFFFFF38" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
++				<placement x="%indent%" y="%row8_y%" w="468" h="144"/>
++			</glass>
++			<glass radius="28" blur="16" tint="#191E2BB8" border="#5C7DFF70" highlight="#FFFFFF38" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
++				<placement x="%center_x%" y="%row8_y%" w="468" h="144"/>
++			</glass>
++			<glass radius="28" blur="16" tint="#191E2BB8" border="#5C7DFF70" highlight="#FFFFFF38" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
++				<placement x="%indent%" y="%row13a_y%" w="468" h="144"/>
++			</glass>
++			<glass radius="28" blur="16" tint="#191E2BB8" border="#5C7DFF70" highlight="#FFFFFF38" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
++				<placement x="%center_x%" y="%row13a_y%" w="468" h="144"/>
++			</glass>
++			<button style="adamz_main_button">
++				<placement x="%indent%" y="%row2a_y%" w="468" h="144"/><text>Midnight Theme</text>
++				<actions>
++					<action function="set">tw_adamz_mode=dark</action>
++					<action function="set">background_color=#0C0F18</action><action function="set">accent_color=#5C7DFF</action>
++					<action function="set">accent_color_semitransparent=#5C7DFF40</action><action function="set">text_color=#F4F6FC</action>
++					<action function="set">text_button_color=#F4F6FC</action><action function="set">text_success_color=#45C99A</action>
++					<action function="set">text_fail_color=#FF667A</action><action function="set">highlight_color=#FFFFFF18</action>
++					<action function="set">caps_highlight_color=#FFFFFF12</action><action function="set">warning=#FFC45C</action>
++					<action function="set">error=#FF667A</action><action function="set">highlight=#5C7DFF</action>
++					<action function="set">fileselector_linecolor=#3A455C</action><action function="set">fileselector_highlight_color=#222A3B</action>
++					<action function="reload"/>
++				</actions>
++			</button>
++			<button style="adamz_main_button">
++				<placement x="%center_x%" y="%row2a_y%" w="468" h="144"/><text>Daylight Theme</text>
++				<actions>
++					<action function="set">tw_adamz_mode=light</action>
++					<action function="set">background_color=#F4F6FB</action><action function="set">accent_color=#3458D4</action>
++					<action function="set">accent_color_semitransparent=#3458D440</action><action function="set">text_color=#171D2A</action>
++					<action function="set">text_button_color=#171D2A</action><action function="set">text_success_color=#087A55</action>
++					<action function="set">text_fail_color=#B3263A</action><action function="set">highlight_color=#00000018</action>
++					<action function="set">caps_highlight_color=#00000012</action><action function="set">warning=#855000</action>
++					<action function="set">error=#B3263A</action><action function="set">highlight=#3458D4</action>
++					<action function="set">fileselector_linecolor=#B8C2D5</action><action function="set">fileselector_highlight_color=#E8EDF7</action>
++					<action function="reload"/>
++				</actions>
++			</button>
++			<button style="adamz_main_button">
++				<condition var1="tw_adamz_mode" var2="dark"/>
++				<placement x="%indent%" y="%row8_y%" w="468" h="144"/><text>Teal Accent</text>
++				<actions><action function="set">accent_color=#35C8D0</action><action function="set">highlight=#35C8D0</action><action function="reload"/></actions>
++			</button>
++			<button style="adamz_main_button">
++				<condition var1="tw_adamz_mode" var2="light"/>
++				<placement x="%indent%" y="%row8_y%" w="468" h="144"/><text>Teal Accent</text>
++				<actions><action function="set">accent_color=#087A85</action><action function="set">highlight=#087A85</action><action function="reload"/></actions>
++			</button>
++			<button style="adamz_main_button">
++				<condition var1="tw_adamz_mode" var2="dark"/>
++				<placement x="%center_x%" y="%row8_y%" w="468" h="144"/><text>Violet Accent</text>
++				<actions><action function="set">accent_color=#9C7BFF</action><action function="set">highlight=#9C7BFF</action><action function="reload"/></actions>
++			</button>
++			<button style="adamz_main_button">
++				<condition var1="tw_adamz_mode" var2="light"/>
++				<placement x="%center_x%" y="%row8_y%" w="468" h="144"/><text>Violet Accent</text>
++				<actions><action function="set">accent_color=#6040B8</action><action function="set">highlight=#6040B8</action><action function="reload"/></actions>
++			</button>
++			<button style="adamz_main_button">
++				<placement x="%indent%" y="%row13a_y%" w="468" h="144"/><text>Toggle Reduced Motion</text>
++				<actions>
++					<action function="set">tw_adamz_reduce_motion=1</action><action function="reload"/>
++				</actions>
++			</button>
++			<button style="adamz_main_button">
++				<placement x="%center_x%" y="%row13a_y%" w="468" h="144"/><text>Reset Appearance</text>
++				<actions>
++					<action function="set">tw_adamz_mode=dark</action><action function="set">tw_adamz_reduce_motion=0</action>
++					<action function="set">background_color=#0C0F18</action><action function="set">accent_color=#5C7DFF</action>
++					<action function="set">accent_color_semitransparent=#5C7DFF40</action><action function="set">text_color=#F4F6FC</action>
++					<action function="set">text_button_color=#F4F6FC</action><action function="set">text_success_color=#45C99A</action>
++					<action function="set">text_fail_color=#FF667A</action><action function="set">highlight_color=#FFFFFF18</action>
++					<action function="set">caps_highlight_color=#FFFFFF12</action><action function="set">warning=#FFC45C</action>
++					<action function="set">error=#FF667A</action><action function="set">highlight=#5C7DFF</action>
++					<action function="set">fileselector_linecolor=#3A455C</action><action function="set">fileselector_highlight_color=#222A3B</action>
++					<action function="reload"/>
++				</actions>
++			</button>
++			<action><touch key="back"/><action function="page">main</action></action>
 +		</page>
  
  		<page name="install">
@@ -217,7 +291,7 @@ diff --git a/gui/theme/common/portrait.xml b/gui/theme/common/portrait.xml
 diff --git a/gui/theme/portrait_hdpi/ui.xml b/gui/theme/portrait_hdpi/ui.xml
 --- a/gui/theme/portrait_hdpi/ui.xml
 +++ b/gui/theme/portrait_hdpi/ui.xml
-@@ -177,22 +177,22 @@
+@@ -177,59 +177,61 @@
  		<variable name="navbar_btn_y" value="1856"/>
  		<variable name="keyboard_y" value="1149"/>
  		<variable name="keyboard_terminal_y" value="1053"/>
@@ -237,22 +311,98 @@ diff --git a/gui/theme/portrait_hdpi/ui.xml b/gui/theme/portrait_hdpi/ui.xml
 -		<variable name="highlight" value="#0090CA"/>
 -		<variable name="fileselector_linecolor" value="#555555"/>
 -		<variable name="fileselector_highlight_color" value="#555555"/>
-+		<variable name="background_color" value="#0C0F18"/>
-+		<variable name="accent_color" value="#5C7DFF"/>
-+		<variable name="accent_color_semitransparent" value="#5C7DFF40"/>
-+		<variable name="text_color" value="#F4F6FC"/>
-+		<variable name="text_button_color" value="#F4F6FC"/>
-+		<variable name="text_success_color" value="#45C99A"/>
-+		<variable name="text_fail_color" value="#FF667A"/>
-+		<variable name="highlight_color" value="#FFFFFF18"/>
-+		<variable name="caps_highlight_color" value="#FFFFFF12"/>
+-		<variable name="fileselector_separatorheight" value="2"/>
+-		<variable name="fileselector_spacing" value="0"/>
+-		<variable name="fileselector_install_height" value="1152"/>
+-		<variable name="fileselector_filemanager_height" value="1376"/>
+-		<variable name="partitionlist_spacing" value="0"/>
+-		<variable name="partitionlist_storage_height" value="544"/>
+-		<variable name="partitionlist_flashimage_height" value="544"/>
+-		<variable name="partitionlist_wipe_height" value="1088"/>
+-		<variable name="partitionlist_mount_height" value="832"/>
+-		<variable name="partitionlist_backup_height" value="768"/>
+-		<variable name="listbox_timezone_height" value="756"/>
+-		<variable name="listbox_settings_height" value="960"/>
+-		<variable name="listbox_advanced_height" value="700"/>
+-		<variable name="listbox_options_height" value="384"/>
+-		<variable name="fastscroll_w" value="24"/>
+-		<variable name="fastscroll_linew" value="2"/>
+-		<variable name="fastscroll_rectw" value="24"/>
+-		<variable name="fastscroll_recth" value="108"/>
+-		<variable name="slidervalue_lineh" value="3"/>
+-		<variable name="slidervalue_padding" value="0"/>
+-		<variable name="slidervalue_sliderw" value="72"/>
+-		<variable name="slidervalue_sliderh" value="108"/>
+-		<variable name="slideout_height" value="1686"/>
+-		<variable name="slideout_bg_height" value="1720"/>
+-		<variable name="input_height" value="64"/>
+-		<variable name="input_line_width" value="3"/>
+-		<variable name="console_height" value="960"/>
+-		<variable name="console_terminal_height" value="950"/>
+-		<variable name="dialog_button_x" value="696"/>
+-		<variable name="pattern_x" value="126"/>
+-		<variable name="pattern_dot_dia" value="32"/>
+-		<variable name="pattern_line_w" value="12"/>
+-		<variable name="pattern_size" value="828"/>
+-		<variable name="tw_clock_12_pos_x" value="{clock_12_pos}"/>
+-		<variable name="tw_clock_24_pos_x" value="{clock_24_pos}"/>
+-		<variable name="tw_cpu_pos_x" value="{cpu_pos}"/>
+-		<variable name="tw_battery_pos_x" value="{battery_pos}"/>
++		<variable name="background_color" value="#0C0F18" persist="1"/>
++		<variable name="accent_color" value="#5C7DFF" persist="1"/>
++		<variable name="accent_color_semitransparent" value="#5C7DFF40" persist="1"/>
++		<variable name="text_color" value="#F4F6FC" persist="1"/>
++		<variable name="text_button_color" value="#F4F6FC" persist="1"/>
++		<variable name="text_success_color" value="#45C99A" persist="1"/>
++		<variable name="text_fail_color" value="#FF667A" persist="1"/>
++		<variable name="highlight_color" value="#FFFFFF18" persist="1"/>
++		<variable name="caps_highlight_color" value="#FFFFFF12" persist="1"/>
 +		<variable name="transparent" value="#00000000"/>
 +		<variable name="semi_transparent" value="#00000099"/>
-+		<variable name="warning" value="#FFC45C"/>
-+		<variable name="error" value="#FF667A"/>
-+		<variable name="highlight" value="#5C7DFF"/>
-+		<variable name="fileselector_linecolor" value="#3A455C"/>
-+		<variable name="fileselector_highlight_color" value="#222A3B"/>
- 		<variable name="fileselector_separatorheight" value="2"/>
- 		<variable name="fileselector_spacing" value="0"/>
- 		<variable name="fileselector_install_height" value="1152"/>
++		<variable name="warning" value="#FFC45C" persist="1"/>
++		<variable name="error" value="#FF667A" persist="1"/>
++		<variable name="highlight" value="#5C7DFF" persist="1"/>
++		<variable name="fileselector_linecolor" value="#3A455C" persist="1"/>
++		<variable name="fileselector_highlight_color" value="#222A3B" persist="1"/>
++		<variable name="fileselector_separatorheight" value="2"/>
++		<variable name="fileselector_spacing" value="0"/>
++		<variable name="fileselector_install_height" value="1152"/>
++		<variable name="fileselector_filemanager_height" value="1376"/>
++		<variable name="partitionlist_spacing" value="0"/>
++		<variable name="partitionlist_storage_height" value="544"/>
++		<variable name="partitionlist_flashimage_height" value="544"/>
++		<variable name="partitionlist_wipe_height" value="1088"/>
++		<variable name="partitionlist_mount_height" value="832"/>
++		<variable name="partitionlist_backup_height" value="768"/>
++		<variable name="listbox_timezone_height" value="756"/>
++		<variable name="listbox_settings_height" value="960"/>
++		<variable name="listbox_advanced_height" value="700"/>
++		<variable name="listbox_options_height" value="384"/>
++		<variable name="fastscroll_w" value="24"/>
++		<variable name="fastscroll_linew" value="2"/>
++		<variable name="fastscroll_rectw" value="24"/>
++		<variable name="fastscroll_recth" value="108"/>
++		<variable name="slidervalue_lineh" value="3"/>
++		<variable name="slidervalue_padding" value="0"/>
++		<variable name="slidervalue_sliderw" value="72"/>
++		<variable name="slidervalue_sliderh" value="108"/>
++		<variable name="slideout_height" value="1686"/>
++		<variable name="slideout_bg_height" value="1720"/>
++		<variable name="input_height" value="64"/>
++		<variable name="input_line_width" value="3"/>
++		<variable name="console_height" value="960"/>
++		<variable name="console_terminal_height" value="950"/>
++		<variable name="dialog_button_x" value="696"/>
++		<variable name="pattern_x" value="126"/>
++		<variable name="pattern_dot_dia" value="32"/>
++		<variable name="pattern_line_w" value="12"/>
++		<variable name="pattern_size" value="828"/>
++		<variable name="tw_clock_12_pos_x" value="{clock_12_pos}"/>
++		<variable name="tw_clock_24_pos_x" value="{clock_24_pos}"/>
++		<variable name="tw_cpu_pos_x" value="{cpu_pos}"/>
++		<variable name="tw_battery_pos_x" value="{battery_pos}"/>
++			<variable name="tw_adamz_mode" value="dark" persist="1"/>
++		<variable name="tw_adamz_reduce_motion" value="0" persist="1"/>
+ 	</variables>
+ 
+ 	<mousecursor>
