@@ -2,6 +2,7 @@
 
 #include <cstdlib>
 #include <iostream>
+#include <set>
 #include <string>
 
 using namespace adamz::workflows;
@@ -23,6 +24,23 @@ public:
         last_request = request;
         if (!preflight_call_ok) return false;
         out = preflight;
+        const std::set<std::string> partitions{"partition:data", "partition:system",
+                                               "partition:cache", "partition:boot_a"};
+        const std::set<std::string> artifacts{"storage:pkg-1", "storage:backup-1",
+                                              "storage:archive-1", "host:adb-package-1"};
+        if (request.target_reference.rfind("partition:", 0) == 0 &&
+            partitions.count(request.target_reference) == 0)
+            out.blockers.push_back("unknown simulated partition");
+        if (request.target_reference.rfind("storage:", 0) == 0 &&
+            request.target_reference.rfind("storage:userdata", 0) != 0)
+            out.blockers.push_back("unknown simulated file target");
+        if (request.source_reference.rfind("storage:", 0) == 0 &&
+            artifacts.count(request.source_reference) == 0 &&
+            request.source_reference.rfind("storage:userdata/", 0) != 0)
+            out.blockers.push_back("unknown simulated source artifact");
+        if (!request.destination_reference.empty() &&
+            request.destination_reference.rfind("storage:", 0) != 0)
+            out.blockers.push_back("invalid simulated destination");
         if (change_generation) out.catalog_generation++;
         if (change_hardware) out.hardware_id = "different-device";
         return ctx.identity_verified;
@@ -112,20 +130,48 @@ int main() {
           "cancellation is routed to backend");
     Check(!coordinator.Cancel("../invalid"), "unsafe cancellation id rejected");
 
-    const WorkflowKind kinds[] = {
-        WorkflowKind::kCreateBackup, WorkflowKind::kRestoreBackup,
-        WorkflowKind::kMountPartition, WorkflowKind::kUnmountPartition,
-        WorkflowKind::kBrowseFiles, WorkflowKind::kCopyFile,
-        WorkflowKind::kMoveFile, WorkflowKind::kDeleteFile,
-        WorkflowKind::kCreateDirectory, WorkflowKind::kInspectArchive,
-        WorkflowKind::kCreateArchive, WorkflowKind::kExtractArchive,
-        WorkflowKind::kReadRecoveryLogs, WorkflowKind::kAdbSideload,
-        WorkflowKind::kStartMtp, WorkflowKind::kStopMtp, WorkflowKind::kReboot
+    const WorkflowRequest workflows[] = {
+        {WorkflowKind::kInspectPackage, "", "storage:pkg-1", "", ""},
+        {WorkflowKind::kInstallPackage, "", "storage:pkg-1", "", ""},
+        {WorkflowKind::kCreateBackup, "partition:data", "", "storage:backup-2", ""},
+        {WorkflowKind::kRestoreBackup, "partition:data", "storage:backup-1", "", ""},
+        {WorkflowKind::kWipePartition, "partition:cache", "", "", ""},
+        {WorkflowKind::kMountPartition, "partition:system", "", "", ""},
+        {WorkflowKind::kUnmountPartition, "partition:system", "", "", ""},
+        {WorkflowKind::kBrowseFiles, "storage:userdata", "", "", ""},
+        {WorkflowKind::kCopyFile, "", "storage:userdata/file-a", "storage:userdata/file-b", ""},
+        {WorkflowKind::kMoveFile, "", "storage:userdata/file-a", "storage:userdata/file-b", ""},
+        {WorkflowKind::kDeleteFile, "storage:userdata/file-a", "", "", ""},
+        {WorkflowKind::kCreateDirectory, "", "", "storage:userdata/new-folder", ""},
+        {WorkflowKind::kInspectArchive, "", "storage:archive-1", "", ""},
+        {WorkflowKind::kCreateArchive, "", "storage:userdata/folder", "storage:archive-2", ""},
+        {WorkflowKind::kExtractArchive, "", "storage:archive-1", "storage:userdata/extracted", ""},
+        {WorkflowKind::kReadRecoveryLogs, "", "", "", ""},
+        {WorkflowKind::kAdbSideload, "", "host:adb-package-1", "", ""},
+        {WorkflowKind::kStartMtp, "", "", "", ""},
+        {WorkflowKind::kStopMtp, "", "", "", ""},
+        {WorkflowKind::kReboot, "", "", "", ""}
     };
-    for (const auto kind : kinds) {
-        const auto risk = RiskFor(kind);
-        Check(risk == WorkflowRisk::kReadOnly || risk == WorkflowRisk::kMutating ||
-              risk == WorkflowRisk::kCritical, "every workflow has a risk classification");
+    int before_all = backend.submit_calls;
+    for (const auto& request : workflows) {
+        const auto risk = RiskFor(request.kind);
+        const bool mutating = risk != WorkflowRisk::kReadOnly;
+        Check(coordinator.Start(request, mutating, mutating ? "approval:simulated" : "", result),
+              "simulated recovery workflow passes identity, artifact and partition preflight");
+        Check(result.risk == risk && result.submission.accepted,
+              "workflow risk and accepted submission are returned");
     }
+    Check(backend.submit_calls == before_all + 20,
+          "all twenty recovery workflow types reach the simulated backend");
+
+    WorkflowRequest missing_partition{WorkflowKind::kWipePartition, "partition:unknown", "", "", ""};
+    Check(!coordinator.Start(missing_partition, true, "approval:bad-partition", result),
+          "unknown simulated partition rejected");
+    WorkflowRequest missing_artifact{WorkflowKind::kInstallPackage, "", "storage:missing-package", "", ""};
+    Check(!coordinator.Start(missing_artifact, true, "approval:bad-artifact", result),
+          "missing simulated package rejected");
+    WorkflowRequest missing_destination{WorkflowKind::kCreateArchive, "", "storage:userdata/folder", "", ""};
+    Check(!coordinator.Start(missing_destination, true, "approval:missing-destination", result),
+          "archive creation requires a destination reference");
     std::cout << "All recovery workflow tests passed\n";
 }
