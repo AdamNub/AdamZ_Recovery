@@ -96,6 +96,8 @@ Result<OperationSubmission> OperationCoordinator::Submit(
         auto approved = authorizations_.ConsumeApproval(
             request.approval_reference, scope, request.now_unix_seconds);
         if (!approved.ok()) {
+            states_.Transition(request.operation_id, OperationState::kFailed,
+                               "Required approval was absent, expired, or out of scope.");
             return Result<OperationSubmission>::Failure(approved.error());
         }
         policy_request.approval_present = true;
