@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+BUILD_TOP="${1:-$PWD}"
+RECOVERY="$BUILD_TOP/bootable/recovery"
+PATCH="$ROOT/ui/adamz/patches/0001-twrp-glass-panel.patch"
+EXPECTED="5c3d206a5eeb3d446bcda8248a405a4b278bab5c"
+
+if [[ ! -d "$RECOVERY/.git" ]]; then
+    echo "ERROR: bootable/recovery is not a Git checkout: $RECOVERY" >&2
+    exit 1
+fi
+
+ACTUAL="$(git -C "$RECOVERY" rev-parse HEAD)"
+if [[ "$ACTUAL" != "$EXPECTED" ]]; then
+    echo "ERROR: unsupported TWRP base. Expected $EXPECTED, found $ACTUAL" >&2
+    exit 1
+fi
+
+if git -C "$RECOVERY" apply --reverse --check "$PATCH" >/dev/null 2>&1; then
+    echo "Adamz TWRP glass integration is already applied."
+    exit 0
+fi
+
+git -C "$RECOVERY" apply --check "$PATCH"
+git -C "$RECOVERY" apply "$PATCH"
+echo "Applied Adamz glass panel integration to pinned TWRP source."
