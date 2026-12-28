@@ -175,3 +175,9 @@ The resolver is security-critical and must issue references only from the curren
 `CurrentCatalogBlockDeviceResolver` takes a fresh catalog snapshot for every request, obtains mapping evidence for that exact generation, validates it with `PartitionMappingVerifier`, and passes only the verified mapping object to a trusted node-source interface. Unknown references, stale or malformed evidence, provider errors, ambiguous matches and capacity mismatches fail closed. The reader independently checks the opened node's block type, major/minor and capacity.
 
 The mapping-evidence and node-source providers remain trusted platform interfaces. Concrete kernel/device-mapper probing, provider authenticity and controlled Android hardware validation remain pending. Tests use fakes; no build or test execution is claimed.
+
+## POSIX Linux block mapping probe 0.1
+
+`PosixLinuxBlockMappingProbe` scans `/sys/block` for catalog-matching PARTNAME values and device-mapper names from `dm/name`. It reads `dev`, `size`, and `DEVNAME`, validates bounded numeric values and safe node names, checks exact catalog capacity, and issues generation-scoped opaque references from the major/minor pair. Before returning `/dev/block/DEVNAME`, it rescans sysfs and requires the logical name, major/minor, node name, and capacity to remain unchanged. It never opens `/dev`; the downstream reader independently verifies the opened block node.
+
+The probe follows kernel-owned top-level `/sys/block` links but opens attributes without following links. Vendor-specific aliases, provider authenticity, and controlled Android validation remain pending. Fixture tests cover device-mapper naming, reference resolution, stale generation, and changed capacity. Build/test declarations are source-only; no compile or hardware run is claimed.
