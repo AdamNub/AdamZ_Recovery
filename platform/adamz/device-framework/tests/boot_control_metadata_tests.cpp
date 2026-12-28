@@ -32,7 +32,7 @@ std::vector<std::uint8_t> MakeRecord(char active = 'a', std::uint8_t declared_sl
 }
 class FakeSource final : public IBootControlMetadataSource {
 public:
-    core::Result<BootControlMetadataEvidence> ReadBootControlMetadata() override {
+    core::Result<BootControlMetadataEvidence> ReadBootControlMetadata(\n        const PartitionCatalogSnapshot&,\n        const std::vector<VerifiedPartitionMapping>&) override {
         return core::Result<BootControlMetadataEvidence>::Success(evidence);
     }
     BootControlMetadataEvidence evidence{"hw-1", 5, "misc", 2048, MakeRecord(), "fixture:boot-control"};
@@ -92,7 +92,7 @@ int main() {
 
     auto catalog = MakeCatalog(); auto topology = MakeTopology();
     FakeSource source; BootControlMetadataDiscovery discovery;
-    auto verified = discovery.Discover(catalog, topology, source);
+    auto verified = discovery.Discover(catalog, topology, {}, source);
     assert(verified.ok() && verified.value().source_partition == "misc");
 
     auto three_topology = topology;
@@ -100,7 +100,7 @@ int main() {
     three_topology.active_slot = "c";
     three_topology.available_slots = {"a", "b", "c"};
     source.evidence.bytes = MakeRecord('c', 3);
-    auto three_verified = discovery.Discover(catalog, three_topology, source);
+    auto three_verified = discovery.Discover(catalog, three_topology, {}, source);
     assert(three_verified.ok() && three_verified.value().metadata.slot_count == 3);
 
     auto multi_topology = topology;
@@ -108,7 +108,7 @@ int main() {
     multi_topology.active_slot = "c";
     multi_topology.available_slots = {"a", "b", "c", "d"};
     source.evidence.bytes = MakeRecord('c', 4);
-    auto multi_verified = discovery.Discover(catalog, multi_topology, source);
+    auto multi_verified = discovery.Discover(catalog, multi_topology, {}, source);
     assert(multi_verified.ok() && multi_verified.value().metadata.slot_count == 4);
 
     source.evidence.bytes = MakeRecord('b');
