@@ -1,0 +1,18 @@
+# Adamz Platform Source Modules
+
+This directory contains device-independent contracts and host-testable foundations.
+
+| Module | Path | Current scope |
+|---|---|---|
+| Core | `core/` | Capability registry and operation lifecycle implementation |
+| Recovery Bridge | `recovery-bridge/` | Privileged recovery boundary contract |
+| Security | `security/` | Deny-by-default policy baseline |
+| Storage | `storage/` | Opaque storage service contract |
+| Backup | `backup/` | Backup manifest and service contract |
+| Update | `update/` | Verification and approved-install contract |
+| Network | `network/` | Optional transport contract |
+| Plugin Runtime | `plugin-runtime/` | Plugin manifest and broker contract |
+| Remote | `remote/` | Scoped remote session contract |
+| Device Framework | `device-framework/` | Universal device profile schema types |
+
+A contract is not a completed implementation. Modules that still lack concrete providers, persistence, cryptographic review, sandboxing, integration tests, or hardware evidence remain incomplete. No module in this tree should be assumed to perform actual device writes unless explicitly implemented and validated.
