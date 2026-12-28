@@ -24,7 +24,8 @@ std::vector<std::uint8_t> MakeRecord(char active = 'a') {
     bytes[0] = '_'; bytes[1] = static_cast<std::uint8_t>(active);
     PutLe32(bytes, 4, 0x42414342);
     bytes[8] = 1; bytes[9] = 2;
-    const std::size_t slot_offset = active == 'a' ? 12 : 14;
+    const std::size_t slot_offset = 12 + static_cast<std::size_t>(active - 'a') * 2;
+    if (active >= 'c') bytes[9] = 4;
     bytes[slot_offset] = static_cast<std::uint8_t>(15 | (3 << 4) | 0x80);
     PutLe32(bytes, 28, Crc32(bytes, 28));
     return bytes;
@@ -54,6 +55,9 @@ int main() {
     auto parsed = ParseBootloaderControlV1(bytes);
     assert(parsed.ok() && parsed.value().active_slot == "a");
     assert(parsed.value().slot_count == 2 && parsed.value().slots[0].successful_boot);
+    assert(parsed.value().recovery_tries_remaining == 0);
+    auto four_slot = ParseBootloaderControlV1(MakeRecord('c'));
+    assert(four_slot.ok() && four_slot.value().active_slot == "c" && four_slot.value().slot_count == 4);
 
     auto bad_crc = bytes; bad_crc[12] ^= 1;
     assert(!ParseBootloaderControlV1(bad_crc).ok());
@@ -74,6 +78,8 @@ int main() {
     assert(verified.ok() && verified.value().source_partition == "misc");
 
     source.evidence.bytes = MakeRecord('b');
+    assert(!discovery.Discover(catalog, topology, source).ok());
+    source.evidence.bytes = MakeRecord('c');
     assert(!discovery.Discover(catalog, topology, source).ok());
     source.evidence.bytes = MakeRecord(); source.evidence.hardware_id = "other";
     assert(!discovery.Discover(catalog, topology, source).ok());
