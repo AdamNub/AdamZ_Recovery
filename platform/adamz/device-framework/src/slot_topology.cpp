@@ -45,6 +45,10 @@ core::Result<VerifiedSlotTopology> SlotTopologyVerifier::Verify(
             Invalid("Slot topology probe evidence reference is required."));
     }
 
+    if (evidence.scheme != SlotScheme::kNonA && evidence.scheme != SlotScheme::kAb && evidence.scheme != SlotScheme::kVirtualAb && evidence.scheme != SlotScheme::kMultiSlot) {
+        return core::Result<VerifiedSlotTopology>::Failure(Invalid("Slot scheme value is unsupported."));
+    }
+
     if (evidence.scheme == SlotScheme::kNonA) {
         if (!evidence.active_slot.empty() || evidence.virtual_ab_metadata_present ||
             !evidence.slotted_partition_bases.empty() || !evidence.available_slots.empty()) {
@@ -101,7 +105,9 @@ core::Result<VerifiedSlotTopology> SlotTopologyVerifier::Verify(
     for (const auto& base : evidence.slotted_partition_bases) {
         if (!ValidName(base) || base.size() > 123 ||
             (base.size() >= 2 && base.compare(base.size() - 2, 2, "_a") == 0) ||
-            (base.size() >= 2 && base.compare(base.size() - 2, 2, "_b") == 0)) {
+            (base.size() >= 2 && base.compare(base.size() - 2, 2, "_b") == 0) ||
+            (base.size() >= 2 && base.compare(base.size() - 2, 2, "_c") == 0) ||
+            (base.size() >= 2 && base.compare(base.size() - 2, 2, "_d") == 0)) {
             return core::Result<VerifiedSlotTopology>::Failure(
                 Invalid("Slotted partition base name is invalid or already suffixed."));
         }
@@ -114,7 +120,7 @@ core::Result<VerifiedSlotTopology> SlotTopologyVerifier::Verify(
         }
         if (!bases.insert(base).second || !all_slots_present) {
             return core::Result<VerifiedSlotTopology>::Failure(
-                Denied("Each declared slotted partition must have unique a and b catalog entries."));
+                Denied("Each declared slotted partition must have one catalog entry for every declared slot."));
         }
     }
 
