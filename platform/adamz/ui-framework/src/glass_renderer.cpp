@@ -2,6 +2,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <vector>
 
 namespace adamz::ui {
 namespace {
@@ -19,6 +22,52 @@ std::uint8_t ScaleAlpha(std::uint8_t alpha, float scale) {
         static_cast<int>(std::lround(static_cast<float>(alpha) * scale)), 0, 255));
 }
 }  // namespace
+
+bool BlurRgba8888(const std::uint32_t* source, std::uint32_t* destination,
+                  int width, int height, unsigned radius) {
+    if (!source || !destination || width <= 0 || height <= 0 ||
+        width > 4096 || height > 4096 || radius > 16) return false;
+    const std::size_t count = static_cast<std::size_t>(width) *
+                              static_cast<std::size_t>(height);
+    std::vector<std::uint32_t> horizontal(count);
+    const auto channel = [](std::uint32_t pixel, unsigned shift) {
+        return static_cast<std::uint64_t>((pixel >> shift) & 0xFFU);
+    };
+    const auto compose = [](const std::uint64_t sums[4], std::uint64_t count) {
+        return static_cast<std::uint32_t>((sums[0] / count) |
+               ((sums[1] / count) << 8U) | ((sums[2] / count) << 16U) |
+               ((sums[3] / count) << 24U));
+    };
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            std::uint64_t sums[4]{};
+            std::uint64_t samples = 0;
+            const int left = std::max(0, x - static_cast<int>(radius));
+            const int right = std::min(width - 1, x + static_cast<int>(radius));
+            for (int sx = left; sx <= right; ++sx) {
+                const auto pixel = source[static_cast<std::size_t>(y) * width + sx];
+                for (unsigned c = 0; c < 4; ++c) sums[c] += channel(pixel, c * 8U);
+                ++samples;
+            }
+            horizontal[static_cast<std::size_t>(y) * width + x] = compose(sums, samples);
+        }
+    }
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            std::uint64_t sums[4]{};
+            std::uint64_t samples = 0;
+            const int top = std::max(0, y - static_cast<int>(radius));
+            const int bottom = std::min(height - 1, y + static_cast<int>(radius));
+            for (int sy = top; sy <= bottom; ++sy) {
+                const auto pixel = horizontal[static_cast<std::size_t>(sy) * width + x];
+                for (unsigned c = 0; c < 4; ++c) sums[c] += channel(pixel, c * 8U);
+                ++samples;
+            }
+            destination[static_cast<std::size_t>(y) * width + x] = compose(sums, samples);
+        }
+    }
+    return true;
+}
 
 GlassRenderResult GlassComponentRenderer::DrawSurface(
     IGlassCanvas& canvas, const GlassRect& rect, const GlassSurfaceStyle& style) const {
