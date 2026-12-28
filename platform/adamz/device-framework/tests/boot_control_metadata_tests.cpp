@@ -42,6 +42,8 @@ PartitionCatalogSnapshot MakeCatalog() {
     c.identity = {"Maker", "Product", "device", "hw-1", true}; c.generation = 5;
     c.partitions = {{"boot_a", 64 * 1024 * 1024, "raw", false, false, "p1"},
                     {"boot_b", 64 * 1024 * 1024, "raw", false, false, "p2"},
+                    {"boot_c", 64 * 1024 * 1024, "raw", false, false, "p4"},
+                    {"boot_d", 64 * 1024 * 1024, "raw", false, false, "p5"},
                     {"misc", 4 * 1024 * 1024, "raw", false, false, "p3"}};
     return c;
 }
