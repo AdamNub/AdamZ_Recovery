@@ -6,4 +6,4 @@ struct TwrpGlassPanelHandles {
     GUIObject* object{nullptr};
     RenderObject* render{nullptr};
 };
-TwrpGlassPanelHandles CreateTwrpGlassPanel(rapidxml::xml_node<>* node);
+TwrpGlassPanelHandles CreateTwrpGlassPanel(rapidxml::xml_node<char>* node);
