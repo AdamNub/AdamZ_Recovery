@@ -8,27 +8,27 @@ using namespace adamz::device;
 
 class FakeSecureCounter final : public IAndroidSecureCounterService {
 public:
-    core::Result<std::uint64_t> ReadCounter() override {
+    adamz::core::Result<std::uint64_t> ReadCounter() override {
         if (!available) {
-            return core::Result<std::uint64_t>::Failure(
-                {core::ErrorCode::kIoFailure, "secure service unavailable",
+            return adamz::core::Result<std::uint64_t>::Failure(
+                {adamz::core::ErrorCode::kIoFailure, "secure service unavailable",
                  "fake-counter", false, false});
         }
-        return core::Result<std::uint64_t>::Success(value);
+        return adamz::core::Result<std::uint64_t>::Success(value);
     }
 
-    core::Result<bool> CompareAndAdvance(std::uint64_t expected,
+    adamz::core::Result<bool> CompareAndAdvance(std::uint64_t expected,
                                          std::uint64_t next) override {
         if (!available) {
-            return core::Result<bool>::Failure(
-                {core::ErrorCode::kIoFailure, "secure service unavailable",
+            return adamz::core::Result<bool>::Failure(
+                {adamz::core::ErrorCode::kIoFailure, "secure service unavailable",
                  "fake-counter", false, false});
         }
         if (value != expected || next <= expected) {
-            return core::Result<bool>::Success(false);
+            return adamz::core::Result<bool>::Success(false);
         }
         value = next;
-        return core::Result<bool>::Success(true);
+        return adamz::core::Result<bool>::Success(true);
     }
 
     std::uint64_t value{0};
