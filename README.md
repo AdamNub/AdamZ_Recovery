@@ -6,7 +6,7 @@ Adamz Recovery combines a purpose-built recovery platform, a premium Liquid Glas
 
 ## Project status
 
-The six architecture/planning stages are documented. The project has now entered source-workspace bootstrap: a pinned TWRP 12.1 manifest baseline, an Adamz nashc local manifest, a source revision record, and an initialization script are published.
+The architecture baseline is documented and the project has entered source-foundation implementation and source-workspace bootstrap: a pinned TWRP 12.1 manifest baseline, an Adamz nashc local manifest, a source revision record, and an initialization script are published.
 
 **This is not yet a build-ready Adamz device port or a bootable recovery image.** The nashc AERA tree and RR kernel are synchronized only as references, not as active Adamz device/kernel projects. The source workspace has not yet completed a clean `repo sync` or a device build.
 
