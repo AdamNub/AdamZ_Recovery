@@ -22,12 +22,12 @@ if [[ "$ACTUAL" != "$EXPECTED" ]]; then
 fi
 
 for PATCH in "${PATCHES[@]}"; do
-    if git -C "$RECOVERY" apply --reverse --check "$PATCH" >/dev/null 2>&1; then
+    if git -C "$RECOVERY" apply --ignore-whitespace --reverse --check "$PATCH" >/dev/null 2>&1; then
         echo "Already applied: $(basename "$PATCH")"
         continue
     fi
-    git -C "$RECOVERY" apply --check "$PATCH"
-    git -C "$RECOVERY" apply "$PATCH"
+    git -C "$RECOVERY" apply --ignore-whitespace --check "$PATCH"
+    git -C "$RECOVERY" apply --ignore-whitespace "$PATCH"
     echo "Applied: $(basename "$PATCH")"
 done
 echo "Applied Adamz TWRP UI integration and dashboard theme."
