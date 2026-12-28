@@ -44,17 +44,17 @@ public:
 };
 class FakeSequenceAnchor final : public IMonotonicSequenceAnchor {
 public:
- core::Result<std::uint64_t> Read() override {
-  if(!available)return core::Result<std::uint64_t>::Failure(
-   {core::ErrorCode::kIoFailure,"anchor unavailable","test-anchor",false,false});
-  return core::Result<std::uint64_t>::Success(sequence);
+ adamz::core::Result<std::uint64_t> Read() override {
+  if(!available)return adamz::core::Result<std::uint64_t>::Failure(
+   {adamz::core::ErrorCode::kIoFailure,"anchor unavailable","test-anchor",false,false});
+  return adamz::core::Result<std::uint64_t>::Success(sequence);
  }
- core::Result<bool> Advance(std::uint64_t expected,std::uint64_t next) override {
-  if(!available)return core::Result<bool>::Failure(
-   {core::ErrorCode::kIoFailure,"anchor unavailable","test-anchor",false,false});
-  if(fail_next_advance){fail_next_advance=false;return core::Result<bool>::Success(false);}
-  if(sequence!=expected || next<=expected)return core::Result<bool>::Success(false);
-  sequence=next;return core::Result<bool>::Success(true);
+ adamz::core::Result<bool> Advance(std::uint64_t expected,std::uint64_t next) override {
+  if(!available)return adamz::core::Result<bool>::Failure(
+   {adamz::core::ErrorCode::kIoFailure,"anchor unavailable","test-anchor",false,false});
+  if(fail_next_advance){fail_next_advance=false;return adamz::core::Result<bool>::Success(false);}
+  if(sequence!=expected || next<=expected)return adamz::core::Result<bool>::Success(false);
+  sequence=next;return adamz::core::Result<bool>::Success(true);
  }
  std::uint64_t sequence{1};
  bool available{true};
@@ -62,16 +62,16 @@ public:
 };
 class MemoryPersistence final : public IProfileTrustStorePersistence {
 public:
- core::Result<ProfileTrustStoreState> Load() override {
-  if(!available)return core::Result<ProfileTrustStoreState>::Failure(
-   {core::ErrorCode::kIoFailure,"unavailable","test",false,false});
-  return core::Result<ProfileTrustStoreState>::Success(state);
+ adamz::core::Result<ProfileTrustStoreState> Load() override {
+  if(!available)return adamz::core::Result<ProfileTrustStoreState>::Failure(
+   {adamz::core::ErrorCode::kIoFailure,"unavailable","test",false,false});
+  return adamz::core::Result<ProfileTrustStoreState>::Success(state);
  }
- core::Result<bool> Commit(std::uint64_t expected,const ProfileTrustStoreState& next) override {
-  if(!available)return core::Result<bool>::Failure(
-   {core::ErrorCode::kIoFailure,"unavailable","test",false,false});
-  if(state.sequence!=expected)return core::Result<bool>::Success(false);
-  state=next;return core::Result<bool>::Success(true);
+ adamz::core::Result<bool> Commit(std::uint64_t expected,const ProfileTrustStoreState& next) override {
+  if(!available)return adamz::core::Result<bool>::Failure(
+   {adamz::core::ErrorCode::kIoFailure,"unavailable","test",false,false});
+  if(state.sequence!=expected)return adamz::core::Result<bool>::Success(false);
+  state=next;return adamz::core::Result<bool>::Success(true);
  }
  bool available{true};
  ProfileTrustStoreState state;
