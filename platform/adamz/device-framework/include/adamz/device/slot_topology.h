@@ -8,7 +8,7 @@
 
 namespace adamz::device {
 
-enum class SlotScheme { kNonA, kAb, kVirtualAb };
+enum class SlotScheme { kNonA, kAb, kVirtualAb, kMultiSlot };
 
 struct DynamicPartitionGroup {
     std::string name;
@@ -25,6 +25,8 @@ struct SlotTopologyEvidence {
     std::vector<std::string> slotted_partition_bases;
     std::vector<DynamicPartitionGroup> groups;
     std::string probe_evidence_reference;
+    // Explicit bootloader slot suffixes. Empty preserves legacy two-slot A/B.
+    std::vector<std::string> available_slots;
 };
 
 struct VerifiedSlotTopology {
@@ -35,6 +37,7 @@ struct VerifiedSlotTopology {
     std::vector<DynamicPartitionGroup> groups;
     std::uint64_t catalog_generation{0};
     std::string verification_evidence_reference;
+    std::vector<std::string> available_slots;
 };
 
 class SlotTopologyVerifier {
