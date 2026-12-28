@@ -44,8 +44,8 @@ void Field(std::vector<std::uint8_t>* out, const char* value) {
     U16(out, static_cast<std::uint16_t>(size));
     out->insert(out->end(), value, value + size);
 }
-std::vector<std::uint8_t> Payload() {
-    std::vector<std::uint8_t> out{'A','Z','P','F',0,1,0,1};
+std::vector<std::uint8_t> Payload(std::uint16_t version = 1) {
+    std::vector<std::uint8_t> out{'A','Z','P','F',0,static_cast<std::uint8_t>(version),0,1};
     const char* fields[] = {
         "vendor,board-x", "Example Phone", "Acme", "Example Phone",
         "boardx", "soc-x1", "Acme", "Example Phone", "boardx",
@@ -74,7 +74,7 @@ int main() {
     assert(decoded.ok());
     assert(decoded.value().size() == 1);
     assert(decoded.value()[0].codename == "boardx");
-    assert(decoded.value()[0].hardware_id == "acme:boardx:soc-x1");
+    assert(decoded.value()[0].hardware_id == "acme:boardx:soc-x1");\n\n    auto v2_payload = Authenticated(Payload(2));\n    auto v2_rules = decoder.Decode(v2_payload);\n    assert(v2_rules.ok() && v2_rules.value().size() == 1);\n    auto regions = decoder.DecodeBootControlRegions(v2_payload);\n    assert(regions.ok() && regions.value().size() == 1);\n    assert(regions.value()[0].hardware_id == "acme:boardx:soc-x1");\n    assert(regions.value()[0].profile_reference == "profile:boardx:v1");\n    assert(regions.value()[0].source_partition == "misc");\n    assert(regions.value()[0].byte_offset == 2048);\n    assert(regions.value()[0].byte_length == 32);\n    assert(!decoder.DecodeBootControlRegions(Authenticated(Payload())).ok());\n\n    auto malformed_v2 = Payload(2);\n    malformed_v2[malformed_v2.size() - 6] = 0;\n    assert(!decoder.Decode(Authenticated(malformed_v2)).ok());
 
     FakeTree tree;
     FakeBoot boot;
