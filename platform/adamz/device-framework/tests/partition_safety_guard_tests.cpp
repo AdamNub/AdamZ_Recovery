@@ -1,0 +1,82 @@
+#include <cassert>
+
+#include "adamz/device/partition_safety_guard.h"
+
+int main() {
+    using namespace adamz;
+    device::PartitionCatalogSnapshot catalog;
+    catalog.identity = {"Maker", "Product", "codename", "hw-1", true};
+    catalog.generation = 7;
+    catalog.partitions.push_back(
+        {"system", 4096, "ext4", true, true, "catalog:system"});
+    recovery::DeviceIdentity current{"Maker", "Product", "codename", "hw-1", true};
+    device::VerifiedPartitionMapping mapping{
+        "system", "target:system", 4096, 7, "mapping:evidence"};
+
+    security::AuthorizationRegistry approvals;
+    security::ApprovalScope scope{"ui", "flash", "system", "fp-123", 0};
+    assert(approvals.RegisterApproval("grant-1", scope, true).ok());
+
+    device::PartitionSafetyGuard guard;
+    device::PartitionSafetyRequest request{
+        "ui", device::PartitionOperation::kFlash, "system",
+        "fp-123", "grant-1", 2048, 100};
+    auto permit = guard.Authorize(catalog, current, mapping, request, approvals);
+    assert(permit.ok());
+    assert(permit.value().opaque_target_reference == "target:system");
+
+    // The one-time approval cannot be replayed.
+    assert(!guard.Authorize(catalog, current, mapping, request, approvals).ok());
+
+    security::AuthorizationRegistry wrong_scope_approvals;
+    security::ApprovalScope wrong_scope{"ui", "wipe", "system", "fp-123", 0};
+    assert(wrong_scope_approvals.RegisterApproval("grant-2", wrong_scope, true).ok());
+    auto wrong_operation = request;
+    wrong_operation.approval_reference = "grant-2";
+    assert(!guard.Authorize(catalog, current, mapping, wrong_operation,
+                            wrong_scope_approvals).ok());
+
+    security::AuthorizationRegistry size_approvals;
+    assert(size_approvals.RegisterApproval("grant-3", scope, true).ok());
+    auto oversized = request;
+    oversized.approval_reference = "grant-3";
+    oversized.requested_bytes = 4097;
+    assert(!guard.Authorize(catalog, current, mapping, oversized,
+                            size_approvals).ok());
+
+    security::AuthorizationRegistry stale_approvals;
+    assert(stale_approvals.RegisterApproval("grant-4", scope, true).ok());
+    auto stale_mapping = mapping;
+    stale_mapping.catalog_generation--;
+    assert(!guard.Authorize(catalog, current, stale_mapping, request,
+                            stale_approvals).ok());
+
+    security::AuthorizationRegistry identity_approvals;
+    assert(identity_approvals.RegisterApproval("grant-5", scope, true).ok());
+    auto other_device = current;
+    other_device.hardware_id = "hw-other";
+    assert(!guard.Authorize(catalog, other_device, mapping, request,
+                            identity_approvals).ok());
+
+    security::AuthorizationRegistry readonly_approvals;
+    assert(readonly_approvals.RegisterApproval("grant-6", scope, true).ok());
+    auto readonly_catalog = catalog;
+    readonly_catalog.partitions[0].writable = false;
+    auto readonly_request = request;
+    readonly_request.approval_reference = "grant-6";
+    assert(!guard.Authorize(readonly_catalog, current, mapping, readonly_request,
+                            readonly_approvals).ok());
+
+    security::AuthorizationRegistry format_approvals;
+    security::ApprovalScope format_scope{"ui", "format", "system", "fp-format", 0};
+    assert(format_approvals.RegisterApproval("grant-7", format_scope, true).ok());
+    auto format_request = request;
+    format_request.operation = device::PartitionOperation::kFormat;
+    format_request.parameters_fingerprint = "fp-format";
+    format_request.approval_reference = "grant-7";
+    auto raw_catalog = catalog;
+    raw_catalog.partitions[0].mountable = false;
+    assert(!guard.Authorize(raw_catalog, current, mapping, format_request,
+                            format_approvals).ok());
+    return 0;
+}
