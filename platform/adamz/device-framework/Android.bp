@@ -10,6 +10,7 @@ cc_library_static {
         "src/device_identity_verifier.cpp",
         "src/android_property_boot_identity.cpp",
         "src/signed_profile_bundle.cpp",
+        "src/signed_profile_payload_decoder.cpp",
         "src/boringssl_ed25519_verifier.cpp",
         "src/bionic_system_property_reader.cpp",
         "src/logical_metadata.cpp",
