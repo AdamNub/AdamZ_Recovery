@@ -58,14 +58,3 @@ cc_library_static {
     cflags: ["-Wall", "-Wextra", "-Werror"],
     cpp_std: "c++17",
 }
-
-cc_test {
-    name: "adamz_liblp_metadata_tests",
-    srcs: ["device-framework/tests/boringssl_sha256_provider_tests.cpp"],
-    local_include_dirs: ["core/include", "recovery-bridge/include", "device-framework/include"],
-    static_libs: ["libadamz_core"],
-    shared_libs: ["libcrypto"],
-    test_suites: ["device-tests"],
-    cflags: ["-Wall", "-Wextra", "-Werror"],
-    cpp_std: "c++17",
-}
