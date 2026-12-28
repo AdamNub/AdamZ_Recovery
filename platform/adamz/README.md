@@ -4,8 +4,8 @@ This directory contains device-independent contracts and host-testable foundatio
 
 | Module | Path | Current scope |
 |---|---|---|
-| Customization | `customization/` | Validated theme profiles, color/metric tokens, contrast and reduced-motion checks |
-| UI Framework | `ui-framework/` | Capability-filtered navigation and Core-dispatched dashboard model |
+| Customization | `customization/` | Validated theme profiles, contrast/motion checks and atomic POSIX profile persistence |
+| UI Framework | `ui-framework/` | Capability-filtered navigation, dock/dashboard models and Core dispatch boundary |\n| Recovery Workflows | `workflows/` | Risk-classified, identity/catalog-bound workflow preflight and Core submission contract |
 | Core | `core/` | Capability registry and operation lifecycle implementation |
 | Recovery Bridge | `recovery-bridge/` | Privileged recovery boundary contract |
 | Security | `security/` | Deny-by-default policy baseline |
