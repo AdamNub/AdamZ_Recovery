@@ -21,14 +21,19 @@ bool NavigationModel::SetItems(std::vector<NavigationItem> items){
  }
  items_=std::move(items);
  const bool exists=std::any_of(items_.begin(),items_.end(),[this](const auto& x){return x.id==selected_id_;});
- if(!exists)selected_id_=items_.front().id; return true;
+ if(!exists) {
+  selected_id_=items_.front().id;
+ }
+ return true;
 }
 std::vector<NavigationItem> NavigationModel::VisibleItems(const std::vector<std::string>& caps)const{
  std::vector<NavigationItem> out;for(const auto& x:items_)if(Has(caps,x.required_capability))out.push_back(x);return out;
 }
 bool NavigationModel::Select(const std::string& id,const std::vector<std::string>& caps){
  const auto it=std::find_if(items_.begin(),items_.end(),[&id](const auto& x){return x.id==id;});
- if(it==items_.end()||!Has(caps,it->required_capability))return false;selected_id_=id;return true;
+ if(it==items_.end()||!Has(caps,it->required_capability))return false;
+ selected_id_=id;
+ return true;
 }
 const std::string& NavigationModel::SelectedId()const noexcept{return selected_id_;}
 const std::vector<NavigationItem>& NavigationModel::Items()const noexcept{return items_;}
