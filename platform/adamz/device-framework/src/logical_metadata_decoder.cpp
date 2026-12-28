@@ -65,21 +65,27 @@ core::Result<LogicalMetadataModel> LogicalMetadataDecoder::Decode(
  const ISha256Provider& sha) const {
  if(hardware.empty()||!generation||evidence.empty()||evidence.size()>256||image.size()<8192)
   return core::Result<LogicalMetadataModel>::Failure(Bad("Image identity, generation, or evidence is missing."));
- Geo a{},b{};
- if(!Geometry(image,0,sha,&a)||!Geometry(image,4096,sha,&b))
-  return core::Result<LogicalMetadataModel>::Failure(Bad("Geometry copy is malformed or checksum-invalid.",core::ErrorCode::kIntegrityFailure));
- if(a.size!=b.size||a.slots!=b.slots||a.block!=b.block||a.struct_size!=b.struct_size)
+ Geo primary_geometry{},backup_geometry{};
+ const bool primary_geometry_ok=Geometry(image,0,sha,&primary_geometry);
+ const bool backup_geometry_ok=Geometry(image,4096,sha,&backup_geometry);
+ if(!primary_geometry_ok&&!backup_geometry_ok)
+  return core::Result<LogicalMetadataModel>::Failure(Bad("Both geometry copies are malformed or checksum-invalid.",core::ErrorCode::kIntegrityFailure));
+ if(primary_geometry_ok&&backup_geometry_ok&&
+    (primary_geometry.size!=backup_geometry.size||primary_geometry.slots!=backup_geometry.slots||
+     primary_geometry.block!=backup_geometry.block||primary_geometry.struct_size!=backup_geometry.struct_size))
   return core::Result<LogicalMetadataModel>::Failure(Bad("Primary and backup geometry disagree.",core::ErrorCode::kIntegrityFailure));
+ const Geo a=primary_geometry_ok?primary_geometry:backup_geometry;
  if(slot>=a.slots) return core::Result<LogicalMetadataModel>::Failure(Bad("Metadata slot is out of range."));
  const std::uint64_t mo=kMetadataStart+std::uint64_t(slot)*a.size;
  const std::uint64_t backup_mo=kMetadataStart+std::uint64_t(a.slots)*a.size+std::uint64_t(slot)*a.size;
- if(!In(image.size(),mo,a.size)||!In(image.size(),backup_mo,a.size)||a.size<128)
-  return core::Result<LogicalMetadataModel>::Failure(Bad("Selected primary or backup metadata copy is outside image bounds."));
- const auto h=static_cast<std::size_t>(mo);
+ if(!In(image.size(),mo,a.size)||a.size<128)
+  return core::Result<LogicalMetadataModel>::Failure(Bad("Selected primary metadata copy is outside image bounds."));
+ auto parse_copy = [&](std::uint64_t copy_offset) -> core::Result<LogicalMetadataModel> {
+ const auto h=static_cast<std::size_t>(copy_offset);
  std::uint32_t magic,hs,ts; std::uint16_t major,minor;
  if(!U32(image,h,&magic)||!U16(image,h+4,&major)||!U16(image,h+6,&minor)||
     !U32(image,h+8,&hs)||!U32(image,h+44,&ts)||magic!=kHeaderMagic||major!=10||
-    minor>2||hs!=(minor<2?128U:256U)||hs>a.size||ts>a.size-hs||!In(image.size(),mo,hs+ts))
+    minor>2||hs!=(minor<2?128U:256U)||hs>a.size||ts>a.size-hs||!In(image.size(),copy_offset,hs+ts))
   return core::Result<LogicalMetadataModel>::Failure(Bad("Unsupported or malformed liblp header."));
  if(!Digest(sha,image,h,hs,12,true)||
     !In(image.size(),h+hs,ts)) return core::Result<LogicalMetadataModel>::Failure(Bad("Header checksum or table bounds failed.",core::ErrorCode::kIntegrityFailure));
@@ -118,7 +124,7 @@ core::Result<LogicalMetadataModel> LogicalMetadataDecoder::Decode(
   std::size_t o=tab(3)+i*64; LogicalMetadataBlockDevice x; std::uint32_t align,off,flags;
   if(!U64(image,o,&x.first_logical_sector)||!U32(image,o+8,&align)||!U32(image,o+12,&off)||
      !U64(image,o+16,&x.size_bytes)||!ReadName(image,o+24,36,&x.name)||!U32(image,o+60,&flags)||
-     !x.size_bytes||x.first_logical_sector>x.size_bytes/kSector||(align&&(align%kSector||(align&(align-1))||off>=align))||(!align&&off)||
+     !x.size_bytes||x.first_logical_sector>x.size_bytes/kSector||(align&&(align%kSector||off>=align))||(!align&&off)||
      (flags&~1U))
    return core::Result<LogicalMetadataModel>::Failure(Bad("Malformed block-device entry."));
   if(flags&1U) x.name += std::string("_")+slot_suffix;
@@ -194,5 +200,13 @@ core::Result<LogicalMetadataModel> LogicalMetadataDecoder::Decode(
     super_device.first_logical_sector*kSector<metadata_region_bytes)
   return core::Result<LogicalMetadataModel>::Failure(Bad("Super metadata region overlaps logical partition allocation."));
  return core::Result<LogicalMetadataModel>::Success(std::move(out));
+ };
+ auto primary_result=parse_copy(mo);
+ if(primary_result.ok()) return primary_result;
+ if(In(image.size(),backup_mo,a.size)) {
+  auto backup_result=parse_copy(backup_mo);
+  if(backup_result.ok()) return backup_result;
+ }
+ return primary_result;
 }
 } // namespace adamz::device
