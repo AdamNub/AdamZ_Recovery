@@ -7,6 +7,9 @@ option(ADAMZ_BUILD_FUZZERS "Build Clang libFuzzer targets" OFF)
 add_library(adamz_core
     src/capability_registry.cpp
     ../security/src/authorization.cpp
+    ../security/src/audit_log.cpp
+    ../plugin-runtime/src/plugin_runtime.cpp
+    ../developer-studio/src/studio.cpp
     src/operation_state_machine.cpp
     src/operation_coordinator.cpp
     src/operation_monitor.cpp
@@ -62,6 +65,7 @@ target_include_directories(adamz_core PUBLIC
     ../update/include
     ../network/include
     ../plugin-runtime/include
+    ../developer-studio/include
     ../remote/include
     ../device-framework/include
 )
@@ -70,6 +74,18 @@ set_target_properties(adamz_core PROPERTIES CXX_EXTENSIONS OFF)
 
 if(ADAMZ_BUILD_TESTS)
     enable_testing()
+    add_executable(adamz_plugin_runtime_tests ../plugin-runtime/tests/plugin_runtime_tests.cpp)
+    target_link_libraries(adamz_plugin_runtime_tests PRIVATE adamz_core)
+    add_test(NAME adamz_plugin_runtime_tests COMMAND adamz_plugin_runtime_tests)
+
+    add_executable(adamz_security_audit_tests ../security/tests/audit_log_tests.cpp)
+    target_link_libraries(adamz_security_audit_tests PRIVATE adamz_core)
+    add_test(NAME adamz_security_audit_tests COMMAND adamz_security_audit_tests)
+
+    add_executable(adamz_developer_studio_tests ../developer-studio/tests/studio_tests.cpp)
+    target_link_libraries(adamz_developer_studio_tests PRIVATE adamz_core)
+    add_test(NAME adamz_developer_studio_tests COMMAND adamz_developer_studio_tests)
+
     add_executable(adamz_core_tests tests/core_tests.cpp)
     target_link_libraries(adamz_core_tests PRIVATE adamz_core)
     add_test(NAME adamz_core_tests COMMAND adamz_core_tests)
