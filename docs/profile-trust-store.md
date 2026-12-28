@@ -38,14 +38,14 @@ The initial state must be provisioned by a trusted product release process. This
 
 ## Not implemented
 
-- Production persistence backend.
+- Production-qualified storage and hardware anchor backends.
 - Hardware-specific monotonic counter backend and Android recovery adapter (the fail-closed anchor interface and reconciliation policy are implemented).
 - Root-key rotation / root transition protocol.
 - Offline root key ceremony, recovery and emergency revocation distribution.
 - Official Ed25519 known-answer vectors using BoringSSL.
 - Android build and test execution.
 
-The current host test uses fake cryptography and in-memory persistence. It verifies state-machine and policy behavior only, not cryptographic correctness or durable rollback resistance.
+The host policy tests use fake cryptography, in-memory persistence and a fake monotonic anchor. They exercise state transitions, rollback rejection and interrupted-commit reconciliation, but do not establish Ed25519 correctness, real hardware rollback resistance or production persistence security.
 
 
 ## POSIX persistence adapter status
