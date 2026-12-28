@@ -24,11 +24,13 @@ This tracker separates documentation, source implementation, tests, and device v
 | Plugin runtime/SDK | Specified | Manifest/broker contracts and SDK safety notes added; runtime pending | Compile smoke coverage included; execution pending | Pending |
 | Update Center | Specified | Pending | Pending | Pending |
 | Developer Studio | Designed | Pending | Pending | Pending |
-| Universal device framework | Specified | Device profile schema, evidence-backed partition catalog, catalog-bound mapping verifier, scoped-approval safety guard and A/B/dynamic topology verifier and normalized logical-metadata validator, bounded liblp v10.0-10.2 binary decoder with primary/backup metadata and geometry fallback, and Android BoringSSL EVP SHA-256 provider integrated in Soong; official AOSP golden-fixture comparison, build execution, fuzzing and trusted hardware discovery adapters pending | Partition catalog, mapping, safety guard and slot topology, logical metadata, binary decoder and Android BoringSSL checksum integration tests added; execution pending | Pending |
+| Universal device framework | Specified | Device profile schema, evidence-backed partition catalog, catalog-bound mapping verifier, scoped-approval safety guard, A/B/dynamic topology verifier, normalized logical-metadata validator, bounded liblp v10.0–10.2 decoder with metadata-copy fallback, and BoringSSL EVP provider source implemented. Soong integration for the BoringSSL provider is not present/verified; official AOSP fixture comparison, trusted hardware discovery adapters and metadata-write support pending | Host parser/validator tests and Android SHA adapter test source pending build integration; decoder libFuzzer harness added; execution pending | Pending |
 | Build and release system | Specified | Pending | Pending | Pending |
 
 ## Current milestone
 
 Gate 1: source foundations. Core implementation and initial cross-module contracts have been added on branch `platform/foundation-v0.1`. A smoke-test target includes the contracts and exercises capability lookup, operation lifecycle, policy approval requirements, scoped approval expiry/replay behavior, mock Recovery Bridge coordinator submission, progress validation, verified completion, cancellation lifecycle, and journal append/read/sequence validation, and storage provider registry validation. The source must be fetched, compiled, and tested in a real C++17 environment before it can be marked verified.
+
+The liblp decoder fuzz harness is an opt-in Clang/libFuzzer target. It uses a deterministic fake digest provider to explore structural parsing and bounds; it is not cryptographic conformance testing. No fuzz run or sanitizer result is claimed.
 
 No device-specific porting is authorized by this tracker. A device port begins only after the universal platform release candidate gate passes.
