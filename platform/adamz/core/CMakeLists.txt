@@ -10,6 +10,7 @@ add_library(adamz_core
     src/operation_coordinator.cpp
     src/operation_monitor.cpp
     src/operation_journal.cpp
+    ../../storage/src/provider_registry.cpp
 )
 target_include_directories(adamz_core PUBLIC
     include
@@ -38,4 +39,11 @@ if(ADAMZ_BUILD_TESTS)
     target_link_libraries(adamz_operation_journal_tests PRIVATE adamz_core)
     add_test(NAME adamz_operation_journal_tests
         COMMAND adamz_operation_journal_tests)
+
+    add_executable(adamz_storage_registry_tests
+        ../../storage/tests/provider_registry_tests.cpp
+    )
+    target_link_libraries(adamz_storage_registry_tests PRIVATE adamz_core)
+    add_test(NAME adamz_storage_registry_tests
+        COMMAND adamz_storage_registry_tests)
 endif()
