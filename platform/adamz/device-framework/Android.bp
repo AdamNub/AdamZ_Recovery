@@ -18,6 +18,7 @@ cc_library_static {
         "src/posix_profile_trust_store_persistence.cpp",
         "src/boringssl_ed25519_verifier.cpp",
         "src/bionic_system_property_reader.cpp",
+        "src/boot_control_metadata.cpp",
         "src/logical_metadata.cpp",
         "src/logical_metadata_decoder.cpp",
         "src/boringssl_sha256_provider.cpp",
@@ -220,6 +221,20 @@ cc_test {
 cc_test {
     name: "adamz_android_counter_provisioning_recovery_tests",
     srcs: ["tests/android_counter_provisioning_tests.cpp"],
+    static_libs: ["libadamz_liblp_metadata"],
+    include_dirs: [
+        "platform/adamz/core/include",
+        "platform/adamz/recovery-bridge/include",
+    ],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_boot_control_metadata_recovery_tests",
+    srcs: ["tests/boot_control_metadata_tests.cpp"],
     static_libs: ["libadamz_liblp_metadata"],
     include_dirs: [
         "platform/adamz/core/include",
