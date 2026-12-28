@@ -115,6 +115,7 @@ def verify_commit(url: str, revision: str, label: str, patches: list[Path] | Non
                 if compiler:
                     adapter_source = ROOT / "platform/adamz/ui-framework/src/minui_glass_canvas.cpp"
                     factory_source = ROOT / "platform/adamz/ui-framework/src/twrp_glass_panel_factory.cpp"
+                    # Compile both TWRP-facing translation units against pinned headers and API shims.
                     adamz_include_args = []
                     for include_dir in sorted((ROOT / "platform/adamz").glob("*/include")):
                         if include_dir.is_dir():
