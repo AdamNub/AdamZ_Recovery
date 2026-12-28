@@ -316,3 +316,19 @@ cc_test {
     cflags: ["-Wall", "-Wextra", "-Werror"],
     cpp_std: "c++17",
 }
+
+
+cc_test {
+    name: "adamz_device_inspection_recovery_tests",
+    srcs: ["tests/device_inspection_tests.cpp"],
+    static_libs: ["libadamz_core"],
+    include_dirs: [
+        "platform/adamz/core/include",
+        "platform/adamz/recovery-bridge/include",
+        "platform/adamz/device-framework/include",
+    ],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
