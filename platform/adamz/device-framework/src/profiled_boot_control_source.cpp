@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <utility>
 
+#include "adamz/device/signed_profile_payload_decoder.h"
+
 namespace adamz::device {
 namespace {
 core::Error Denied(const std::string& message) {
@@ -18,26 +20,49 @@ core::Error Invalid(const std::string& message) {
 ProfiledBootControlMetadataSource::ProfiledBootControlMetadataSource(
     PartitionCatalogSnapshot catalog,
     std::vector<VerifiedPartitionMapping> mappings,
-    BootControlRegionProfile profile,
+    const VerifiedDeviceProfilePayload& authenticated_profile,
+    std::string expected_profile_reference,
     IReadOnlyPartitionRegionReader& reader)
     : catalog_(std::move(catalog)), mappings_(std::move(mappings)),
-      profile_(std::move(profile)), reader_(reader) {}
+      authenticated_profile_(authenticated_profile),
+      expected_profile_reference_(std::move(expected_profile_reference)),
+      reader_(reader) {}
 
 core::Result<BootControlMetadataEvidence>
 ProfiledBootControlMetadataSource::ReadBootControlMetadata() {
     if (!catalog_.identity.verified || catalog_.identity.hardware_id.empty() ||
-        catalog_.generation == 0 || profile_.hardware_id.empty() ||
-        profile_.profile_reference.empty() || profile_.profile_reference.size() > 256 ||
-        profile_.evidence_reference.empty() || profile_.evidence_reference.size() > 256 ||
-        profile_.source_partition.empty() || profile_.source_partition.size() > 128) {
+        catalog_.generation == 0 || expected_profile_reference_.empty() ||
+        expected_profile_reference_.size() > 256) {
         return core::Result<BootControlMetadataEvidence>::Failure(
-            Denied("Verified catalog and complete profile region evidence are required."));
+            Denied("Verified catalog and exact profile identity are required."));
     }
-    if (profile_.hardware_id != catalog_.identity.hardware_id) {
+
+    // Decode at the trust boundary. A caller cannot supply an arbitrary
+    // BootControlRegionProfile; VerifiedDeviceProfilePayload can only be
+    // created by successful signature verification.
+    const auto regions =
+        SignedDeviceProfilePayloadDecoder().DecodeBootControlRegions(authenticated_profile_);
+    if (!regions.ok()) {
+        return core::Result<BootControlMetadataEvidence>::Failure(regions.error());
+    }
+
+    const BootControlRegionProfile* selected = nullptr;
+    for (const auto& region : regions.value()) {
+        if (region.hardware_id == catalog_.identity.hardware_id &&
+            region.profile_reference == expected_profile_reference_) {
+            if (selected != nullptr) {
+                return core::Result<BootControlMetadataEvidence>::Failure(
+                    Denied("Authenticated profile contains ambiguous boot-control regions."));
+            }
+            selected = &region;
+        }
+    }
+    if (selected == nullptr) {
         return core::Result<BootControlMetadataEvidence>::Failure(
-            Denied("Boot-control profile belongs to a different hardware identity."));
+            Denied("No authenticated boot-control region matches this hardware and profile."));
     }
-    if (profile_.byte_length != kBootloaderControlV1Size) {
+    const auto& profile = *selected;
+    if (profile.byte_length != kBootloaderControlV1Size) {
         return core::Result<BootControlMetadataEvidence>::Failure(
             Invalid("AOSP bootloader_control v1 profile region must be exactly 32 bytes."));
     }
@@ -45,11 +70,11 @@ ProfiledBootControlMetadataSource::ReadBootControlMetadata() {
     const auto partition = std::find_if(
         catalog_.partitions.begin(), catalog_.partitions.end(),
         [&](const recovery::PartitionInfo& item) {
-            return item.logical_name == profile_.source_partition;
+            return item.logical_name == profile.source_partition;
         });
     if (partition == catalog_.partitions.end() ||
-        profile_.byte_offset > partition->size_bytes ||
-        profile_.byte_length > partition->size_bytes - profile_.byte_offset) {
+        profile.byte_offset > partition->size_bytes ||
+        profile.byte_length > partition->size_bytes - profile.byte_offset) {
         return core::Result<BootControlMetadataEvidence>::Failure(
             Denied("Profile-defined boot-control region exceeds the catalogued partition."));
     }
@@ -57,7 +82,7 @@ ProfiledBootControlMetadataSource::ReadBootControlMetadata() {
     const auto mapping = std::find_if(
         mappings_.begin(), mappings_.end(),
         [&](const VerifiedPartitionMapping& item) {
-            return item.logical_name == profile_.source_partition;
+            return item.logical_name == profile.source_partition;
         });
     if (mapping == mappings_.end() ||
         mapping->catalog_generation != catalog_.generation ||
@@ -69,11 +94,11 @@ ProfiledBootControlMetadataSource::ReadBootControlMetadata() {
     }
 
     auto read = reader_.Read(mapping->opaque_target_reference,
-                             profile_.byte_offset, profile_.byte_length);
+                             profile.byte_offset, profile.byte_length);
     if (!read.ok()) {
         return core::Result<BootControlMetadataEvidence>::Failure(read.error());
     }
-    if (read.value().size() != profile_.byte_length) {
+    if (read.value().size() != profile.byte_length) {
         return core::Result<BootControlMetadataEvidence>::Failure(
             {core::ErrorCode::kIoFailure,
              "Read-only metadata reader returned a short or oversized region.",
@@ -83,10 +108,10 @@ ProfiledBootControlMetadataSource::ReadBootControlMetadata() {
     return core::Result<BootControlMetadataEvidence>::Success({
         catalog_.identity.hardware_id,
         catalog_.generation,
-        profile_.source_partition,
-        profile_.byte_offset,
+        profile.source_partition,
+        profile.byte_offset,
         std::move(read.value()),
-        profile_.evidence_reference + ":" + mapping->verification_evidence_reference});
+        profile.evidence_reference + ":" + mapping->verification_evidence_reference});
 }
 
 }  // namespace adamz::device
