@@ -35,3 +35,10 @@ The monitor is a state cache, not a mount manager or source of hardware truth. I
 The registry is a capability/compatibility gate, not an authorization system. Its advertised capabilities are declarations, not proof that an implementation is safe. The caller must still use the operation coordinator, current device/mount identity checks and scoped authorization for mutations. Registered provider objects must outlive their registrations; concurrent destruction while in use is unsupported.
 
 No ext4, F2FS, FAT/exFAT or other concrete filesystem adapter is included yet. This framework does not mount, format, modify, or read actual filesystems. Filesystem-specific adapters require independent security review, traversal/symlink protections, bounded I/O, crash-safe writes and host/device tests before being marked supported.
+
+
+## Read-only mount and filesystem management 0.1
+
+`FilesystemManagementService` composes the mount-state monitor and filesystem-provider registry. It exposes a sanitized mount report with filesystem/provider metadata and capacity while omitting opaque storage-location identifiers. Read operations (list, metadata and file read) are admitted only when the provider matches the observed filesystem type and the mount snapshot reports read-only state. Write, delete and format requests are denied at this facade.
+
+This remains a validation facade, not a mount manager or filesystem implementation. It performs no mount/umount syscalls, kernel mount-table reads, filesystem probing or file I/O. The monitor is a provider-reported, time-bounded cache; a production adapter must obtain fresh mount identity/state and revalidate immediately before access. The host fixture tests provider mismatch, read-only admission, read-write/unmounted rejection and mutation denial.
