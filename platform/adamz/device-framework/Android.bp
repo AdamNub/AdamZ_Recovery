@@ -8,6 +8,8 @@ cc_library_static {
         "src/linux_sysfs_reader.cpp",
         "src/device_tree_identity.cpp",
         "src/device_identity_verifier.cpp",
+        "src/android_property_boot_identity.cpp",
+        "src/bionic_system_property_reader.cpp",
         "src/logical_metadata.cpp",
         "src/logical_metadata_decoder.cpp",
         "src/boringssl_sha256_provider.cpp",
@@ -103,6 +105,24 @@ cc_test {
 cc_test {
     name: "adamz_device_identity_verifier_recovery_tests",
     srcs: ["tests/device_identity_verifier_tests.cpp"],
+    static_libs: ["libadamz_liblp_metadata"],
+    include_dirs: [
+        "platform/adamz/core/include",
+        "platform/adamz/recovery-bridge/include",
+    ],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+    ],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_android_property_boot_identity_recovery_tests",
+    srcs: ["tests/android_property_boot_identity_tests.cpp"],
     static_libs: ["libadamz_liblp_metadata"],
     include_dirs: [
         "platform/adamz/core/include",
