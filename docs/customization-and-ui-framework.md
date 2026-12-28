@@ -6,7 +6,7 @@ tokens, bounded spacing/typography/radius/motion metrics, WCAG contrast checks (
 text, 7:1 high-contrast text, 3:1 accent/background), and reduced-motion validation requiring
 zero motion scale. An injected atomic profile-store contract supports validated save/restore. `PosixThemeProfileStore` provides versioned, bounded, mode-0600 storage with no-follow reads and atomic replacement. The pinned TWRP appearance page separately persists its active palette tokens, high-contrast mode and reduced-motion preference through TWRP DataManager variables; the POSIX store is not yet wired to a product-selected settings path. Invalid profiles never replace the active theme.
 
-Theme import/export, live preview and per-component GPU blur/refraction are not included yet. The pinned TWRP minui renderer supports rounded translucent surfaces, shared per-frame software backdrop blur, layered shadows, borders and specular highlights.
+Theme import/export, live preview and per-component GPU blur/refraction are not included yet. The pinned TWRP minui renderer supports rounded translucent surfaces, shared per-frame downsampled software backdrop blur, radial chromatic dispersion, Fresnel-weighted edge lighting, layered shadows, borders and specular highlights.
 
 ## UI framework and dashboard
 The UI model provides a configurable three-to-five-item floating-dock model, validated navigation IDs, a bounded destination count, capability-filtered
@@ -14,8 +14,7 @@ visibility, selected-destination state, dashboard tiles based on capability avai
 action dispatch through an injected Core-facing interface. Mutating and critical actions require
 explicit presentation confirmation.
 
-The eventual dispatcher must call the Core coordinator, which independently repeats fresh
-readiness, compatibility, policy, preflight and authorization checks. A UI confirmation flag is
+`WorkflowScreenPresenter.Start` delegates to `RecoveryWorkflowCoordinator`, which performs the workflow preflight and backend handoff. The dashboard dispatcher validates action identity, operation type, capability and risk before opening the matching typed screen. The TWRP XML overlay is not yet wired to that submission path. A UI confirmation flag is
 not security evidence.
 
 ## Validation boundary
@@ -27,9 +26,7 @@ device compatibility.
 ## Pinned TWRP UI adapter
 
 The TWRP integration adds a native `<glass>` GUI object backed by the Adamz glass-surface renderer.
-The renderer uses minui translucent fills, rounded scanlines, border and specular overlays.
-The pinned minui API has no backdrop blur or shader support; true refractive Liquid Glass is
-therefore not claimed. The custom dashboard routes into TWRP's existing recovery pages.
+The renderer captures one shared framebuffer snapshot per page frame and applies a bounded downsampled software backdrop blur, radial chromatic dispersion and Fresnel-weighted edge lighting, followed by rounded tint, border, shadow and specular overlays. Unsupported framebuffer formats use a translucent fallback. The pinned minui API has no GPU shader/refraction pipeline; true refractive optics are not claimed. The custom dashboard routes into TWRP's existing recovery pages.
 The appearance page persists palette, high-contrast and reduced-motion preferences in TWRP DataManager.
 
 
