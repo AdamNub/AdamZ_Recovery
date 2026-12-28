@@ -18,28 +18,24 @@ core::Error Invalid(const std::string& message) {
 }  // namespace
 
 ProfiledBootControlMetadataSource::ProfiledBootControlMetadataSource(
-    PartitionCatalogSnapshot catalog,
-    std::vector<VerifiedPartitionMapping> mappings,
     const VerifiedDeviceProfilePayload& authenticated_profile,
     std::string expected_profile_reference,
     IReadOnlyPartitionRegionReader& reader)
-    : catalog_(std::move(catalog)), mappings_(std::move(mappings)),
-      authenticated_profile_(authenticated_profile),
+    : authenticated_profile_(authenticated_profile),
       expected_profile_reference_(std::move(expected_profile_reference)),
       reader_(reader) {}
 
 core::Result<BootControlMetadataEvidence>
-ProfiledBootControlMetadataSource::ReadBootControlMetadata() {
-    if (!catalog_.identity.verified || catalog_.identity.hardware_id.empty() ||
-        catalog_.generation == 0 || expected_profile_reference_.empty() ||
+ProfiledBootControlMetadataSource::ReadBootControlMetadata(
+    const PartitionCatalogSnapshot& catalog,
+    const std::vector<VerifiedPartitionMapping>& mappings) {
+    if (!catalog.identity.verified || catalog.identity.hardware_id.empty() ||
+        catalog.generation == 0 || expected_profile_reference_.empty() ||
         expected_profile_reference_.size() > 256) {
         return core::Result<BootControlMetadataEvidence>::Failure(
             Denied("Verified catalog and exact profile identity are required."));
     }
 
-    // Decode at the trust boundary. A caller cannot supply an arbitrary
-    // BootControlRegionProfile; VerifiedDeviceProfilePayload can only be
-    // created by successful signature verification.
     const auto regions =
         SignedDeviceProfilePayloadDecoder().DecodeBootControlRegions(authenticated_profile_);
     if (!regions.ok()) {
@@ -48,7 +44,7 @@ ProfiledBootControlMetadataSource::ReadBootControlMetadata() {
 
     const BootControlRegionProfile* selected = nullptr;
     for (const auto& region : regions.value()) {
-        if (region.hardware_id == catalog_.identity.hardware_id &&
+        if (region.hardware_id == catalog.identity.hardware_id &&
             region.profile_reference == expected_profile_reference_) {
             if (selected != nullptr) {
                 return core::Result<BootControlMetadataEvidence>::Failure(
@@ -68,11 +64,11 @@ ProfiledBootControlMetadataSource::ReadBootControlMetadata() {
     }
 
     const auto partition = std::find_if(
-        catalog_.partitions.begin(), catalog_.partitions.end(),
+        catalog.partitions.begin(), catalog.partitions.end(),
         [&](const recovery::PartitionInfo& item) {
             return item.logical_name == profile.source_partition;
         });
-    if (partition == catalog_.partitions.end() ||
+    if (partition == catalog.partitions.end() ||
         profile.byte_offset > partition->size_bytes ||
         profile.byte_length > partition->size_bytes - profile.byte_offset) {
         return core::Result<BootControlMetadataEvidence>::Failure(
@@ -80,12 +76,12 @@ ProfiledBootControlMetadataSource::ReadBootControlMetadata() {
     }
 
     const auto mapping = std::find_if(
-        mappings_.begin(), mappings_.end(),
+        mappings.begin(), mappings.end(),
         [&](const VerifiedPartitionMapping& item) {
             return item.logical_name == profile.source_partition;
         });
-    if (mapping == mappings_.end() ||
-        mapping->catalog_generation != catalog_.generation ||
+    if (mapping == mappings.end() ||
+        mapping->catalog_generation != catalog.generation ||
         mapping->size_bytes != partition->size_bytes ||
         mapping->opaque_target_reference.empty() ||
         mapping->verification_evidence_reference.empty()) {
@@ -106,8 +102,8 @@ ProfiledBootControlMetadataSource::ReadBootControlMetadata() {
     }
 
     return core::Result<BootControlMetadataEvidence>::Success({
-        catalog_.identity.hardware_id,
-        catalog_.generation,
+        catalog.identity.hardware_id,
+        catalog.generation,
         profile.source_partition,
         profile.byte_offset,
         std::move(read.value()),
