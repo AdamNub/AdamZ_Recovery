@@ -49,6 +49,10 @@ int main(){
  P32(suffixed,8192+128+36,2);
  P32(suffixed,8192+128+76+36,1);
  P32(suffixed,8192+128+124+60,1);
+ // Keep the authenticated backup metadata copy semantically identical.
+ P32(suffixed,12288+128+36,2);
+ P32(suffixed,12288+128+76+36,1);
+ P32(suffixed,12288+128+124+60,1);
  auto suffix_result=decoder.Decode(suffixed,"hw",9,0,"fixture:super",sha);
  assert(suffix_result.ok());
  assert(suffix_result.value().partitions[0].name=="system_a");
