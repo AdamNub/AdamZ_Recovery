@@ -42,7 +42,27 @@ def verify_commit(url: str, revision: str, label: str, patches: list[Path] | Non
                         ["git", "-C", temp, "apply", "--ignore-whitespace", "--unidiff-zero", "--check", str(patch)],
                         check=True, timeout=30,
                     )
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+                    subprocess.run(
+                        ["git", "-C", temp, "apply", "--ignore-whitespace", "--unidiff-zero", str(patch)],
+                        check=True, timeout=30,
+                    )
+                portrait = ET.parse(Path(temp) / "gui/theme/common/portrait.xml").getroot()
+                ui_theme = ET.parse(Path(temp) / "gui/theme/portrait_hdpi/ui.xml").getroot()
+                pages = {node.get("name") for node in portrait.iter("page")}
+                if not {"main2", "adamz_appearance"}.issubset(pages):
+                    fail("Adamz TWRP theme is missing its dashboard or appearance page")
+                if sum(1 for _ in portrait.iter("glass")) < 10:
+                    fail("Adamz TWRP theme is missing glass surfaces")
+                variables = {node.get("name"): node for node in ui_theme.iter("variable")}
+                for name in ("background_color", "accent_color", "tw_adamz_mode",
+                             "tw_adamz_reduce_motion"):
+                    if name not in variables:
+                        fail(f"Adamz TWRP theme is missing persistent variable {name}")
+                for name in ("background_color", "accent_color", "tw_adamz_mode",
+                             "tw_adamz_reduce_motion"):
+                    if variables[name].get("persist") != "1":
+                        fail(f"Adamz TWRP theme variable {name} is not persistent")
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, ET.ParseError) as exc:
             fail(f"{label}: pinned commit {revision} could not be fetched from {url}: {exc}")
 
 
