@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "adamz/workflows/recovery_workflow.h"
+#include "adamz/ui/dashboard.h"
 
 namespace adamz::ui {
 
@@ -38,6 +39,12 @@ struct WorkflowProgressView {
     int percent{-1};  // -1 means the backend has not supplied a total.
 };
 
+class IWorkflowScreenNavigator {
+public:
+    virtual ~IWorkflowScreenNavigator() = default;
+    virtual bool Open(const WorkflowScreenModel& screen) = 0;
+};
+
 class WorkflowScreenPresenter {
 public:
     WorkflowScreenModel Describe(workflows::WorkflowKind kind) const;
@@ -49,6 +56,16 @@ public:
     bool Cancel(const std::string& operation_id,
                 workflows::RecoveryWorkflowCoordinator& coordinator) const;
     WorkflowProgressView Project(const workflows::WorkflowProgress& progress) const;
+};
+
+class CoreWorkflowActionDispatcher final : public IUiActionDispatcher {
+public:
+    CoreWorkflowActionDispatcher(WorkflowScreenPresenter& presenter,
+                                 IWorkflowScreenNavigator& navigator);
+    bool Dispatch(const UiActionRequest& request) override;
+private:
+    WorkflowScreenPresenter& presenter_;
+    IWorkflowScreenNavigator& navigator_;
 };
 
 }  // namespace adamz::ui
