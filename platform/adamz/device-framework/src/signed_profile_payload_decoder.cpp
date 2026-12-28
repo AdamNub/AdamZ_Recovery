@@ -65,7 +65,7 @@ bool ReadRule(Reader& reader, DeviceIdentityProfileRule* rule) {
 }
 
 bool ParseUnsigned(const std::string& value, std::uint64_t* out) {
-    if (!out || value.empty()) return false;
+    if (!out || value.empty() || (value.size() > 1 && value[0] == '0')) return false;
     std::uint64_t parsed = 0;
     for (unsigned char ch : value) {
         if (ch < '0' || ch > '9') return false;
