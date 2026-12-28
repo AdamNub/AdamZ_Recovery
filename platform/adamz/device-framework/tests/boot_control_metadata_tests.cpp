@@ -21,7 +21,7 @@ void PutLe32(std::vector<std::uint8_t>& bytes, std::size_t offset, std::uint32_t
 }
 std::vector<std::uint8_t> MakeRecord(char active = 'a') {
     std::vector<std::uint8_t> bytes(kBootloaderControlV1Size, 0);
-    bytes[0] = static_cast<std::uint8_t>(active);
+    bytes[0] = '_'; bytes[1] = static_cast<std::uint8_t>(active);
     PutLe32(bytes, 4, 0x42414342);
     bytes[8] = 1; bytes[9] = 2;
     const std::size_t slot_offset = 12 + static_cast<std::size_t>(active - 'a') * 2;
@@ -54,8 +54,8 @@ VerifiedSlotTopology MakeTopology() {
 
 int main() {
     auto bytes = MakeRecord();
-    assert(bytes[28] == 0xa9 && bytes[29] == 0x52 &&
-           bytes[30] == 0x81 && bytes[31] == 0xb2);
+    assert(bytes[28] == 0x9a && bytes[29] == 0xf3 &&
+           bytes[30] == 0x67 && bytes[31] == 0xfc);
     auto parsed = ParseBootloaderControlV1(bytes);
     assert(parsed.ok() && parsed.value().active_slot == "a");
     assert(parsed.value().slot_count == 2 && parsed.value().slots[0].successful_boot);
@@ -73,7 +73,7 @@ int main() {
     assert(!ParseBootloaderControlV1(truncated).ok());
     auto bad_magic = bytes; bad_magic[4] ^= 1;
     assert(!ParseBootloaderControlV1(bad_magic).ok());
-    auto bad_suffix = bytes; bad_suffix[0] = '_';
+    auto bad_suffix = bytes; bad_suffix[0] = 'x';
     assert(!ParseBootloaderControlV1(bad_suffix).ok());
     auto one_slot = bytes; one_slot[9] = 1;
     PutLe32(one_slot, 28, Crc32(one_slot, 28));
