@@ -1,36 +1,26 @@
 #include "adamz/device/boot_control_metadata.h"
 
 #include <algorithm>
-#include <limits>
+#include <utility>
 
 namespace adamz::device {
 namespace {
-
 constexpr std::uint32_t kBootloaderControlMagic = 0x42414342;
 constexpr std::uint8_t kBootloaderControlVersion = 1;
-constexpr std::uint8_t kMaximumSlotPriority = 15;
-constexpr std::uint8_t kMaximumTriesRemaining = 7;
 
 core::Error Invalid(const std::string& message) {
-    return {core::ErrorCode::kInvalidArgument, message,
-            "boot-control-metadata", false, false};
+    return {core::ErrorCode::kInvalidArgument, message, "boot-control-metadata", false, false};
 }
-
 core::Error Denied(const std::string& message) {
-    return {core::ErrorCode::kPreconditionFailed, message,
-            "boot-control-metadata", false, false};
+    return {core::ErrorCode::kPreconditionFailed, message, "boot-control-metadata", false, false};
 }
-
-std::uint32_t ReadLe32(const std::vector<std::uint8_t>& bytes,
-                       std::size_t offset) {
+std::uint32_t ReadLe32(const std::vector<std::uint8_t>& bytes, std::size_t offset) {
     return static_cast<std::uint32_t>(bytes[offset]) |
         (static_cast<std::uint32_t>(bytes[offset + 1]) << 8) |
         (static_cast<std::uint32_t>(bytes[offset + 2]) << 16) |
         (static_cast<std::uint32_t>(bytes[offset + 3]) << 24);
 }
-
-std::uint32_t Crc32(const std::vector<std::uint8_t>& bytes,
-                    std::size_t length) {
+std::uint32_t Crc32(const std::vector<std::uint8_t>& bytes, std::size_t length) {
     std::uint32_t crc = 0xffffffffU;
     for (std::size_t i = 0; i < length; ++i) {
         crc ^= bytes[i];
@@ -41,23 +31,19 @@ std::uint32_t Crc32(const std::vector<std::uint8_t>& bytes,
     }
     return crc ^ 0xffffffffU;
 }
-
 const recovery::PartitionInfo* FindPartition(
     const PartitionCatalogSnapshot& catalog, const std::string& name) {
     const auto it = std::find_if(catalog.partitions.begin(), catalog.partitions.end(),
-        [&](const recovery::PartitionInfo& partition) {
-            return partition.logical_name == name;
-        });
+        [&](const recovery::PartitionInfo& p) { return p.logical_name == name; });
     return it == catalog.partitions.end() ? nullptr : &*it;
 }
-
 }  // namespace
 
 core::Result<ParsedBootControlMetadata> ParseBootloaderControlV1(
     const std::vector<std::uint8_t>& bytes) {
     if (bytes.size() != kBootloaderControlV1Size) {
         return core::Result<ParsedBootControlMetadata>::Failure(
-            Invalid("Bootloader control record must be exactly 56 bytes."));
+            Invalid("AOSP bootloader_control v1 must be exactly 32 bytes."));
     }
     if (bytes[0] != '_' || (bytes[1] != 'a' && bytes[1] != 'b') ||
         bytes[2] != 0 || bytes[3] != 0) {
@@ -70,10 +56,10 @@ core::Result<ParsedBootControlMetadata> ParseBootloaderControlV1(
             Invalid("Bootloader control magic or version is unsupported."));
     }
 
-    const std::uint8_t slot_count = bytes[9];
-    const std::uint8_t recovery_tries = bytes[10];
-    if (slot_count < 2 || slot_count > 4 ||
-        recovery_tries > kMaximumTriesRemaining || bytes[11] != 0) {
+    const std::uint8_t slot_count = bytes[9] & 0x07;
+    const std::uint8_t recovery_tries = (bytes[9] >> 3) & 0x07;
+    if (slot_count < 2 || slot_count > 4 || (bytes[9] & 0xc0) != 0 ||
+        bytes[10] != 0 || bytes[11] != 0) {
         return core::Result<ParsedBootControlMetadata>::Failure(
             Invalid("Bootloader control slot count or reserved fields are invalid."));
     }
@@ -88,35 +74,29 @@ core::Result<ParsedBootControlMetadata> ParseBootloaderControlV1(
     parsed.version = bytes[8];
     parsed.slot_count = slot_count;
     parsed.recovery_tries_remaining = recovery_tries;
-    parsed.stored_crc32 = ReadLe32(bytes, 52);
+    parsed.stored_crc32 = ReadLe32(bytes, 28);
 
     for (std::size_t i = 0; i < 4; ++i) {
-        const std::size_t offset = 12 + i * 8;
-        const std::uint8_t priority = bytes[offset];
-        const std::uint8_t tries = bytes[offset + 1];
-        const std::uint8_t successful = bytes[offset + 2];
-        const std::uint8_t verity = bytes[offset + 3];
-        if (priority > kMaximumSlotPriority || tries > kMaximumTriesRemaining ||
-            successful > 1 || verity > 1) {
+        const std::size_t offset = 12 + i * 2;
+        const std::uint8_t priority_and_tries = bytes[offset];
+        const std::uint8_t verity_and_reserved = bytes[offset + 1];
+        const std::uint8_t priority = priority_and_tries & 0x0f;
+        const std::uint8_t tries = (priority_and_tries >> 4) & 0x07;
+        const bool successful = (priority_and_tries & 0x80) != 0;
+        const bool verity = (verity_and_reserved & 0x01) != 0;
+        if ((verity_and_reserved & 0xfe) != 0) {
             return core::Result<ParsedBootControlMetadata>::Failure(
-                Invalid("Slot metadata contains an out-of-range field."));
+                Invalid("Slot metadata reserved bits must be zero."));
         }
-        for (std::size_t reserved = 4; reserved < 8; ++reserved) {
-            if (bytes[offset + reserved] != 0) {
-                return core::Result<ParsedBootControlMetadata>::Failure(
-                    Invalid("Slot metadata reserved bytes must be zero."));
-            }
-        }
-        parsed.slots.push_back({priority, tries, successful == 1, verity == 1});
+        parsed.slots.push_back({priority, tries, successful, verity});
     }
-
-    for (std::size_t i = 44; i < 52; ++i) {
+    for (std::size_t i = 20; i < 28; ++i) {
         if (bytes[i] != 0) {
             return core::Result<ParsedBootControlMetadata>::Failure(
                 Invalid("Bootloader control reserved bytes must be zero."));
         }
     }
-    if (Crc32(bytes, 52) != parsed.stored_crc32) {
+    if (Crc32(bytes, 28) != parsed.stored_crc32) {
         return core::Result<ParsedBootControlMetadata>::Failure(
             {core::ErrorCode::kIntegrityFailure,
              "Bootloader control CRC32 verification failed.",
@@ -144,12 +124,11 @@ core::Result<VerifiedBootControlMetadata> BootControlMetadataDiscovery::Discover
             Denied("A current verified A/B topology and partition catalog are required."));
     }
 
-    auto evidence_result = source.ReadBootControlMetadata();
-    if (!evidence_result.ok()) {
-        return core::Result<VerifiedBootControlMetadata>::Failure(
-            evidence_result.error());
+    auto result = source.ReadBootControlMetadata();
+    if (!result.ok()) {
+        return core::Result<VerifiedBootControlMetadata>::Failure(result.error());
     }
-    const auto& evidence = evidence_result.value();
+    const auto& evidence = result.value();
     if (evidence.hardware_id != catalog.identity.hardware_id ||
         evidence.catalog_generation != catalog.generation ||
         evidence.evidence_reference.empty() || evidence.evidence_reference.size() > 256 ||
@@ -172,12 +151,6 @@ core::Result<VerifiedBootControlMetadata> BootControlMetadataDiscovery::Discover
         return core::Result<VerifiedBootControlMetadata>::Failure(
             Denied("Bootloader active slot conflicts with verified slot topology."));
     }
-    if (parsed.value().slot_count != 2 &&
-        topology.slotted_partition_bases.empty()) {
-        return core::Result<VerifiedBootControlMetadata>::Failure(
-            Denied("A/B boot-control metadata has no corresponding slotted partition inventory."));
-    }
-
     return core::Result<VerifiedBootControlMetadata>::Success({
         parsed.value(), evidence.hardware_id, evidence.catalog_generation,
         evidence.source_partition, evidence.byte_offset, evidence.evidence_reference});
