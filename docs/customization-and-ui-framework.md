@@ -23,3 +23,12 @@ not security evidence.
 Host tests cover deterministic theme, navigation and dashboard behavior. They do not validate
 Android rendering, hardware accessibility, touch input, animations, real recovery operations or
 device compatibility.
+
+
+## Pinned TWRP UI adapter
+
+The TWRP integration adds a native `<glass>` GUI object backed by the Adamz glass-surface renderer.
+The renderer uses minui translucent fills, rounded scanlines, border and specular overlays.
+The pinned minui API has no backdrop blur or shader support; true refractive Liquid Glass is
+therefore not claimed. The custom dashboard routes into TWRP's existing recovery pages.
+The appearance page persists palette and reduced-motion preferences in TWRP DataManager.
