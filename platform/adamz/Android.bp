@@ -420,6 +420,7 @@ cc_test {
 
 cc_library_static {
     name: "libadamz_twrp_ui",
+    defaults: ["twrp_defaults"],
     srcs: ["ui-framework/src/minui_glass_canvas.cpp", "ui-framework/src/twrp_glass_panel_factory.cpp"],
     local_include_dirs: ["ui-framework/include"],
     include_dirs: ["bootable/recovery/minuitwrp/include", "bootable/recovery/gui", "system/libziparchive/include"],
