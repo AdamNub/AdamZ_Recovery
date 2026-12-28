@@ -12,7 +12,7 @@ This tracker separates documentation, source implementation, tests, and device v
 | Capability registry | Complete | Implemented 0.1 | Included; execution pending | N/A |
 | Operation state machine | Complete | Implemented 0.1 | Included; execution pending | N/A |
 | Recovery Bridge | Specified | Interface contract added | Smoke compile test included; execution pending | Pending |
-| Security policy engine | Specified | Deny-by-default policy baseline added | Policy decision smoke tests included; execution pending | Pending |
+| Security policy engine and authorization registry | Specified | Deny-by-default policy plus scoped, expiring, single-use approval registry implemented (in-memory baseline) | Scope mismatch, missing trusted-presence assertion, replay and expiry tests added; execution pending | Pending |
 | Storage and file service | Specified | Interface contract added | Compile smoke coverage included; execution pending | Pending |
 | Backup and Vault | Specified | Backup service/manifest contract added; Vault crypto pending review | Compile smoke coverage included; execution pending | Pending |
 | Universal UI | Designed | Pending | Pending | N/A |
@@ -26,6 +26,6 @@ This tracker separates documentation, source implementation, tests, and device v
 
 ## Current milestone
 
-Gate 1: source foundations. Core implementation and initial cross-module contracts have been added on branch `platform/foundation-v0.1`. A smoke-test target includes the contracts and exercises the deny-by-default policy. The source must be fetched, compiled, and tested in a real C++17 environment before it can be marked verified.
+Gate 1: source foundations. Core implementation and initial cross-module contracts have been added on branch `platform/foundation-v0.1`. A smoke-test target includes the contracts and exercises capability lookup, operation lifecycle, policy approval requirements, and scoped approval expiry/replay behavior. The source must be fetched, compiled, and tested in a real C++17 environment before it can be marked verified.
 
 No device-specific porting is authorized by this tracker. A device port begins only after the universal platform release candidate gate passes.
