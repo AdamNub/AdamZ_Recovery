@@ -66,3 +66,8 @@ The operation coordinator now requires a non-optional readiness gate. The device
 ## Read-only device inspection 0.1
 
 Added a read-only inspection facade over fresh verified device discovery and compatibility assessment. The report contains verified identity, catalog generation, slot topology, and sanitized partition metadata; it deliberately omits block-device paths and opaque mapping references. Every inspection refreshes discovery, and the facade exposes no write, mount, flash, or format operation. Destructive capability remains explicitly false. A host test covers report content, read-only constraints, and generation refresh. Android Soong test declaration is included; CI and Android recovery compilation remain to be verified.
+
+
+## Partition and slot management 0.1
+
+Added a read-only partition/slot management facade. It refreshes verified discovery for every request, exposes a sanitized inventory with per-partition mapping verification, and resolves slotted partition bases only against the current verified topology and generation-matched opaque mapping. It rejects missing/unknown slots, applying slots to non-slotted partitions, unknown targets, and incomplete mappings. The result is a metadata reference only, not an authorization permit; writes, formatting, flashing, and boot-slot mutation remain unavailable. Host tests cover A/B inventory, active/inactive target resolution, invalid selections and fresh-generation behavior. Android Soong test declaration is included; CI and Android recovery compilation remain to be verified.
