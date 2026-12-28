@@ -58,3 +58,172 @@ cc_library_static {
     cflags: ["-Wall", "-Wextra", "-Werror"],
     cpp_std: "c++17",
 }
+
+// Additional host-suite counterparts, available to Android recovery test builds.
+cc_test {
+    name: "adamz_core_tests",
+    srcs: ["core/tests/core_tests.cpp"],
+    local_include_dirs: [
+        "core/include", "recovery-bridge/include", "security/include",
+        "storage/include", "device-framework/include",
+    ],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_operation_journal_tests",
+    srcs: ["core/tests/operation_journal_tests.cpp"],
+    local_include_dirs: [
+        "core/include", "recovery-bridge/include", "security/include",
+        "storage/include", "device-framework/include",
+    ],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_storage_file_engine_tests",
+    srcs: ["storage/tests/file_engine_tests.cpp"],
+    local_include_dirs: [
+        "core/include", "recovery-bridge/include", "security/include",
+        "storage/include", "device-framework/include",
+    ],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_storage_mount_monitor_tests",
+    srcs: ["storage/tests/mount_monitor_tests.cpp"],
+    local_include_dirs: [
+        "core/include", "recovery-bridge/include", "security/include",
+        "storage/include", "device-framework/include",
+    ],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_filesystem_provider_tests",
+    srcs: ["storage/tests/filesystem_provider_tests.cpp"],
+    local_include_dirs: [
+        "core/include", "recovery-bridge/include", "security/include",
+        "storage/include", "device-framework/include",
+    ],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_partition_catalog_tests",
+    srcs: ["device-framework/tests/partition_catalog_tests.cpp"],
+    local_include_dirs: [
+        "core/include", "recovery-bridge/include", "security/include",
+        "storage/include", "device-framework/include",
+    ],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_partition_discovery_tests",
+    srcs: ["device-framework/tests/partition_discovery_tests.cpp"],
+    local_include_dirs: [
+        "core/include", "recovery-bridge/include", "security/include",
+        "storage/include", "device-framework/include",
+    ],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_partition_mapping_tests",
+    srcs: ["device-framework/tests/partition_mapping_tests.cpp"],
+    local_include_dirs: [
+        "core/include", "recovery-bridge/include", "security/include",
+        "storage/include", "device-framework/include",
+    ],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_partition_safety_guard_tests",
+    srcs: ["device-framework/tests/partition_safety_guard_tests.cpp"],
+    local_include_dirs: [
+        "core/include", "recovery-bridge/include", "security/include",
+        "storage/include", "device-framework/include",
+    ],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_logical_metadata_tests",
+    srcs: ["device-framework/tests/logical_metadata_tests.cpp"],
+    local_include_dirs: [
+        "core/include", "recovery-bridge/include", "security/include",
+        "storage/include", "device-framework/include",
+    ],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_logical_metadata_decoder_tests",
+    srcs: ["device-framework/tests/logical_metadata_decoder_tests.cpp"],
+    local_include_dirs: [
+        "core/include", "recovery-bridge/include", "security/include",
+        "storage/include", "device-framework/include",
+    ],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_storage_registry_tests",
+    srcs: ["storage/tests/provider_registry_tests.cpp"],
+    local_include_dirs: [
+        "core/include", "recovery-bridge/include", "security/include",
+        "storage/include", "device-framework/include",
+    ],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
