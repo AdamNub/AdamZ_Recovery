@@ -7,7 +7,7 @@ This tracker separates documentation, source implementation, tests, and device v
 | Component | Specification | Source | Automated tests | Hardware validation |
 |---|---|---|---|---|
 | Master architecture | Complete | N/A | N/A | N/A |
-| Repository map | Complete | Pending repository creation | Pending | N/A |
+| Repository map | Complete | Repository and branch catalog documented | N/A | N/A |
 | Core types | Complete | Implemented 0.1 | Included; execution pending | N/A |
 | Capability registry | Complete | Implemented 0.1 | Included; execution pending | N/A |
 | Operation state machine | Complete | Implemented 0.1 | Included; execution pending | N/A |
