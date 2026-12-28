@@ -57,6 +57,8 @@ int main() {
     auto malformed = Candidate();
     malformed.version = "1.5";
     Check(!validator.Validate(device, malformed).ok(), "malformed version rejected");
+    malformed.version = "1.5.0.";
+    Check(!validator.Validate(device, malformed).ok(), "trailing version separator rejected");
 
     verifier.evidence.valid = false;
     Check(!validator.Validate(device, candidate).ok(), "invalid signature rejected");
