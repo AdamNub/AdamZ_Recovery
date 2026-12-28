@@ -16,9 +16,9 @@ std::vector<DashboardTile> DashboardPresenter::Build(const DashboardSnapshot& s,
   out.push_back({a,ok,ok?"":"Required capability unavailable"});}
  return out;
 }
-bool DashboardPresenter::Invoke(const DashboardSnapshot& s,const QuickAction& a,bool confirmed,IUiActionDispatcher& d)const{
+bool DashboardPresenter::Invoke(const DashboardSnapshot& s,const QuickAction& a,bool confirmed)const{
  if(!Valid(a)||!Has(s,a.required_capability))return false;
  if(a.risk!=ActionRisk::kReadOnly&&!confirmed)return false;
- return d.Dispatch({a.id,a.operation_type,a.required_capability,a.risk});
+ return dispatcher_.Dispatch({a.id,a.operation_type,a.required_capability,a.risk});
 }
 }
