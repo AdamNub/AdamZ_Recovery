@@ -61,7 +61,7 @@ core::Result<bool> AndroidSecureCounterQualification::Verify(
     if (policy.trusted_public_key.size() != 32 ||
         !ValidToken(policy.trusted_key_id, 64) ||
         !ValidToken(policy.expected_provider_id, 128) ||
-        !ValidToken(policy.minimum_provider_version, 64) ||
+        !ValidToken(policy.expected_provider_version, 64) ||
         !ValidToken(policy.expected_security_domain, 128) ||
         policy.required_guarantees == 0 ||
         (policy.required_guarantees & ~kRequiredAndroidCounterGuarantees) != 0) {
