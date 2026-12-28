@@ -42,6 +42,15 @@ int main() {
     bad_geometry.geometry.logical_block_size = 768;
     assert(!validator.Validate(catalog, bad_geometry).ok());
 
+    auto metadata_overlap = model;
+    metadata_overlap.block_devices[0].first_logical_sector = 31;
+    assert(!validator.Validate(catalog, metadata_overlap).ok());
+
+    auto misaligned_extent = model;
+    misaligned_extent.geometry.logical_block_size = 1024;
+    misaligned_extent.partitions[0].extents[0].physical_sector = 33;
+    assert(!validator.Validate(catalog, misaligned_extent).ok());
+
     auto duplicate_group = model;
     duplicate_group.groups.push_back({"default", 4096});
     assert(!validator.Validate(catalog, duplicate_group).ok());
