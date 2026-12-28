@@ -5,6 +5,9 @@ cc_library_static {
     srcs: [
         "core/src/capability_registry.cpp",
         "security/src/authorization.cpp",
+        "security/src/audit_log.cpp",
+        "plugin-runtime/src/plugin_runtime.cpp",
+        "developer-studio/src/studio.cpp",
         "core/src/operation_state_machine.cpp",
         "core/src/operation_coordinator.cpp",
         "core/src/operation_monitor.cpp",
@@ -56,7 +59,7 @@ cc_library_static {
     local_include_dirs: [
         "core/include", "recovery-bridge/include", "security/include",
         "storage/include", "backup/include", "install/include", "update/include",
-        "network/include", "plugin-runtime/include", "remote/include",
+        "network/include", "plugin-runtime/include", "developer-studio/include", "remote/include",
         "device-framework/include",
     ],
     export_include_dirs: [
@@ -314,6 +317,39 @@ cc_test {
     name: "adamz_remote_session_manager_tests",
     srcs: ["remote/tests/session_manager_tests.cpp"],
     local_include_dirs: ["core/include", "remote/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_plugin_runtime_tests",
+    srcs: ["plugin-runtime/tests/plugin_runtime_tests.cpp"],
+    local_include_dirs: ["core/include", "plugin-runtime/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_security_audit_tests",
+    srcs: ["security/tests/audit_log_tests.cpp"],
+    local_include_dirs: ["security/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_developer_studio_tests",
+    srcs: ["developer-studio/tests/studio_tests.cpp"],
+    local_include_dirs: ["core/include", "developer-studio/include"],
     static_libs: ["libadamz_core"],
     recovery: true,
     test_suites: ["device-tests"],
