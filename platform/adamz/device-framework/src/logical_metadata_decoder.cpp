@@ -92,7 +92,7 @@ core::Result<LogicalMetadataModel> LogicalMetadataDecoder::Decode(
  Desc d[4]{}; const std::uint32_t sizes[]={52,24,48,64},limits[]={4096,65536,256,32};
  for(int i=0;i<4;++i) {
   if(!Descriptor(image,h+80+i*12,&d[i])||d[i].entry!=sizes[i]||
-     d[i].count>limits[i]||(i!=1&&d[i].count==0)||
+     d[i].count>limits[i]||((i==2||i==3)&&d[i].count==0)||
      std::uint64_t(d[i].count)*d[i].entry>std::numeric_limits<std::uint32_t>::max()||
      d[i].offset>ts||std::uint64_t(d[i].count)*d[i].entry>ts-d[i].offset)
    return core::Result<LogicalMetadataModel>::Failure(Bad("Invalid table descriptor."));
