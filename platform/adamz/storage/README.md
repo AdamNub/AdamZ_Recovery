@@ -21,3 +21,9 @@ Opaque IDs must be generated and validated by concrete providers; they must neve
 The facade deliberately treats location and entry IDs as opaque tokens: it does not interpret them as paths. The fixture test demonstrates that a token containing path-like text is passed as an opaque identifier rather than resolved locally.
 
 This is not a filesystem implementation. It does not mount volumes, follow symlinks, read/write file contents, copy, delete, or access block devices. Provider implementations remain responsible for safe pagination, identity mapping, mount-state checks and filesystem-specific defenses. Mutating operations must be orchestrated and authorized separately.
+
+## Mount state monitor 0.1
+
+`MountStateMonitor` stores thread-safe, provider-reported snapshots for mounted storage locations. Snapshots describe unknown, unmounted, read-only, read-write, busy and error states; filesystem type; health; capacity; observation time; and a bounded diagnostic code. Updates reject incomplete or contradictory capacity data, stale observations, and attempts to reassign an existing mount ID to a different opaque storage location.
+
+The monitor is a state cache, not a mount manager or source of hardware truth. It does not call mount/umount, inspect kernel mount tables, probe filesystems, or guarantee that a previously observed state remains current. Callers must treat snapshots as time-bounded observations and revalidate immediately before sensitive operations. The monitor does not authorize writes.
