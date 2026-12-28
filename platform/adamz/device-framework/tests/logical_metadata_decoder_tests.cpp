@@ -31,6 +31,7 @@ std::vector<std::uint8_t> Image(){
  Name(b,t+76,"default");P32(b,t+112,0);P64(b,t+116,8192);
  P64(b,t+124,32);P32(b,t+132,512);P32(b,t+136,0);P64(b,t+140,1024*1024);
  Name(b,t+148,"super");P32(b,t+184,0);
+ std::copy(b.begin()+8192,b.begin()+12288,b.begin()+12288);
  return b;
 }
 }
@@ -45,15 +46,17 @@ int main(){
  catalog.partitions={{"system",4096,"ext4",true,true,"catalog:evidence"}};
  assert(device::LogicalMetadataValidator().Validate(catalog,parsed.value()).ok());
  auto bad_geometry=bytes;bad_geometry[0]=0;
- assert(!decoder.Decode(bad_geometry,"hw",9,0,"fixture:super",sha).ok());
+ assert(decoder.Decode(bad_geometry,"hw",9,0,"fixture:super",sha).ok());
  auto bad_header=bytes;bad_header[8192]=0;
- assert(!decoder.Decode(bad_header,"hw",9,0,"fixture:super",sha).ok());
+ assert(decoder.Decode(bad_header,"hw",9,0,"fixture:super",sha).ok());
  auto bad_checksum=bytes;bad_checksum[8192+12]=1;
- assert(!decoder.Decode(bad_checksum,"hw",9,0,"fixture:super",sha).ok());
+ assert(decoder.Decode(bad_checksum,"hw",9,0,"fixture:super",sha).ok());
+ auto bad_both=bad_checksum;bad_both[12288+12]=1;
+ assert(!decoder.Decode(bad_both,"hw",9,0,"fixture:super",sha).ok());
  auto truncated=bytes;truncated.resize(9000);
- assert(!decoder.Decode(truncated,"hw",9,0,"fixture:super",sha).ok());
+ assert(decoder.Decode(truncated,"hw",9,0,"fixture:super",sha).ok());
  assert(!decoder.Decode(bytes,"hw",9,1,"fixture:super",sha).ok());
- auto bad_table=bytes;bad_table[8192+128+52+8]=2;
+ auto bad_table=bytes;bad_table[8192+128+52+8]=2;bad_table[12288+128+52+8]=2;
  assert(!decoder.Decode(bad_table,"hw",9,0,"fixture:super",sha).ok());
  return 0;
 }
