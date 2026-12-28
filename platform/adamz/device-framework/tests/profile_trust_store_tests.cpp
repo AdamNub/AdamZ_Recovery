@@ -115,6 +115,8 @@ int main(){
  assert(anchor.sequence==3);
  auto resurrect=MakeUpdate(&crypto,4,false,{"profile-key-2"});
  assert(!store.Apply(resurrect).ok());
+ auto unsorted=MakeUpdate(&crypto,4,true,{"profile-key-2","profile-key-1"});
+ assert(!store.Apply(unsorted).ok());
 
  // Tampering with persisted key bytes while retaining the old signature fails.
  persistence.state.keys[0].ed25519_public_key[0]^=1;
