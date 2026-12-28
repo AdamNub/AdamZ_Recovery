@@ -1,0 +1,19 @@
+cmake_minimum_required(VERSION 3.16)
+project(adamz_core VERSION 0.1.0 LANGUAGES CXX)
+
+option(ADAMZ_BUILD_TESTS "Build Adamz Core unit tests" ON)
+
+add_library(adamz_core
+    src/capability_registry.cpp
+    src/operation_state_machine.cpp
+)
+target_include_directories(adamz_core PUBLIC include)
+target_compile_features(adamz_core PUBLIC cxx_std_17)
+set_target_properties(adamz_core PROPERTIES CXX_EXTENSIONS OFF)
+
+if(ADAMZ_BUILD_TESTS)
+    enable_testing()
+    add_executable(adamz_core_tests tests/core_tests.cpp)
+    target_link_libraries(adamz_core_tests PRIVATE adamz_core)
+    add_test(NAME adamz_core_tests COMMAND adamz_core_tests)
+endif()
