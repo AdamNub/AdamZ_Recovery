@@ -21,7 +21,7 @@ void PutLe32(std::vector<std::uint8_t>& bytes, std::size_t offset, std::uint32_t
 }
 std::vector<std::uint8_t> MakeRecord(char active = 'a') {
     std::vector<std::uint8_t> bytes(kBootloaderControlV1Size, 0);
-    bytes[0] = '_'; bytes[1] = static_cast<std::uint8_t>(active);
+    bytes[0] = static_cast<std::uint8_t>(active);
     PutLe32(bytes, 4, 0x42414342);
     bytes[8] = 1; bytes[9] = 2;
     const std::size_t slot_offset = 12 + static_cast<std::size_t>(active - 'a') * 2;
