@@ -71,10 +71,32 @@ cc_library_static {
         "core/include", "recovery-bridge/include", "security/include",
         "storage/include", "backup/include", "update/include",
         "network/include", "plugin-runtime/include", "developer-studio/include", "remote/include",
-        "device-framework/include", "customization/include", "ui-framework/include",
+        "device-framework/include", "customization/include", "ui-framework/include", "workflows/include",
     ],
     shared_libs: ["libcrypto"],
     recovery_available: true,
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_posix_theme_profile_store_tests",
+    srcs: ["customization/tests/posix_theme_profile_store_tests.cpp"],
+    local_include_dirs: ["customization/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_recovery_workflow_tests",
+    srcs: ["workflows/tests/recovery_workflow_tests.cpp"],
+    local_include_dirs: ["workflows/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
     cflags: ["-Wall", "-Wextra", "-Werror"],
     cpp_std: "c++17",
 }
