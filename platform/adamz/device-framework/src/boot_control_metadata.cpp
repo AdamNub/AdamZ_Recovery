@@ -123,6 +123,21 @@ core::Result<VerifiedBootControlMetadata> BootControlMetadataDiscovery::Discover
             Denied("A current verified A/B topology and partition catalog are required."));
     }
 
+    SlotTopologyEvidence topology_evidence;
+    topology_evidence.hardware_id = catalog.identity.hardware_id;
+    topology_evidence.catalog_generation = catalog.generation;
+    topology_evidence.scheme = topology.scheme;
+    topology_evidence.active_slot = topology.active_slot;
+    topology_evidence.virtual_ab_metadata_present = topology.virtual_ab_metadata_present;
+    topology_evidence.slotted_partition_bases = topology.slotted_partition_bases;
+    topology_evidence.groups = topology.groups;
+    topology_evidence.probe_evidence_reference = topology.verification_evidence_reference;
+    topology_evidence.available_slots = topology.available_slots;
+    auto checked_topology = SlotTopologyVerifier{}.Verify(catalog, topology_evidence);
+    if (!checked_topology.ok()) {
+        return core::Result<VerifiedBootControlMetadata>::Failure(checked_topology.error());
+    }
+
     auto result = source.ReadBootControlMetadata();
     if (!result.ok()) {
         return core::Result<VerifiedBootControlMetadata>::Failure(result.error());
@@ -146,11 +161,11 @@ core::Result<VerifiedBootControlMetadata> BootControlMetadataDiscovery::Discover
     if (!parsed.ok()) {
         return core::Result<VerifiedBootControlMetadata>::Failure(parsed.error());
     }
-    if (parsed.value().slot_count != topology.available_slots.size()) {
+    if (parsed.value().slot_count != checked_topology.value().available_slots.size()) {
         return core::Result<VerifiedBootControlMetadata>::Failure(
             Denied("Boot-control slot count conflicts with the verified slot topology."));
     }
-    if (parsed.value().active_slot != topology.active_slot) {
+    if (parsed.value().active_slot != checked_topology.value().active_slot) {
         return core::Result<VerifiedBootControlMetadata>::Failure(
             Denied("Bootloader active slot conflicts with verified slot topology."));
     }
