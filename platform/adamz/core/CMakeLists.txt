@@ -105,7 +105,14 @@ if(ADAMZ_BUILD_TESTS)
     add_test(NAME adamz_logical_metadata_tests
         COMMAND adamz_logical_metadata_tests)
 
-    add_executable(adamz_logical_metadata_decoder_tests\n        ../device-framework/tests/logical_metadata_decoder_tests.cpp\n    )\n    target_link_libraries(adamz_logical_metadata_decoder_tests PRIVATE adamz_core)\n    add_test(NAME adamz_logical_metadata_decoder_tests\n        COMMAND adamz_logical_metadata_decoder_tests)\n\n    add_executable(adamz_storage_registry_tests
+    add_executable(adamz_logical_metadata_decoder_tests
+        ../device-framework/tests/logical_metadata_decoder_tests.cpp
+    )
+    target_link_libraries(adamz_logical_metadata_decoder_tests PRIVATE adamz_core)
+    add_test(NAME adamz_logical_metadata_decoder_tests
+        COMMAND adamz_logical_metadata_decoder_tests)
+
+    add_executable(adamz_storage_registry_tests
         ../storage/tests/provider_registry_tests.cpp
     )
     target_link_libraries(adamz_storage_registry_tests PRIVATE adamz_core)
