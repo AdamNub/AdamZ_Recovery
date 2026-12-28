@@ -9,6 +9,7 @@ add_library(adamz_core
     ../customization/src/theme_engine.cpp
     ../customization/src/posix_theme_profile_store.cpp
     ../workflows/src/recovery_workflow.cpp
+    ../ui-framework/src/glass_renderer.cpp
     ../ui-framework/src/navigation.cpp
     ../ui-framework/src/dashboard.cpp
     ../security/src/authorization.cpp
@@ -93,6 +94,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_posix_theme_profile_store_tests ../customization/tests/posix_theme_profile_store_tests.cpp)
     target_link_libraries(adamz_posix_theme_profile_store_tests PRIVATE adamz_core)
     add_test(NAME adamz_posix_theme_profile_store_tests COMMAND adamz_posix_theme_profile_store_tests)
+
+    add_executable(adamz_glass_renderer_tests ../ui-framework/tests/glass_renderer_tests.cpp)
+    target_link_libraries(adamz_glass_renderer_tests PRIVATE adamz_core)
+    add_test(NAME adamz_glass_renderer_tests COMMAND adamz_glass_renderer_tests)
 
     add_executable(adamz_ui_framework_tests ../ui-framework/tests/ui_framework_tests.cpp)
     target_link_libraries(adamz_ui_framework_tests PRIVATE adamz_core)
