@@ -38,7 +38,7 @@ Each field is encoded as a two-byte big-endian length followed by 1–256 printa
 
 ## Required follow-up before production
 
-- Provision root public keys through a reviewed release process; define rotation, revocation distribution, rollback protection, and recovery behavior when the trust store is unavailable.
+- A trust-store policy engine now verifies root-signed, domain-separated monotonic updates, retains permanent revocations, rejects silent key removal/resurrection and uses an atomic persistence interface. The initial root key must still be provisioned out-of-band through a reviewed release process.\n- Implement a production persistence backend with hardware-anchored rollback protection; the interface and in-memory tests do not themselves prevent storage rollback.\n- Design root-key rotation and emergency recovery as a separate authenticated root-transition protocol.
 - Add official Ed25519 known-answer vectors and tamper tests against the real BoringSSL implementation.
 - Add profile signing and deterministic bundle-generation tooling.
 - Build and run Soong and host CMake tests in supported environments.
