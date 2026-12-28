@@ -75,7 +75,7 @@ core::Result<RemoteSession> RemoteSessionManager::Pair(
     if (!approved.value())
         return core::Result<RemoteSession>::Failure(
             MakeError(core::ErrorCode::kAuthorizationRequired, "local pairing approval denied"));
-    SessionScope scope{{"inspect", "get_status", "list_files", "download_log"},
+    SessionScope scope{{"inspect", "get_status", "list_files", "download_log", "request_cancel"},
                        clock_.NowUnixSeconds() + 600, false};
     return StoreSession(authenticated.value().peer_identity, scope);
 }
