@@ -27,3 +27,11 @@ This is not a filesystem implementation. It does not mount volumes, follow symli
 `MountStateMonitor` stores thread-safe, provider-reported snapshots for mounted storage locations. Snapshots describe unknown, unmounted, read-only, read-write, busy and error states; filesystem type; health; capacity; observation time; and a bounded diagnostic code. Updates reject incomplete or contradictory capacity data, stale observations, and attempts to reassign an existing mount ID to a different opaque storage location.
 
 The monitor is a state cache, not a mount manager or source of hardware truth. It does not call mount/umount, inspect kernel mount tables, probe filesystems, or guarantee that a previously observed state remains current. Callers must treat snapshots as time-bounded observations and revalidate immediately before sensitive operations. The monitor does not authorize writes.
+
+## Filesystem provider framework 0.1
+
+`FilesystemProviderRegistry` registers non-owning filesystem adapters by provider ID and filesystem type, advertises supported operations, resolves a compatible provider, and validates a provider-reported mount snapshot before an operation is handed to a concrete adapter. The initial operation set distinguishes listing, metadata, reading, writing and formatting. Mutating file operations require a read-write mount at this validation boundary; formatting is explicitly denied by this interface.
+
+The registry is a capability/compatibility gate, not an authorization system. Its advertised capabilities are declarations, not proof that an implementation is safe. The caller must still use the operation coordinator, current device/mount identity checks and scoped authorization for mutations. Registered provider objects must outlive their registrations; concurrent destruction while in use is unsupported.
+
+No ext4, F2FS, FAT/exFAT or other concrete filesystem adapter is included yet. This framework does not mount, format, modify, or read actual filesystems. Filesystem-specific adapters require independent security review, traversal/symlink protections, bounded I/O, crash-safe writes and host/device tests before being marked supported.
