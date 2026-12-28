@@ -51,7 +51,9 @@ cc_library_static {
     ],
     export_include_dirs: [
         "core/include", "recovery-bridge/include", "security/include",
-        "storage/include", "device-framework/include",
+        "storage/include", "backup/include", "update/include",
+        "network/include", "plugin-runtime/include", "remote/include",
+        "device-framework/include",
     ],
     shared_libs: ["libcrypto"],
     recovery_available: true,
@@ -65,7 +67,9 @@ cc_test {
     srcs: ["core/tests/core_tests.cpp"],
     local_include_dirs: [
         "core/include", "recovery-bridge/include", "security/include",
-        "storage/include", "device-framework/include",
+        "storage/include", "backup/include", "update/include",
+        "network/include", "plugin-runtime/include", "remote/include",
+        "device-framework/include",
     ],
     static_libs: ["libadamz_core"],
     recovery: true,
@@ -79,7 +83,9 @@ cc_test {
     srcs: ["core/tests/operation_journal_tests.cpp"],
     local_include_dirs: [
         "core/include", "recovery-bridge/include", "security/include",
-        "storage/include", "device-framework/include",
+        "storage/include", "backup/include", "update/include",
+        "network/include", "plugin-runtime/include", "remote/include",
+        "device-framework/include",
     ],
     static_libs: ["libadamz_core"],
     recovery: true,
