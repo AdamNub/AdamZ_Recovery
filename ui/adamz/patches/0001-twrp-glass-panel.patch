@@ -1,15 +1,7 @@
 diff --git a/gui/Android.bp b/gui/Android.bp
 --- a/gui/Android.bp
 +++ b/gui/Android.bp
-@@ -28,5 +28,6 @@
-         "-DTWRES=\"/twres/\""
-     ],
--    include_dirs: [
-+    include_dirs: [
-+        "platform/adamz/ui-framework/include",
-         "bootable/recovery/crypto/scrypt/lib/util",
-         "bootable/recovery/otautil/include",
-@@ -85,8 +86,9 @@
+@@ -85,8 +85,9 @@
          "libziparchive"
      ],
 -    static_libs: [
@@ -23,18 +15,21 @@ diff --git a/gui/Android.bp b/gui/Android.bp
 +    whole_static_libs: ["libadamz_twrp_ui"]
  }
  
+diff --git a/gui/objects.hpp b/gui/objects.hpp
+--- a/gui/objects.hpp
++++ b/gui/objects.hpp
+@@ -35,5 +35,6 @@
+ #include "pages.hpp"
+ #include "../partitions.hpp"
+-#include "gui/placement.h"
++#include "gui/placement.h"
++#include "../../../platform/adamz/ui-framework/include/adamz/ui/twrp_glass_panel_factory.h"
+ 
+ #ifndef TW_X_OFFSET
 diff --git a/gui/pages.cpp b/gui/pages.cpp
 --- a/gui/pages.cpp
 +++ b/gui/pages.cpp
-@@ -52,5 +52,6 @@
- #include "rapidxml.hpp"
- #include "objects.hpp"
--#include "blanktimer.hpp"
-+#include "blanktimer.hpp"
-+#include "adamz/ui/twrp_glass_panel_factory.h"
- 
- #include "../variables.h"
-@@ -356,10 +357,17 @@
+@@ -356,10 +356,17 @@
  			mRenders.push_back(element);
  		}
 -		else if (type == "fill")
