@@ -84,7 +84,7 @@ core::Result<ProfileTrustStoreState> ProfileTrustStore::Load() {
         if (!ValidId(key.key_id) || key.ed25519_public_key.size() != 32 ||
             !ids.insert(key.key_id).second ||
             !public_keys.insert(key.ed25519_public_key).second ||
-            (revoked.count(key.key_id) && !key.revoked)) {
+            (revoked.count(key.key_id) != 0) != key.revoked) {
             return core::Result<ProfileTrustStoreState>::Failure(
                 TrustError("Persisted trusted-key set is malformed or revives a revoked key"));
         }
