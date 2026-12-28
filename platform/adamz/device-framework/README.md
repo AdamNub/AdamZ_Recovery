@@ -204,3 +204,8 @@ VerifiedDeviceDiscoveryService now includes parsed boot-control metadata in the 
 The source interface receives the exact current PartitionCatalogSnapshot and the verified mappings from that discovery run. ProfiledBootControlMetadataSource was changed to consume this live context rather than retaining a catalog/mapping snapshot in its constructor; this prevents a source created for an earlier generation from being accidentally reused after rediscovery. Its metadata region remains selected from an authenticated AZPF v2 profile and read only through an opaque verified mapping and injected read-only region reader.
 
 Tests were updated for integrated success, missing source, source failure, CRC/active-slot validation and per-call generation binding. This remains source-level work: no compile, test execution or device validation is claimed.
+
+
+### Device Compatibility Assessment 0.1
+
+Added a pure assessment layer over one VerifiedDeviceDiscovery snapshot. It reports read-only readiness for verified identity, partition inventory, complete generation-bound mappings, slot topology and boot-control metadata. It marks incomplete mappings as unknown, missing boot-control metadata on A/B-like devices as blocked, and dynamic-partition inspection as unknown until validated liblp results are explicitly attached to discovery. Mount, write, flash and format are always blocked in this version because discovery is not a production operation adapter or authorization grant. The report always sets destructive_operations_permitted to false. Assessment is informational and must never be used as a substitute for operation preflight, scoped approval or the partition safety guard.
