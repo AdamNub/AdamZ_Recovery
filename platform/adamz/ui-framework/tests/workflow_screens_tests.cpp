@@ -74,6 +74,41 @@ int main() {
           "dashboard cannot substitute another capability");
     Check(!dispatcher.Dispatch({"unknown", "inspect", "package.inspect", ActionRisk::kReadOnly}),
           "unknown dashboard actions are rejected");
+    struct ActionCase {
+        const char* id;
+        const char* operation;
+        const char* capability;
+        ActionRisk risk;
+        WorkflowKind kind;
+    };
+    const ActionCase cases[] = {
+        {"inspect","inspect","package.inspect",ActionRisk::kReadOnly,WorkflowKind::kInspectPackage},
+        {"install","install","package.install",ActionRisk::kMutating,WorkflowKind::kInstallPackage},
+        {"backup","backup","backup.create",ActionRisk::kMutating,WorkflowKind::kCreateBackup},
+        {"restore","restore","backup.restore",ActionRisk::kMutating,WorkflowKind::kRestoreBackup},
+        {"wipe","wipe","partition.wipe",ActionRisk::kCritical,WorkflowKind::kWipePartition},
+        {"mount","mount","filesystem.mount",ActionRisk::kMutating,WorkflowKind::kMountPartition},
+        {"unmount","unmount","filesystem.mount",ActionRisk::kMutating,WorkflowKind::kUnmountPartition},
+        {"files","files","storage.read",ActionRisk::kReadOnly,WorkflowKind::kBrowseFiles},
+        {"copy_file","copy_file","storage.write",ActionRisk::kMutating,WorkflowKind::kCopyFile},
+        {"move_file","move_file","storage.write",ActionRisk::kMutating,WorkflowKind::kMoveFile},
+        {"delete_file","delete_file","storage.write",ActionRisk::kMutating,WorkflowKind::kDeleteFile},
+        {"create_directory","create_directory","storage.write",ActionRisk::kMutating,WorkflowKind::kCreateDirectory},
+        {"inspect_archive","inspect_archive","storage.read",ActionRisk::kReadOnly,WorkflowKind::kInspectArchive},
+        {"create_archive","create_archive","archive.write",ActionRisk::kMutating,WorkflowKind::kCreateArchive},
+        {"extract_archive","extract_archive","archive.write",ActionRisk::kMutating,WorkflowKind::kExtractArchive},
+        {"logs","logs","logs.read",ActionRisk::kReadOnly,WorkflowKind::kReadRecoveryLogs},
+        {"sideload","sideload","adb.sideload",ActionRisk::kMutating,WorkflowKind::kAdbSideload},
+        {"mtp_start","mtp_start","mtp.control",ActionRisk::kMutating,WorkflowKind::kStartMtp},
+        {"mtp_stop","mtp_stop","mtp.control",ActionRisk::kMutating,WorkflowKind::kStopMtp},
+        {"reboot","reboot","device.reboot",ActionRisk::kCritical,WorkflowKind::kReboot},
+    };
+    for (const auto& item : cases) {
+        Check(dispatcher.Dispatch({item.id,item.operation,item.capability,item.risk}),
+              "all twenty dashboard actions map to workflow screens");
+        Check(navigator.last.kind == item.kind,
+              "dashboard action resolves to its exact workflow kind");
+    }
 
     DashboardSnapshot dashboard_snapshot{"Test device", "test-build", 0,
         {{"partition.wipe", true}}};
