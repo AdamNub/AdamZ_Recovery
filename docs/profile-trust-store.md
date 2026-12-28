@@ -19,7 +19,7 @@ The signed update message is:
 4. key count as unsigned 16-bit big-endian;
 5. each key in supplied order: one-byte key-ID length, key-ID ASCII bytes, 32-byte Ed25519 public key, one-byte revoked flag (0 or 1).
 
-The update envelope carries a 64-byte Ed25519 signature over that exact message. Keys are limited to 256; IDs are limited to 64 allowed ASCII characters.
+The update envelope carries a 64-byte Ed25519 signature over that exact message. The complete revocation list is part of the signed preimage, not reconstructed only from the currently active key list. Keys are limited to 256; IDs are limited to 64 allowed ASCII characters.
 
 ## Update policy
 
