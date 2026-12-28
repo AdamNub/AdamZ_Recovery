@@ -46,7 +46,7 @@ PartitionCatalogSnapshot MakeCatalog() {
     return c;
 }
 VerifiedSlotTopology MakeTopology() {
-    return {SlotScheme::kAb, "a", false, {"boot"}, {}, 5, "fixture:topology"};
+    return {SlotScheme::kAb, "a", false, {"boot"}, {}, 5, "fixture:topology", {"a", "b"}};
 }
 }  // namespace
 
