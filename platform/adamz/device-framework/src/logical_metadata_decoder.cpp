@@ -1,7 +1,7 @@
 #include "adamz/device/logical_metadata_decoder.h"
 #include <algorithm>
 #include <array>
-#include <limits>
+#include <limits>\n#include <map>
 #include <set>
 #include <utility>
 namespace adamz::device {
