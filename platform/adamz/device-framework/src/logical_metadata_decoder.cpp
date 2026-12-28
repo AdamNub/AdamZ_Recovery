@@ -107,6 +107,8 @@ core::Result<LogicalMetadataModel> LogicalMetadataDecoder::Decode(
  std::uint32_t header_flags=0;
  if(hs>=132 && !U32(image,h+128,&header_flags))
   return core::Result<LogicalMetadataModel>::Failure(Bad("Expanded metadata header flags are truncated."));
+ if(hs==256) for(std::size_t i=h+132;i<h+256;++i) if(image[i]!=0)
+  return core::Result<LogicalMetadataModel>::Failure(Bad("Expanded metadata header reserved bytes must be zero."));
  out.virtual_ab_device=(header_flags&1U)!=0;
  out.overlays_active=(header_flags&2U)!=0;
  std::uint32_t header_flags=0;
@@ -122,7 +124,7 @@ core::Result<LogicalMetadataModel> LogicalMetadataDecoder::Decode(
   std::size_t o=tab(3)+i*64; LogicalMetadataBlockDevice x; std::uint32_t align,off,flags;
   if(!U64(image,o,&x.first_logical_sector)||!U32(image,o+8,&align)||!U32(image,o+12,&off)||
      !U64(image,o+16,&x.size_bytes)||!ReadName(image,o+24,36,&x.name)||!U32(image,o+60,&flags)||
-     !x.size_bytes||x.first_logical_sector>x.size_bytes/kSector||(align&&(align%kSector||off>=align))||
+     !x.size_bytes||x.first_logical_sector>x.size_bytes/kSector||(align&&(align%kSector||(align&(align-1))||off>=align))||(!align&&off)||
      (flags&~1U))
    return core::Result<LogicalMetadataModel>::Failure(Bad("Malformed block-device entry."));
   if(flags&1U) x.name += std::string("_")+slot_suffix;
