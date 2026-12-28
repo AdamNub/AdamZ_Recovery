@@ -1,5 +1,6 @@
 #include <cassert>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -88,6 +89,7 @@ public:
             return core::Result<device::SlotTopologyEvidence>::Failure(
                 {core::ErrorCode::kIoFailure, "topology probe failed", "fake", false, false});
         }
+        if (on_generation) on_generation(snapshot.generation);
         if (mutate_catalog) {
             recovery::PartitionInfo replacement{
                 "system_a", 4096, "unknown", false, false, "replacement"};
@@ -106,6 +108,7 @@ public:
     device::PartitionCatalog& catalog_;
     bool fail{false};
     bool mutate_catalog{false};
+    std::function<void(std::uint64_t)> on_generation;
 };
 
 class FakeBootControlSource final : public device::IBootControlMetadataSource {
@@ -139,7 +142,9 @@ int main() {
 
     device::VerifiedDeviceDiscoveryService service(
         partition_discovery, mappings, topology, &boot_control);
-    boot_control.generation = 1;
+    topology.on_generation = [&](std::uint64_t generation) {
+        boot_control.generation = generation;
+    };
     auto discovered = service.Discover();
     assert(discovered.ok());
     assert(discovered.value().catalog.identity.hardware_id == "hw-1");
