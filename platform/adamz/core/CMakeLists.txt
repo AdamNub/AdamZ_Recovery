@@ -33,6 +33,7 @@ add_library(adamz_core
     ../device-framework/src/partition_safety_guard.cpp
     ../device-framework/src/slot_topology.cpp
     ../device-framework/src/boot_control_metadata.cpp
+    ../device-framework/src/profiled_boot_control_source.cpp
     ../device-framework/src/logical_metadata.cpp
     ../device-framework/src/logical_metadata_decoder.cpp
 )
