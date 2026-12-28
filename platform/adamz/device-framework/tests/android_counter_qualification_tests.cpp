@@ -15,9 +15,9 @@ public:
         return key == expected_key && message == expected_message &&
                signature == expected_signature;
     }
-    std::vector<std::uint8_t> expected_key{32, 0x31};
+    std::vector<std::uint8_t> expected_key = std::vector<std::uint8_t>(32, 0x31);
     std::vector<std::uint8_t> expected_message;
-    std::vector<std::uint8_t> expected_signature{64, 0x42};
+    std::vector<std::uint8_t> expected_signature = std::vector<std::uint8_t>(64, 0x42);
 };
 }  // namespace
 
@@ -28,7 +28,7 @@ int main() {
     policy.trusted_public_key = crypto.expected_key;
     policy.trusted_key_id = "platform-root-1";
     policy.expected_provider_id = "vendor.secure-counter";
-    policy.minimum_provider_version = "2.1";
+    policy.expected_provider_version = "2.2";
     policy.expected_security_domain = "tee.rollback";
     policy.required_guarantees = kRequiredAndroidCounterGuarantees;
 
