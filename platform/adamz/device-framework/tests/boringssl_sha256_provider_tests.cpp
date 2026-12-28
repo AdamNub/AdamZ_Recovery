@@ -83,6 +83,31 @@ std::vector<std::uint8_t> MakeSuperImage(BoringSslSha256Provider& sha) {
     std::copy(b.begin() + 8192, b.begin() + 12288, b.begin() + 12288);
     return b;
 }
+std::vector<std::uint8_t> MakeSuperImageV12(BoringSslSha256Provider& sha) {
+    auto b = MakeSuperImage(sha);
+    constexpr std::size_t kHeader = 8192;
+    constexpr std::size_t kOldTables = kHeader + 128;
+    constexpr std::size_t kNewTables = kHeader + 256;
+    constexpr std::size_t kTableSize = 188;
+    std::vector<std::uint8_t> tables(b.begin() + kOldTables, b.begin() + kOldTables + kTableSize);
+    std::fill(b.begin() + kHeader + 128, b.begin() + kHeader + 256, 0);
+    std::copy(tables.begin(), tables.end(), b.begin() + kNewTables);
+    Put16(b, kHeader + 6, 2);
+    Put32(b, kHeader + 8, 256);
+    Put32(b, kHeader + 128, 3);  // Virtual A/B device and overlays-active flags.
+
+    std::array<std::uint8_t, 32> table_digest{};
+    assert(sha.Digest(b.data() + kNewTables, kTableSize, &table_digest));
+    std::copy(table_digest.begin(), table_digest.end(), b.begin() + kHeader + 48);
+
+    std::vector<std::uint8_t> header(b.begin() + kHeader, b.begin() + kHeader + 256);
+    std::fill(header.begin() + 12, header.begin() + 44, 0);
+    std::array<std::uint8_t, 32> header_digest{};
+    assert(sha.Digest(header.data(), header.size(), &header_digest));
+    std::copy(header_digest.begin(), header_digest.end(), b.begin() + kHeader + 12);
+    std::copy(b.begin() + 8192, b.begin() + 12288, b.begin() + 12288);
+    return b;
+}
 }  // namespace
 
 int main() {
@@ -110,6 +135,12 @@ int main() {
     catalog.generation = 7;
     catalog.partitions = {{"system", 4096, "ext4", true, true, "fixture:catalog"}};
     assert(adamz::device::LogicalMetadataValidator().Validate(catalog, decoded.value()).ok());
+
+    auto image_v12 = MakeSuperImageV12(sha);
+    auto decoded_v12 = decoder.Decode(image_v12, "fixture-hardware", 7, 0, "fixture:super-v12", sha);
+    assert(decoded_v12.ok());
+    assert(decoded_v12.value().virtual_ab_device);
+    assert(decoded_v12.value().overlays_active);
 
     auto damaged_geometry = image;
     damaged_geometry[8] ^= 0x01;
