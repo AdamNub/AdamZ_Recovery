@@ -5,6 +5,7 @@ cc_library_static {
     srcs: [
         "core/src/capability_registry.cpp",
         "customization/src/theme_engine.cpp",
+        "customization/src/posix_theme_profile_store.cpp",
         "ui-framework/src/navigation.cpp",
         "ui-framework/src/dashboard.cpp",
         "security/src/authorization.cpp",
