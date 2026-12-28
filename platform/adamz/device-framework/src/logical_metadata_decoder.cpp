@@ -8,7 +8,7 @@
 namespace adamz::device {
 namespace {
 constexpr std::uint32_t kGeometryMagic=0x616c4467, kHeaderMagic=0x414c5030;
-constexpr std::uint64_t kGeometryArea=4096, kMetadataStart=8192, kSector=512;
+constexpr std::uint64_t kMetadataStart=8192, kSector=512;
 core::Error Bad(const std::string& m, core::ErrorCode c=core::ErrorCode::kInvalidArgument) {
  return core::Error{c,m,"",false,false};
 }
@@ -28,7 +28,7 @@ bool U64(const std::vector<std::uint8_t>& b,std::size_t o,std::uint64_t* v) {
 }
 bool ReadName(const std::vector<std::uint8_t>& b,std::size_t o,std::size_t n,std::string* s) {
  if(!In(b.size(),o,n)) return false; std::size_t end=0;
- while(end<n && b[o+end]) ++end; if(end==0||end==n) return false;
+ while(end<n && b[o+end]) ++end; if(end==0) return false;
  for(std::size_t i=end;i<n;++i) if(b[o+i]) return false;
  s->clear(); for(std::size_t i=0;i<end;++i) {
   auto c=b[o+i]; if(!((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_')) return false;
@@ -48,11 +48,11 @@ struct Geo { std::uint32_t size,slots,block,struct_size; };
 bool Geometry(const std::vector<std::uint8_t>& b,std::size_t o,const ISha256Provider& sha,Geo* g) {
  std::uint32_t magic;
  if(!U32(b,o,&magic)||magic!=kGeometryMagic||!U32(b,o+4,&g->struct_size)||
-    g->struct_size<52||g->struct_size>4096||!In(b.size(),o,g->struct_size)||
+    g->struct_size!=52||!In(b.size(),o,g->struct_size)||
     !U32(b,o+40,&g->size)||!U32(b,o+44,&g->slots)||!U32(b,o+48,&g->block)||
     !Digest(sha,b,o,g->struct_size,8,true)) return false;
- return g->size&&g->size<=16*1024*1024&&g->size%kSector==0&&g->slots>=1&&g->slots<=3&&
-        g->block>=kSector&&g->block%kSector==0&&(g->block&(g->block-1))==0;
+ return g->size&&g->size<=16*1024*1024&&g->size%kSector==0&&g->slots>=1&&g->slots<=26&&
+        g->block>=kSector&&g->block%kSector==0;
 }
 struct Desc { std::uint32_t offset,count,entry; };
 bool Descriptor(const std::vector<std::uint8_t>& b,std::size_t o,Desc* d) {
@@ -79,8 +79,7 @@ core::Result<LogicalMetadataModel> LogicalMetadataDecoder::Decode(
  std::uint32_t magic,hs,ts; std::uint16_t major,minor;
  if(!U32(image,h,&magic)||!U16(image,h+4,&major)||!U16(image,h+6,&minor)||
     !U32(image,h+8,&hs)||!U32(image,h+44,&ts)||magic!=kHeaderMagic||major!=10||
-    minor>2||hs<128||hs>256||(minor<2&&hs!=128)||
-    (minor==2&&hs!=128&&hs!=256)||ts>a.size-hs||!In(image.size(),mo,hs+ts))
+    minor>2||hs!=(minor<2?128U:256U)||hs>a.size||ts>a.size-hs||!In(image.size(),mo,hs+ts))
   return core::Result<LogicalMetadataModel>::Failure(Bad("Unsupported or malformed liblp header."));
  if(!Digest(sha,image,h,hs,12,true)||
     !In(image.size(),h+hs,ts)) return core::Result<LogicalMetadataModel>::Failure(Bad("Header checksum or table bounds failed.",core::ErrorCode::kIntegrityFailure));
@@ -123,6 +122,7 @@ core::Result<LogicalMetadataModel> LogicalMetadataDecoder::Decode(
      (flags&~1U))
    return core::Result<LogicalMetadataModel>::Failure(Bad("Malformed block-device entry."));
   if(flags&1U) x.name += std::string("_")+slot_suffix;
+  if(x.name.size()>36) return core::Result<LogicalMetadataModel>::Failure(Bad("Slot-suffixed block-device name exceeds liblp limit."));
   if(!names.insert(x.name).second) return core::Result<LogicalMetadataModel>::Failure(Bad("Duplicate block-device name after slot suffixing."));
   out.block_devices.push_back(std::move(x));
  }
@@ -133,6 +133,7 @@ core::Result<LogicalMetadataModel> LogicalMetadataDecoder::Decode(
      (flags&~1U))
    return core::Result<LogicalMetadataModel>::Failure(Bad("Malformed group entry."));
   if(flags&1U) x.name += std::string("_")+slot_suffix;
+  if(x.name.size()>36) return core::Result<LogicalMetadataModel>::Failure(Bad("Slot-suffixed group name exceeds liblp limit."));
   if(!names.insert(x.name).second) return core::Result<LogicalMetadataModel>::Failure(Bad("Duplicate group name after slot suffixing."));
   out.groups.push_back(std::move(x));
  }
@@ -155,7 +156,10 @@ core::Result<LogicalMetadataModel> LogicalMetadataDecoder::Decode(
      !U32(image,o+44,&count)||!U32(image,o+48,&group)||(p.attributes&~15U)||!count||
      first>extents.size()||count>extents.size()-first||group>=out.groups.size())
    return core::Result<LogicalMetadataModel>::Failure(Bad("Malformed logical partition entry."));
-  if(p.attributes&2U) p.name += std::string("_")+slot_suffix;
+  const std::uint32_t valid_attributes=minor>=1?15U:3U;
+  if(p.attributes&~valid_attributes) return core::Result<LogicalMetadataModel>::Failure(Bad("Partition attributes are invalid for this metadata version."));
+  if(p.attributes&2U) { p.name += std::string("_")+slot_suffix; p.attributes &= ~2U; }
+  if(p.name.size()>36) return core::Result<LogicalMetadataModel>::Failure(Bad("Slot-suffixed partition name exceeds liblp limit."));
   if(!names.insert(p.name).second) return core::Result<LogicalMetadataModel>::Failure(Bad("Duplicate partition name after slot suffixing."));
   p.group_name=out.groups[group].name; std::uint64_t logical=0;
   for(std::uint32_t n=0;n<count;++n) {
@@ -174,6 +178,8 @@ core::Result<LogicalMetadataModel> LogicalMetadataDecoder::Decode(
      return core::Result<LogicalMetadataModel>::Failure(Bad("Physical extents overlap."));
     intervals.emplace_back(raw.data,finish);
    } else e.target=LogicalExtentTarget::kZero;
+   if(raw.sectors%(a.block/kSector)!=0 || (raw.type==0 && raw.data%(a.block/kSector)!=0))
+    return core::Result<LogicalMetadataModel>::Failure(Bad("Extent violates logical block alignment."));
    if(raw.sectors>std::numeric_limits<std::uint64_t>::max()-logical)
     return core::Result<LogicalMetadataModel>::Failure(Bad("Logical extent length overflows."));
    logical+=raw.sectors; p.extents.push_back(std::move(e));
@@ -182,6 +188,11 @@ core::Result<LogicalMetadataModel> LogicalMetadataDecoder::Decode(
  }
  if(std::find(extent_claimed.begin(),extent_claimed.end(),false)!=extent_claimed.end())
   return core::Result<LogicalMetadataModel>::Failure(Bad("Metadata contains unreferenced extents."));
+ const std::uint64_t metadata_region_bytes=2*kMetadataStart+2*std::uint64_t(a.size)*a.slots;
+ const auto& super_device=out.block_devices.front();
+ if(super_device.first_logical_sector>super_device.size_bytes/kSector ||
+    super_device.first_logical_sector*kSector<metadata_region_bytes)
+  return core::Result<LogicalMetadataModel>::Failure(Bad("Super metadata region overlaps logical partition allocation."));
  return core::Result<LogicalMetadataModel>::Success(std::move(out));
 }
 } // namespace adamz::device
