@@ -181,3 +181,10 @@ The mapping-evidence and node-source providers remain trusted platform interface
 `PosixLinuxBlockMappingProbe` scans `/sys/block` for catalog-matching PARTNAME values and device-mapper names from `dm/name`. It reads `dev`, `size`, and `DEVNAME`, validates bounded numeric values and safe node names, checks exact catalog capacity, and issues generation-scoped opaque references from the major/minor pair. Before returning `/dev/block/DEVNAME`, it rescans sysfs and requires the logical name, major/minor, node name, and capacity to remain unchanged. It never opens `/dev`; the downstream reader independently verifies the opened block node.
 
 The probe follows kernel-owned top-level `/sys/block` links but opens attributes without following links. Vendor-specific aliases, provider authenticity, and controlled Android validation remain pending. Fixture tests cover device-mapper naming, reference resolution, stale generation, and changed capacity. Build/test declarations are source-only; no compile or hardware run is claimed.
+
+
+### Linux block-mapping probe sysfs compatibility hardening 0.2
+
+The scanner now treats the top-level /sys/block entries and the per-disk partition links according to their common Linux sysfs layout: top-level block entries are followed as kernel-owned links, and child entries are followed only after validating a single safe name. A child is processed as a partition only when its opened target contains the sysfs partition attribute; helper directories such as holders, slaves, queue and dm are not misclassified as partitions. Attribute files themselves remain opened with O_NOFOLLOW. Major/minor and sector-count parsing now accepts decimal digits only and checks conversion bounds.
+
+The fixture suite now covers both a device-mapper logical partition and a physical-disk partition exposed through a sysfs-style child symlink, while ensuring an unrelated helper directory is skipped. This remains source-only: no compile, automated test execution, or Android hardware validation is claimed. Sysfs is kernel-provided evidence, not cryptographic attestation; the resolver and read-only block reader remain required downstream checks.
