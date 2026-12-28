@@ -19,7 +19,7 @@ def fail(message: str) -> None:
     raise SystemExit(f"ERROR: {message}")
 
 
-def verify_commit(url: str, revision: str, label: str) -> None:
+def verify_commit(url: str, revision: str, label: str, patches: list[Path] | None = None) -> None:
     with tempfile.TemporaryDirectory(prefix="adamz-revision-") as temp:
         subprocess.run(["git", "init", "-q", temp], check=True, timeout=30)
         try:
@@ -32,6 +32,16 @@ def verify_commit(url: str, revision: str, label: str) -> None:
                 ["git", "-C", temp, "cat-file", "-e", "FETCH_HEAD^{commit}"],
                 check=True, timeout=30,
             )
+            if patches:
+                subprocess.run(
+                    ["git", "-C", temp, "checkout", "--quiet", "--detach", "FETCH_HEAD"],
+                    check=True, timeout=60,
+                )
+                for patch in patches:
+                    subprocess.run(
+                        ["git", "-C", temp, "apply", "--check", str(patch)],
+                        check=True, timeout=30,
+                    )
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
             fail(f"{label}: pinned commit {revision} could not be fetched from {url}: {exc}")
 
@@ -113,7 +123,13 @@ def validate_manifest(verify_remote: bool) -> None:
         if xml_path and Path(xml_path).as_posix().strip("/") != normalized:
             fail(f"{name}: manifest path differs from source-lock.json")
         if verify_remote:
-            verify_commit(f"https://github.com/{owner}/{name}.git", revision, name)
+            ui_patches = None
+            if name == "android_bootable_recovery":
+                ui_patches = [
+                    ROOT / "ui/adamz/patches/0001-twrp-glass-panel.patch",
+                    ROOT / "ui/adamz/patches/0002-adamz-dashboard-theme.patch",
+                ]
+            verify_commit(f"https://github.com/{owner}/{name}.git", revision, name, ui_patches)
 
     for name in entries:
         if name not in lock_names:
