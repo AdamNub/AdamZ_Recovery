@@ -31,3 +31,8 @@ The renderer uses minui translucent fills, rounded scanlines, border and specula
 The pinned minui API has no backdrop blur or shader support; true refractive Liquid Glass is
 therefore not claimed. The custom dashboard routes into TWRP's existing recovery pages.
 The appearance page persists palette, high-contrast and reduced-motion preferences in TWRP DataManager.
+
+
+## Core-driven workflow screen prototypes
+
+The UI framework includes `WorkflowScreenPresenter` for all twenty workflow kinds. It defines field requirements, risk labels, explicit confirmation/scoped-approval requirements, safety notes, progress projection and cancellation routing. Submission delegates only to `RecoveryWorkflowCoordinator`; the presenter has no direct device I/O. Host tests use a simulated backend. The TWRP XML overlay remains a transitional native navigation surface and is not yet fully wired to this presenter/Core path.
