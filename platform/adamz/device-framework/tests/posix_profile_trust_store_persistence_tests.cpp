@@ -23,6 +23,7 @@ static std::vector<std::uint8_t> Fixture(const adamz::device::ProfileTrustStoreS
  std::vector<std::uint8_t>b={'A','Z','T','S'};P64(b,s.sequence);P32(b,s.keys.size());
  for(const auto&k:s.keys){b.push_back(k.key_id.size());b.insert(b.end(),k.key_id.begin(),k.key_id.end());b.insert(b.end(),k.ed25519_public_key.begin(),k.ed25519_public_key.end());b.push_back(k.revoked?1:0);}
  P32(b,s.permanently_revoked_key_ids.size());for(const auto&id:s.permanently_revoked_key_ids){b.push_back(id.size());b.insert(b.end(),id.begin(),id.end());}
+ b.insert(b.end(),s.root_signature.begin(),s.root_signature.end());
  std::array<std::uint8_t,32>d{};assert(sha.Digest(b.data(),b.size(),&d));b.insert(b.end(),d.begin(),d.end());return b;
 }
 int main(){
@@ -33,7 +34,7 @@ int main(){
  assert(write(seed,bytes.data(),bytes.size())==static_cast<ssize_t>(bytes.size())); assert(fsync(seed)==0); close(seed);
  adamz::device::PosixProfileTrustStorePersistence store(fd,sha);
  auto loaded=store.Load(); assert(loaded.ok()&&loaded.value().sequence==1);
- auto next=initial; next.sequence=2; next.keys.push_back({"profile-key-2",std::vector<std::uint8_t>(32,0x22),false});
+ auto next=initial; next.sequence=2; next.keys.push_back({"profile-key-2",std::vector<std::uint8_t>(32,0x22),false}); next.root_signature=std::vector<std::uint8_t>(64,0x43);
  auto committed=store.Commit(1,next); assert(committed.ok()&&committed.value());
  auto reread=store.Load(); assert(reread.ok()&&reread.value().sequence==2&&reread.value().keys.size()==2);
  auto stale=store.Commit(1,next); assert(stale.ok()&&!stale.value());
