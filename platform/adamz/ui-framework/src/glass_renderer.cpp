@@ -37,6 +37,7 @@ GlassRenderResult GlassComponentRenderer::DrawSurface(
     }
 
     const float radius = style.corner_radius;
+    const int border_width = static_cast<int>(style.border_width);
     for (int y = 0; y < rect.height; ++y) {
         float inset = 0.0F;
         if (radius > 0.0F && static_cast<float>(y) < radius) {
