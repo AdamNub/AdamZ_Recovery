@@ -26,5 +26,5 @@ bash tools/apply-adamz-twrp-ui.sh /path/to/android-build-top
 
 The dashboard routes to TWRP's existing install, backup, restore, wipe, mount, file-manager,
 advanced-tools, reboot and log pages. The appearance page exposes persisted Midnight/Daylight
-palettes, accent presets and reduced-motion preference. The full platform workflow coordinator
+palettes, accent presets, high-contrast mode and reduced-motion preference. The full platform workflow coordinator
 remains a separate Core boundary; TWRP page actions are not yet all mediated by that coordinator.
