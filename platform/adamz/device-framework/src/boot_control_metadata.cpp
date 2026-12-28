@@ -146,9 +146,9 @@ core::Result<VerifiedBootControlMetadata> BootControlMetadataDiscovery::Discover
     if (!parsed.ok()) {
         return core::Result<VerifiedBootControlMetadata>::Failure(parsed.error());
     }
-    if (parsed.value().slot_count != 2) {
+    if (parsed.value().slot_count != topology.available_slots.size()) {
         return core::Result<VerifiedBootControlMetadata>::Failure(
-            Denied("Current verified slot topology supports two-slot A/B metadata only."));
+            Denied("Boot-control slot count conflicts with the verified slot topology."));
     }
     if (parsed.value().active_slot != topology.active_slot) {
         return core::Result<VerifiedBootControlMetadata>::Failure(
