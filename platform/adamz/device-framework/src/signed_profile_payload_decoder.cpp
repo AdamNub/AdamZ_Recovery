@@ -1,8 +1,8 @@
 #include "adamz/device/signed_profile_payload_decoder.h"
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <set>
 #include <string>
 #include <utility>
@@ -24,7 +24,7 @@ public:
         return true;
     }
     bool ReadU16(std::uint16_t* out) {
-        if (!out || bytes_.size() - offset_ < 2) return false;
+        if (!out || offset_ > bytes_.size() || bytes_.size() - offset_ < 2) return false;
         *out = static_cast<std::uint16_t>(
             (static_cast<std::uint16_t>(bytes_[offset_]) << 8) |
             static_cast<std::uint16_t>(bytes_[offset_ + 1]));
@@ -34,7 +34,7 @@ public:
     bool ReadString(std::string* out) {
         std::uint16_t length = 0;
         if (!out || !ReadU16(&length) || length == 0 || length > 256 ||
-            bytes_.size() - offset_ < length) return false;
+            offset_ > bytes_.size() || bytes_.size() - offset_ < length) return false;
         std::string value(bytes_.begin() + static_cast<std::ptrdiff_t>(offset_),
                           bytes_.begin() + static_cast<std::ptrdiff_t>(offset_ + length));
         offset_ += length;
@@ -64,18 +64,33 @@ bool ReadRule(Reader& reader, DeviceIdentityProfileRule* rule) {
            reader.ReadString(&rule->profile_reference);
 }
 
-}  // namespace
+bool ParseUnsigned(const std::string& value, std::uint64_t* out) {
+    if (!out || value.empty()) return false;
+    std::uint64_t parsed = 0;
+    for (unsigned char ch : value) {
+        if (ch < '0' || ch > '9') return false;
+        const std::uint64_t digit = ch - '0';
+        if (parsed > (std::numeric_limits<std::uint64_t>::max() - digit) / 10) return false;
+        parsed = parsed * 10 + digit;
+    }
+    *out = parsed;
+    return true;
+}
 
-core::Result<std::vector<DeviceIdentityProfileRule>>
-SignedDeviceProfilePayloadDecoder::Decode(
-    const VerifiedDeviceProfilePayload& payload) const {
+struct DecodedPayload {
+    std::uint16_t version{0};
+    std::vector<DeviceIdentityProfileRule> rules;
+    std::vector<BootControlRegionProfile> boot_regions;
+};
+
+core::Result<DecodedPayload> Parse(const VerifiedDeviceProfilePayload& payload) {
     const auto& bytes = payload.bytes();
     constexpr std::size_t kHeaderBytes = 8;
     constexpr std::size_t kMaxProfiles = 4096;
     if (bytes.size() < kHeaderBytes || bytes.size() > 1024 * 1024 ||
         bytes[0] != 'A' || bytes[1] != 'Z' || bytes[2] != 'P' ||
-        bytes[3] != 'F' || bytes[4] != 0 || bytes[5] != 1) {
-        return core::Result<std::vector<DeviceIdentityProfileRule>>::Failure(
+        bytes[3] != 'F' || bytes[4] != 0 || (bytes[5] != 1 && bytes[5] != 2)) {
+        return core::Result<DecodedPayload>::Failure(
             DecodeError("Profile payload magic, version, or size is invalid"));
     }
 
@@ -83,38 +98,82 @@ SignedDeviceProfilePayloadDecoder::Decode(
     std::uint8_t ignored = 0;
     for (int i = 0; i < 6; ++i) {
         if (!reader.ReadU8(&ignored)) {
-            return core::Result<std::vector<DeviceIdentityProfileRule>>::Failure(
+            return core::Result<DecodedPayload>::Failure(
                 DecodeError("Profile payload header is truncated"));
         }
     }
     std::uint16_t count = 0;
     if (!reader.ReadU16(&count) || count == 0 || count > kMaxProfiles) {
-        return core::Result<std::vector<DeviceIdentityProfileRule>>::Failure(
+        return core::Result<DecodedPayload>::Failure(
             DecodeError("Profile count is zero or exceeds the limit"));
     }
 
-    std::vector<DeviceIdentityProfileRule> rules;
-    rules.reserve(count);
+    DecodedPayload decoded;
+    decoded.version = bytes[5];
+    decoded.rules.reserve(count);
     std::set<std::string> profile_refs;
     std::set<std::string> compatible_ids;
     for (std::uint16_t i = 0; i < count; ++i) {
         DeviceIdentityProfileRule rule;
         if (!ReadRule(reader, &rule)) {
-            return core::Result<std::vector<DeviceIdentityProfileRule>>::Failure(
-                DecodeError("Profile record is truncated or contains an invalid field"));
+            return core::Result<DecodedPayload>::Failure(
+                DecodeError("Profile identity record is truncated or invalid"));
         }
         if (!profile_refs.insert(rule.profile_reference).second ||
             !compatible_ids.insert(rule.device_tree_compatible).second) {
-            return core::Result<std::vector<DeviceIdentityProfileRule>>::Failure(
+            return core::Result<DecodedPayload>::Failure(
                 DecodeError("Profile payload contains duplicate profile or compatible identifiers"));
         }
-        rules.push_back(std::move(rule));
+        if (decoded.version == 2) {
+            std::string partition, offset_text, length_text, evidence;
+            std::uint64_t offset = 0, length = 0;
+            if (!reader.ReadString(&partition) || !reader.ReadString(&offset_text) ||
+                !reader.ReadString(&length_text) || !reader.ReadString(&evidence) ||
+                !ParseUnsigned(offset_text, &offset) || !ParseUnsigned(length_text, &length) ||
+                length != kBootloaderControlV1Size || partition.size() > 128 ||
+                evidence.size() > 256 || offset > std::numeric_limits<std::uint64_t>::max() - length) {
+                return core::Result<DecodedPayload>::Failure(
+                    DecodeError("AZPF v2 boot-control region fields are invalid"));
+            }
+            decoded.boot_regions.push_back({
+                rule.hardware_id, rule.profile_reference, partition, offset,
+                static_cast<std::uint32_t>(length), evidence});
+        }
+        decoded.rules.push_back(std::move(rule));
     }
     if (!reader.AtEnd()) {
-        return core::Result<std::vector<DeviceIdentityProfileRule>>::Failure(
+        return core::Result<DecodedPayload>::Failure(
             DecodeError("Profile payload contains trailing or non-canonical bytes"));
     }
-    return core::Result<std::vector<DeviceIdentityProfileRule>>::Success(std::move(rules));
+    return core::Result<DecodedPayload>::Success(std::move(decoded));
+}
+
+}  // namespace
+
+core::Result<std::vector<DeviceIdentityProfileRule>>
+SignedDeviceProfilePayloadDecoder::Decode(
+    const VerifiedDeviceProfilePayload& payload) const {
+    auto decoded = Parse(payload);
+    if (!decoded.ok()) {
+        return core::Result<std::vector<DeviceIdentityProfileRule>>::Failure(decoded.error());
+    }
+    return core::Result<std::vector<DeviceIdentityProfileRule>>::Success(
+        std::move(decoded.value().rules));
+}
+
+core::Result<std::vector<BootControlRegionProfile>>
+SignedDeviceProfilePayloadDecoder::DecodeBootControlRegions(
+    const VerifiedDeviceProfilePayload& payload) const {
+    auto decoded = Parse(payload);
+    if (!decoded.ok()) {
+        return core::Result<std::vector<BootControlRegionProfile>>::Failure(decoded.error());
+    }
+    if (decoded.value().version != 2) {
+        return core::Result<std::vector<BootControlRegionProfile>>::Failure(
+            DecodeError("AZPF v1 contains no authenticated boot-control region descriptors"));
+    }
+    return core::Result<std::vector<BootControlRegionProfile>>::Success(
+        std::move(decoded.value().boot_regions));
 }
 
 SignedProfileBoundDeviceIdentityVerifier::SignedProfileBoundDeviceIdentityVerifier(
