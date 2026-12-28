@@ -85,3 +85,11 @@ This increment adds the normalized provider boundary and fake-source tests only.
 The scanner's kernel names and evidence references are diagnostic metadata only; no raw device path is exported. Its snapshot reference is an in-process diagnostic label, not a cryptographic attestation or freshness proof. The reader does not discover device identity, filesystem type, mount state, mapper relationships, GPT metadata, dynamic partitions or Virtual A/B. It is not sufficient by itself to populate a writable catalog or authorize operations. The Linux inventory must still be combined with an independently verified identity source and additional topology/mapping probes.
 
 The fixture test source exercises nested partition discovery, PARTNAME extraction, sector counts, read-only flags, invalid flags and numeric overflow. These tests have been declared in CMake and Soong but have not been built or executed.
+
+## Device-tree identity evidence reader 0.1
+
+`PosixDeviceTreeIdentitySource` reads the flattened device-tree `model` and NUL-delimited `compatible` properties from an injectable root (default `/proc/device-tree`). It bounds property reads to 16 KiB, bounds compatible entries, rejects empty/malformed values and control characters, and uses read-only file descriptors. It returns raw evidence only; it does not derive a codename, manufacturer, product identity, hardware ID, or set `DeviceIdentity.verified`.
+
+This evidence is not independently authenticated. A production identity verifier still needs to cross-check multiple trustworthy sources, define device-family/codename mapping rules, detect conflicting properties, and bind the result to a boot/session identity. The device-tree property reader is not a write authorization source and does not authorize partition operations.
+
+Fixture tests cover valid NUL-delimited properties, malformed empty compatible entries and oversized properties. Build/test declarations are source-only and have not been executed.
