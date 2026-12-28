@@ -6,20 +6,20 @@ namespace {
 using namespace adamz;
 class FakeEvidence:public device::IPartitionMappingEvidenceSource{
 public:
- core::Result<std::vector<device::PartitionMappingEvidence>> ReadMappings(const device::PartitionCatalogSnapshot& s) override{
-  ++calls;if(fail)return core::Result<std::vector<device::PartitionMappingEvidence>>::Failure({core::ErrorCode::kIoFailure,"probe unavailable","fake",false,false});
+ adamz::core::Result<std::vector<device::PartitionMappingEvidence>> ReadMappings(const device::PartitionCatalogSnapshot& s) override{
+  ++calls;if(fail)return adamz::core::Result<std::vector<device::PartitionMappingEvidence>>::Failure({adamz::core::ErrorCode::kIoFailure,"probe unavailable","fake",false,false});
   auto copy=items;for(auto& x:copy)x.catalog_generation=s.generation;
-  return core::Result<std::vector<device::PartitionMappingEvidence>>::Success(copy);
+  return adamz::core::Result<std::vector<device::PartitionMappingEvidence>>::Success(copy);
  }
  std::vector<device::PartitionMappingEvidence> items{{"misc","hw-1","opaque:misc",4096,1,"probe:misc"}};
  bool fail{false};int calls{0};
 };
 class FakeNodes:public device::IVerifiedBlockDeviceNodeSource{
 public:
- core::Result<device::VerifiedBlockDeviceTarget> ResolveVerifiedMapping(const device::VerifiedPartitionMapping& m) override{
+ adamz::core::Result<device::VerifiedBlockDeviceTarget> ResolveVerifiedMapping(const device::VerifiedPartitionMapping& m) override{
   ++calls;last=m.opaque_target_reference;
-  if(fail)return core::Result<device::VerifiedBlockDeviceTarget>::Failure({core::ErrorCode::kIoFailure,"node unavailable","fake",false,false});
-  return core::Result<device::VerifiedBlockDeviceTarget>::Success(target);
+  if(fail)return adamz::core::Result<device::VerifiedBlockDeviceTarget>::Failure({adamz::core::ErrorCode::kIoFailure,"node unavailable","fake",false,false});
+  return adamz::core::Result<device::VerifiedBlockDeviceTarget>::Success(target);
  }
  device::VerifiedBlockDeviceTarget target{"/dev/block/dm-0",253,1,4096};
  bool fail{false};int calls{0};std::string last;
