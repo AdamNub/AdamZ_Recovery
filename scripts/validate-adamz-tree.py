@@ -84,6 +84,27 @@ def verify_commit(url: str, revision: str, label: str, patches: list[Path] | Non
                        variables["adamz_dock_y"].get("value") != expected_dock_y:
                         fail(f"Adamz {variant} responsive layout metrics are incorrect")
 
+                landscape = ET.parse(Path(temp) / "gui/theme/common/landscape.xml").getroot()
+                landscape_pages = {node.get("name") for node in landscape.iter("page")}
+                if not {"main2", "adamz_appearance"}.issubset(landscape_pages):
+                    fail("Adamz landscape theme is missing its dashboard or appearance page")
+                if sum(1 for _ in landscape.iter("glass")) < 10:
+                    fail("Adamz landscape theme is missing glass surfaces")
+                for variant, expected_width, expected_dock_y in (
+                    ("landscape_hdpi", "888", "980"),
+                    ("landscape_mdpi", "370", "390"),
+                ):
+                    ui_theme = ET.parse(Path(temp) / f"gui/theme/{variant}/ui.xml").getroot()
+                    variables = {node.get("name"): node for node in ui_theme.iter("variable")}
+                    for name in color_variables + layout_variables:
+                        if name not in variables:
+                            fail(f"Adamz {variant} is missing variable {name}")
+                        if variables[name].get("persist") != "1":
+                            fail(f"Adamz {variant} variable {name} is not persistent")
+                    if variables["adamz_card_width"].get("value") != expected_width or \
+                       variables["adamz_dock_y"].get("value") != expected_dock_y:
+                        fail(f"Adamz {variant} responsive layout metrics are incorrect")
+
                 compiler = shutil.which("clang++") or shutil.which("c++")
                 if compiler:
                     adapter_source = ROOT / "platform/adamz/ui-framework/src/minui_glass_canvas.cpp"
@@ -182,6 +203,7 @@ def validate_manifest(verify_remote: bool) -> None:
                 ui_patches = [
                     ROOT / "ui/adamz/patches/0001-twrp-glass-panel.patch",
                     ROOT / "ui/adamz/patches/0002-adamz-dashboard-theme.patch",
+                    ROOT / "ui/adamz/patches/0003-adamz-landscape-dashboard.patch",
                 ]
             verify_commit(f"https://github.com/{owner}/{name}.git", revision, name, ui_patches)
 
