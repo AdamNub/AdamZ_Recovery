@@ -1,0 +1,28 @@
+#include "adamz/ui/navigation.h"
+#include "adamz/ui/dashboard.h"
+#include <cstdlib>
+#include <iostream>
+using namespace adamz::ui;
+namespace {void Check(bool v,const char*m){if(!v){std::cerr<<"FAIL: "<<m<<'\n';std::exit(1);}}
+class Dispatcher final:public IUiActionDispatcher{public:bool Dispatch(const UiActionRequest&r)override{++calls;last=r;return accept;}bool accept{true};int calls{0};UiActionRequest last{};};}
+int main(){
+ NavigationModel n;Check(n.SetItems({{"home","Home","house",""},{"install","Install","package","package.inspect"},
+ {"backup","Backup","archive","backup.create"},{"tools","Tools","wrench",""}}),"navigation accepted");
+ Check(n.VisibleItems({"package.inspect"}).size()==3,"capability-gated destinations hidden");
+ Check(!n.Select("backup",{"package.inspect"}),"unavailable destination not selectable");
+ Check(n.Select("install",{"package.inspect"})&&n.SelectedId()=="install","selection retained");
+ Check(!n.SetItems({{"dup","One","one",""},{"dup","Two","two",""}}),"duplicate ids rejected");
+ Check(!n.SetItems({{"../escape","Bad","bad",""}}),"unsafe id rejected");
+ Dispatcher d;DashboardPresenter p(d);
+ DashboardSnapshot s{"Verified device","Recovery build",1,{{"package.inspect",true},{"partition.wipe",true},{"backup.create",false}}};
+ std::vector<QuickAction>a{{"inspect","Inspect device","package.inspect","inspect",ActionRisk::kReadOnly},
+ {"wipe","Wipe data","partition.wipe","wipe",ActionRisk::kCritical},
+ {"backup","Create backup","backup.create","backup",ActionRisk::kMutating}};
+ auto tiles=p.Build(s,a);Check(tiles.size()==3&&tiles[0].enabled&&!tiles[2].enabled,"tiles reflect capabilities");
+ Check(p.Invoke(s,a[0],false,d)&&d.calls==1,"read-only request dispatches through Core boundary");
+ Check(!p.Invoke(s,a[1],false,d)&&d.calls==1,"mutating action requires confirmation");
+ Check(p.Invoke(s,a[1],true,d)&&d.calls==2,"confirmed action only submits Core request");
+ Check(!p.Invoke(s,a[2],true,d),"unavailable capability cannot dispatch");
+ Check(p.Build(s,std::vector<QuickAction>(13,a[0])).empty(),"oversized dashboard rejected");
+ std::cout<<"All UI framework tests passed\n";
+}
