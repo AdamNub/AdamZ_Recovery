@@ -1,5 +1,7 @@
 #include <cassert>
+#include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "adamz/device/verified_device_discovery.h"
@@ -7,6 +9,35 @@
 namespace {
 
 using namespace adamz;
+
+std::uint32_t Crc32(const std::vector<std::uint8_t>& bytes, std::size_t length) {
+    std::uint32_t crc = 0xffffffffU;
+    for (std::size_t i = 0; i < length; ++i) {
+        crc ^= bytes[i];
+        for (unsigned bit = 0; bit < 8; ++bit) {
+            const std::uint32_t mask = 0U - (crc & 1U);
+            crc = (crc >> 1) ^ (0xedb88320U & mask);
+        }
+    }
+    return crc ^ 0xffffffffU;
+}
+
+void PutLe32(std::vector<std::uint8_t>& bytes, std::size_t offset,
+             std::uint32_t value) {
+    for (unsigned i = 0; i < 4; ++i) {
+        bytes[offset + i] = static_cast<std::uint8_t>(value >> (8 * i));
+    }
+}
+
+std::vector<std::uint8_t> ValidBootControl() {
+    std::vector<std::uint8_t> bytes(device::kBootloaderControlV1Size, 0);
+    bytes[0] = '_'; bytes[1] = 'a';
+    PutLe32(bytes, 4, 0x42414342);
+    bytes[8] = 1; bytes[9] = 2;
+    bytes[12] = static_cast<std::uint8_t>(15 | (3 << 4) | 0x80);
+    PutLe32(bytes, 28, Crc32(bytes, 28));
+    return bytes;
+}
 
 class FakePartitionProvider final : public device::IPartitionDiscoveryProvider {
 public:
@@ -22,7 +53,8 @@ public:
     recovery::DeviceIdentity identity{"Maker", "Product", "device", "hw-1", true};
     std::vector<recovery::PartitionInfo> partitions{
         {"system_a", 4096, "unknown", false, false, "system-a"},
-        {"system_b", 4096, "unknown", false, false, "system-b"}};
+        {"system_b", 4096, "unknown", false, false, "system-b"},
+        {"misc", 4096, "raw", false, false, "misc"}};
     bool fail{false};
 };
 
@@ -76,6 +108,20 @@ public:
     bool mutate_catalog{false};
 };
 
+class FakeBootControlSource final : public device::IBootControlMetadataSource {
+public:
+    core::Result<device::BootControlMetadataEvidence> ReadBootControlMetadata() override {
+        if (fail) {
+            return core::Result<device::BootControlMetadataEvidence>::Failure(
+                {core::ErrorCode::kIoFailure, "boot-control read failed", "fake", false, false});
+        }
+        return core::Result<device::BootControlMetadataEvidence>::Success(
+            {"hw-1", generation, "misc", 0, ValidBootControl(), "fixture:boot-control"});
+    }
+    std::uint64_t generation{0};
+    bool fail{false};
+};
+
 }  // namespace
 
 int main() {
@@ -84,16 +130,29 @@ int main() {
     device::PartitionDiscoveryService partition_discovery(partition_provider, catalog);
     FakeMappingSource mappings;
     FakeTopologySource topology(catalog);
-    device::VerifiedDeviceDiscoveryService service(
-        partition_discovery, mappings, topology);
+    FakeBootControlSource boot_control;
 
+    // A/B discovery must not succeed if its boot-control source is absent.
+    device::VerifiedDeviceDiscoveryService without_boot_control(
+        partition_discovery, mappings, topology);
+    assert(!without_boot_control.Discover().ok());
+
+    device::VerifiedDeviceDiscoveryService service(
+        partition_discovery, mappings, topology, &boot_control);
+    boot_control.generation = 1;
     auto discovered = service.Discover();
     assert(discovered.ok());
     assert(discovered.value().catalog.identity.hardware_id == "hw-1");
-    assert(discovered.value().mappings.size() == 2);
+    assert(discovered.value().mappings.size() == 3);
     assert(discovered.value().topology.scheme == device::SlotScheme::kAb);
     assert(discovered.value().topology.catalog_generation ==
            discovered.value().catalog.generation);
+    assert(discovered.value().boot_control.has_value());
+    assert(discovered.value().boot_control->metadata.active_slot == "a");
+
+    boot_control.fail = true;
+    assert(!service.Discover().ok());
+    boot_control.fail = false;
 
     mappings.fail = true;
     assert(!service.Discover().ok());
