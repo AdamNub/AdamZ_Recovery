@@ -1,0 +1,258 @@
+diff --git a/gui/theme/common/portrait.xml b/gui/theme/common/portrait.xml
+--- a/gui/theme/common/portrait.xml
++++ b/gui/theme/common/portrait.xml
+@@ -32,11 +32,21 @@
+ 			<image checked="checkbox_true" unchecked="checkbox_false"/>
+ 		</style>
+ 
+-		<style name="main_button">
+-			<highlight color="%highlight_color%"/>
+-			<font resource="font_l" color="%text_button_color%"/>
+-			<image resource="main_button"/>
+-		</style>
++		<style name="main_button">
++			<highlight color="%highlight_color%"/>
++			<font resource="font_l" color="%text_button_color%"/>
++			<image resource="main_button"/>
++		</style>
++		<style name="adamz_main_button">
++			<highlight color="#FFFFFF28"/>
++			<fill color="#00000000"/>
++			<font resource="font_m" color="%text_button_color%"/>
++		</style>
++		<style name="adamz_dock_button">
++			<highlight color="#5C7DFF48"/>
++			<fill color="#00000000"/>
++			<font resource="font_s" color="%text_button_color%"/>
++		</style>
+ 
+ 		<style name="main_button_half_height">
+ 			<highlight color="%highlight_color%"/>
+@@ -183,72 +183,119 @@
+ 			</action>
+ 		</page>
+ 
+-		<page name="main2">
+-			<template name="page"/>
+-
+-			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
+-				<text>{@twrp_header=Team Win Recovery Project}</text>
+-			</text>
+-
+-			<text style="text_m">
+-				<condition var1="tw_no_cpu_temp" var2="0"/>
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
+-				<text>%tw_version%</text>
+-			</text>
+-
+-			<button style="main_button">
+-				<placement x="%indent%" y="%row2a_y%"/>
+-				<text>{@install_btn=Install}</text>
+-				<actions>
+-					<action function="queueclear"/>
+-					<action function="set">tw_selectimage=0</action>
+-					<action function="page">install</action>
+-				</actions>
+-			</button>
+-
+-			<button style="main_button">
+-				<placement x="%center_x%" y="%row2a_y%"/>
+-				<text>{@wipe_btn=Wipe}</text>
+-				<action function="page">wipe</action>
+-			</button>
+-
+-			<button style="main_button">
+-				<placement x="%indent%" y="%row8_y%"/>
+-				<text>{@backup_btn=Backup}</text>
+-				<action function="page">backup</action>
+-			</button>
+-
+-			<button style="main_button">
+-				<placement x="%center_x%" y="%row8_y%"/>
+-				<text>{@restore_btn=Restore}</text>
+-				<action function="page">restore</action>
+-			</button>
+-
+-			<button style="main_button">
+-				<placement x="%indent%" y="%row13a_y%"/>
+-				<text>{@mount_btn=Mount}</text>
+-				<action function="page">mount</action>
+-			</button>
+-
+-			<button style="main_button">
+-				<placement x="%center_x%" y="%row13a_y%"/>
+-				<text>{@settings_btn=Settings}</text>
+-				<action function="page">settings</action>
+-			</button>
+-
+-			<button style="main_button">
+-				<placement x="%indent%" y="%row19_y%"/>
+-				<text>{@advanced_btn=Advanced}</text>
+-				<action function="page">advanced</action>
+-			</button>
+-
+-			<button style="main_button">
+-				<placement x="%center_x%" y="%row19_y%"/>
+-				<text>{@reboot_btn=Reboot}</text>
+-				<action function="page">reboot</action>
+-			</button>
+-		</page>
++		<page name="main2">
++			<template name="page"/>
++
++			<glass radius="28" blur="16" tint="#191E2BB8" border="#5C7DFF70" highlight="#FFFFFF38" shadow="#00000080">
++				<placement x="%indent%" y="54" w="%content_width%" h="198"/>
++			</glass>
++			<text style="text_l">
++				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<text>Adamz Recovery</text>
++			</text>
++			<text style="text_m">
++				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<text>Universal recovery platform  |  %tw_version%</text>
++			</text>
++			<text style="text_m_accent">
++				<placement x="%indent%" y="%row1a_y%"/>
++				<text>Offline-first  •  Verified-device operations</text>
++			</text>
++
++			<glass radius="24" blur="14" tint="#191E2BA8" border="#5C7DFF58" highlight="#FFFFFF30">
++				<placement x="%indent%" y="%row2a_y%" w="468" h="144"/>
++			</glass>
++			<glass radius="24" blur="14" tint="#191E2BA8" border="#5C7DFF58" highlight="#FFFFFF30">
++				<placement x="%center_x%" y="%row2a_y%" w="468" h="144"/>
++			</glass>
++			<glass radius="24" blur="14" tint="#191E2BA8" border="#5C7DFF58" highlight="#FFFFFF30">
++				<placement x="%indent%" y="%row8_y%" w="468" h="144"/>
++			</glass>
++			<glass radius="24" blur="14" tint="#191E2BA8" border="#5C7DFF58" highlight="#FFFFFF30">
++				<placement x="%center_x%" y="%row8_y%" w="468" h="144"/>
++			</glass>
++			<glass radius="24" blur="14" tint="#191E2BA8" border="#5C7DFF58" highlight="#FFFFFF30">
++				<placement x="%indent%" y="%row13a_y%" w="468" h="144"/>
++			</glass>
++			<glass radius="24" blur="14" tint="#191E2BA8" border="#5C7DFF58" highlight="#FFFFFF30">
++				<placement x="%center_x%" y="%row13a_y%" w="468" h="144"/>
++			</glass>
++			<glass radius="24" blur="14" tint="#191E2BA8" border="#5C7DFF58" highlight="#FFFFFF30">
++				<placement x="%indent%" y="%row19_y%" w="468" h="144"/>
++			</glass>
++			<glass radius="24" blur="14" tint="#191E2BA8" border="#5C7DFF58" highlight="#FFFFFF30">
++				<placement x="%center_x%" y="%row19_y%" w="468" h="144"/>
++			</glass>
++
++			<button style="adamz_main_button">
++				<placement x="%indent%" y="%row2a_y%" w="468" h="144"/>
++				<text>Install</text>
++				<actions>
++					<action function="queueclear"/>
++					<action function="set">tw_selectimage=0</action>
++					<action function="page">install</action>
++				</actions>
++			</button>
++			<button style="adamz_main_button">
++				<placement x="%center_x%" y="%row2a_y%" w="468" h="144"/>
++				<text>Backup</text>
++				<action function="page">backup</action>
++			</button>
++			<button style="adamz_main_button">
++				<placement x="%indent%" y="%row8_y%" w="468" h="144"/>
++				<text>Restore</text>
++				<action function="page">restore</action>
++			</button>
++			<button style="adamz_main_button">
++				<placement x="%center_x%" y="%row8_y%" w="468" h="144"/>
++				<text>Wipe</text>
++				<action function="page">wipe</action>
++			</button>
++			<button style="adamz_main_button">
++				<placement x="%indent%" y="%row13a_y%" w="468" h="144"/>
++				<text>Mount</text>
++				<action function="page">mount</action>
++			</button>
++			<button style="adamz_main_button">
++				<placement x="%center_x%" y="%row13a_y%" w="468" h="144"/>
++				<text>File Manager</text>
++				<action function="page">filemanagerlist</action>
++			</button>
++			<button style="adamz_main_button">
++				<placement x="%indent%" y="%row19_y%" w="468" h="144"/>
++				<text>Advanced Tools</text>
++				<action function="page">advanced</action>
++			</button>
++			<button style="adamz_main_button">
++				<placement x="%center_x%" y="%row19_y%" w="468" h="144"/>
++				<text>Reboot</text>
++				<action function="page">reboot</action>
++			</button>
++
++			<glass radius="28" blur="18" tint="#191E2BCC" border="#5C7DFF80" highlight="#FFFFFF40" shadow="#00000090">
++				<placement x="%indent%" y="%row21a_y%" w="%content_width%" h="104"/>
++			</glass>
++			<button style="adamz_dock_button">
++				<placement x="%indent%" y="%row21a_y%" w="216" h="104"/>
++				<text>Home</text>
++				<action function="page">main</action>
++			</button>
++			<button style="adamz_dock_button">
++				<placement x="%tab3_col2_x%" y="%row21a_y%" w="216" h="104"/>
++				<text>Tools</text>
++				<action function="page">advanced</action>
++			</button>
++			<button style="adamz_dock_button">
++				<placement x="%tab3_col3_x%" y="%row21a_y%" w="216" h="104"/>
++				<text>Settings</text>
++				<action function="page">settings</action>
++			</button>
++			<button style="adamz_dock_button">
++				<placement x="%indent_right%" y="%row21a_y%" w="216" h="104"/>
++				<text>Logs</text>
++				<action function="page">copylog</action>
++			</button>
++		</page>
+ 
+ 		<page name="install">
+ 			<template name="page"/>
+diff --git a/gui/theme/portrait_hdpi/ui.xml b/gui/theme/portrait_hdpi/ui.xml
+--- a/gui/theme/portrait_hdpi/ui.xml
++++ b/gui/theme/portrait_hdpi/ui.xml
+@@ -177,22 +177,22 @@
+ 		<variable name="navbar_btn_y" value="1856"/>
+ 		<variable name="keyboard_y" value="1149"/>
+ 		<variable name="keyboard_terminal_y" value="1053"/>
+-		<variable name="background_color" value="#1A1A1A"/>
+-		<variable name="accent_color" value="#0090CA"/>
+-		<variable name="accent_color_semitransparent" value="#0090CA30"/>
+-		<variable name="text_color" value="#EEEEEE"/>
+-		<variable name="text_button_color" value="#EEEEEE"/>
+-		<variable name="text_success_color" value="#76FF03"/>
+-		<variable name="text_fail_color" value="#FF0101"/>
+-		<variable name="highlight_color" value="#1A1A1A80"/>
+-		<variable name="caps_highlight_color" value="#22222280"/>
+-		<variable name="transparent" value="#00000000"/>
+-		<variable name="semi_transparent" value="#00000099"/>
+-		<variable name="warning" value="#F8F8A0"/>
+-		<variable name="error" value="#FF0101"/>
+-		<variable name="highlight" value="#0090CA"/>
+-		<variable name="fileselector_linecolor" value="#555555"/>
+-		<variable name="fileselector_highlight_color" value="#555555"/>
++		<variable name="background_color" value="#0C0F18"/>
++		<variable name="accent_color" value="#5C7DFF"/>
++		<variable name="accent_color_semitransparent" value="#5C7DFF40"/>
++		<variable name="text_color" value="#F4F6FC"/>
++		<variable name="text_button_color" value="#F4F6FC"/>
++		<variable name="text_success_color" value="#45C99A"/>
++		<variable name="text_fail_color" value="#FF667A"/>
++		<variable name="highlight_color" value="#FFFFFF18"/>
++		<variable name="caps_highlight_color" value="#FFFFFF12"/>
++		<variable name="transparent" value="#00000000"/>
++		<variable name="semi_transparent" value="#00000099"/>
++		<variable name="warning" value="#FFC45C"/>
++		<variable name="error" value="#FF667A"/>
++		<variable name="highlight" value="#5C7DFF"/>
++		<variable name="fileselector_linecolor" value="#3A455C"/>
++		<variable name="fileselector_highlight_color" value="#222A3B"/>
+ 		<variable name="fileselector_separatorheight" value="2"/>
+ 		<variable name="fileselector_spacing" value="0"/>
+ 		<variable name="fileselector_install_height" value="1152"/>
