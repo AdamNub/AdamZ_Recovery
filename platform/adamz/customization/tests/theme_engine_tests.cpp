@@ -12,7 +12,7 @@ int main(){
  Check(e.Current().id=="adamz.daylight","invalid apply preserves active theme");
  bad=light; bad.colors.text_primary=bad.colors.background;
  Check(!ValidateTheme(bad).valid,"low contrast rejected");
- bad=light; bad.colors.accent|=0x40000000U; Check(!ValidateTheme(bad).valid,"translucent token rejected");
+ bad=light; bad.colors.accent&=0x00FFFFFFU; Check(!ValidateTheme(bad).valid,"translucent token rejected");
  bad=light; bad.metrics.reduce_motion=true; Check(!ValidateTheme(bad).valid,"reduced motion requires zero scale");
  bad.metrics.motion_scale=0; Check(ValidateTheme(bad).valid,"reduced motion profile validates");
  e.Reset(); Check(e.Current().id=="adamz.midnight","reset restores default");
