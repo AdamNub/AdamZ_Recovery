@@ -39,7 +39,7 @@ The initial state must be provisioned by a trusted product release process. This
 ## Not implemented
 
 - Production persistence backend.
-- Hardware-backed monotonic counter integration.
+- Hardware-specific monotonic counter backend and Android recovery adapter (the fail-closed anchor interface and reconciliation policy are implemented).
 - Root-key rotation / root transition protocol.
 - Offline root key ceremony, recovery and emergency revocation distribution.
 - Official Ed25519 known-answer vectors using BoringSSL.
@@ -54,4 +54,4 @@ The current host test uses fake cryptography and in-memory persistence. It verif
 
 The serialized file now carries the 64-byte root signature alongside the complete key set and permanent-revocation history. `ProfileTrustStore::Load` reconstructs the canonical signed preimage and verifies that signature against the pinned root on every load. The SHA-256 checksum remains an unkeyed corruption check; it is not the authenticity mechanism. The POSIX adapter validates that the directory descriptor names a directory, rejects unsafe filenames, requires the state file to be owned by the effective user with mode 0600, uses no-follow opens, and bounds the file to 512 KiB.
 
-This authenticates a snapshot but still does not prevent replay of an older correctly signed snapshot. Before production, securely provision and verify the trust directory and bind the accepted sequence to a hardware-backed monotonic counter or equivalent rollback-resistant primitive. The persistence fixture tests use a fake digest provider; trust-store policy tests use fake signature verification, so neither suite establishes cryptographic correctness.
+`IMonotonicSequenceAnchor` is now mandatory in `ProfileTrustStore`. `Load` rejects a persisted sequence below the protected counter; when a valid root-signed snapshot is ahead because power failed after file commit, it verifies the signature first and then atomically advances the counter to reconcile the interrupted commit. `Apply` advances the counter after the durable compare-and-swap commit and fails closed if the anchor operation fails. This is a platform contract only: no hardware-specific backend is supplied yet. A production adapter must use a non-resettable, rollback-resistant primitive with atomic compare-and-advance; a normal file or ordinary writable partition is not acceptable. Secure directory provisioning, hardware backend integration and secure initial provisioning remain release blockers. The persistence fixture tests use a fake digest provider; trust-store policy tests use fake signature verification, so neither suite establishes cryptographic correctness.
