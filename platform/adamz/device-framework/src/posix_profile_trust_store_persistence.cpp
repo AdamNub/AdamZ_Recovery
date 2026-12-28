@@ -80,13 +80,11 @@ core::Result<ProfileTrustStoreState> ReadState(int dir,const std::string& name,
     if(!read_ok || b.size()<48) return core::Result<ProfileTrustStoreState>::Failure(
         IntegrityError("Trust-store file is truncated or oversized"));
     const std::size_t payload_size=b.size()-32;
-    std::uint8_t digest[32]{};
     std::array<std::uint8_t,32> calculated{};
     if(!sha.Digest(b.data(),payload_size,&calculated) ||
        std::memcmp(calculated.data(),b.data()+payload_size,32)!=0)
         return core::Result<ProfileTrustStoreState>::Failure(
             IntegrityError("Trust-store checksum mismatch"));
-    (void)digest;
     std::size_t p=0;
     if(b[p++]!='A'||b[p++]!='Z'||b[p++]!='T'||b[p++]!='S')
         return core::Result<ProfileTrustStoreState>::Failure(IntegrityError("Trust-store magic mismatch"));
@@ -114,8 +112,13 @@ core::Result<ProfileTrustStoreState> ReadState(int dir,const std::string& name,
             return core::Result<ProfileTrustStoreState>::Failure(IntegrityError("Invalid revocation record"));
         state.permanently_revoked_key_ids.emplace_back(reinterpret_cast<const char*>(b.data()+p),len);p+=len;
     }
-    if(p!=payload_size||state.sequence==0)
-        return core::Result<ProfileTrustStoreState>::Failure(IntegrityError("Trailing data or invalid sequence"));
+    if (payload_size - p != 64 || state.sequence == 0)
+        return core::Result<ProfileTrustStoreState>::Failure(
+            IntegrityError("Missing authenticated snapshot signature or invalid sequence"));
+    state.root_signature.assign(b.begin() + p, b.begin() + p + 64);
+    p += 64;
+    if (p != payload_size)
+        return core::Result<ProfileTrustStoreState>::Failure(IntegrityError("Trailing snapshot data"));
     return core::Result<ProfileTrustStoreState>::Success(std::move(state));
 }
 std::vector<std::uint8_t> Encode(const ProfileTrustStoreState& s,const ISha256Provider& sha,bool* ok) {
@@ -128,11 +131,13 @@ std::vector<std::uint8_t> Encode(const ProfileTrustStoreState& s,const ISha256Pr
         b.insert(b.end(),k.ed25519_public_key.begin(),k.ed25519_public_key.end());
         b.push_back(k.revoked?1:0);
     }
+    if (s.root_signature.size() != 64) { *ok = false; return {}; }
     Put32(&b,static_cast<std::uint32_t>(s.permanently_revoked_key_ids.size()));
     for(const auto& id:s.permanently_revoked_key_ids) {
         if(id.empty()||id.size()>64){*ok=false;return {};}
         b.push_back(static_cast<std::uint8_t>(id.size()));b.insert(b.end(),id.begin(),id.end());
     }
+    b.insert(b.end(),s.root_signature.begin(),s.root_signature.end());
     std::array<std::uint8_t,32> digest{};
     if(!sha.Digest(b.data(),b.size(),&digest)){*ok=false;return {};}
     b.insert(b.end(),digest.begin(),digest.end());*ok=b.size()<=kMaxFile;return *ok?b:std::vector<std::uint8_t>{};
