@@ -75,6 +75,7 @@ target_include_directories(adamz_core PUBLIC
     ../device-framework/include
     ../customization/include
     ../ui-framework/include
+    ../workflows/include
 )
 target_compile_features(adamz_core PUBLIC cxx_std_17)
 set_target_properties(adamz_core PROPERTIES CXX_EXTENSIONS OFF)
