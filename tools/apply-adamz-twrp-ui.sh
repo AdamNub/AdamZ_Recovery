@@ -7,6 +7,7 @@ RECOVERY="$BUILD_TOP/bootable/recovery"
 PATCHES=(
     "$ROOT/ui/adamz/patches/0001-twrp-glass-panel.patch"
     "$ROOT/ui/adamz/patches/0002-adamz-dashboard-theme.patch"
+    "$ROOT/ui/adamz/patches/0003-adamz-landscape-dashboard.patch"
 )
 EXPECTED="5c3d206a5eeb3d446bcda8248a405a4b278bab5c"
 
@@ -30,4 +31,4 @@ for PATCH in "${PATCHES[@]}"; do
     git -C "$RECOVERY" apply --ignore-whitespace --unidiff-zero "$PATCH"
     echo "Applied: $(basename "$PATCH")"
 done
-echo "Applied Adamz TWRP UI integration and dashboard theme."
+echo "Applied Adamz TWRP UI integration and responsive dashboard themes."
