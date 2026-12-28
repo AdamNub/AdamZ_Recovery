@@ -115,13 +115,16 @@ def verify_commit(url: str, revision: str, label: str, patches: list[Path] | Non
                 if compiler:
                     adapter_source = ROOT / "platform/adamz/ui-framework/src/minui_glass_canvas.cpp"
                     factory_source = ROOT / "platform/adamz/ui-framework/src/twrp_glass_panel_factory.cpp"
+                    adamz_include_args = []
+                    for include_dir in sorted((ROOT / "platform/adamz").glob("*/include")):
+                        if include_dir.is_dir():
+                            adamz_include_args.extend(["-I", str(include_dir)])
                     subprocess.run(
                         [compiler, "-std=c++17", "-Wall", "-Wextra", "-Werror",
                          "-fsyntax-only", "-I", str(ROOT / "tests/twrp-stubs"),
-                         "-I", str(ROOT / "platform/adamz/ui-framework/include"),
                          "-I", temp, "-I", str(Path(temp) / "gui/include"),
-                         "-I", str(Path(temp) / "minuitwrp/include"),
-                         str(adapter_source), str(factory_source)],
+                         "-I", str(Path(temp) / "minuitwrp/include")] +
+                        adamz_include_args + [str(adapter_source), str(factory_source)],
                         check=True, timeout=60,
                     )
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, ET.ParseError) as exc:
