@@ -145,6 +145,10 @@ if(ADAMZ_BUILD_TESTS)
     target_link_libraries(adamz_boot_control_metadata_tests PRIVATE adamz_core)
     add_test(NAME adamz_boot_control_metadata_tests COMMAND adamz_boot_control_metadata_tests)
 
+    add_executable(adamz_profiled_boot_control_source_tests ../device-framework/tests/profiled_boot_control_source_tests.cpp)
+    target_link_libraries(adamz_profiled_boot_control_source_tests PRIVATE adamz_core)
+    add_test(NAME adamz_profiled_boot_control_source_tests COMMAND adamz_profiled_boot_control_source_tests)
+
     add_executable(adamz_logical_metadata_tests ../device-framework/tests/logical_metadata_tests.cpp)
     target_link_libraries(adamz_logical_metadata_tests PRIVATE adamz_core)
     add_test(NAME adamz_logical_metadata_tests COMMAND adamz_logical_metadata_tests)
