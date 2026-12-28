@@ -30,18 +30,24 @@ The guard does not execute operations, open block devices, or make a permit dura
 
 The result is tied to the catalog generation and retains the probe evidence reference. This verifier does not read boot-control metadata, inspect super metadata, parse retrofit dynamic-partition layouts, switch slots, create snapshots, merge snapshots, or write metadata. It cannot independently establish that a provider's probe is trustworthy. Actual slot state and dynamic metadata readers remain unimplemented and must be separately validated on representative devices before this result can authorize any operation.
 
-## Logical partition metadata model validator 0.1
+## Logical partition metadata validation 0.1
 
-`LogicalMetadataValidator` validates a normalized, decoded metadata model against one verified partition-catalog snapshot. It checks hardware identity and generation binding, bounded geometry and redundant-copy offsets, metadata slot bounds, table counts, unique block-device/group/partition names, group references, catalog membership, contiguous logical extents, physical extent bounds, exact catalog size agreement, and per-group maximum capacity.
+LogicalMetadataValidator validates a decoded model against one verified partition-catalog snapshot. It checks hardware identity and generation binding, bounded geometry and metadata-copy offsets, slot bounds, table counts, unique names, group references, catalog membership, contiguous logical extents, physical device bounds, logical-block alignment, exact catalog size agreement, metadata-reserved region separation, and group capacity.
 
-**Important scope:** this is not yet a binary Android `liblp` / super-metadata parser. The input model must be produced by a future independently reviewed decoder. The validator does not read block devices, parse raw metadata bytes, verify checksums or signatures, resolve physical device identity, or write metadata. Its geometry and extent checks are defensive consistency checks over supplied decoded fields, not proof that the source metadata is authentic. No slot switching, snapshot creation/merge, or metadata mutation is implemented.
+The validator consumes decoded fields only. It does not discover devices, open block devices, switch slots, create or merge snapshots, or write metadata. Its result is a consistency check and not proof that the source metadata or hardware probe is authentic.
 
-## Logical partition metadata model validator 0.1
+LogicalMetadataDecoder is the bounded binary reader for Android liblp major version 10, minor versions 0–2. It validates geometry/header/table SHA-256 checksums, descriptor bounds and coverage, version-specific attributes, block-device/group/partition tables, linear and zero extents, slot suffix flags, physical bounds and overlap, and the reserved metadata region. It tries the selected slot's primary metadata copy first and falls back to its backup copy if the primary is invalid. It also falls back to the backup geometry copy when the primary geometry is invalid; two valid but conflicting geometry copies are rejected.
 
-`LogicalMetadataValidator` validates a normalized, decoded metadata model against one verified partition-catalog snapshot. It checks hardware identity and generation binding, bounded geometry and redundant-copy offsets, metadata slot bounds, table counts, unique block-device/group/partition names, group references, catalog membership, contiguous logical extents, physical extent bounds, exact catalog size agreement, and per-group maximum capacity.
+The parser currently applies a 16 MiB metadata-copy cap and bounded table-count limits. It does not yet support every possible liblp extension, compare independently parsed primary and backup metadata when both are valid, probe physical block-device identity, or handle metadata writes. It requires an in-memory image supplied by a trusted caller.
 
-**Important scope:** this is not yet a binary Android `liblp` / super-metadata parser. The input model must be produced by a future independently reviewed decoder. The validator does not read block devices, parse raw metadata bytes, verify checksums or signatures, resolve physical device identity, or write metadata. Its geometry and extent checks are defensive consistency checks over supplied decoded fields, not proof that the source metadata is authentic. No slot switching, snapshot creation/merge, or metadata mutation is implemented.
+## BoringSSL SHA-256 provider 0.1
 
+BoringSslSha256Provider implements the decoder's ISha256Provider interface with BoringSSL's EVP SHA-256 API. The Android Soong module libadamz_liblp_metadata links libcrypto and is marked recovery-available. The adamz_liblp_metadata_tests Android test target includes the standard SHA-256 digest vector, real checksum generation for a bounded liblp fixture, decoder/validator integration, and corrupted-copy fallback checks.
+
+The host CMake test suite continues to use an injected fake digest provider and does not compile the Android/BoringSSL adapter. The Android Soong targets have been added but have not been built or run in this environment. The generated fixture follows the public AOSP binary layout; it is not yet an independently generated AOSP golden image. Build verification, comparison against official liblp-generated fixtures, fuzzing, and crypto review remain required before production use.
+
+AOSP format reference: fs_mgr/liblp/include/liblp/metadata_format.h.
+AOSP reader reference: fs_mgr/liblp/reader.cpp.
 
 ## Android liblp binary metadata decoder 0.1
 
