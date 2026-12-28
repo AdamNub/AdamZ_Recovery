@@ -1,6 +1,8 @@
 #include "adamz/backup/backup_preflight.h"
 
+#include <algorithm>
 #include <limits>
+#include <utility>
 #include <set>
 
 namespace adamz::backup {
