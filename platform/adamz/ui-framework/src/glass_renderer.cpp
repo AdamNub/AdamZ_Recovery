@@ -12,7 +12,7 @@ bool Valid(const GlassRect& r, const GlassSurfaceStyle& s) {
     return std::isfinite(s.corner_radius) && s.corner_radius >= 0.0F &&
            s.corner_radius <= max_radius && std::isfinite(s.blur_radius) &&
            s.blur_radius >= 0.0F && s.blur_radius <= 32.0F &&
-           s.border_width <= 8;
+           s.border_width <= 8 && s.border_width <= static_cast<unsigned>(std::min(r.width, r.height));
 }
 std::uint8_t ScaleAlpha(std::uint8_t alpha, float scale) {
     return static_cast<std::uint8_t>(std::clamp(
@@ -29,8 +29,12 @@ GlassRenderResult GlassComponentRenderer::DrawSurface(
     // A few low-alpha offsets create depth without requiring GPU shaders.
     for (int layer = 3; layer >= 1; --layer) {
         const int spread = layer * 2;
-        GlassRect shadow{rect.x - spread, rect.y + spread, rect.width + spread * 2,
-                         rect.height + spread};
+        const int shadow_x = std::max(0, rect.x - spread);
+        const int shadow_y = std::max(0, rect.y + spread);
+        const int shadow_right = rect.x + rect.width + spread;
+        const int shadow_bottom = rect.y + rect.height + spread;
+        GlassRect shadow{shadow_x, shadow_y, shadow_right - shadow_x,
+                         shadow_bottom - shadow_y};
         GlassColor color = style.shadow;
         color.alpha = ScaleAlpha(color.alpha, static_cast<float>(4 - layer) / 4.0F);
         canvas.FillRect(shadow, color);
