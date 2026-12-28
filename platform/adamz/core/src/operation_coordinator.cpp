@@ -12,9 +12,11 @@ OperationCoordinator::OperationCoordinator(
     CapabilityRegistry& capabilities, OperationStateMachine& states,
     security::PolicyEngine& policy,
     security::AuthorizationRegistry& authorizations,
+    IOperationReadinessGate& readiness_gate,
     recovery::IRecoveryBridge& bridge)
     : capabilities_(capabilities), states_(states), policy_(policy),
-      authorizations_(authorizations), bridge_(bridge) {}
+      authorizations_(authorizations), readiness_gate_(readiness_gate),
+      bridge_(bridge) {}
 
 Result<OperationSubmission> OperationCoordinator::Submit(
     const OperationRequest& request) {
@@ -51,6 +53,21 @@ Result<OperationSubmission> OperationCoordinator::Submit(
         return Result<OperationSubmission>::Failure(
             MakeError(ErrorCode::kDeviceIdentityMismatch,
                       "Recovery Bridge did not provide a verified device identity."));
+    }
+
+    // A fresh device-framework assessment is mandatory for every operation.
+    // Match its hardware identity to the bridge identity before any approval
+    // can be consumed or any operation can reach the bridge.
+    const auto readiness = readiness_gate_.Check(request);
+    if (!readiness.ready || readiness.hardware_id != identity.value().hardware_id ||
+        readiness.evidence_reference.empty()) {
+        states_.Transition(request.operation_id, OperationState::kFailed,
+                           readiness.reason.empty()
+                               ? "Fresh device compatibility gate denied the operation."
+                               : readiness.reason);
+        return Result<OperationSubmission>::Failure(
+            MakeError(ErrorCode::kPreconditionFailed,
+                      "Fresh device compatibility gate denied or could not verify the operation."));
     }
 
     auto preflight_state = states_.Transition(request.operation_id,
