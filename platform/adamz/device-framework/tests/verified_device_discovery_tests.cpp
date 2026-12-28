@@ -41,12 +41,12 @@ std::vector<std::uint8_t> ValidBootControl() {
 
 class FakePartitionProvider final : public device::IPartitionDiscoveryProvider {
 public:
-    core::Result<device::PartitionDiscoveryEvidence> Discover() override {
+    adamz::core::Result<device::PartitionDiscoveryEvidence> Discover() override {
         if (fail) {
-            return core::Result<device::PartitionDiscoveryEvidence>::Failure(
-                {core::ErrorCode::kIoFailure, "partition probe failed", "fake", false, false});
+            return adamz::core::Result<device::PartitionDiscoveryEvidence>::Failure(
+                {adamz::core::ErrorCode::kIoFailure, "partition probe failed", "fake", false, false});
         }
-        return core::Result<device::PartitionDiscoveryEvidence>::Success(
+        return adamz::core::Result<device::PartitionDiscoveryEvidence>::Success(
             {identity, partitions, "snapshot:fixture"});
     }
 
@@ -60,11 +60,11 @@ public:
 
 class FakeMappingSource final : public device::IPartitionMappingEvidenceSource {
 public:
-    core::Result<std::vector<device::PartitionMappingEvidence>> ReadMappings(
+    adamz::core::Result<std::vector<device::PartitionMappingEvidence>> ReadMappings(
         const device::PartitionCatalogSnapshot& catalog) override {
         if (fail) {
-            return core::Result<std::vector<device::PartitionMappingEvidence>>::Failure(
-                {core::ErrorCode::kIoFailure, "mapping probe failed", "fake", false, false});
+            return adamz::core::Result<std::vector<device::PartitionMappingEvidence>>::Failure(
+                {adamz::core::ErrorCode::kIoFailure, "mapping probe failed", "fake", false, false});
         }
         std::vector<device::PartitionMappingEvidence> result;
         for (const auto& partition : catalog.partitions) {
@@ -72,7 +72,7 @@ public:
                 "opaque:" + partition.logical_name, partition.size_bytes,
                 catalog.generation, "mapping:" + partition.logical_name});
         }
-        return core::Result<std::vector<device::PartitionMappingEvidence>>::Success(
+        return adamz::core::Result<std::vector<device::PartitionMappingEvidence>>::Success(
             std::move(result));
     }
     bool fail{false};
@@ -82,11 +82,11 @@ class FakeTopologySource final : public device::ISlotTopologyEvidenceSource {
 public:
     explicit FakeTopologySource(device::PartitionCatalog& catalog) : catalog_(catalog) {}
 
-    core::Result<device::SlotTopologyEvidence> DiscoverTopology(
+    adamz::core::Result<device::SlotTopologyEvidence> DiscoverTopology(
         const device::PartitionCatalogSnapshot& snapshot) override {
         if (fail) {
-            return core::Result<device::SlotTopologyEvidence>::Failure(
-                {core::ErrorCode::kIoFailure, "topology probe failed", "fake", false, false});
+            return adamz::core::Result<device::SlotTopologyEvidence>::Failure(
+                {adamz::core::ErrorCode::kIoFailure, "topology probe failed", "fake", false, false});
         }
         if (mutate_catalog) {
             recovery::PartitionInfo replacement{
@@ -100,7 +100,7 @@ public:
         evidence.active_slot = "a";
         evidence.slotted_partition_bases = {"system"};
         evidence.probe_evidence_reference = "topology:fixture";
-        return core::Result<device::SlotTopologyEvidence>::Success(std::move(evidence));
+        return adamz::core::Result<device::SlotTopologyEvidence>::Success(std::move(evidence));
     }
 
     device::PartitionCatalog& catalog_;
@@ -110,14 +110,14 @@ public:
 
 class FakeBootControlSource final : public device::IBootControlMetadataSource {
 public:
-    core::Result<device::BootControlMetadataEvidence> ReadBootControlMetadata(
+    adamz::core::Result<device::BootControlMetadataEvidence> ReadBootControlMetadata(
         const device::PartitionCatalogSnapshot& catalog,
         const std::vector<device::VerifiedPartitionMapping>& mappings) override {
         if (fail) {
-            return core::Result<device::BootControlMetadataEvidence>::Failure(
-                {core::ErrorCode::kIoFailure, "boot-control read failed", "fake", false, false});
+            return adamz::core::Result<device::BootControlMetadataEvidence>::Failure(
+                {adamz::core::ErrorCode::kIoFailure, "boot-control read failed", "fake", false, false});
         }
-        return core::Result<device::BootControlMetadataEvidence>::Success(
+        return adamz::core::Result<device::BootControlMetadataEvidence>::Success(
             {catalog.identity.hardware_id, catalog.generation, "misc", 0, ValidBootControl(),
              mappings.empty() ? "missing-mapping" : "fixture:boot-control"});
     }
