@@ -32,4 +32,21 @@ bool NavigationModel::Select(const std::string& id,const std::vector<std::string
 }
 const std::string& NavigationModel::SelectedId()const noexcept{return selected_id_;}
 const std::vector<NavigationItem>& NavigationModel::Items()const noexcept{return items_;}
+bool DockModel::SetPinnedItems(const NavigationModel& navigation,std::vector<std::string> ids){
+ if(ids.size()<3||ids.size()>5)return false;
+ for(std::size_t i=0;i<ids.size();++i){
+  const auto& all=navigation.Items();
+  if(std::none_of(all.begin(),all.end(),[&ids,i](const auto& item){return item.id==ids[i];}))return false;
+  for(std::size_t j=0;j<i;++j)if(ids[i]==ids[j])return false;
+ }
+ pinned_ids_=std::move(ids);return true;
+}
+std::vector<NavigationItem> DockModel::VisibleItems(const NavigationModel& navigation,
+ const std::vector<std::string>& caps)const{
+ std::vector<NavigationItem> out;
+ for(const auto& item:navigation.VisibleItems(caps))
+  if(std::find(pinned_ids_.begin(),pinned_ids_.end(),item.id)!=pinned_ids_.end())out.push_back(item);
+ return out;
+}
+const std::vector<std::string>& DockModel::PinnedIds()const noexcept{return pinned_ids_;}
 }
