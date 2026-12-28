@@ -18,4 +18,8 @@ core::Result<PartitionCatalogSnapshot> PartitionDiscoveryService::Refresh() {
     return catalog_.Snapshot();
 }
 
+core::Result<PartitionCatalogSnapshot> PartitionDiscoveryService::Snapshot() const {
+    return catalog_.Snapshot();
+}
+
 }  // namespace adamz::device
