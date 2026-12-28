@@ -70,7 +70,7 @@ core::Result<VerifiedLogicalMetadata> LogicalMetadataValidator::Validate(
     }
 
     const std::uint64_t metadata_region_bytes =
-        16384ULL + 2ULL * g.metadata_max_size * g.slot_count;
+        8192ULL + 2ULL * g.metadata_max_size * g.slot_count;
     const auto& metadata_device = model.block_devices.front();
     if (metadata_device.first_logical_sector > metadata_device.size_bytes / 512 ||
         metadata_device.first_logical_sector * 512 < metadata_region_bytes) {
