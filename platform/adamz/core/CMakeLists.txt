@@ -22,6 +22,7 @@ add_library(adamz_core
     ../device-framework/src/device_tree_identity.cpp
     ../device-framework/src/device_identity_verifier.cpp
     ../device-framework/src/android_property_boot_identity.cpp
+    ../device-framework/src/signed_profile_bundle.cpp
     ../device-framework/src/partition_mapping.cpp
     ../device-framework/src/partition_safety_guard.cpp
     ../device-framework/src/slot_topology.cpp
@@ -92,6 +93,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_android_property_boot_identity_tests ../device-framework/tests/android_property_boot_identity_tests.cpp)
     target_link_libraries(adamz_android_property_boot_identity_tests PRIVATE adamz_core)
     add_test(NAME adamz_android_property_boot_identity_tests COMMAND adamz_android_property_boot_identity_tests)
+
+    add_executable(adamz_signed_profile_bundle_tests ../device-framework/tests/signed_profile_bundle_tests.cpp)
+    target_link_libraries(adamz_signed_profile_bundle_tests PRIVATE adamz_core)
+    add_test(NAME adamz_signed_profile_bundle_tests COMMAND adamz_signed_profile_bundle_tests)
 
     add_executable(adamz_partition_mapping_tests ../device-framework/tests/partition_mapping_tests.cpp)
     target_link_libraries(adamz_partition_mapping_tests PRIVATE adamz_core)
