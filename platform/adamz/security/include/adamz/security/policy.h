@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -41,7 +42,7 @@ public:
         if (!request.preflight_passed) {
             return {Decision::kDeny, "Operation preflight has not passed."};
         }
-        if (request.risk == RiskLevel::kCritical || request.risk == RiskLevel::kHigh) {
+        if (request.risk != RiskLevel::kReadOnly && request.risk != RiskLevel::kLow &&\n            request.risk != RiskLevel::kHigh && request.risk != RiskLevel::kCritical) {\n            return {Decision::kDeny, "Unknown risk classification is denied."};\n        }\n        // Caller-supplied risk labels are not authoritative: every operation\n        // outside the narrow read-only allowlist requires scoped approval.\n        const bool approval_required =\n            request.risk == RiskLevel::kCritical || request.risk == RiskLevel::kHigh ||\n            !IsKnownReadOnlyOperation(request.operation_type) ||\n            !IsReadOnlyCapability(request.capability);\n        if (approval_required) {
             if (!request.approval_present || !request.approval_scope_matches) {
                 return {Decision::kRequireApproval,
                         "A valid approval bound to this exact operation and target is required."};
