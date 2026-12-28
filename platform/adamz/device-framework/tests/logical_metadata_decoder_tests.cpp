@@ -45,6 +45,15 @@ int main(){
  catalog.identity={"Maker","Product","device","hw",true};catalog.generation=9;
  catalog.partitions={{"system",4096,"ext4",true,true,"catalog:evidence"}};
  assert(device::LogicalMetadataValidator().Validate(catalog,parsed.value()).ok());
+ auto suffixed=bytes;
+ P32(suffixed,8192+128+36,2);
+ P32(suffixed,8192+128+76+36,1);
+ P32(suffixed,8192+128+124+60,1);
+ auto suffix_result=decoder.Decode(suffixed,"hw",9,0,"fixture:super",sha);
+ assert(suffix_result.ok());
+ assert(suffix_result.value().partitions[0].name=="system_a");
+ assert(suffix_result.value().groups[0].name=="default_a");
+ assert(suffix_result.value().block_devices[0].name=="super_a");
  auto bad_geometry=bytes;bad_geometry[0]=0;
  assert(decoder.Decode(bad_geometry,"hw",9,0,"fixture:super",sha).ok());
  auto bad_header=bytes;bad_header[8192]=0;
