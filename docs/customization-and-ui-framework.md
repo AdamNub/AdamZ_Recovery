@@ -4,13 +4,13 @@
 The customization module provides Adamz Midnight and Adamz Daylight presets, opaque ARGB
 tokens, bounded spacing/typography/radius/motion metrics, WCAG contrast checks (4.5:1 normal
 text, 7:1 high-contrast text, 3:1 accent/background), and reduced-motion validation requiring
-zero motion scale. Invalid profiles never replace the active theme.
+zero motion scale. An injected atomic profile-store contract supports validated save/restore; no durable Android preference backend is included. Invalid profiles never replace the active theme.
 
 Theme persistence, import/export, live preview, Android rendering and per-component Liquid Glass
 effects are not included in this foundation.
 
 ## UI framework and dashboard
-The UI model provides validated navigation IDs, a bounded destination count, capability-filtered
+The UI model provides a configurable three-to-five-item floating-dock model, validated navigation IDs, a bounded destination count, capability-filtered
 visibility, selected-destination state, dashboard tiles based on capability availability, and
 action dispatch through an injected Core-facing interface. Mutating and critical actions require
 explicit presentation confirmation.
