@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+    <!-- Adamz-owned source repositories. -->
+    <remote name="adamz"
+            fetch="https://github.com/AdamNub/" />
+
+    <!-- Pin the TWRP engine and its vendor build configuration to reviewed commits. -->
+    <extend-project name="android_bootable_recovery"
+                    revision="5c3d206a5eeb3d446bcda8248a405a4b278bab5c" />
+    <extend-project name="android_vendor_twrp"
+                    revision="664ac3aa7a569d28d902734c741a629a59bab32d" />
+
+    <!--
+      Reference-only imports. These are NOT active Adamz device/kernel projects.
+      They are kept outside device/ and kernel/ so the build cannot silently
+      consume AERA or ROM-specific configuration as the Adamz implementation.
+    -->
+    <project name="android_device_realme_nashc-AERA"
+             path="reference/device/realme/nashc-aera"
+             remote="adamz"
+             revision="a43777e8ee23a3c0c09a9cbd7a614edb76c3c01c"
+             groups="adamz-reference" />
+
+    <project name="android_kernel_realme_nashc"
+             path="reference/kernel/realme/nashc-rr17"
+             remote="adamz"
+             revision="713544244e37806e9599ab24773c007b3fefc156"
+             groups="adamz-reference" />
+</manifest>
