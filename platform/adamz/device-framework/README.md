@@ -93,3 +93,11 @@ The fixture test source exercises nested partition discovery, PARTNAME extractio
 This evidence is not independently authenticated. A production identity verifier still needs to cross-check multiple trustworthy sources, define device-family/codename mapping rules, detect conflicting properties, and bind the result to a boot/session identity. The device-tree property reader is not a write authorization source and does not authorize partition operations.
 
 Fixture tests cover valid NUL-delimited properties, malformed empty compatible entries and oversized properties. Build/test declarations are source-only and have not been executed.
+
+## Cross-source device identity reconciliation 0.1
+
+`ProfileBoundDeviceIdentityVerifier` combines two independently read evidence sets: device-tree `model` and `compatible` values, plus Android boot identity properties (manufacturer, product, device and hardware). It returns a verified `DeviceIdentity` only when all required values exactly match one complete reviewed profile rule. Missing evidence, no match, duplicate/ambiguous rules, or conflicting values fail closed.
+
+The profile rule supplies the normalized manufacturer, product, codename and hardware ID. The verifier does not infer these values from strings or use fuzzy matching. Profile references must be unique. The verifier accepts its rule set from its caller; this code does not authenticate the rule database. Production must package rules in a trusted, signed profile bundle, verify the signature before constructing this verifier, and define a secure profile update/revocation process. A profile match is therefore verified relative to the caller-supplied rule set, not a standalone hardware attestation.
+
+`IAndroidBootIdentitySource` is an adapter contract only in this increment. A production Android property-service reader is not yet implemented. The tests use fake device-tree and boot-property sources to validate exact matching, property conflicts, missing evidence, unknown devices, ambiguous profiles and source errors. CMake and Soong declarations are source-only; no build or test execution is claimed.
