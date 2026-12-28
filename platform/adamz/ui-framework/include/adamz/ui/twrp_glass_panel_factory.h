@@ -7,3 +7,5 @@ struct TwrpGlassPanelHandles {
     RenderObject* render{nullptr};
 };
 TwrpGlassPanelHandles CreateTwrpGlassPanel(rapidxml::xml_node<char>* node);
+
+void ResetTwrpGlassFrameCapture();
