@@ -14,7 +14,7 @@ int main() {
         "system", "target:system", 4096, 7, "mapping:evidence"};
 
     security::AuthorizationRegistry approvals;
-    security::ApprovalScope scope{"ui", "flash", "system", "fp-123", 0};
+    security::ApprovalScope scope{"ui", "flash", "system", "fp-123", 1000};
     assert(approvals.RegisterApproval("grant-1", scope, true).ok());
 
     device::PartitionSafetyGuard guard;
@@ -29,7 +29,7 @@ int main() {
     assert(!guard.Authorize(catalog, current, mapping, request, approvals).ok());
 
     security::AuthorizationRegistry wrong_scope_approvals;
-    security::ApprovalScope wrong_scope{"ui", "wipe", "system", "fp-123", 0};
+    security::ApprovalScope wrong_scope{"ui", "wipe", "system", "fp-123", 1000};
     assert(wrong_scope_approvals.RegisterApproval("grant-2", wrong_scope, true).ok());
     auto wrong_operation = request;
     wrong_operation.approval_reference = "grant-2";
@@ -68,7 +68,7 @@ int main() {
                             readonly_approvals).ok());
 
     security::AuthorizationRegistry format_approvals;
-    security::ApprovalScope format_scope{"ui", "format", "system", "fp-format", 0};
+    security::ApprovalScope format_scope{"ui", "format", "system", "fp-format", 1000};
     assert(format_approvals.RegisterApproval("grant-7", format_scope, true).ok());
     auto format_request = request;
     format_request.operation = device::PartitionOperation::kFormat;
