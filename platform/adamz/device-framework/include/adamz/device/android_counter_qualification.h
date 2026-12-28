@@ -34,7 +34,7 @@ struct AndroidCounterQualificationPolicy {
     std::vector<std::uint8_t> trusted_public_key;
     std::string trusted_key_id;
     std::string expected_provider_id;
-    std::string minimum_provider_version;
+    std::string expected_provider_version;
     std::string expected_security_domain;
     std::uint32_t required_guarantees{kRequiredAndroidCounterGuarantees};
 };
