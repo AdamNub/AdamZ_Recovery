@@ -38,12 +38,15 @@ bool ValidRequest(const WorkflowRequest& request) {
         case WorkflowKind::kInspectPackage:
         case WorkflowKind::kInstallPackage:
         case WorkflowKind::kInspectArchive:
-        case WorkflowKind::kCreateArchive:
-        case WorkflowKind::kExtractArchive:
         case WorkflowKind::kAdbSideload:
             return !request.source_reference.empty();
+        case WorkflowKind::kCreateArchive:
+        case WorkflowKind::kExtractArchive:
+            return !request.source_reference.empty() && !request.destination_reference.empty();
         case WorkflowKind::kCreateBackup:
+            return !request.target_reference.empty() && !request.destination_reference.empty();
         case WorkflowKind::kRestoreBackup:
+            return !request.target_reference.empty() && !request.source_reference.empty();
         case WorkflowKind::kWipePartition:
         case WorkflowKind::kMountPartition:
         case WorkflowKind::kUnmountPartition:
