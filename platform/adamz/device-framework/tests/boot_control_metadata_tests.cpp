@@ -58,6 +58,10 @@ int main() {
     assert(parsed.ok() && parsed.value().active_slot == "a");
     assert(parsed.value().slot_count == 2 && parsed.value().slots[0].successful_boot);
     assert(parsed.value().recovery_tries_remaining == 0);
+    auto successful_no_tries = bytes;
+    successful_no_tries[12] = 0x8f;
+    PutLe32(successful_no_tries, 28, Crc32(successful_no_tries, 28));
+    assert(ParseBootloaderControlV1(successful_no_tries).ok());
     auto four_slot = ParseBootloaderControlV1(MakeRecord('c'));
     assert(four_slot.ok() && four_slot.value().active_slot == "c" && four_slot.value().slot_count == 4);
 
@@ -83,6 +87,14 @@ int main() {
     FakeSource source; BootControlMetadataDiscovery discovery;
     auto verified = discovery.Discover(catalog, topology, source);
     assert(verified.ok() && verified.value().source_partition == "misc");
+
+    auto multi_topology = topology;
+    multi_topology.scheme = SlotScheme::kMultiSlot;
+    multi_topology.active_slot = "c";
+    multi_topology.available_slots = {"a", "b", "c", "d"};
+    source.evidence.bytes = MakeRecord('c');
+    auto multi_verified = discovery.Discover(catalog, multi_topology, source);
+    assert(multi_verified.ok() && multi_verified.value().metadata.slot_count == 4);
 
     source.evidence.bytes = MakeRecord('b');
     assert(!discovery.Discover(catalog, topology, source).ok());
