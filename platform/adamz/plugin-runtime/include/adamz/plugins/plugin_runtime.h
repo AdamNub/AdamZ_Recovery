@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "adamz/core/types.h"
 #include "adamz/plugins/plugin_manifest.h"
 
 namespace adamz::plugins {
