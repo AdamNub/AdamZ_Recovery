@@ -31,3 +31,11 @@ Physical access to a booted recovery, malicious or malformed packages, compromis
 ## Not yet implemented
 
 This document is a design baseline, not a security certification. Secure boot interactions, verified boot state handling, cryptographic formats, plugin isolation, remote protocol details, key recovery, and signing-key operations require detailed designs, implementation, and testing.
+
+## Plugin execution and Developer Studio boundaries
+
+Third-party plugins must pass manifest/API compatibility checks, an injected package-signature verifier, and explicit local capability approval. The runtime delegates process isolation to an injected sandbox host; the C++ contract is not itself a sandbox and does not load arbitrary native code. Plugins must never receive raw block-device access, unrestricted shell, secret-store internals or authority to bypass the operation coordinator.
+
+Security-relevant decisions can be emitted through a structured audit interface. Production deployment still requires a protected durable sink, trusted time, tamper evidence, retention controls and secret-redaction review.
+
+Developer Studio accepts only typed task kinds and opaque workspace/input references. Compilation is delegated to a separately managed PC/build service; no recovery-side shell or Android compiler is exposed. Build agents require their own authentication, isolation, artifact verification and resource controls.
