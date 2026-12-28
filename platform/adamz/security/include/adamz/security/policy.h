@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -29,8 +30,24 @@ struct PolicyResult {
 
 class PolicyEngine {
 public:
-    // Conservative baseline: unknown callers/capabilities and missing evidence
-    // are denied. High-risk operations require a scoped approval.
+    static bool IsKnownReadOnlyOperation(const std::string& operation) {
+        static const char* const safe[] = {
+            "inspect", "get_status", "list_files", "read_file", "download_log"
+        };
+        return std::any_of(std::begin(safe), std::end(safe),
+            [&operation](const char* candidate) { return operation == candidate; });
+    }
+
+    static bool IsReadOnlyCapability(const std::string& capability) {
+        return capability == "partition.metadata.read" ||
+               capability == "device.inspect" ||
+               capability == "storage.read" ||
+               capability == "logs.read";
+    }
+
+    // Conservative baseline: unknown operations/capabilities are never
+    // silently treated as read-only. Mutating or unknown requests require an
+    // approval bound to the exact operation, target and parameter fingerprint.
     PolicyResult Evaluate(const PolicyRequest& request) const {
         if (request.caller_id.empty() || request.capability.empty() ||
             request.operation_type.empty() || request.target.empty()) {
@@ -42,11 +59,19 @@ public:
         if (!request.preflight_passed) {
             return {Decision::kDeny, "Operation preflight has not passed."};
         }
-        if (request.risk != RiskLevel::kReadOnly && request.risk != RiskLevel::kLow &&\n            request.risk != RiskLevel::kHigh && request.risk != RiskLevel::kCritical) {\n            return {Decision::kDeny, "Unknown risk classification is denied."};\n        }\n        // Caller-supplied risk labels are not authoritative: every operation\n        // outside the narrow read-only allowlist requires scoped approval.\n        const bool approval_required =\n            request.risk == RiskLevel::kCritical || request.risk == RiskLevel::kHigh ||\n            !IsKnownReadOnlyOperation(request.operation_type) ||\n            !IsReadOnlyCapability(request.capability);\n        if (approval_required) {
-            if (!request.approval_present || !request.approval_scope_matches) {
-                return {Decision::kRequireApproval,
-                        "A valid approval bound to this exact operation and target is required."};
-            }
+        if (request.risk != RiskLevel::kReadOnly && request.risk != RiskLevel::kLow &&
+            request.risk != RiskLevel::kHigh && request.risk != RiskLevel::kCritical) {
+            return {Decision::kDeny, "Unknown risk classification is denied."};
+        }
+        const bool approval_required =
+            request.risk == RiskLevel::kCritical ||
+            request.risk == RiskLevel::kHigh ||
+            !IsKnownReadOnlyOperation(request.operation_type) ||
+            !IsReadOnlyCapability(request.capability);
+        if (approval_required &&
+            (!request.approval_present || !request.approval_scope_matches)) {
+            return {Decision::kRequireApproval,
+                    "A valid approval bound to this exact operation and target is required."};
         }
         return {Decision::kAllow, "Policy requirements satisfied."};
     }
