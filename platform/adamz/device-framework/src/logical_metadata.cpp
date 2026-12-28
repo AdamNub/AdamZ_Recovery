@@ -67,7 +67,7 @@ core::Result<VerifiedLogicalMetadata> LogicalMetadataValidator::Validate(
     }
     if (model.block_devices.empty() || model.block_devices.size() > 32 ||
         model.groups.empty() || model.groups.size() > 256 ||
-        model.partitions.empty() || model.partitions.size() > 4096) {
+        model.partitions.size() > 4096) {
         return core::Result<VerifiedLogicalMetadata>::Failure(
             Invalid("Logical metadata table counts are outside supported bounds."));
     }
