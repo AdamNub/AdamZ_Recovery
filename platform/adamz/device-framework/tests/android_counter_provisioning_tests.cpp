@@ -24,7 +24,7 @@ class FakeProvisioningService final : public IAndroidSecureCounterProvisioningSe
 public:
     core::Result<SecureCounterProvisioningRecord> Inspect() override {
         if (inspect_error) return core::Result<SecureCounterProvisioningRecord>::Failure(
-            {core::ErrorCode::kIo, "inspect failed", "fake", false, false});
+            {core::ErrorCode::kIoFailure, "inspect failed", "fake", false, false});
         return core::Result<SecureCounterProvisioningRecord>::Success(record);
     }
 
@@ -42,7 +42,7 @@ public:
         record.security_domain = domain;
         record.counter = initial;
         if (lose_reply) return core::Result<bool>::Failure(
-            {core::ErrorCode::kIo, "reply lost after commit", "fake", false, false});
+            {core::ErrorCode::kIoFailure, "reply lost after commit", "fake", false, false});
         return core::Result<bool>::Success(true);
     }
 
