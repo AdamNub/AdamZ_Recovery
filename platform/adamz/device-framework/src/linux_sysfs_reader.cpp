@@ -197,8 +197,14 @@ PosixLinuxSysfsInventorySource::ReadPartitionInventory() {
     LinuxSysfsInventory inventory;
     inventory.snapshot_evidence_reference = "linux-sysfs:block-inventory";
     std::size_t visited = 0;
-    errno = 0;
-    while (dirent* disk_entry = readdir(root_dir.get())) {
+    int root_errno = 0;
+    while (true) {
+        errno = 0;
+        dirent* disk_entry = readdir(root_dir.get());
+        if (!disk_entry) {
+            root_errno = errno;
+            break;
+        }
         if (!SafeEntryName(disk_entry->d_name)) continue;
         if (++visited > kMaxEntries) {
             close(root_fd);
@@ -233,10 +239,17 @@ PosixLinuxSysfsInventorySource::ReadPartitionInventory() {
             errno = saved_errno;
             return core::Result<LinuxSysfsInventory>::Failure(IoError("read disk directory"));
         }
-        errno = 0;
-        while (dirent* child = readdir(children.get())) {
+        int child_errno = 0;
+        while (true) {
+            errno = 0;
+            dirent* child = readdir(children.get());
+            if (!child) {
+                child_errno = errno;
+                break;
+            }
             if (!SafeEntryName(child->d_name)) continue;
             if (++visited > kMaxEntries) {
+                children.reset();
                 close(disk_fd);
                 close(root_fd);
                 return core::Result<LinuxSysfsInventory>::Failure(
@@ -250,12 +263,12 @@ PosixLinuxSysfsInventorySource::ReadPartitionInventory() {
             auto scanned = ScanPartitionDirectory(child_fd, kernel_name, inventory);
             close(child_fd);
             if (!scanned.ok()) {
+                children.reset();
                 close(disk_fd);
                 close(root_fd);
                 return core::Result<LinuxSysfsInventory>::Failure(scanned.error());
             }
         }
-        const int child_errno = errno;
         children.reset();
         close(disk_fd);
         if (child_errno != 0) {
@@ -263,9 +276,7 @@ PosixLinuxSysfsInventorySource::ReadPartitionInventory() {
             errno = child_errno;
             return core::Result<LinuxSysfsInventory>::Failure(IoError("enumerate disk partitions"));
         }
-        errno = 0;
     }
-    const int root_errno = errno;
     root_dir.reset();
     close(root_fd);
     if (root_errno != 0) {
