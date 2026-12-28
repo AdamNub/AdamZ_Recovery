@@ -26,12 +26,12 @@ bool U64(const std::vector<std::uint8_t>& b,std::size_t o,std::uint64_t* v) {
  std::uint32_t a,z; if(!U32(b,o,&a)||!U32(b,o+4,&z)) return false;
  *v=std::uint64_t(a)|(std::uint64_t(z)<<32); return true;
 }
-bool ReadName(const std::vector<std::uint8_t>& b,std::size_t o,std::size_t n,std::string* s) {
+bool ReadName(const std::vector<std::uint8_t>& b,std::size_t o,std::size_t n,std::string* s,bool allow_dash_dot=false) {
  if(!In(b.size(),o,n)) return false; std::size_t end=0;
  while(end<n && b[o+end]) ++end; if(end==0) return false;
  for(std::size_t i=end;i<n;++i) if(b[o+i]) return false;
  s->clear(); for(std::size_t i=0;i<end;++i) {
-  auto c=b[o+i]; if(!((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_')) return false;
+  auto c=b[o+i]; if(!((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||(allow_dash_dot&&(c=='-'||c=='.')))) return false;
   s->push_back(static_cast<char>(c));
  } return true;
 }
@@ -123,7 +123,7 @@ core::Result<LogicalMetadataModel> LogicalMetadataDecoder::Decode(
  for(std::uint32_t i=0;i<d[3].count;++i) {
   std::size_t o=tab(3)+i*64; LogicalMetadataBlockDevice x; std::uint32_t align,off,flags;
   if(!U64(image,o,&x.first_logical_sector)||!U32(image,o+8,&align)||!U32(image,o+12,&off)||
-     !U64(image,o+16,&x.size_bytes)||!ReadName(image,o+24,36,&x.name)||!U32(image,o+60,&flags)||
+     !U64(image,o+16,&x.size_bytes)||!ReadName(image,o+24,36,&x.name,true)||!U32(image,o+60,&flags)||
      !x.size_bytes||x.first_logical_sector>x.size_bytes/kSector||(align&&(align%kSector||off>=align))||(!align&&off)||
      (flags&~1U))
    return core::Result<LogicalMetadataModel>::Failure(Bad("Malformed block-device entry."));
@@ -135,7 +135,7 @@ core::Result<LogicalMetadataModel> LogicalMetadataDecoder::Decode(
  names.clear();
  for(std::uint32_t i=0;i<d[2].count;++i) {
   std::size_t o=tab(2)+i*48; LogicalMetadataGroup x; std::uint32_t flags;
-  if(!ReadName(image,o,36,&x.name)||!U32(image,o+36,&flags)||!U64(image,o+40,&x.maximum_size_bytes)||
+  if(!ReadName(image,o,36,&x.name,true)||!U32(image,o+36,&flags)||!U64(image,o+40,&x.maximum_size_bytes)||
      (flags&~1U))
    return core::Result<LogicalMetadataModel>::Failure(Bad("Malformed group entry."));
   if(flags&1U) x.name += std::string("_")+slot_suffix;
