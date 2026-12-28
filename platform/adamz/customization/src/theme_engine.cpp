@@ -41,6 +41,10 @@ ThemeValidation ValidateTheme(const ThemeProfile& p) {
  const double threshold=p.metrics.high_contrast?7.0:4.5;
  if(ContrastRatio(p.colors.text_primary,p.colors.background)<threshold) fail("primary text contrast below accessibility threshold");
  if(ContrastRatio(p.colors.text_secondary,p.colors.background)<threshold) fail("secondary text contrast below accessibility threshold");
+ if(ContrastRatio(p.colors.text_primary,p.colors.surface)<threshold) fail("primary text contrast on surface below accessibility threshold");
+ if(ContrastRatio(p.colors.text_secondary,p.colors.surface)<threshold) fail("secondary text contrast on surface below accessibility threshold");
+ if(ContrastRatio(p.colors.text_primary,p.colors.elevated_surface)<threshold) fail("primary text contrast on elevated surface below accessibility threshold");
+ if(ContrastRatio(p.colors.text_secondary,p.colors.elevated_surface)<threshold) fail("secondary text contrast on elevated surface below accessibility threshold");
  if(ContrastRatio(p.colors.accent,p.colors.background)<3.0) fail("accent contrast below 3.0:1");
  if(!Bounded(p.metrics.base_spacing,2,24)) fail("base spacing must be 2..24 dp");
  if(!Bounded(p.metrics.corner_radius,0,36)) fail("corner radius must be 0..36 dp");
@@ -48,6 +52,8 @@ ThemeValidation ValidateTheme(const ThemeProfile& p) {
  if(!Bounded(p.metrics.body_text_size,12,24)) fail("body text size must be 12..24 sp");
  if(!Bounded(p.metrics.title_text_size,18,36)) fail("title text size must be 18..36 sp");
  if(!Bounded(p.metrics.motion_scale,0,1.5F)) fail("motion scale must be 0..1.5");
+ if(p.metrics.density!=Density::kCompact&&p.metrics.density!=Density::kBalanced&&p.metrics.density!=Density::kComfortable)
+  fail("unknown density mode");
  if(p.metrics.reduce_motion&&p.metrics.motion_scale>0) fail("reduced-motion themes require zero motion scale");
  r.valid=r.errors.empty(); return r;
 }
