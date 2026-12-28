@@ -62,6 +62,18 @@ def verify_commit(url: str, revision: str, label: str, patches: list[Path] | Non
                              "tw_adamz_reduce_motion", "tw_adamz_high_contrast"):
                     if variables[name].get("persist") != "1":
                         fail(f"Adamz TWRP theme variable {name} is not persistent")
+
+                compiler = shutil.which("clang++") or shutil.which("c++")
+                if compiler:
+                    adapter_source = ROOT / "platform/adamz/ui-framework/src/minui_glass_canvas.cpp"
+                    subprocess.run(
+                        [compiler, "-std=c++17", "-Wall", "-Wextra", "-Werror",
+                         "-fsyntax-only", "-I", str(ROOT / "tests/twrp-stubs"),
+                         "-I", str(ROOT / "platform/adamz/ui-framework/include"),
+                         "-I", temp, "-I", str(Path(temp) / "minuitwrp/include"),
+                         str(adapter_source)],
+                        check=True, timeout=60,
+                    )
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, ET.ParseError) as exc:
             fail(f"{label}: pinned commit {revision} could not be fetched from {url}: {exc}")
 
