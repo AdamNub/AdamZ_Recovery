@@ -16,6 +16,7 @@ cc_library_static {
         "device-framework/src/partition_catalog.cpp",
         "device-framework/src/partition_discovery.cpp",
         "device-framework/src/verified_device_discovery.cpp",
+        "device-framework/src/device_inspection.cpp",
         "device-framework/src/compatibility_assessment.cpp",
         "device-framework/src/compatibility_operation_gate.cpp",
         "device-framework/src/linux_partition_provider.cpp",
