@@ -5,6 +5,7 @@ option(ADAMZ_BUILD_TESTS "Build Adamz Core unit tests" ON)
 
 add_library(adamz_core
     src/capability_registry.cpp
+    ../security/src/authorization.cpp
     src/operation_state_machine.cpp
 )
 target_include_directories(adamz_core PUBLIC
