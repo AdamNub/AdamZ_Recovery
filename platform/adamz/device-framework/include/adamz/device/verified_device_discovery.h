@@ -4,7 +4,7 @@
 #include <vector>
 
 #include "adamz/device/partition_discovery.h"
-#include "adamz/device/partition_mapping.h"
+#include "adamz/device/current_catalog_block_device_resolver.h"
 #include "adamz/device/slot_topology.h"
 
 namespace adamz::device {
