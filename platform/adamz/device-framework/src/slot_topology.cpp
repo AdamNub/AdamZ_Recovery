@@ -4,7 +4,6 @@
 #include <cctype>
 #include <set>
 #include <utility>
-#include <utility>
 
 namespace adamz::device {
 namespace {
