@@ -43,13 +43,13 @@ int main() {
     // Physical disk with a kernel-style symlink to its partition directory.
     MakeDirectory(root + "/sda");
     MakeDirectory(root + "/sda/holders");  // Must not be mistaken for a partition.
-    const std::string partition_target = root + "-partition-sda1";
+    const std::string partition_target = root + "/partition-sda1";
     MakeDirectory(partition_target);
     WriteBlockAttributes(root + "/sda", "8:0", "16",
                          "MAJOR=8\nMINOR=0\nDEVNAME=sda\n");
     WriteBlockAttributes(partition_target, "8:1", "8",
                          "MAJOR=8\nMINOR=1\nDEVNAME/sda1\nDEVNAME=sda1\nPARTNAME=vendor_a\n");
-    WriteFile(root + "/partition-sda1/partition", "1\n");
+    WriteFile(partition_target + "/partition", "1\n");
     assert(symlink((root + "/partition-sda1").c_str(),
                    (root + "/sda/sda1").c_str()) == 0);
 
