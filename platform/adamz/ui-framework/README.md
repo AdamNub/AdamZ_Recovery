@@ -6,9 +6,7 @@ the Core operation coordinator, fresh device-readiness checks, policy, preflight
 authorization. Mutating and critical actions require explicit confirmation at the presentation
 boundary; Core remains authoritative and must independently authorize every action.
 
-This is not yet an Android View/Compose renderer or finished Liquid Glass interface. Floating
-dock rendering, animations, touch/keyboard focus, accessibility semantics, localization,
-responsive layouts, workflow screens, and Recovery Bridge integration remain pending.
+This is a native TWRP minui renderer, not an Android View/Compose application. The TWRP theme overlay renders the dashboard, four-item dock, appearance page and routes to TWRP's built-in recovery workflows. True backdrop blur/refraction, animations, hardware touch/keyboard focus, accessibility semantics, localization, responsive validation and Core-mediated workflow dispatch remain pending.
 
 
 ## TWRP renderer integration
