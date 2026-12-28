@@ -12,6 +12,7 @@ cc_library_static {
         "src/signed_profile_bundle.cpp",
         "src/signed_profile_payload_decoder.cpp",
         "src/profile_trust_store.cpp",
+        "src/android_monotonic_anchor.cpp",
         "src/posix_profile_trust_store_persistence.cpp",
         "src/boringssl_ed25519_verifier.cpp",
         "src/bionic_system_property_reader.cpp",
@@ -196,5 +197,20 @@ cc_test {
         "-Wextra",
         "-Werror",
     ],
+    cpp_std: "c++17",
+}
+
+
+cc_test {
+    name: "adamz_android_monotonic_anchor_recovery_tests",
+    srcs: ["tests/android_monotonic_anchor_tests.cpp"],
+    static_libs: ["libadamz_liblp_metadata"],
+    include_dirs: [
+        "platform/adamz/core/include",
+        "platform/adamz/recovery-bridge/include",
+    ],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
     cpp_std: "c++17",
 }
