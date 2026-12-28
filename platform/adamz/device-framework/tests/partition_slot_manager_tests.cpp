@@ -1,4 +1,5 @@
 #include <cassert>
+#include <cstdint>
 #include <string>
 #include <utility>
 #include <vector>
@@ -65,7 +66,7 @@ std::uint32_t Crc32(const std::vector<std::uint8_t>& bytes, std::size_t length) 
 std::vector<std::uint8_t> BootControl() {
     std::vector<std::uint8_t> bytes(device::kBootloaderControlV1Size, 0);
     bytes[0] = '_'; bytes[1] = 'a';
-    bytes[4] = 0x42; bytes[5] = 0x43; bytes[6] = 0x42; bytes[7] = 0x42;
+    bytes[4] = 0x42; bytes[5] = 0x43; bytes[6] = 0x41; bytes[7] = 0x42;
     bytes[8] = 1; bytes[9] = 2;
     bytes[12] = static_cast<std::uint8_t>(15 | (3 << 4) | 0x80);
     const auto crc = Crc32(bytes, 28);
