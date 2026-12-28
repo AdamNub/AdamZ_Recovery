@@ -52,32 +52,32 @@ diff --git a/gui/theme/common/landscape.xml b/gui/theme/common/landscape.xml
 -				<actions>
 -					<action function="queueclear"/>
 -					<action function="set">tw_selectimage=0</action>
--					<action function="page">install</action>
+-					<action function="adamz_workflow">install</action>
 -				</actions>
 -			</button>
 -
 -			<button style="main_button">
 -				<placement x="%center_x%" y="%row2_y%"/>
 -				<text>{@wipe_btn=Wipe}</text>
--				<action function="page">wipe</action>
+-				<action function="adamz_workflow">wipe</action>
 -			</button>
 -
 -			<button style="main_button">
 -				<placement x="%col1_x_left%" y="%row6a_y%"/>
 -				<text>{@backup_btn=Backup}</text>
--				<action function="page">backup</action>
+-				<action function="adamz_workflow">backup</action>
 -			</button>
 -
 -			<button style="main_button">
 -				<placement x="%center_x%" y="%row6a_y%"/>
 -				<text>{@restore_btn=Restore}</text>
--				<action function="page">restore</action>
+-				<action function="adamz_workflow">restore</action>
 -			</button>
 -
 -			<button style="main_button">
 -				<placement x="%col1_x_left%" y="%row11_y%"/>
 -				<text>{@mount_btn=Mount}</text>
--				<action function="page">mount</action>
+-				<action function="adamz_workflow">mount</action>
 -			</button>
 -
 -			<button style="main_button">
@@ -95,7 +95,7 @@ diff --git a/gui/theme/common/landscape.xml b/gui/theme/common/landscape.xml
 -			<button style="main_button">
 -				<placement x="%center_x%" y="%row15a_y%"/>
 -				<text>{@reboot_btn=Reboot}</text>
--				<action function="page">reboot</action>
+-				<action function="adamz_workflow">reboot</action>
 -			</button>
 -		</page>
 +		<page name="main2">
@@ -135,7 +135,7 @@ diff --git a/gui/theme/common/landscape.xml b/gui/theme/common/landscape.xml
 +			<button style="adamz_main_button"><placement x="%indent%" y="%adamz_row8_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>Restore</text><action function="page">restore</action></button>
 +			<button style="adamz_main_button"><placement x="%center_x%" y="%adamz_row8_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>Wipe</text><action function="page">wipe</action></button>
 +			<button style="adamz_main_button"><placement x="%indent%" y="%adamz_row13a_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>Mount</text><action function="page">mount</action></button>
-+			<button style="adamz_main_button"><placement x="%center_x%" y="%adamz_row13a_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>File Manager</text><action function="page">filemanagerlist</action></button>
++			<button style="adamz_main_button"><placement x="%center_x%" y="%adamz_row13a_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>File Manager</text><action function="adamz_workflow">files</action></button>
 +			<button style="adamz_main_button"><placement x="%indent%" y="%adamz_row19_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>Advanced Tools</text><action function="page">advanced</action></button>
 +			<button style="adamz_main_button"><placement x="%center_x%" y="%adamz_row19_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>Reboot</text><action function="page">reboot</action></button>
 +			<glass radius="%adamz_corner_radius%" blur="%adamz_blur_radius%" tint="#191E2BB8" border="%accent_color_semitransparent%" highlight="%highlight_color%" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
@@ -144,7 +144,7 @@ diff --git a/gui/theme/common/landscape.xml b/gui/theme/common/landscape.xml
 +			<button style="adamz_dock_button"><placement x="%adamz_dock1_x%" y="%adamz_dock_y%" w="%adamz_dock_button_width%" h="%adamz_dock_button_height%"/><text>Home</text><action function="page">main</action></button>
 +			<button style="adamz_dock_button"><placement x="%adamz_dock2_x%" y="%adamz_dock_y%" w="%adamz_dock_button_width%" h="%adamz_dock_button_height%"/><text>Tools</text><action function="page">advanced</action></button>
 +			<button style="adamz_dock_button"><placement x="%adamz_dock3_x%" y="%adamz_dock_y%" w="%adamz_dock_button_width%" h="%adamz_dock_button_height%"/><text>Appearance</text><action function="page">adamz_appearance</action></button>
-+			<button style="adamz_dock_button"><placement x="%adamz_dock4_x%" y="%adamz_dock_y%" w="%adamz_dock_button_width%" h="%adamz_dock_button_height%"/><text>Logs</text><action function="page">copylog</action></button>
++			<button style="adamz_dock_button"><placement x="%adamz_dock4_x%" y="%adamz_dock_y%" w="%adamz_dock_button_width%" h="%adamz_dock_button_height%"/><text>Logs</text><action function="adamz_workflow">logs</action></button>
 +		</page>
 +
 +		<page name="adamz_appearance">
