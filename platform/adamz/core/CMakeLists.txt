@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.16)
 project(adamz_core VERSION 0.1.0 LANGUAGES CXX)
 
 option(ADAMZ_BUILD_TESTS "Build Adamz Core unit tests" ON)
+option(ADAMZ_BUILD_FUZZERS "Build Clang libFuzzer targets" OFF)
 
 add_library(adamz_core
     src/capability_registry.cpp
@@ -42,80 +43,64 @@ if(ADAMZ_BUILD_TESTS)
     target_link_libraries(adamz_core_tests PRIVATE adamz_core)
     add_test(NAME adamz_core_tests COMMAND adamz_core_tests)
 
-    add_executable(adamz_operation_journal_tests
-        tests/operation_journal_tests.cpp
-    )
+    add_executable(adamz_operation_journal_tests tests/operation_journal_tests.cpp)
     target_link_libraries(adamz_operation_journal_tests PRIVATE adamz_core)
-    add_test(NAME adamz_operation_journal_tests
-        COMMAND adamz_operation_journal_tests)
+    add_test(NAME adamz_operation_journal_tests COMMAND adamz_operation_journal_tests)
 
-    add_executable(adamz_storage_file_engine_tests
-        ../storage/tests/file_engine_tests.cpp
-    )
+    add_executable(adamz_storage_file_engine_tests ../storage/tests/file_engine_tests.cpp)
     target_link_libraries(adamz_storage_file_engine_tests PRIVATE adamz_core)
-    add_test(NAME adamz_storage_file_engine_tests
-        COMMAND adamz_storage_file_engine_tests)
+    add_test(NAME adamz_storage_file_engine_tests COMMAND adamz_storage_file_engine_tests)
 
-    add_executable(adamz_storage_mount_monitor_tests
-        ../storage/tests/mount_monitor_tests.cpp
-    )
+    add_executable(adamz_storage_mount_monitor_tests ../storage/tests/mount_monitor_tests.cpp)
     target_link_libraries(adamz_storage_mount_monitor_tests PRIVATE adamz_core)
-    add_test(NAME adamz_storage_mount_monitor_tests
-        COMMAND adamz_storage_mount_monitor_tests)
+    add_test(NAME adamz_storage_mount_monitor_tests COMMAND adamz_storage_mount_monitor_tests)
 
-    add_executable(adamz_filesystem_provider_tests
-        ../storage/tests/filesystem_provider_tests.cpp
-    )
+    add_executable(adamz_filesystem_provider_tests ../storage/tests/filesystem_provider_tests.cpp)
     target_link_libraries(adamz_filesystem_provider_tests PRIVATE adamz_core)
-    add_test(NAME adamz_filesystem_provider_tests
-        COMMAND adamz_filesystem_provider_tests)
+    add_test(NAME adamz_filesystem_provider_tests COMMAND adamz_filesystem_provider_tests)
 
-    add_executable(adamz_partition_catalog_tests
-        ../device-framework/tests/partition_catalog_tests.cpp
-    )
+    add_executable(adamz_partition_catalog_tests ../device-framework/tests/partition_catalog_tests.cpp)
     target_link_libraries(adamz_partition_catalog_tests PRIVATE adamz_core)
-    add_test(NAME adamz_partition_catalog_tests
-        COMMAND adamz_partition_catalog_tests)
+    add_test(NAME adamz_partition_catalog_tests COMMAND adamz_partition_catalog_tests)
 
-    add_executable(adamz_partition_mapping_tests
-        ../device-framework/tests/partition_mapping_tests.cpp
-    )
+    add_executable(adamz_partition_mapping_tests ../device-framework/tests/partition_mapping_tests.cpp)
     target_link_libraries(adamz_partition_mapping_tests PRIVATE adamz_core)
-    add_test(NAME adamz_partition_mapping_tests
-        COMMAND adamz_partition_mapping_tests)
+    add_test(NAME adamz_partition_mapping_tests COMMAND adamz_partition_mapping_tests)
 
-    add_executable(adamz_partition_safety_guard_tests
-        ../device-framework/tests/partition_safety_guard_tests.cpp
-    )
+    add_executable(adamz_partition_safety_guard_tests ../device-framework/tests/partition_safety_guard_tests.cpp)
     target_link_libraries(adamz_partition_safety_guard_tests PRIVATE adamz_core)
-    add_test(NAME adamz_partition_safety_guard_tests
-        COMMAND adamz_partition_safety_guard_tests)
+    add_test(NAME adamz_partition_safety_guard_tests COMMAND adamz_partition_safety_guard_tests)
 
-    add_executable(adamz_slot_topology_tests
-        ../device-framework/tests/slot_topology_tests.cpp
-    )
+    add_executable(adamz_slot_topology_tests ../device-framework/tests/slot_topology_tests.cpp)
     target_link_libraries(adamz_slot_topology_tests PRIVATE adamz_core)
-    add_test(NAME adamz_slot_topology_tests
-        COMMAND adamz_slot_topology_tests)
+    add_test(NAME adamz_slot_topology_tests COMMAND adamz_slot_topology_tests)
 
-    add_executable(adamz_logical_metadata_tests
-        ../device-framework/tests/logical_metadata_tests.cpp
-    )
+    add_executable(adamz_logical_metadata_tests ../device-framework/tests/logical_metadata_tests.cpp)
     target_link_libraries(adamz_logical_metadata_tests PRIVATE adamz_core)
-    add_test(NAME adamz_logical_metadata_tests
-        COMMAND adamz_logical_metadata_tests)
+    add_test(NAME adamz_logical_metadata_tests COMMAND adamz_logical_metadata_tests)
 
-    add_executable(adamz_logical_metadata_decoder_tests
-        ../device-framework/tests/logical_metadata_decoder_tests.cpp
-    )
+    add_executable(adamz_logical_metadata_decoder_tests ../device-framework/tests/logical_metadata_decoder_tests.cpp)
     target_link_libraries(adamz_logical_metadata_decoder_tests PRIVATE adamz_core)
-    add_test(NAME adamz_logical_metadata_decoder_tests
-        COMMAND adamz_logical_metadata_decoder_tests)
+    add_test(NAME adamz_logical_metadata_decoder_tests COMMAND adamz_logical_metadata_decoder_tests)
 
-    add_executable(adamz_storage_registry_tests
-        ../storage/tests/provider_registry_tests.cpp
-    )
+    add_executable(adamz_storage_registry_tests ../storage/tests/provider_registry_tests.cpp)
     target_link_libraries(adamz_storage_registry_tests PRIVATE adamz_core)
-    add_test(NAME adamz_storage_registry_tests
-        COMMAND adamz_storage_registry_tests)
+    add_test(NAME adamz_storage_registry_tests COMMAND adamz_storage_registry_tests)
+endif()
+
+if(ADAMZ_BUILD_FUZZERS)
+    if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        message(FATAL_ERROR "ADAMZ_BUILD_FUZZERS requires Clang with libFuzzer support")
+    endif()
+    add_executable(adamz_liblp_decoder_fuzzer
+        ../device-framework/fuzz/logical_metadata_decoder_fuzzer.cpp
+    )
+    target_link_libraries(adamz_liblp_decoder_fuzzer PRIVATE adamz_core)
+    target_compile_options(adamz_liblp_decoder_fuzzer PRIVATE
+        -fsanitize=fuzzer,address,undefined
+        -fno-omit-frame-pointer
+    )
+    target_link_options(adamz_liblp_decoder_fuzzer PRIVATE
+        -fsanitize=fuzzer,address,undefined
+    )
 endif()
