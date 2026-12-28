@@ -30,6 +30,7 @@ public:
     // Replaces the catalog only after the provider returns a complete snapshot
     // accepted by PartitionCatalog. The returned snapshot is the committed view.
     core::Result<PartitionCatalogSnapshot> Refresh();
+    core::Result<PartitionCatalogSnapshot> Snapshot() const;
 
 private:
     IPartitionDiscoveryProvider& provider_;
