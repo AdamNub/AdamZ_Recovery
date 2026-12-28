@@ -1,7 +1,8 @@
 #include "adamz/device/logical_metadata_decoder.h"
 #include <algorithm>
 #include <array>
-#include <limits>\n#include <map>
+#include <limits>
+#include <map>
 #include <set>
 #include <utility>
 namespace adamz::device {
@@ -71,8 +72,9 @@ core::Result<LogicalMetadataModel> LogicalMetadataDecoder::Decode(
   return core::Result<LogicalMetadataModel>::Failure(Bad("Primary and backup geometry disagree.",core::ErrorCode::kIntegrityFailure));
  if(slot>=a.slots) return core::Result<LogicalMetadataModel>::Failure(Bad("Metadata slot is out of range."));
  const std::uint64_t mo=kMetadataStart+std::uint64_t(slot)*a.size;
- if(!In(image.size(),mo,a.size)||a.size<128)
-  return core::Result<LogicalMetadataModel>::Failure(Bad("Selected metadata copy is outside image bounds."));
+ const std::uint64_t backup_mo=kMetadataStart+std::uint64_t(a.slots)*a.size+std::uint64_t(slot)*a.size;
+ if(!In(image.size(),mo,a.size)||!In(image.size(),backup_mo,a.size)||a.size<128)
+  return core::Result<LogicalMetadataModel>::Failure(Bad("Selected primary or backup metadata copy is outside image bounds."));
  const auto h=static_cast<std::size_t>(mo);
  std::uint32_t magic,hs,ts; std::uint16_t major,minor;
  if(!U32(image,h,&magic)||!U16(image,h+4,&major)||!U16(image,h+6,&minor)||
@@ -133,6 +135,8 @@ core::Result<LogicalMetadataModel> LogicalMetadataDecoder::Decode(
   extents.push_back(x);
  }
  names.clear();
+ std::vector<bool> extent_claimed(extents.size(),false);
+ std::map<std::string,std::vector<std::pair<std::uint64_t,std::uint64_t>>> physical_ranges;
  for(std::uint32_t i=0;i<d[0].count;++i) {
   std::size_t o=tab(0)+i*52; LogicalMetadataPartition p; std::uint32_t first,count,group;
   if(!ReadName(image,o,36,&p.name)||!U32(image,o+36,&p.attributes)||!U32(image,o+40,&first)||
@@ -141,6 +145,8 @@ core::Result<LogicalMetadataModel> LogicalMetadataDecoder::Decode(
    return core::Result<LogicalMetadataModel>::Failure(Bad("Malformed logical partition entry."));
   p.group_name=out.groups[group].name; std::uint64_t logical=0;
   for(std::uint32_t n=0;n<count;++n) {
+   if(extent_claimed[first+n]) return core::Result<LogicalMetadataModel>::Failure(Bad("An extent is assigned to multiple partitions."));
+   extent_claimed[first+n]=true;
    const auto& raw=extents[first+n]; LogicalMetadataExtent e; e.logical_sector=logical; e.sector_count=raw.sectors;
    if(raw.type==0) {
     const auto& dev=out.block_devices[raw.source]; e.target=LogicalExtentTarget::kLinear;
@@ -148,6 +154,11 @@ core::Result<LogicalMetadataModel> LogicalMetadataDecoder::Decode(
     if(raw.data<dev.first_logical_sector||raw.data>dev.size_bytes/kSector||
        raw.sectors>dev.size_bytes/kSector-raw.data)
      return core::Result<LogicalMetadataModel>::Failure(Bad("Linear extent exceeds physical device bounds."));
+    auto& intervals=physical_ranges[dev.name];
+    const auto finish=raw.data+raw.sectors;
+    for(const auto& interval:intervals) if(raw.data<interval.second&&interval.first<finish)
+     return core::Result<LogicalMetadataModel>::Failure(Bad("Physical extents overlap."));
+    intervals.emplace_back(raw.data,finish);
    } else e.target=LogicalExtentTarget::kZero;
    if(raw.sectors>std::numeric_limits<std::uint64_t>::max()-logical)
     return core::Result<LogicalMetadataModel>::Failure(Bad("Logical extent length overflows."));
@@ -155,6 +166,8 @@ core::Result<LogicalMetadataModel> LogicalMetadataDecoder::Decode(
   }
   out.partitions.push_back(std::move(p));
  }
+ if(std::find(extent_claimed.begin(),extent_claimed.end(),false)!=extent_claimed.end())
+  return core::Result<LogicalMetadataModel>::Failure(Bad("Metadata contains unreferenced extents."));
  return core::Result<LogicalMetadataModel>::Success(std::move(out));
 }
 } // namespace adamz::device
