@@ -1,9 +1,12 @@
 #include "adamz/customization/posix_theme_profile_store.h"
 
+#include <algorithm>
 #include <cerrno>
+#include <cstdint>
 #include <cstdio>
 #include <fcntl.h>
 #include <iomanip>
+#include <locale>
 #include <sstream>
 #include <string>
 #include <sys/stat.h>
