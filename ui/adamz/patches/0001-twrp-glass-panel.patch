@@ -13,9 +13,9 @@ diff --git a/gui/Android.bp b/gui/Android.bp
      static_libs: [
          "libotautil",
 -        "libpng"
-+        "libpng",
-+        "libadamz_twrp_ui",
-     ]
++        "libpng"
+     ],
++    whole_static_libs: ["libadamz_twrp_ui"],
  }
 diff --git a/gui/pages.cpp b/gui/pages.cpp
 --- a/gui/pages.cpp
