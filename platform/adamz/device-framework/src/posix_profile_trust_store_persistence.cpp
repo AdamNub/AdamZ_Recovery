@@ -1,5 +1,6 @@
 #include "adamz/device/posix_profile_trust_store_persistence.h"
 
+#include <array>
 #include <cerrno>
 #include <cstdint>
 #include <cstring>
@@ -13,7 +14,7 @@
 
 namespace adamz::device {
 namespace {
-constexpr std::size_t kMaxFile = 128 * 1024;
+constexpr std::size_t kMaxFile = 512 * 1024;
 constexpr std::uint32_t kMaxKeys = 256;
 constexpr std::uint32_t kMaxRevoked = 4096;
 
@@ -70,7 +71,7 @@ core::Result<ProfileTrustStoreState> ReadState(int dir,const std::string& name,
     if(fd<0) return core::Result<ProfileTrustStoreState>::Failure(IoError("Trust-store file unavailable"));
     struct stat st{};
     if(fstat(fd,&st)!=0 || !S_ISREG(st.st_mode) || st.st_nlink!=1 ||
-       (st.st_mode & 0077)!=0 || st.st_size<4+8+4+4+32 ||
+       st.st_uid != geteuid() || (st.st_mode & 0777) != 0600 || st.st_size<4+8+4+4+64+32 ||
        static_cast<std::uint64_t>(st.st_size)>kMaxFile) {
         close(fd); return core::Result<ProfileTrustStoreState>::Failure(
             IntegrityError("Trust-store file type, permissions, or size rejected"));
@@ -149,8 +150,11 @@ PosixProfileTrustStorePersistence::PosixProfileTrustStorePersistence(
     :directory_fd_(directory_fd),sha256_(sha),state_file_(std::move(state_file)){}
 
 core::Result<ProfileTrustStoreState> PosixProfileTrustStorePersistence::Load() {
-    if(directory_fd_<0||state_file_.empty()||state_file_.find('/')!=std::string::npos)
-        return core::Result<ProfileTrustStoreState>::Failure(IoError("Invalid trusted directory or filename"));
+    struct stat dir_stat{};
+    if(directory_fd_<0||state_file_.empty()||state_file_=="."||state_file_==".."||
+       state_file_==".profile-trust-v1.lock"||state_file_.find('/')!=std::string::npos||
+       fstat(directory_fd_,&dir_stat)!=0||!S_ISDIR(dir_stat.st_mode))
+        return core::Result<ProfileTrustStoreState>::Failure(IoError("Invalid trusted directory descriptor or filename"));
     int lockfd=openat(directory_fd_,".profile-trust-v1.lock",O_RDWR|O_CREAT|O_CLOEXEC|O_NOFOLLOW,0600);
     if(lockfd<0) return core::Result<ProfileTrustStoreState>::Failure(IoError("Cannot open trust-store lock"));
     Lock lock(lockfd);
@@ -160,7 +164,10 @@ core::Result<ProfileTrustStoreState> PosixProfileTrustStorePersistence::Load() {
 
 core::Result<bool> PosixProfileTrustStorePersistence::Commit(
     std::uint64_t expected,const ProfileTrustStoreState& next) {
-    if(directory_fd_<0||state_file_.empty()||state_file_.find('/')!=std::string::npos||
+    struct stat dir_stat{};
+    if(directory_fd_<0||state_file_.empty()||state_file_=="."||state_file_==".."||
+       state_file_==".profile-trust-v1.lock"||state_file_.find('/')!=std::string::npos||
+       fstat(directory_fd_,&dir_stat)!=0||!S_ISDIR(dir_stat.st_mode)||
        next.sequence<=expected||next.keys.empty()||next.keys.size()>kMaxKeys||
        next.permanently_revoked_key_ids.size()>kMaxRevoked)
         return core::Result<bool>::Failure(IoError("Invalid trust-store commit request"));
