@@ -28,3 +28,10 @@ The dashboard routes to TWRP's existing install, backup, restore, wipe, mount, f
 advanced-tools, reboot and log pages. The appearance page exposes persisted Midnight/Daylight
 palettes, accent presets, high-contrast mode and reduced-motion preference. The full platform workflow coordinator
 remains a separate Core boundary; TWRP page actions are not yet all mediated by that coordinator.
+
+
+## Core-driven workflow screens
+
+`WorkflowScreenPresenter` provides a typed screen model for all twenty recovery workflow kinds: required fields, operation risk, confirmation/approval requirements, safety notes, progress states and cancellation routing. Its `Start` method delegates to `RecoveryWorkflowCoordinator`; it performs no device I/O. Host tests exercise the screen models against a simulated backend, including mismatched screens, missing confirmation, progress and recovery-required states.
+
+The XML theme remains a transitional TWRP-native navigation overlay. Its built-in pages are not yet all routed through `RecoveryWorkflowCoordinator`; that adapter remains a release gate.
