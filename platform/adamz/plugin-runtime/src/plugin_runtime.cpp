@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <iterator>
 #include <sstream>
 #include <utility>
 
@@ -31,7 +32,7 @@ PluginRuntime::PluginRuntime(IPluginSignatureVerifier& verifier,
 bool PluginRuntime::SafeId(const std::string& v, std::size_t n) {
     if (v.empty() || v.size() > n) return false;
     for (unsigned char c : v)
-        if (!(std::isalnum(c) || c == '.' || c == '_' || c == '-')) return false;
+        if (!(std::isalnum(c) || c == '.' || c == '_' || c == '-' || c == ':')) return false;
     return true;
 }
 bool PluginRuntime::ValidVersion(const std::string& v) {
