@@ -5,6 +5,7 @@ cc_library_static {
         "src/partition_catalog.cpp",
         "src/partition_discovery.cpp",
         "src/linux_partition_provider.cpp",
+        "src/linux_sysfs_reader.cpp",
         "src/logical_metadata.cpp",
         "src/logical_metadata_decoder.cpp",
         "src/boringssl_sha256_provider.cpp",
@@ -46,6 +47,24 @@ cc_test {
 cc_test {
     name: "adamz_linux_partition_provider_recovery_tests",
     srcs: ["tests/linux_partition_provider_tests.cpp"],
+    static_libs: ["libadamz_liblp_metadata"],
+    include_dirs: [
+        "platform/adamz/core/include",
+        "platform/adamz/recovery-bridge/include",
+    ],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+    ],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_linux_sysfs_reader_recovery_tests",
+    srcs: ["tests/linux_sysfs_reader_tests.cpp"],
     static_libs: ["libadamz_liblp_metadata"],
     include_dirs: [
         "platform/adamz/core/include",
