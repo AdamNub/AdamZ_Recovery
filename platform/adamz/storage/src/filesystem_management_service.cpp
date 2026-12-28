@@ -67,7 +67,14 @@ core::Result<bool> FilesystemManagementService::ValidateReadOnlyOperation(
         return core::Result<bool>::Failure(
             Denied("Filesystem access requires a currently reported read-only mount."));
     }
-    return providers_.ValidateForOperation(provider_id, snapshot.value(), operation);
+    auto validation = providers_.ValidateForOperation(
+        provider_id, snapshot.value(), operation);
+    if (!validation.ok()) return validation;
+    if (!validation.value()) {
+        return core::Result<bool>::Failure(
+            Denied("Filesystem provider rejected the observed mount."));
+    }
+    return core::Result<bool>::Success(true);
 }
 
 }  // namespace adamz::storage
