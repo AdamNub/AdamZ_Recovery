@@ -17,6 +17,7 @@ add_library(adamz_core
     ../storage/src/filesystem_provider.cpp
     ../storage/src/filesystem_management_service.cpp
     ../backup/src/backup_preflight.cpp
+    ../install/src/install_preflight.cpp
     ../device-framework/src/partition_catalog.cpp
     ../device-framework/src/partition_discovery.cpp
     ../device-framework/src/verified_device_discovery.cpp
@@ -53,6 +54,7 @@ target_include_directories(adamz_core PUBLIC
     ../security/include
     ../storage/include
     ../backup/include
+    ../install/include
     ../update/include
     ../network/include
     ../plugin-runtime/include
@@ -91,6 +93,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_backup_preflight_tests ../backup/tests/backup_preflight_tests.cpp)
     target_link_libraries(adamz_backup_preflight_tests PRIVATE adamz_core)
     add_test(NAME adamz_backup_preflight_tests COMMAND adamz_backup_preflight_tests)
+
+    add_executable(adamz_install_preflight_tests ../install/tests/install_preflight_tests.cpp)
+    target_link_libraries(adamz_install_preflight_tests PRIVATE adamz_core)
+    add_test(NAME adamz_install_preflight_tests COMMAND adamz_install_preflight_tests)
 
     add_executable(adamz_partition_catalog_tests ../device-framework/tests/partition_catalog_tests.cpp)
     target_link_libraries(adamz_partition_catalog_tests PRIVATE adamz_core)
