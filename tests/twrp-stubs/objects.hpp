@@ -3,7 +3,7 @@
 #include <cstdint>
 #include "adamz/ui/twrp_glass_panel_factory.h"
 
-namespace rapidxml { template<class Ch> class xml_node {}; }
+namespace rapidxml { template<class Ch = char> class xml_node {}; }
 
 struct COLOR {
     std::uint8_t red{0}, green{0}, blue{0}, alpha{255};
