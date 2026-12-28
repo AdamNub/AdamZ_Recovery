@@ -47,11 +47,12 @@
     "phhusson/vendor_lptools master"
   ],
   "validation": {
-    "xml_syntax_checked": false,
+    "xml_syntax_checked": true,
     "repo_init_tested": false,
     "repo_sync_tested": false,
     "device_build_tested": false,
-    "device_boot_tested": false
+    "device_boot_tested": false,
+    "json_syntax_checked": true
   },
   "safety": "Do not use this bootstrap manifest to produce or flash a release image."
 }
