@@ -5,11 +5,11 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import subprocess
 import sys
-import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -20,20 +20,25 @@ def fail(message: str) -> None:
 
 
 def verify_commit(url: str, revision: str, label: str) -> None:
-    with tempfile.TemporaryDirectory(prefix="adamz-revision-") as temp:
-        subprocess.run(["git", "init", "-q", temp], check=True, timeout=30)
-        try:
-            subprocess.run(
-                ["git", "-C", temp, "fetch", "--quiet", "--no-tags",
-                 "--depth=1", url, revision],
-                check=True, timeout=180,
-            )
-            subprocess.run(
-                ["git", "-C", temp, "cat-file", "-e", "FETCH_HEAD^{commit}"],
-                check=True, timeout=30,
-            )
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
-            fail(f"{label}: pinned commit {revision} could not be fetched from {url}: {exc}")
+    normalized = url.removesuffix(".git").rstrip("/")
+    parts = normalized.split("/")
+    if len(parts) != 5 or parts[2] != "github.com":
+        fail(f"{label}: unsupported GitHub repository URL {url}")
+    api_url = f"https://api.github.com/repos/{parts[3]}/{parts[4]}/commits/{revision}"
+    request = Request(
+        api_url,
+        headers={
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "Adamz-Recovery-source-validator",
+        },
+    )
+    try:
+        with urlopen(request, timeout=20) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except (HTTPError, URLError, TimeoutError, json.JSONDecodeError) as exc:
+        fail(f"{label}: GitHub could not verify pinned commit {revision}: {exc}")
+    if payload.get("sha") != revision:
+        fail(f"{label}: GitHub returned a different commit for pinned revision {revision}")
 
 
 def validate_manifest(verify_remote: bool) -> None:
