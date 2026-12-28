@@ -19,10 +19,10 @@ int main(){
  {"wipe","Wipe data","partition.wipe","wipe",ActionRisk::kCritical},
  {"backup","Create backup","backup.create","backup",ActionRisk::kMutating}};
  auto tiles=p.Build(s,a);Check(tiles.size()==3&&tiles[0].enabled&&!tiles[2].enabled,"tiles reflect capabilities");
- Check(p.Invoke(s,a[0],false,d)&&d.calls==1,"read-only request dispatches through Core boundary");
- Check(!p.Invoke(s,a[1],false,d)&&d.calls==1,"mutating action requires confirmation");
- Check(p.Invoke(s,a[1],true,d)&&d.calls==2,"confirmed action only submits Core request");
- Check(!p.Invoke(s,a[2],true,d),"unavailable capability cannot dispatch");
+ Check(p.Invoke(s,a[0],false)&&d.calls==1,"read-only request dispatches through Core boundary");
+ Check(!p.Invoke(s,a[1],false)&&d.calls==1,"mutating action requires confirmation");
+ Check(p.Invoke(s,a[1],true)&&d.calls==2,"confirmed action only submits Core request");
+ Check(!p.Invoke(s,a[2],true),"unavailable capability cannot dispatch");
  Check(p.Build(s,std::vector<QuickAction>(13,a[0])).empty(),"oversized dashboard rejected");
  std::cout<<"All UI framework tests passed\n";
 }
