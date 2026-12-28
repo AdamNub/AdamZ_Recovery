@@ -24,11 +24,21 @@ double ContrastRatio(std::uint32_t foreground, std::uint32_t background);
 ThemeProfile DefaultDarkTheme();
 ThemeProfile DefaultLightTheme();
 ThemeValidation ValidateTheme(const ThemeProfile& profile);
+class IThemeProfileStore {
+public:
+ virtual ~IThemeProfileStore() = default;
+ // Implementations must replace a profile atomically; never expose partial settings.
+ virtual bool Load(ThemeProfile& profile) = 0;
+ virtual bool Save(const ThemeProfile& profile) = 0;
+};
+
 class ThemeEngine {
 public:
  ThemeEngine();
  explicit ThemeEngine(ThemeProfile initial);
  ThemeValidation Apply(const ThemeProfile& profile);
+ ThemeValidation ApplyAndPersist(const ThemeProfile& profile, IThemeProfileStore& store);
+ ThemeValidation Restore(IThemeProfileStore& store);
  const ThemeProfile& Current() const noexcept;
  void Reset();
 private:
