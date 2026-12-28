@@ -8,7 +8,7 @@ A bundle contains a bounded key identifier, canonical payload bytes (maximum 1 M
 
 ## Cryptographic boundary
 
-The generic verifier depends on `IEd25519SignatureVerifier`. Android recovery uses `BoringSslEd25519SignatureVerifier`, implemented with BoringSSL EVP Ed25519 verification. Host tests inject a fake verifier and therefore test envelope and policy behavior, not Ed25519 cryptography.
+The generic verifier depends on `IEd25519SignatureVerifier`. Android recovery uses `BoringSslEd25519SignatureVerifier`, implemented with BoringSSL EVP Ed25519 verification. The signature preimage is domain-separated and binds the exact key ID: ASCII `ADAMZ_DEVICE_PROFILE_V1`, a NUL byte, a two-byte big-endian key-ID length, the key-ID bytes, then the canonical payload bytes. Duplicate trusted public keys are rejected even when their key IDs differ. Host tests inject a fake verifier and therefore test envelope and policy behavior, not Ed25519 cryptography.
 
 The verified result exposes the authenticated payload bytes and signer key ID. It does not parse the payload or make device identity verified by itself.
 
