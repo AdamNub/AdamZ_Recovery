@@ -7,9 +7,9 @@ cc_library_static {
         "src/boringssl_sha256_provider.cpp",
     ],
     export_include_dirs: ["include"],
-    local_include_dirs: [
-        "../core/include",
-        "../recovery-bridge/include",
+    include_dirs: [
+        "platform/adamz/core/include",
+        "platform/adamz/recovery-bridge/include",
     ],
     shared_libs: ["libcrypto"],
     recovery_available: true,
@@ -26,9 +26,9 @@ cc_test {
     srcs: ["tests/boringssl_sha256_provider_tests.cpp"],
     static_libs: ["libadamz_liblp_metadata"],
     shared_libs: ["libcrypto"],
-    local_include_dirs: [
-        "../core/include",
-        "../recovery-bridge/include",
+    include_dirs: [
+        "platform/adamz/core/include",
+        "platform/adamz/recovery-bridge/include",
     ],
     recovery: true,
     test_suites: ["device-tests"],
