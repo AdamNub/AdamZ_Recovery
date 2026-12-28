@@ -6,6 +6,7 @@ cc_library_static {
         "core/src/capability_registry.cpp",
         "customization/src/theme_engine.cpp",
         "customization/src/posix_theme_profile_store.cpp",
+        "workflows/src/recovery_workflow.cpp",
         "ui-framework/src/navigation.cpp",
         "ui-framework/src/dashboard.cpp",
         "security/src/authorization.cpp",
@@ -64,7 +65,7 @@ cc_library_static {
         "core/include", "recovery-bridge/include", "security/include",
         "storage/include", "backup/include", "install/include", "update/include",
         "network/include", "plugin-runtime/include", "developer-studio/include", "remote/include",
-        "device-framework/include", "customization/include", "ui-framework/include",
+        "device-framework/include", "customization/include", "ui-framework/include", "workflows/include",
     ],
     export_include_dirs: [
         "core/include", "recovery-bridge/include", "security/include",
