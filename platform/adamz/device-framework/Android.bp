@@ -66,6 +66,20 @@ cc_test {
 }
 
 cc_test {
+    name: "adamz_signed_profile_payload_decoder_recovery_tests",
+    srcs: ["tests/signed_profile_payload_decoder_tests.cpp"],
+    static_libs: ["libadamz_liblp_metadata"],
+    include_dirs: [
+        "platform/adamz/core/include",
+        "platform/adamz/recovery-bridge/include",
+    ],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
     name: "adamz_linux_partition_provider_recovery_tests",
     srcs: ["tests/linux_partition_provider_tests.cpp"],
     static_libs: ["libadamz_liblp_metadata"],
