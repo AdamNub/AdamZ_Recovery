@@ -93,7 +93,7 @@ core::Result<VerifiedLogicalMetadata> LogicalMetadataValidator::Validate(
     }
 
     std::set<std::string> partition_names;
-    std::map<std::string, std::uint64_t> group_usage;
+    std::map<std::string, std::uint64_t> group_usage;\n    std::map<std::string, std::vector<std::pair<std::uint64_t, std::uint64_t>>> physical_ranges;
     std::set<std::string> catalog_names;
     for (const auto& p : catalog.partitions) catalog_names.insert(p.logical_name);
     for (const auto& partition : model.partitions) {
@@ -130,6 +130,16 @@ core::Result<VerifiedLogicalMetadata> LogicalMetadataValidator::Validate(
                     return core::Result<VerifiedLogicalMetadata>::Failure(
                         Denied("Linear extent references an unknown device or exceeds device bounds."));
                 }
+                const auto physical_end = extent.physical_sector + extent.sector_count;
+                auto& intervals = physical_ranges[device->name];
+                for (const auto& interval : intervals) {
+                    if (extent.physical_sector < interval.second &&
+                        interval.first < physical_end) {
+                        return core::Result<VerifiedLogicalMetadata>::Failure(
+                            Denied("Physical extents overlap."));
+                    }
+                }
+                intervals.emplace_back(extent.physical_sector, physical_end);
             } else if (extent.target == LogicalExtentTarget::kZero) {
                 if (!extent.block_device_name.empty() || extent.physical_sector != 0) {
                     return core::Result<VerifiedLogicalMetadata>::Failure(
