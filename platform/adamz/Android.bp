@@ -4,6 +4,9 @@ cc_library_static {
     name: "libadamz_core",
     srcs: [
         "core/src/capability_registry.cpp",
+        "customization/src/theme_engine.cpp",
+        "ui-framework/src/navigation.cpp",
+        "ui-framework/src/dashboard.cpp",
         "security/src/authorization.cpp",
         "security/src/audit_log.cpp",
         "plugin-runtime/src/plugin_runtime.cpp",
@@ -60,7 +63,7 @@ cc_library_static {
         "core/include", "recovery-bridge/include", "security/include",
         "storage/include", "backup/include", "install/include", "update/include",
         "network/include", "plugin-runtime/include", "developer-studio/include", "remote/include",
-        "device-framework/include",
+        "device-framework/include", "customization/include", "ui-framework/include",
     ],
     export_include_dirs: [
         "core/include", "recovery-bridge/include", "security/include",
@@ -70,6 +73,28 @@ cc_library_static {
     ],
     shared_libs: ["libcrypto"],
     recovery_available: true,
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_theme_engine_tests",
+    srcs: ["customization/tests/theme_engine_tests.cpp"],
+    local_include_dirs: ["customization/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_ui_framework_tests",
+    srcs: ["ui-framework/tests/ui_framework_tests.cpp"],
+    local_include_dirs: ["ui-framework/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
     cflags: ["-Wall", "-Wextra", "-Werror"],
     cpp_std: "c++17",
 }
