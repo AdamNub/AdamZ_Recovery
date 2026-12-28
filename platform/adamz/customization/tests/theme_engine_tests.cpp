@@ -9,6 +9,7 @@ int main(){
  Check(e.Current().id=="adamz.midnight","dark is default");
  auto light=DefaultLightTheme(); Check(e.Apply(light).valid&&e.Current().id=="adamz.daylight","valid theme applies");
  auto bad=light; bad.id="../unsafe"; Check(!e.Apply(bad).valid,"unsafe id rejected");
+ bad=light; bad.id=".."; Check(!e.Apply(bad).valid,"reserved traversal id rejected");
  Check(e.Current().id=="adamz.daylight","invalid apply preserves active theme");
  bad=light; bad.colors.text_primary=bad.colors.background;
  Check(!ValidateTheme(bad).valid,"low contrast rejected");
