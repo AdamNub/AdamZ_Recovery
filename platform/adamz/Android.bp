@@ -7,6 +7,7 @@ cc_library_static {
     ],
     local_include_dirs: [
         "core/include",
+        "recovery-bridge/include",
         "device-framework/include",
     ],
     export_include_dirs: [
