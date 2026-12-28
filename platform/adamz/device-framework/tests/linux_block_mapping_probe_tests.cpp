@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cassert>
 #include <fstream>
 #include <string>
@@ -92,12 +93,17 @@ int main() {
     }
     assert(found_dm && found_partition);
 
-    auto stale = verified.value()[0];
+    const auto system_mapping = std::find_if(
+        verified.value().begin(), verified.value().end(),
+        [](const auto& item) { return item.logical_name == "system_a"; });
+    assert(system_mapping != verified.value().end());
+
+    auto stale = *system_mapping;
     ++stale.catalog_generation;
     assert(!probe.ResolveVerifiedMapping(stale).ok());
 
     WriteFile(root + "/dm-0/size", "9\n");
-    assert(!probe.ResolveVerifiedMapping(verified.value()[0]).ok());
+    assert(!probe.ResolveVerifiedMapping(*system_mapping).ok());
 
     unlink((root + "/sda/sda1").c_str());
     unlink((partition_target + "/dev").c_str());
