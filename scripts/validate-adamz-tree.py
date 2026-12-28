@@ -19,6 +19,23 @@ def fail(message: str) -> None:
     raise SystemExit(f"ERROR: {message}")
 
 
+def verify_commit(url: str, revision: str, label: str) -> None:
+    with tempfile.TemporaryDirectory(prefix="adamz-revision-") as temp:
+        subprocess.run(["git", "init", "-q", temp], check=True, timeout=30)
+        try:
+            subprocess.run(
+                ["git", "-C", temp, "fetch", "--quiet", "--no-tags",
+                 "--depth=1", url, revision],
+                check=True, timeout=180,
+            )
+            subprocess.run(
+                ["git", "-C", temp, "cat-file", "-e", "FETCH_HEAD^{commit}"],
+                check=True, timeout=30,
+            )
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+            fail(f"{label}: pinned commit {revision} could not be fetched from {url}: {exc}")
+
+
 def validate_manifest(verify_remote: bool) -> None:
     manifest_path = ROOT / "manifests/adamz-nashc.xml"
     lock_path = ROOT / "manifests/source-lock.json"
@@ -42,7 +59,8 @@ def validate_manifest(verify_remote: bool) -> None:
 
     entries = {}
     project_paths = set()
-    for node in list(manifest.findall("project")) + list(manifest.findall("extend-project")):
+    nodes = list(manifest.findall("project")) + list(manifest.findall("extend-project"))
+    for node in nodes:
         name, revision = node.get("name"), node.get("revision")
         if not name or not revision or name in entries:
             fail("manifest contains a malformed or duplicate project/extend-project")
@@ -58,6 +76,16 @@ def validate_manifest(verify_remote: bool) -> None:
                 fail(f"duplicate manifest checkout path: {normalized}")
             project_paths.add(normalized)
         entries[name] = (revision, path)
+
+    upstream = lock.get("upstream_manifest", {})
+    upstream_commit = upstream.get("commit")
+    upstream_url = upstream.get("repository")
+    if not isinstance(upstream_commit, str) or not SHA_RE.fullmatch(upstream_commit):
+        fail("upstream_manifest.commit must be a full 40-character commit SHA")
+    if not isinstance(upstream_url, str) or not upstream_url.startswith("https://github.com/"):
+        fail("upstream_manifest.repository must be a public GitHub URL")
+    if verify_remote:
+        verify_commit(upstream_url, upstream_commit, "upstream manifest")
 
     pinned = lock.get("pinned_projects")
     if not isinstance(pinned, list) or not pinned:
@@ -84,25 +112,10 @@ def validate_manifest(verify_remote: bool) -> None:
             fail(f"{name}: manifest revision differs from source-lock.json")
         if xml_path and Path(xml_path).as_posix().strip("/") != normalized:
             fail(f"{name}: manifest path differs from source-lock.json")
-
         if verify_remote:
-            url = f"https://github.com/{owner}/{name}.git"
-            with tempfile.TemporaryDirectory(prefix="adamz-revision-") as temp:
-                subprocess.run(["git", "init", "-q", temp], check=True, timeout=30)
-                try:
-                    subprocess.run(
-                        ["git", "-C", temp, "fetch", "--quiet", "--no-tags",
-                         "--depth=1", url, revision],
-                        check=True, timeout=180,
-                    )
-                    subprocess.run(
-                        ["git", "-C", temp, "cat-file", "-e", "FETCH_HEAD^{commit}"],
-                        check=True, timeout=30,
-                    )
-                except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
-                    fail(f"{name}: pinned commit {revision} could not be fetched from {url}: {exc}")
+            verify_commit(f"https://github.com/{owner}/{name}.git", revision, name)
 
-    for name, (revision, _path) in entries.items():
+    for name in entries:
         if name not in lock_names:
             fail(f"{name}: manifest project is missing from source-lock.json")
     if lock.get("release_lock_complete") is not False:
@@ -121,8 +134,6 @@ def validate_build_files() -> None:
             module_names.setdefault(name, []).append(bp.relative_to(ROOT).as_posix())
         for block in re.findall(r"\bsrcs\s*:\s*\[([\s\S]*?)\]", text):
             for source in re.findall(r'"([^"]+\.(?:cpp|cc|c|S|s))"', block):
-                if source.startswith(":"):
-                    continue
                 candidate = (bp.parent / source).resolve()
                 if not candidate.is_file():
                     errors.append(f"{bp.relative_to(ROOT)}: missing Soong source {source}")
@@ -133,16 +144,57 @@ def validate_build_files() -> None:
 
     cmake = ROOT / "platform/adamz/core/CMakeLists.txt"
     content = cmake.read_text(encoding="utf-8")
-    for source in re.findall(r'"((?:\.\.?/)?[A-Za-z0-9_./-]+\.(?:cpp|cc|c))"', content):
-        candidate = (cmake.parent / source).resolve()
-        if not candidate.is_file():
-            errors.append(f"CMakeLists.txt: missing source {source}")
+    library_match = re.search(r"add_library\(adamz_core([\s\S]*?)\n\)", content)
+    cmake_sources = set()
+    if not library_match:
+        errors.append("CMakeLists.txt: add_library(adamz_core) declaration not found")
+    else:
+        for source in re.findall(r'"((?:\.\.?/)?[A-Za-z0-9_./-]+\.(?:cpp|cc|c))"', library_match.group(1)):
+            candidate = (cmake.parent / source).resolve()
+            if not candidate.is_file():
+                errors.append(f"CMakeLists.txt: missing library source {source}")
+            else:
+                cmake_sources.add(candidate.relative_to(ROOT).as_posix())
+
+    root_bp = ROOT / "platform/adamz/Android.bp"
+    root_text = root_bp.read_text(encoding="utf-8")
+    module_match = re.search(
+        r'cc_library_static\s*\{(?=[\s\S]*?name\s*:\s*"libadamz_core")[\s\S]*?\n\}',
+        root_text,
+    )
+    soong_sources = set()
+    if not module_match:
+        errors.append("platform/adamz/Android.bp: canonical libadamz_core module not found")
+    else:
+        srcs_match = re.search(r"srcs\s*:\s*\[([\s\S]*?)\]", module_match.group(0))
+        if not srcs_match:
+            errors.append("libadamz_core: srcs list missing")
+        else:
+            for source in re.findall(r'"([^"]+\.(?:cpp|cc|c|S|s))"', srcs_match.group(1)):
+                candidate = (root_bp.parent / source).resolve()
+                if candidate.is_file():
+                    soong_sources.add(candidate.relative_to(ROOT).as_posix())
+
+    android_only = {
+        "platform/adamz/device-framework/src/boringssl_ed25519_verifier.cpp",
+        "platform/adamz/device-framework/src/bionic_system_property_reader.cpp",
+        "platform/adamz/device-framework/src/boringssl_sha256_provider.cpp",
+    }
+    if cmake_sources and soong_sources:
+        missing = cmake_sources - soong_sources
+        extra = soong_sources - cmake_sources - android_only
+        if missing:
+            errors.append("libadamz_core omits CMake sources: " + ", ".join(sorted(missing)))
+        if extra:
+            errors.append("libadamz_core has unclassified Android sources: " + ", ".join(sorted(extra)))
+        if not android_only.issubset(soong_sources):
+            errors.append("libadamz_core is missing Android-only BoringSSL/property adapter sources")
 
     if errors:
         for error in errors:
             print(f"ERROR: {error}", file=sys.stderr)
         raise SystemExit(1)
-    print(f"Build-file validation: OK ({len(module_names)} unique Soong modules; CMake/Soong source paths resolve)")
+    print(f"Build-file validation: OK ({len(module_names)} unique Soong modules; CMake and Soong library sources match)")
 
 
 def main() -> None:
