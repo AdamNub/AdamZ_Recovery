@@ -43,7 +43,7 @@ Exit: simulated install/mount/backup/wipe workflows pass validation without hard
 
 Exit: privileged requests cannot bypass policy through UI, plugin, remote, or service paths.
 
-## Gate 4 — Universal UI
+## Gate 4 — Universal UI (prototype exit complete; device validation and GPU refraction remain pending)
 - [x] Design tokens, typography, spacing and motion validation foundations; TWRP minui rounded glass renderer with shared per-frame software backdrop blur added; GPU refraction and richer icon catalog pending; software radial chromatic dispersion and Fresnel edge lighting implemented.
 - [x] Software Liquid Glass surface component and TWRP minui renderer (backdrop blur, tint, shadow, Fresnel edge and chromatic dispersion); GPU refraction pending.
 - [x] Capability-filtered navigation and dashboard model; TWRP dashboard, four-item dock and appearance page overlay added; device touch/accessibility validation pending.
@@ -53,7 +53,7 @@ Exit: privileged requests cannot bypass policy through UI, plugin, remote, or se
 
 Exit: complete navigation and workflow prototypes operate against mock services.
 
-## Gate 5 — Core recovery workflows
+## Gate 5 — Core recovery workflows (simulated-backend exit complete; production Recovery Bridge remains deferred)
 - [x] Package inspection and installation preflight/submit orchestration (simulated backend).
 - [x] Backup/restore orchestration (metadata, target and approval checks).
 - [x] Wipe and mount workflows (risk-classified and confirmation-gated).
