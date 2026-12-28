@@ -7,6 +7,7 @@ option(ADAMZ_BUILD_FUZZERS "Build Clang libFuzzer targets" OFF)
 add_library(adamz_core
     src/capability_registry.cpp
     ../customization/src/theme_engine.cpp
+    ../customization/src/posix_theme_profile_store.cpp
     ../ui-framework/src/navigation.cpp
     ../ui-framework/src/dashboard.cpp
     ../security/src/authorization.cpp
@@ -82,6 +83,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_theme_engine_tests ../customization/tests/theme_engine_tests.cpp)
     target_link_libraries(adamz_theme_engine_tests PRIVATE adamz_core)
     add_test(NAME adamz_theme_engine_tests COMMAND adamz_theme_engine_tests)
+
+    add_executable(adamz_posix_theme_profile_store_tests ../customization/tests/posix_theme_profile_store_tests.cpp)
+    target_link_libraries(adamz_posix_theme_profile_store_tests PRIVATE adamz_core)
+    add_test(NAME adamz_posix_theme_profile_store_tests COMMAND adamz_posix_theme_profile_store_tests)
 
     add_executable(adamz_ui_framework_tests ../ui-framework/tests/ui_framework_tests.cpp)
     target_link_libraries(adamz_ui_framework_tests PRIVATE adamz_core)
