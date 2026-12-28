@@ -107,3 +107,12 @@ The profile rule supplies the normalized manufacturer, product, codename and har
 `AndroidPropertyBootIdentitySource` reads a fixed allowlist of four non-serial properties: `ro.product.manufacturer`, `ro.product.model`, `ro.product.device` and `ro.hardware`. It rejects missing, empty, oversized or control-character-containing values. It does not collect serial numbers, IMEIs, MAC addresses or other user/device tracking identifiers.
 
 `BionicSystemPropertyReader` is the Android-only adapter using Bionic's system property API. The value-normalization adapter is host-testable through an injected property reader; its fake-reader tests cover valid values and missing/malformed values. The Bionic translation unit is included in Soong but intentionally excluded from host CMake. The properties are runtime evidence, not hardware attestation: profile matching and authenticated profile distribution remain necessary. Android property API compatibility and recovery integration have not been built or run.
+
+
+## Signed profile payload decoder 0.1
+
+`SignedDeviceProfilePayloadDecoder` accepts only a `VerifiedDeviceProfilePayload`, which can be created by the signature verifier after a trusted-key Ed25519 check. It decodes a bounded canonical binary format: magic `AZPF`, version 1, a big-endian profile count, then eleven length-prefixed printable-ASCII fields in a fixed order per profile. Empty/oversized fields, truncated records, unsupported versions, duplicate profile references, duplicate device-tree compatible identifiers, excessive counts and trailing bytes are rejected.
+
+`SignedProfileBoundDeviceIdentityVerifier` wires the authenticated payload decoder directly into cross-source device identity reconciliation. It does not accept a caller-provided unsigned rule vector. The older `ProfileBoundDeviceIdentityVerifier` remains available for isolated host tests and transitional integrations; production wiring should use the signed-payload verifier only.
+
+This is a first strict format, not yet a complete profile distribution system. Canonical signing tools, key provisioning/rotation, rollback protection, official Ed25519 test vectors, profile lifecycle management, and full Android recovery build/test validation remain pending.
