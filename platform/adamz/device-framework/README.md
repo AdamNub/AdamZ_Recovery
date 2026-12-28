@@ -77,3 +77,11 @@ AOSP references:
 The adapter deliberately reports filesystem type as unknown and sets both mountable and writable to false. The sysfs read-only flag is retained as input evidence but is not treated as proof that a partition is safe to modify. Kernel device names and raw paths are not exported into the catalog. Device identity is never inferred from sysfs names and must be supplied by an independent identity source.
 
 This increment adds the normalized provider boundary and fake-source tests only. A production POSIX sysfs reader, bootloader/device-tree identity verifier, fstab/GPT correlation, dynamic-partition reconciliation, freshness guarantees and privileged probe authentication are still pending. It does not open device nodes or perform block I/O.
+
+## POSIX Linux sysfs reader 0.1
+
+`PosixLinuxSysfsInventorySource` implements a read-only scanner rooted at `/sys/block` (the root is injectable for isolated fixtures). It enumerates top-level block-device entries and one level of real child directories, identifies partition directories through the sysfs `partition` attribute, and reads bounded `size`, `ro`, and `uevent` attributes. It extracts `PARTNAME`, uses strict unsigned-decimal parsing, caps attribute size and directory-entry count, and fails the snapshot on malformed attributes or incomplete enumeration. It avoids following child symlinks such as `holders` and `slaves`, and never opens a `/dev` node.
+
+The scanner's kernel names and evidence references are diagnostic metadata only; no raw device path is exported. Its snapshot reference is an in-process diagnostic label, not a cryptographic attestation or freshness proof. The reader does not discover device identity, filesystem type, mount state, mapper relationships, GPT metadata, dynamic partitions or Virtual A/B. It is not sufficient by itself to populate a writable catalog or authorize operations. The Linux inventory must still be combined with an independently verified identity source and additional topology/mapping probes.
+
+The fixture test source exercises nested partition discovery, PARTNAME extraction, sector counts, read-only flags, invalid flags and numeric overflow. These tests have been declared in CMake and Soong but have not been built or executed.
