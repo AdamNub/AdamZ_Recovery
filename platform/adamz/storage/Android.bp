@@ -1,0 +1,31 @@
+// Read-only mount/filesystem management facade.
+cc_library_static {
+    name: "libadamz_storage_management",
+    srcs: ["src/filesystem_management_service.cpp"],
+    local_include_dirs: [
+        "include",
+        "../core/include",
+    ],
+    export_include_dirs: ["include"],
+    static_libs: ["libadamz_core"],
+    recovery_available: true,
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_filesystem_management_service_recovery_tests",
+    srcs: ["tests/filesystem_management_service_tests.cpp"],
+    local_include_dirs: [
+        "include",
+        "../core/include",
+    ],
+    static_libs: [
+        "libadamz_storage_management",
+        "libadamz_core",
+    ],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
