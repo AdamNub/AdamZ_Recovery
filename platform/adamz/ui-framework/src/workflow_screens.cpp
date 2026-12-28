@@ -208,6 +208,44 @@ bool CoreWorkflowActionDispatcher::Dispatch(const UiActionRequest& request) {
     return navigator_.Open(screen);
 }
 
+bool CoreWorkflowActionDispatcher::DispatchActionId(const std::string& id) {
+    struct Mapping {
+        const char* id;
+        const char* capability;
+        const char* operation;
+        WorkflowKind kind;
+    };
+    static constexpr Mapping mappings[] = {
+        {"inspect","package.inspect","inspect",WorkflowKind::kInspectPackage},
+        {"install","package.install","install",WorkflowKind::kInstallPackage},
+        {"backup","backup.create","backup",WorkflowKind::kCreateBackup},
+        {"restore","backup.restore","restore",WorkflowKind::kRestoreBackup},
+        {"wipe","partition.wipe","wipe",WorkflowKind::kWipePartition},
+        {"mount","filesystem.mount","mount",WorkflowKind::kMountPartition},
+        {"unmount","filesystem.mount","unmount",WorkflowKind::kUnmountPartition},
+        {"files","storage.read","files",WorkflowKind::kBrowseFiles},
+        {"copy_file","storage.write","copy_file",WorkflowKind::kCopyFile},
+        {"move_file","storage.write","move_file",WorkflowKind::kMoveFile},
+        {"delete_file","storage.write","delete_file",WorkflowKind::kDeleteFile},
+        {"create_directory","storage.write","create_directory",WorkflowKind::kCreateDirectory},
+        {"inspect_archive","storage.read","inspect_archive",WorkflowKind::kInspectArchive},
+        {"create_archive","archive.write","create_archive",WorkflowKind::kCreateArchive},
+        {"extract_archive","archive.write","extract_archive",WorkflowKind::kExtractArchive},
+        {"logs","logs.read","logs",WorkflowKind::kReadRecoveryLogs},
+        {"sideload","adb.sideload","sideload",WorkflowKind::kAdbSideload},
+        {"mtp_start","mtp.control","mtp_start",WorkflowKind::kStartMtp},
+        {"mtp_stop","mtp.control","mtp_stop",WorkflowKind::kStopMtp},
+        {"reboot","device.reboot","reboot",WorkflowKind::kReboot},
+    };
+    const auto it = std::find_if(std::begin(mappings), std::end(mappings),
+        [&id](const Mapping& mapping) { return id == mapping.id; });
+    if (it == std::end(mappings)) return false;
+    const auto screen = presenter_.Describe(it->kind);
+    const auto risk = screen.risk == WorkflowRisk::kReadOnly ? ActionRisk::kReadOnly :
+        (screen.risk == WorkflowRisk::kCritical ? ActionRisk::kCritical : ActionRisk::kMutating);
+    return Dispatch({it->id, it->operation, it->capability, risk});
+}
+
 WorkflowProgressView WorkflowScreenPresenter::Project(
     const workflows::WorkflowProgress& progress) const {
     WorkflowProgressView view;
