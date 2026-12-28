@@ -1,0 +1,40 @@
+cc_library_static {
+    name: "libadamz_liblp_metadata",
+    srcs: [
+        "device-framework/src/logical_metadata.cpp",
+        "device-framework/src/logical_metadata_decoder.cpp",
+        "device-framework/src/boringssl_sha256_provider.cpp",
+    ],
+    local_include_dirs: [
+        "core/include",
+        "device-framework/include",
+    ],
+    export_include_dirs: [
+        "core/include",
+        "device-framework/include",
+    ],
+    shared_libs: [
+        "libcrypto",
+    ],
+    recovery_available: true,
+}
+
+cc_test {
+    name: "adamz_liblp_metadata_tests",
+    srcs: [
+        "device-framework/tests/boringssl_sha256_provider_tests.cpp",
+    ],
+    local_include_dirs: [
+        "core/include",
+        "device-framework/include",
+    ],
+    static_libs: [
+        "libadamz_liblp_metadata",
+    ],
+    shared_libs: [
+        "libcrypto",
+    ],
+    test_suites: [
+        "device-tests",
+    ],
+}
