@@ -1,5 +1,6 @@
 #include <cassert>
 #include <fstream>
+#include <iostream>
 #include <string>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -67,6 +68,13 @@ int main() {
 
     adamz::device::PosixLinuxBlockMappingProbe probe(root);
     auto raw = probe.ReadMappings(snapshot.value());
+    if (!raw.ok()) {
+        std::cerr << "ReadMappings failed: " << raw.error().message << "\\n";
+    } else {
+        std::cerr << "ReadMappings returned " << raw.value().size() << " mappings";
+        for (const auto& item : raw.value()) std::cerr << " [" << item.logical_name << "]";
+        std::cerr << "\\n";
+    }
     assert(raw.ok() && raw.value().size() == 2);
 
     adamz::device::PartitionMappingVerifier verifier;
