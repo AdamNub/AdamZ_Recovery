@@ -17,6 +17,7 @@ cc_library_static {
         "backup/src/backup_preflight.cpp",
         "install/src/install_preflight.cpp",
         "update/src/update_preflight.cpp",
+        "network/src/network_service.cpp",
         "device-framework/src/partition_catalog.cpp",
         "device-framework/src/partition_discovery.cpp",
         "device-framework/src/verified_device_discovery.cpp",
@@ -273,6 +274,19 @@ cc_test {
     srcs: ["update/tests/update_preflight_tests.cpp"],
     local_include_dirs: [
         "core/include", "update/include",
+    ],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_network_service_tests",
+    srcs: ["network/tests/network_service_tests.cpp"],
+    local_include_dirs: [
+        "core/include", "network/include",
     ],
     static_libs: ["libadamz_core"],
     recovery: true,
