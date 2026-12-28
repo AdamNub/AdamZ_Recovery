@@ -39,3 +39,17 @@ The host integration test uses a synthetic `MockRecoveryBridge` that performs no
 ### Remaining limitations
 
 Capability registration and trusted identity evidence still need secure providers. Authorization is in-memory. Concrete bridge implementations, progress monitoring, durable audit, robust cancellation semantics and hardware validation remain pending. This is an orchestration baseline, not a production destructive-operation engine.
+
+## Operation Monitor
+
+The initial `OperationMonitor` polls the Recovery Bridge and validates that progress belongs to the requested operation, has a non-empty phase, has a non-zero total, and does not exceed its total.
+
+- In-progress updates leave the operation running.
+- A bridge success report moves the state to verifying; `VerifyOperation` must also pass before success is recorded.
+- Failure, cancellation, partial completion and recovery-required outcomes map to explicit terminal states.
+- Cancellation is only requested through the bridge. It is never treated as complete until a later progress poll reports a terminal cancellation outcome.
+- Progress percentage is calculated without integer multiplication overflow.
+
+The bridge contract now exposes terminal outcomes, cancellation requests and operation verification. The mock integration tests cover progress, verified completion and the distinction between requesting cancellation and observing cancellation.
+
+This monitor is synchronous and caller-driven: a future service/UI loop must schedule polling, persist audit events and handle process restarts. No concrete device bridge or hardware behavior exists yet.
