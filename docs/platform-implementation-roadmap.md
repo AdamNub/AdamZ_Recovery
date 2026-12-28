@@ -49,7 +49,7 @@ Exit: privileged requests cannot bypass policy through UI, plugin, remote, or se
 - [x] Capability-filtered navigation and dashboard model; TWRP dashboard, four-item dock and appearance page overlay added; device touch/accessibility validation pending.
 - [x] Theme-level contrast/reduced-motion validation and persisted TWRP appearance presets; full focus/keyboard/accessibility validation pending.
 - [x] Typed workflow screen models for all twenty workflow kinds; submit/progress/cancel delegate to the Core workflow coordinator.
-- [x] Mock-backend workflow and failure-state tests; TWRP XML navigation remains transitional and is not yet fully Core-mediated.
+- [x] Mock-backend workflow and failure-state tests; TWRP dashboard navigation is Core-validated, while native submit handlers remain a later adapter gate.
 
 Exit: complete navigation and workflow prototypes operate against mock services.
 
