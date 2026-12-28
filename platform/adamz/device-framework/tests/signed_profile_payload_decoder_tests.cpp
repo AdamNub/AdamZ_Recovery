@@ -1,10 +1,29 @@
 #include <cassert>
 #include <cstdint>
 #include <vector>
+#include <utility>
 
 #include "adamz/device/signed_profile_payload_decoder.h"
 
 namespace {
+
+class FakeTree final : public adamz::device::IDeviceTreeIdentitySource {
+public:
+    adamz::core::Result<adamz::device::DeviceTreeIdentityEvidence>
+    ReadIdentityEvidence() override {
+        return adamz::core::Result<adamz::device::DeviceTreeIdentityEvidence>::Success(
+            {"Example Phone", {"vendor,board-x"}, "tree-fixture"});
+    }
+};
+
+class FakeBoot final : public adamz::device::IAndroidBootIdentitySource {
+public:
+    adamz::core::Result<adamz::device::AndroidBootIdentityEvidence>
+    ReadBootIdentityEvidence() override {
+        return adamz::core::Result<adamz::device::AndroidBootIdentityEvidence>::Success(
+            {"Acme", "Example Phone", "boardx", "soc-x1", "boot-fixture"});
+    }
+};
 
 class AcceptFixtureSignature final : public adamz::device::IEd25519SignatureVerifier {
 public:
@@ -56,6 +75,15 @@ int main() {
     assert(decoded.value().size() == 1);
     assert(decoded.value()[0].codename == "boardx");
     assert(decoded.value()[0].hardware_id == "acme:boardx:soc-x1");
+
+    FakeTree tree;
+    FakeBoot boot;
+    SignedProfileBoundDeviceIdentityVerifier identity_verifier(
+        tree, boot, Authenticated(Payload()));
+    auto identity = identity_verifier.QueryVerifiedIdentity();
+    assert(identity.ok());
+    assert(identity.value().verified);
+    assert(identity.value().codename == "boardx");
 
     auto truncated_bytes = Payload();
     truncated_bytes.pop_back();
