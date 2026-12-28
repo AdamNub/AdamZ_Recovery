@@ -21,6 +21,7 @@ cc_library_static {
         "src/boot_control_metadata.cpp",
         "src/profiled_boot_control_source.cpp",
         "src/linux_read_only_partition_reader.cpp",
+        "src/current_catalog_block_device_resolver.cpp",
         "src/slot_topology.cpp",
         "src/logical_metadata.cpp",
         "src/logical_metadata_decoder.cpp",
@@ -295,6 +296,20 @@ cc_test {
 cc_test {
     name: "adamz_linux_read_only_partition_reader_recovery_tests",
     srcs: ["tests/linux_read_only_partition_reader_tests.cpp"],
+    static_libs: ["libadamz_liblp_metadata"],
+    include_dirs: [
+        "platform/adamz/core/include",
+        "platform/adamz/recovery-bridge/include",
+    ],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_current_catalog_block_device_resolver_recovery_tests",
+    srcs: ["tests/current_catalog_block_device_resolver_tests.cpp"],
     static_libs: ["libadamz_liblp_metadata"],
     include_dirs: [
         "platform/adamz/core/include",
