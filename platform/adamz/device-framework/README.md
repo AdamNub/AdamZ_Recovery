@@ -44,7 +44,7 @@ The parser currently applies a 16 MiB metadata-copy cap and bounded table-count 
 
 ## SHA-256 adapter status
 
-`ISha256Provider` keeps checksum computation injectable. The Android-specific `BoringSslSha256Provider` implementation source and header are present and use BoringSSL EVP, but the expected Soong `Android.bp` module and Android test target could not be found on the feature branch during this pass. Therefore the adapter is **not yet integrated into a verified Android build target**. Host CMake tests use an injected fake digest provider and do not validate cryptographic correctness.
+`ISha256Provider` keeps checksum computation injectable. The Android-specific `BoringSslSha256Provider` uses BoringSSL EVP. `Android.bp` now declares a recovery-available static library (`libadamz_liblp_metadata`) and a recovery test target (`adamz_liblp_sha256_recovery_tests`) linked against `libcrypto`. The test source includes the standard SHA-256 `abc` known-answer vector and exercises decoder checksums using the real provider. These Soong modules have **not yet been built or run** in an Android recovery tree, so integration is source-declared but not build-verified. Host CMake tests continue to use an injected fake digest provider and do not validate cryptographic correctness.
 
 ## liblp fuzzing 0.1
 
