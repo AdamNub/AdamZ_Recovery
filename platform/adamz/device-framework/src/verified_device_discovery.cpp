@@ -50,7 +50,8 @@ core::Result<VerifiedDeviceDiscovery> VerifiedDeviceDiscoveryService::Discover()
                 "verified-device-discovery", false, false});
         }
         auto boot_control = boot_control_discovery_.Discover(
-            catalog.value(), verified_topology.value(), *boot_control_source_);
+            catalog.value(), verified_topology.value(),
+            verified_mappings.value(), *boot_control_source_);
         if (!boot_control.ok()) {
             return core::Result<VerifiedDeviceDiscovery>::Failure(
                 boot_control.error());
