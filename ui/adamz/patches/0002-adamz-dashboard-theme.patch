@@ -28,7 +28,7 @@ diff --git a/gui/theme/common/portrait.xml b/gui/theme/common/portrait.xml
  
  		<style name="main_button_half_height">
  			<highlight color="%highlight_color%"/>
-@@ -183,72 +193,193 @@
+@@ -183,72 +193,133 @@
  			</action>
  		</page>
  
@@ -103,18 +103,9 @@ diff --git a/gui/theme/common/portrait.xml b/gui/theme/common/portrait.xml
 +			<glass radius="28" blur="16" tint="#191E2BB8" border="#5C7DFF70" highlight="#FFFFFF38" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
 +				<placement x="%indent%" y="54" w="%content_width%" h="198"/>
 +			</glass>
-+			<text style="text_l">
-+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
-+				<text>Adamz Recovery</text>
-+			</text>
-+			<text style="text_m">
-+				<placement x="%col1_x_header%" y="%row4_header_y%"/>
-+				<text>Universal recovery platform  |  %tw_version%</text>
-+			</text>
-+			<text style="text_m_accent">
-+				<placement x="%indent%" y="%row1a_y%"/>
-+				<text>Offline-first  |  Verified-device operations</text>
-+			</text>
++			<text style="text_l"><placement x="%col1_x_header%" y="%row3_header_y%"/><text>Adamz Recovery</text></text>
++			<text style="text_m"><placement x="%col1_x_header%" y="%row4_header_y%"/><text>Universal recovery platform  |  %tw_version%</text></text>
++			<text style="text_m_accent"><placement x="%indent%" y="%row1a_y%"/><text>Offline-first  |  Verified-device operations</text></text>
 +			<glass radius="28" blur="16" tint="#191E2BB8" border="#5C7DFF70" highlight="#FFFFFF38" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
 +				<placement x="%indent%" y="%row2a_y%" w="468" h="144"/>
 +			</glass>
@@ -139,64 +130,27 @@ diff --git a/gui/theme/common/portrait.xml b/gui/theme/common/portrait.xml
 +			<glass radius="28" blur="16" tint="#191E2BB8" border="#5C7DFF70" highlight="#FFFFFF38" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
 +				<placement x="%center_x%" y="%row19_y%" w="468" h="144"/>
 +			</glass>
-+			<button style="adamz_main_button">
-+				<placement x="%indent%" y="%row2a_y%" w="468" h="144"/>
-+				<text>Install</text>
-+				<actions><action function="queueclear"/><action function="set">tw_selectimage=0</action><action function="page">install</action></actions>
-+			</button>
-+			<button style="adamz_main_button">
-+				<placement x="%center_x%" y="%row2a_y%" w="468" h="144"/>
-+				<text>Backup</text><action function="page">backup</action>
-+			</button>
-+			<button style="adamz_main_button">
-+				<placement x="%indent%" y="%row8_y%" w="468" h="144"/>
-+				<text>Restore</text><action function="page">restore</action>
-+			</button>
-+			<button style="adamz_main_button">
-+				<placement x="%center_x%" y="%row8_y%" w="468" h="144"/>
-+				<text>Wipe</text><action function="page">wipe</action>
-+			</button>
-+			<button style="adamz_main_button">
-+				<placement x="%indent%" y="%row13a_y%" w="468" h="144"/>
-+				<text>Mount</text><action function="page">mount</action>
-+			</button>
-+			<button style="adamz_main_button">
-+				<placement x="%center_x%" y="%row13a_y%" w="468" h="144"/>
-+				<text>File Manager</text><action function="page">filemanagerlist</action>
-+			</button>
-+			<button style="adamz_main_button">
-+				<placement x="%indent%" y="%row19_y%" w="468" h="144"/>
-+				<text>Advanced Tools</text><action function="page">advanced</action>
-+			</button>
-+			<button style="adamz_main_button">
-+				<placement x="%center_x%" y="%row19_y%" w="468" h="144"/>
-+				<text>Reboot</text><action function="page">reboot</action>
-+			</button>
++			<button style="adamz_main_button"><placement x="%indent%" y="%row2a_y%" w="468" h="144"/><text>Install</text><actions><action function="queueclear"/><action function="set">tw_selectimage=0</action><action function="page">install</action></actions></button>
++			<button style="adamz_main_button"><placement x="%center_x%" y="%row2a_y%" w="468" h="144"/><text>Backup</text><action function="page">backup</action></button>
++			<button style="adamz_main_button"><placement x="%indent%" y="%row8_y%" w="468" h="144"/><text>Restore</text><action function="page">restore</action></button>
++			<button style="adamz_main_button"><placement x="%center_x%" y="%row8_y%" w="468" h="144"/><text>Wipe</text><action function="page">wipe</action></button>
++			<button style="adamz_main_button"><placement x="%indent%" y="%row13a_y%" w="468" h="144"/><text>Mount</text><action function="page">mount</action></button>
++			<button style="adamz_main_button"><placement x="%center_x%" y="%row13a_y%" w="468" h="144"/><text>File Manager</text><action function="page">filemanagerlist</action></button>
++			<button style="adamz_main_button"><placement x="%indent%" y="%row19_y%" w="468" h="144"/><text>Advanced Tools</text><action function="page">advanced</action></button>
++			<button style="adamz_main_button"><placement x="%center_x%" y="%row19_y%" w="468" h="144"/><text>Reboot</text><action function="page">reboot</action></button>
 +			<glass radius="28" blur="16" tint="#191E2BB8" border="#5C7DFF70" highlight="#FFFFFF38" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
 +				<placement x="%indent%" y="%row21a_y%" w="%content_width%" h="104"/>
 +			</glass>
-+			<button style="adamz_dock_button">
-+				<placement x="%indent%" y="%row21a_y%" w="234" h="104"/>
-+				<text>Home</text><action function="page">main</action>
-+			</button>
-+			<button style="adamz_dock_button">
-+				<placement x="270" y="%row21a_y%" w="234" h="104"/>
-+				<text>Tools</text><action function="page">advanced</action>
-+			</button>
-+			<button style="adamz_dock_button">
-+				<placement x="504" y="%row21a_y%" w="234" h="104"/>
-+				<text>Appearance</text><action function="page">adamz_appearance</action>
-+			</button>
-+			<button style="adamz_dock_button">
-+				<placement x="738" y="%row21a_y%" w="234" h="104"/>
-+				<text>Logs</text><action function="page">copylog</action>
-+			</button>
++			<button style="adamz_dock_button"><placement x="72" y="%row21a_y%" w="216" h="104"/><text>Home</text><action function="page">main</action></button>
++			<button style="adamz_dock_button"><placement x="312" y="%row21a_y%" w="216" h="104"/><text>Tools</text><action function="page">advanced</action></button>
++			<button style="adamz_dock_button"><placement x="552" y="%row21a_y%" w="216" h="104"/><text>Appearance</text><action function="page">adamz_appearance</action></button>
++			<button style="adamz_dock_button"><placement x="792" y="%row21a_y%" w="216" h="104"/><text>Logs</text><action function="page">copylog</action></button>
 +		</page>
 +
 +		<page name="adamz_appearance">
 +			<template name="page"/>
 +			<text style="text_l"><placement x="%col1_x_header%" y="%row3_header_y%"/><text>Appearance</text></text>
-+			<text style="text_m"><placement x="%col1_x_header%" y="%row4_header_y%"/><text>Theme, accent and motion preferences</text></text>
++			<text style="text_m"><placement x="%col1_x_header%" y="%row4_header_y%"/><text>Theme, accent, contrast and motion</text></text>
 +			<glass radius="28" blur="16" tint="#191E2BB8" border="#5C7DFF70" highlight="#FFFFFF38" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
 +				<placement x="%indent%" y="%row2a_y%" w="468" h="144"/>
 +			</glass>
@@ -215,75 +169,61 @@ diff --git a/gui/theme/common/portrait.xml b/gui/theme/common/portrait.xml
 +			<glass radius="28" blur="16" tint="#191E2BB8" border="#5C7DFF70" highlight="#FFFFFF38" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
 +				<placement x="%center_x%" y="%row13a_y%" w="468" h="144"/>
 +			</glass>
-+			<button style="adamz_main_button">
-+				<placement x="%indent%" y="%row2a_y%" w="468" h="144"/><text>Midnight Theme</text>
-+				<actions>
-+					<action function="set">tw_adamz_mode=dark</action>
-+					<action function="set">background_color=#0C0F18</action><action function="set">accent_color=#5C7DFF</action>
-+					<action function="set">accent_color_semitransparent=#5C7DFF40</action><action function="set">text_color=#F4F6FC</action>
-+					<action function="set">text_button_color=#F4F6FC</action><action function="set">text_success_color=#45C99A</action>
-+					<action function="set">text_fail_color=#FF667A</action><action function="set">highlight_color=#FFFFFF18</action>
-+					<action function="set">caps_highlight_color=#FFFFFF12</action><action function="set">warning=#FFC45C</action>
-+					<action function="set">error=#FF667A</action><action function="set">highlight=#5C7DFF</action>
-+					<action function="set">fileselector_linecolor=#3A455C</action><action function="set">fileselector_highlight_color=#222A3B</action>
-+					<action function="reload"/>
-+				</actions>
-+			</button>
-+			<button style="adamz_main_button">
-+				<placement x="%center_x%" y="%row2a_y%" w="468" h="144"/><text>Daylight Theme</text>
-+				<actions>
-+					<action function="set">tw_adamz_mode=light</action>
-+					<action function="set">background_color=#F4F6FB</action><action function="set">accent_color=#3458D4</action>
-+					<action function="set">accent_color_semitransparent=#3458D440</action><action function="set">text_color=#171D2A</action>
-+					<action function="set">text_button_color=#171D2A</action><action function="set">text_success_color=#087A55</action>
-+					<action function="set">text_fail_color=#B3263A</action><action function="set">highlight_color=#00000018</action>
-+					<action function="set">caps_highlight_color=#00000012</action><action function="set">warning=#855000</action>
-+					<action function="set">error=#B3263A</action><action function="set">highlight=#3458D4</action>
-+					<action function="set">fileselector_linecolor=#B8C2D5</action><action function="set">fileselector_highlight_color=#E8EDF7</action>
-+					<action function="reload"/>
-+				</actions>
-+			</button>
-+			<button style="adamz_main_button">
-+				<condition var1="tw_adamz_mode" var2="dark"/>
-+				<placement x="%indent%" y="%row8_y%" w="468" h="144"/><text>Teal Accent</text>
-+				<actions><action function="set">accent_color=#35C8D0</action><action function="set">highlight=#35C8D0</action><action function="reload"/></actions>
-+			</button>
-+			<button style="adamz_main_button">
-+				<condition var1="tw_adamz_mode" var2="light"/>
-+				<placement x="%indent%" y="%row8_y%" w="468" h="144"/><text>Teal Accent</text>
-+				<actions><action function="set">accent_color=#087A85</action><action function="set">highlight=#087A85</action><action function="reload"/></actions>
-+			</button>
-+			<button style="adamz_main_button">
-+				<condition var1="tw_adamz_mode" var2="dark"/>
-+				<placement x="%center_x%" y="%row8_y%" w="468" h="144"/><text>Violet Accent</text>
-+				<actions><action function="set">accent_color=#9C7BFF</action><action function="set">highlight=#9C7BFF</action><action function="reload"/></actions>
-+			</button>
-+			<button style="adamz_main_button">
-+				<condition var1="tw_adamz_mode" var2="light"/>
-+				<placement x="%center_x%" y="%row8_y%" w="468" h="144"/><text>Violet Accent</text>
-+				<actions><action function="set">accent_color=#6040B8</action><action function="set">highlight=#6040B8</action><action function="reload"/></actions>
-+			</button>
-+			<button style="adamz_main_button">
-+				<placement x="%indent%" y="%row13a_y%" w="468" h="144"/><text>Enable Reduced Motion</text>
-+				<actions>
-+					<action function="set">tw_adamz_reduce_motion=1</action><action function="reload"/>
-+				</actions>
-+			</button>
-+			<button style="adamz_main_button">
-+				<placement x="%center_x%" y="%row13a_y%" w="468" h="144"/><text>Reset Appearance</text>
-+				<actions>
-+					<action function="set">tw_adamz_mode=dark</action><action function="set">tw_adamz_reduce_motion=0</action>
-+					<action function="set">background_color=#0C0F18</action><action function="set">accent_color=#5C7DFF</action>
-+					<action function="set">accent_color_semitransparent=#5C7DFF40</action><action function="set">text_color=#F4F6FC</action>
-+					<action function="set">text_button_color=#F4F6FC</action><action function="set">text_success_color=#45C99A</action>
-+					<action function="set">text_fail_color=#FF667A</action><action function="set">highlight_color=#FFFFFF18</action>
-+					<action function="set">caps_highlight_color=#FFFFFF12</action><action function="set">warning=#FFC45C</action>
-+					<action function="set">error=#FF667A</action><action function="set">highlight=#5C7DFF</action>
-+					<action function="set">fileselector_linecolor=#3A455C</action><action function="set">fileselector_highlight_color=#222A3B</action>
-+					<action function="reload"/>
-+				</actions>
-+			</button>
-+			<action><touch key="back"/><action function="page">main</action></action>
++			<glass radius="28" blur="16" tint="#191E2BB8" border="#5C7DFF70" highlight="#FFFFFF38" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
++				<placement x="%indent%" y="%row19_y%" w="468" h="144"/>
++			</glass>
++			<glass radius="28" blur="16" tint="#191E2BB8" border="#5C7DFF70" highlight="#FFFFFF38" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
++				<placement x="%center_x%" y="%row19_y%" w="468" h="144"/>
++			</glass>
++			<button style="adamz_main_button"><placement x="%indent%" y="%row2a_y%" w="468" h="144"/><text>Midnight Theme</text><actions>
++				<action function="set">tw_adamz_mode=dark</action><action function="set">tw_adamz_high_contrast=0</action>
++				<action function="set">background_color=#0C0F18</action><action function="set">accent_color=#5C7DFF</action><action function="set">accent_color_semitransparent=#5C7DFF40</action>
++				<action function="set">text_color=#F4F6FC</action><action function="set">text_button_color=#F4F6FC</action><action function="set">text_success_color=#45C99A</action><action function="set">text_fail_color=#FF667A</action>
++				<action function="set">highlight_color=#FFFFFF18</action><action function="set">caps_highlight_color=#FFFFFF12</action><action function="set">warning=#FFC45C</action><action function="set">error=#FF667A</action><action function="set">highlight=#5C7DFF</action>
++				<action function="set">fileselector_linecolor=#3A455C</action><action function="set">fileselector_highlight_color=#222A3B</action><action function="reload"/>
++			</actions></button>
++			<button style="adamz_main_button"><placement x="%center_x%" y="%row2a_y%" w="468" h="144"/><text>Daylight Theme</text><actions>
++				<action function="set">tw_adamz_mode=light</action><action function="set">tw_adamz_high_contrast=0</action>
++				<action function="set">background_color=#F4F6FB</action><action function="set">accent_color=#3458D4</action><action function="set">accent_color_semitransparent=#3458D440</action>
++				<action function="set">text_color=#171D2A</action><action function="set">text_button_color=#171D2A</action><action function="set">text_success_color=#087A55</action><action function="set">text_fail_color=#B3263A</action>
++				<action function="set">highlight_color=#00000018</action><action function="set">caps_highlight_color=#00000012</action><action function="set">warning=#855000</action><action function="set">error=#B3263A</action><action function="set">highlight=#3458D4</action>
++				<action function="set">fileselector_linecolor=#B8C2D5</action><action function="set">fileselector_highlight_color=#E8EDF7</action><action function="reload"/>
++			</actions></button>
++			<button style="adamz_main_button"><condition var1="tw_adamz_mode" var2="dark"/><placement x="%indent%" y="%row8_y%" w="468" h="144"/><text>Teal Accent</text><actions>
++				<action function="set">accent_color=#35C8D0</action><action function="set">accent_color_semitransparent=#35C8D040</action><action function="set">highlight=#35C8D0</action><action function="reload"/>
++			</actions></button>
++			<button style="adamz_main_button"><condition var1="tw_adamz_mode" var2="light"/><placement x="%indent%" y="%row8_y%" w="468" h="144"/><text>Teal Accent</text><actions>
++				<action function="set">accent_color=#087A85</action><action function="set">accent_color_semitransparent=#087A8540</action><action function="set">highlight=#087A85</action><action function="reload"/>
++			</actions></button>
++			<button style="adamz_main_button"><condition var1="tw_adamz_mode" var2="dark"/><placement x="%center_x%" y="%row8_y%" w="468" h="144"/><text>Violet Accent</text><actions>
++				<action function="set">accent_color=#9C7BFF</action><action function="set">accent_color_semitransparent=#9C7BFF40</action><action function="set">highlight=#9C7BFF</action><action function="reload"/>
++			</actions></button>
++			<button style="adamz_main_button"><condition var1="tw_adamz_mode" var2="light"/><placement x="%center_x%" y="%row8_y%" w="468" h="144"/><text>Violet Accent</text><actions>
++				<action function="set">accent_color=#6040B8</action><action function="set">accent_color_semitransparent=#6040B840</action><action function="set">highlight=#6040B8</action><action function="reload"/>
++			</actions></button>
++			<button style="adamz_main_button"><condition var1="tw_adamz_reduce_motion" var2="0"/><placement x="%indent%" y="%row13a_y%" w="468" h="144"/><text>Enable Reduced Motion</text><actions>
++				<action function="set">tw_adamz_reduce_motion=1</action><action function="reload"/>
++			</actions></button>
++			<button style="adamz_main_button"><condition var1="tw_adamz_reduce_motion" var2="1"/><placement x="%center_x%" y="%row13a_y%" w="468" h="144"/><text>Disable Reduced Motion</text><actions>
++				<action function="set">tw_adamz_reduce_motion=0</action><action function="reload"/>
++			</actions></button>
++			<button style="adamz_main_button"><condition var1="tw_adamz_mode" var2="dark"/><placement x="%indent%" y="%row19_y%" w="468" h="144"/><text>High Contrast</text><actions>
++				<action function="set">tw_adamz_high_contrast=1</action><action function="set">text_color=#FFFFFF</action><action function="set">text_button_color=#FFFFFF</action>
++				<action function="set">accent_color=#A6BCFF</action><action function="set">accent_color_semitransparent=#A6BCFF50</action><action function="set">highlight=#A6BCFF</action>
++				<action function="set">highlight_color=#FFFFFF30</action><action function="set">caps_highlight_color=#FFFFFF20</action><action function="set">text_success_color=#7AFFD4</action><action function="set">text_fail_color=#FF9AA8</action><action function="set">warning=#FFE09B</action><action function="set">error=#FF9AA8</action><action function="reload"/>
++			</actions></button>
++			<button style="adamz_main_button"><condition var1="tw_adamz_mode" var2="light"/><placement x="%indent%" y="%row19_y%" w="468" h="144"/><text>High Contrast</text><actions>
++				<action function="set">tw_adamz_high_contrast=1</action><action function="set">text_color=#000000</action><action function="set">text_button_color=#000000</action>
++				<action function="set">accent_color=#163AA5</action><action function="set">accent_color_semitransparent=#163AA550</action><action function="set">highlight=#163AA5</action>
++				<action function="set">highlight_color=#00000030</action><action function="set">caps_highlight_color=#00000020</action><action function="set">text_success_color=#005C3D</action><action function="set">text_fail_color=#8B1025</action><action function="set">warning=#694000</action><action function="set">error=#8B1025</action><action function="reload"/>
++			</actions></button>
++			<button style="adamz_main_button"><placement x="%center_x%" y="%row19_y%" w="468" h="144"/><text>Reset Appearance</text><actions>
++				<action function="set">tw_adamz_mode=dark</action><action function="set">tw_adamz_reduce_motion=0</action><action function="set">tw_adamz_high_contrast=0</action>
++				<action function="set">background_color=#0C0F18</action><action function="set">accent_color=#5C7DFF</action><action function="set">accent_color_semitransparent=#5C7DFF40</action>
++				<action function="set">text_color=#F4F6FC</action><action function="set">text_button_color=#F4F6FC</action><action function="set">text_success_color=#45C99A</action><action function="set">text_fail_color=#FF667A</action>
++				<action function="set">highlight_color=#FFFFFF18</action><action function="set">caps_highlight_color=#FFFFFF12</action><action function="set">warning=#FFC45C</action><action function="set">error=#FF667A</action><action function="set">highlight=#5C7DFF</action>
++				<action function="set">fileselector_linecolor=#3A455C</action><action function="set">fileselector_highlight_color=#222A3B</action><action function="reload"/>
++			</actions></button>
 +		</page>
  
  		<page name="install">
@@ -291,7 +231,7 @@ diff --git a/gui/theme/common/portrait.xml b/gui/theme/common/portrait.xml
 diff --git a/gui/theme/portrait_hdpi/ui.xml b/gui/theme/portrait_hdpi/ui.xml
 --- a/gui/theme/portrait_hdpi/ui.xml
 +++ b/gui/theme/portrait_hdpi/ui.xml
-@@ -177,59 +177,61 @@
+@@ -177,59 +177,62 @@
  		<variable name="navbar_btn_y" value="1856"/>
  		<variable name="keyboard_y" value="1149"/>
  		<variable name="keyboard_terminal_y" value="1053"/>
@@ -403,6 +343,7 @@ diff --git a/gui/theme/portrait_hdpi/ui.xml b/gui/theme/portrait_hdpi/ui.xml
 +		<variable name="tw_battery_pos_x" value="{battery_pos}"/>
 +			<variable name="tw_adamz_mode" value="dark" persist="1"/>
 +		<variable name="tw_adamz_reduce_motion" value="0" persist="1"/>
++		<variable name="tw_adamz_high_contrast" value="0" persist="1"/>
  	</variables>
  
  	<mousecursor>
