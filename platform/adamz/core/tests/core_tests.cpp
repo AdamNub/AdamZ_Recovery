@@ -48,6 +48,39 @@ int main() {
     assert(!missing.ok());
     assert(missing.error().code == ErrorCode::kTargetNotFound);
 
-    std::cout << "Adamz Core foundation tests passed.\n";
+    adamz::security::PolicyEngine policy;
+    adamz::security::PolicyRequest policy_request{};
+    policy_request.caller_id = "ui.wipe";
+    policy_request.capability = "partition.wipe";
+    policy_request.operation_type = "wipe";
+    policy_request.target = "logical:cache";
+    policy_request.device_identity_verified = true;
+    policy_request.preflight_passed = true;
+    policy_request.risk = adamz::security::RiskLevel::kCritical;
+    assert(policy.Evaluate(policy_request).decision ==
+           adamz::security::Decision::kRequireApproval);
+
+    adamz::security::AuthorizationRegistry approvals;
+    adamz::security::ApprovalScope scope{
+        "ui.wipe", "wipe", "logical:cache", "sha256:params-a", 5000};
+    assert(!approvals.RegisterApproval("grant-1", scope, false).ok());
+    assert(approvals.RegisterApproval("grant-1", scope, true).ok());
+
+    auto wrong_scope = scope;
+    wrong_scope.target = "logical:system";
+    auto mismatch = approvals.ConsumeApproval("grant-1", wrong_scope, 1000);
+    assert(!mismatch.ok());
+    assert(mismatch.error().code == ErrorCode::kPolicyDenied);
+
+    assert(approvals.ConsumeApproval("grant-1", scope, 1000).ok());
+    auto replay = approvals.ConsumeApproval("grant-1", scope, 1001);
+    assert(!replay.ok());
+
+    assert(approvals.RegisterApproval("grant-expired", scope, true).ok());
+    auto expired = approvals.ConsumeApproval("grant-expired", scope, 5000);
+    assert(!expired.ok());
+    assert(expired.error().code == ErrorCode::kAuthorizationExpired);
+
+    std::cout << "Adamz Core and authorization tests passed.\\n";
     return 0;
 }
