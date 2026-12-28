@@ -1,0 +1,189 @@
+#include <cassert>
+#include <iostream>
+
+#include "adamz/core/capability_registry.h"
+#include "adamz/core/operation_state_machine.h"
+#include "adamz/core/operation_coordinator.h"
+#include "adamz/core/operation_monitor.h"
+#include "adamz/recovery/bridge.h"
+#include "adamz/security/policy.h"
+#include "adamz/security/authorization.h"
+#include "adamz/storage/storage.h"
+#include "adamz/backup/backup.h"
+#include "adamz/update/update.h"
+#include "adamz/network/provider.h"
+#include "adamz/plugins/plugin_manifest.h"
+#include "adamz/remote/session.h"
+#include "adamz/device/profile.h"
+
+using adamz::core::Capability;
+using adamz::core::CapabilityRegistry;
+using adamz::core::CapabilityStatus;
+using adamz::core::ErrorCode;
+using adamz::core::OperationState;
+using adamz::core::OperationStateMachine;
+
+class MockRecoveryBridge final : public adamz::recovery::IRecoveryBridge {
+public:
+    adamz::core::Result<adamz::recovery::DeviceIdentity> QueryIdentity() override {
+        return adamz::core::Result<adamz::recovery::DeviceIdentity>::Success(
+            {"Test", "Fixture", "mock-device", "fixture-hw-01", true});
+    }
+    adamz::core::Result<std::vector<adamz::recovery::PartitionInfo>> QueryPartitions() override {
+        return adamz::core::Result<std::vector<adamz::recovery::PartitionInfo>>::Success({});
+    }
+    adamz::core::Result<adamz::recovery::PreflightEvidence> Preflight(
+        const std::string&, const std::string& target) override {
+        return adamz::core::Result<adamz::recovery::PreflightEvidence>::Success(
+            {true, "identity-evidence", "target:" + target, "capability-evidence", {}, {}});
+    }
+    adamz::core::Result<adamz::recovery::BridgeResult> SubmitApprovedOperation(
+        const std::string&, const std::string&, const std::string&,
+        const std::string&) override {
+        return adamz::core::Result<adamz::recovery::BridgeResult>::Success(
+            {true, submitted_id, "mock-diagnostic"});
+    }
+    adamz::core::Result<adamz::recovery::OperationProgress> QueryProgress(
+        const adamz::core::OperationId& id) override {
+        return adamz::core::Result<adamz::recovery::OperationProgress>::Success(
+            {id, progress_completed, 1, "mock-phase", progress_outcome, "mock detail"});
+    }
+    adamz::core::Result<bool> RequestCancellation(
+        const adamz::core::OperationId&) override {
+        cancellation_requested = true;
+        return adamz::core::Result<bool>::Success(true);
+    }
+    adamz::core::Result<bool> VerifyOperation(
+        const adamz::core::OperationId&) override {
+        return adamz::core::Result<bool>::Success(verification_passes);
+    }
+    std::string submitted_id{"op-coordinator"};
+    std::uint64_t progress_completed{0};
+    adamz::recovery::OperationOutcome progress_outcome{
+        adamz::recovery::OperationOutcome::kInProgress};
+    bool verification_passes{true};
+    bool cancellation_requested{false};
+};
+
+int main() {
+    CapabilityRegistry capabilities;
+    assert(capabilities.Register(Capability{
+        "partition.metadata.read", CapabilityStatus::kSupportedTested,
+        "mock-device", "test-fixture-001", "", 1}).ok());
+    assert(capabilities.IsUsable("partition.metadata.read"));
+    assert(!capabilities.IsUsable("partition.write"));
+    auto unknown = capabilities.Query("partition.write");
+    assert(!unknown.ok());
+    assert(unknown.error().code == ErrorCode::kUnknownCapability);
+
+    OperationStateMachine operations;
+    assert(operations.Create("op-1", "ui.install", "package:test.zip").ok());
+    assert(operations.Transition("op-1", OperationState::kPreflight).ok());
+    assert(operations.Transition("op-1", OperationState::kAwaitingApproval).ok());
+    assert(operations.Transition("op-1", OperationState::kRunning).ok());
+    assert(operations.Transition("op-1", OperationState::kVerifying).ok());
+    assert(operations.Transition("op-1", OperationState::kSucceeded).ok());
+
+    auto terminal = operations.Transition("op-1", OperationState::kRunning);
+    assert(!terminal.ok());
+    assert(terminal.error().code == ErrorCode::kInvalidStateTransition);
+
+    auto missing = operations.Get("missing");
+    assert(!missing.ok());
+    assert(missing.error().code == ErrorCode::kTargetNotFound);
+
+    adamz::security::PolicyEngine policy;
+    adamz::security::PolicyRequest policy_request{};
+    policy_request.caller_id = "ui.wipe";
+    policy_request.capability = "partition.wipe";
+    policy_request.operation_type = "wipe";
+    policy_request.target = "logical:cache";
+    policy_request.device_identity_verified = true;
+    policy_request.preflight_passed = true;
+    policy_request.risk = adamz::security::RiskLevel::kCritical;
+    assert(policy.Evaluate(policy_request).decision ==
+           adamz::security::Decision::kRequireApproval);
+
+    adamz::security::AuthorizationRegistry approvals;
+    adamz::security::ApprovalScope scope{
+        "ui.wipe", "wipe", "logical:cache", "sha256:params-a", 5000};
+    assert(!approvals.RegisterApproval("grant-1", scope, false).ok());
+    assert(approvals.RegisterApproval("grant-1", scope, true).ok());
+
+    auto wrong_scope = scope;
+    wrong_scope.target = "logical:system";
+    auto mismatch = approvals.ConsumeApproval("grant-1", wrong_scope, 1000);
+    assert(!mismatch.ok());
+    assert(mismatch.error().code == ErrorCode::kPolicyDenied);
+
+    assert(approvals.ConsumeApproval("grant-1", scope, 1000).ok());
+    auto replay = approvals.ConsumeApproval("grant-1", scope, 1001);
+    assert(!replay.ok());
+
+    assert(approvals.RegisterApproval("grant-expired", scope, true).ok());
+    auto expired = approvals.ConsumeApproval("grant-expired", scope, 5000);
+    assert(!expired.ok());
+    assert(expired.error().code == ErrorCode::kAuthorizationExpired);
+
+    // Host-only coordinator integration test. The mock bridge performs no I/O.
+    CapabilityRegistry coordinator_capabilities;
+    assert(coordinator_capabilities.Register(Capability{
+        "partition.metadata.read", CapabilityStatus::kSupportedTested,
+        "mock-bridge", "fixture-capability", "", 1}).ok());
+    OperationStateMachine coordinator_states;
+    adamz::security::PolicyEngine coordinator_policy;
+    adamz::security::AuthorizationRegistry coordinator_approvals;
+    MockRecoveryBridge mock_bridge;
+    adamz::core::OperationCoordinator coordinator(
+        coordinator_capabilities, coordinator_states, coordinator_policy,
+        coordinator_approvals, mock_bridge);
+
+    adamz::core::OperationRequest coordinator_request{};
+    coordinator_request.operation_id = "op-coordinator";
+    coordinator_request.caller_id = "ui.inspect";
+    coordinator_request.required_capability = "partition.metadata.read";
+    coordinator_request.operation_type = "inspect";
+    coordinator_request.logical_target = "logical:cache";
+    coordinator_request.parameters_fingerprint = "sha256:inspect-params";
+    coordinator_request.risk = adamz::security::RiskLevel::kReadOnly;
+    auto coordinated = coordinator.Submit(coordinator_request);
+    assert(coordinated.ok());
+    assert(coordinated.value().snapshot.state == OperationState::kRunning);
+    assert(coordinated.value().bridge_result.accepted);
+
+    adamz::core::OperationMonitor monitor(coordinator_states, mock_bridge);
+    auto in_progress = monitor.Poll("op-coordinator");
+    assert(in_progress.ok());
+    assert(!in_progress.value().terminal);
+    assert(in_progress.value().percent == 0);
+
+    mock_bridge.progress_completed = 1;
+    mock_bridge.progress_outcome = adamz::recovery::OperationOutcome::kSucceeded;
+    auto completed = monitor.Poll("op-coordinator");
+    assert(completed.ok());
+    assert(completed.value().terminal);
+    assert(completed.value().percent == 100);
+    assert(completed.value().operation.state == OperationState::kSucceeded);
+
+    // Cancellation is acknowledged as a request, not treated as completion.
+    mock_bridge.submitted_id = "op-cancel";
+    coordinator_request.operation_id = "op-cancel";
+    auto cancel_submission = coordinator.Submit(coordinator_request);
+    assert(cancel_submission.ok());
+    mock_bridge.progress_completed = 0;
+    mock_bridge.progress_outcome = adamz::recovery::OperationOutcome::kInProgress;
+    auto cancel_requested = monitor.RequestCancellation("op-cancel");
+    assert(cancel_requested.ok() && cancel_requested.value());
+    assert(mock_bridge.cancellation_requested);
+    assert(coordinator_states.Get("op-cancel").value().state ==
+           OperationState::kRunning);
+
+    mock_bridge.progress_outcome = adamz::recovery::OperationOutcome::kCancelled;
+    auto cancelled = monitor.Poll("op-cancel");
+    assert(cancelled.ok());
+    assert(cancelled.value().terminal);
+    assert(cancelled.value().operation.state == OperationState::kCancelled);
+
+    std::cout << "Adamz Core, authorization, coordinator and monitor tests passed.\\n";
+    return 0;
+}

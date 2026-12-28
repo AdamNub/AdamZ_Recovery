@@ -1,0 +1,209 @@
+cmake_minimum_required(VERSION 3.16)
+project(adamz_core VERSION 0.1.0 LANGUAGES CXX)
+
+option(ADAMZ_BUILD_TESTS "Build Adamz Core unit tests" ON)
+option(ADAMZ_BUILD_FUZZERS "Build Clang libFuzzer targets" OFF)
+
+add_library(adamz_core
+    src/capability_registry.cpp
+    ../security/src/authorization.cpp
+    src/operation_state_machine.cpp
+    src/operation_coordinator.cpp
+    src/operation_monitor.cpp
+    src/operation_journal.cpp
+    ../storage/src/provider_registry.cpp
+    ../storage/src/file_engine.cpp
+    ../storage/src/mount_monitor.cpp
+    ../storage/src/filesystem_provider.cpp
+    ../device-framework/src/partition_catalog.cpp
+    ../device-framework/src/partition_discovery.cpp
+    ../device-framework/src/verified_device_discovery.cpp
+    ../device-framework/src/compatibility_assessment.cpp
+    ../device-framework/src/linux_partition_provider.cpp
+    ../device-framework/src/linux_sysfs_reader.cpp
+    ../device-framework/src/device_tree_identity.cpp
+    ../device-framework/src/device_identity_verifier.cpp
+    ../device-framework/src/android_property_boot_identity.cpp
+    ../device-framework/src/signed_profile_bundle.cpp
+    ../device-framework/src/signed_profile_payload_decoder.cpp
+    ../device-framework/src/profile_trust_store.cpp
+    ../device-framework/src/android_monotonic_anchor.cpp
+    ../device-framework/src/android_counter_qualification.cpp
+    ../device-framework/src/android_counter_provisioning.cpp
+    ../device-framework/src/posix_profile_trust_store_persistence.cpp
+    ../device-framework/src/partition_mapping.cpp
+    ../device-framework/src/partition_safety_guard.cpp
+    ../device-framework/src/slot_topology.cpp
+    ../device-framework/src/boot_control_metadata.cpp
+    ../device-framework/src/profiled_boot_control_source.cpp
+    ../device-framework/src/linux_read_only_partition_reader.cpp
+    ../device-framework/src/current_catalog_block_device_resolver.cpp
+    ../device-framework/src/linux_block_mapping_probe.cpp
+    ../device-framework/src/logical_metadata.cpp
+    ../device-framework/src/logical_metadata_decoder.cpp
+)
+target_include_directories(adamz_core PUBLIC
+    include
+    ../recovery-bridge/include
+    ../security/include
+    ../storage/include
+    ../backup/include
+    ../update/include
+    ../network/include
+    ../plugin-runtime/include
+    ../remote/include
+    ../device-framework/include
+)
+target_compile_features(adamz_core PUBLIC cxx_std_17)
+set_target_properties(adamz_core PROPERTIES CXX_EXTENSIONS OFF)
+
+if(ADAMZ_BUILD_TESTS)
+    enable_testing()
+    add_executable(adamz_core_tests tests/core_tests.cpp)
+    target_link_libraries(adamz_core_tests PRIVATE adamz_core)
+    add_test(NAME adamz_core_tests COMMAND adamz_core_tests)
+
+    add_executable(adamz_operation_journal_tests tests/operation_journal_tests.cpp)
+    target_link_libraries(adamz_operation_journal_tests PRIVATE adamz_core)
+    add_test(NAME adamz_operation_journal_tests COMMAND adamz_operation_journal_tests)
+
+    add_executable(adamz_storage_file_engine_tests ../storage/tests/file_engine_tests.cpp)
+    target_link_libraries(adamz_storage_file_engine_tests PRIVATE adamz_core)
+    add_test(NAME adamz_storage_file_engine_tests COMMAND adamz_storage_file_engine_tests)
+
+    add_executable(adamz_storage_mount_monitor_tests ../storage/tests/mount_monitor_tests.cpp)
+    target_link_libraries(adamz_storage_mount_monitor_tests PRIVATE adamz_core)
+    add_test(NAME adamz_storage_mount_monitor_tests COMMAND adamz_storage_mount_monitor_tests)
+
+    add_executable(adamz_filesystem_provider_tests ../storage/tests/filesystem_provider_tests.cpp)
+    target_link_libraries(adamz_filesystem_provider_tests PRIVATE adamz_core)
+    add_test(NAME adamz_filesystem_provider_tests COMMAND adamz_filesystem_provider_tests)
+
+    add_executable(adamz_partition_catalog_tests ../device-framework/tests/partition_catalog_tests.cpp)
+    target_link_libraries(adamz_partition_catalog_tests PRIVATE adamz_core)
+    add_test(NAME adamz_partition_catalog_tests COMMAND adamz_partition_catalog_tests)
+
+    add_executable(adamz_partition_discovery_tests ../device-framework/tests/partition_discovery_tests.cpp)
+    target_link_libraries(adamz_partition_discovery_tests PRIVATE adamz_core)
+    add_test(NAME adamz_partition_discovery_tests COMMAND adamz_partition_discovery_tests)
+
+    add_executable(adamz_verified_device_discovery_tests ../device-framework/tests/verified_device_discovery_tests.cpp)
+    target_link_libraries(adamz_verified_device_discovery_tests PRIVATE adamz_core)
+    add_test(NAME adamz_verified_device_discovery_tests COMMAND adamz_verified_device_discovery_tests)
+
+    add_executable(adamz_compatibility_assessment_tests ../device-framework/tests/compatibility_assessment_tests.cpp)
+    target_link_libraries(adamz_compatibility_assessment_tests PRIVATE adamz_core)
+    add_test(NAME adamz_compatibility_assessment_tests COMMAND adamz_compatibility_assessment_tests)
+
+    add_executable(adamz_linux_partition_provider_tests ../device-framework/tests/linux_partition_provider_tests.cpp)
+    target_link_libraries(adamz_linux_partition_provider_tests PRIVATE adamz_core)
+    add_test(NAME adamz_linux_partition_provider_tests COMMAND adamz_linux_partition_provider_tests)
+
+    add_executable(adamz_linux_sysfs_reader_tests ../device-framework/tests/linux_sysfs_reader_tests.cpp)
+    target_link_libraries(adamz_linux_sysfs_reader_tests PRIVATE adamz_core)
+    add_test(NAME adamz_linux_sysfs_reader_tests COMMAND adamz_linux_sysfs_reader_tests)
+
+    add_executable(adamz_device_tree_identity_tests ../device-framework/tests/device_tree_identity_tests.cpp)
+    target_link_libraries(adamz_device_tree_identity_tests PRIVATE adamz_core)
+    add_test(NAME adamz_device_tree_identity_tests COMMAND adamz_device_tree_identity_tests)
+
+    add_executable(adamz_device_identity_verifier_tests ../device-framework/tests/device_identity_verifier_tests.cpp)
+    target_link_libraries(adamz_device_identity_verifier_tests PRIVATE adamz_core)
+    add_test(NAME adamz_device_identity_verifier_tests COMMAND adamz_device_identity_verifier_tests)
+
+    add_executable(adamz_android_property_boot_identity_tests ../device-framework/tests/android_property_boot_identity_tests.cpp)
+    target_link_libraries(adamz_android_property_boot_identity_tests PRIVATE adamz_core)
+    add_test(NAME adamz_android_property_boot_identity_tests COMMAND adamz_android_property_boot_identity_tests)
+
+    add_executable(adamz_signed_profile_bundle_tests ../device-framework/tests/signed_profile_bundle_tests.cpp)
+    target_link_libraries(adamz_signed_profile_bundle_tests PRIVATE adamz_core)
+    add_test(NAME adamz_signed_profile_bundle_tests COMMAND adamz_signed_profile_bundle_tests)
+
+    add_executable(adamz_signed_profile_payload_decoder_tests ../device-framework/tests/signed_profile_payload_decoder_tests.cpp)
+    target_link_libraries(adamz_signed_profile_payload_decoder_tests PRIVATE adamz_core)
+    add_test(NAME adamz_signed_profile_payload_decoder_tests COMMAND adamz_signed_profile_payload_decoder_tests)
+
+    add_executable(adamz_posix_profile_trust_store_persistence_tests ../device-framework/tests/posix_profile_trust_store_persistence_tests.cpp)
+    target_link_libraries(adamz_posix_profile_trust_store_persistence_tests PRIVATE adamz_core)
+    add_test(NAME adamz_posix_profile_trust_store_persistence_tests COMMAND adamz_posix_profile_trust_store_persistence_tests)
+
+    add_executable(adamz_profile_trust_store_tests ../device-framework/tests/profile_trust_store_tests.cpp)
+    target_link_libraries(adamz_profile_trust_store_tests PRIVATE adamz_core)
+    add_test(NAME adamz_profile_trust_store_tests COMMAND adamz_profile_trust_store_tests)
+
+    add_executable(adamz_android_monotonic_anchor_tests ../device-framework/tests/android_monotonic_anchor_tests.cpp)
+    target_link_libraries(adamz_android_monotonic_anchor_tests PRIVATE adamz_core)
+    add_test(NAME adamz_android_monotonic_anchor_tests COMMAND adamz_android_monotonic_anchor_tests)
+
+    add_executable(adamz_android_counter_qualification_tests ../device-framework/tests/android_counter_qualification_tests.cpp)
+    target_link_libraries(adamz_android_counter_qualification_tests PRIVATE adamz_core)
+    add_test(NAME adamz_android_counter_qualification_tests COMMAND adamz_android_counter_qualification_tests)
+
+    add_executable(adamz_android_counter_provisioning_tests ../device-framework/tests/android_counter_provisioning_tests.cpp)
+    target_link_libraries(adamz_android_counter_provisioning_tests PRIVATE adamz_core)
+    add_test(NAME adamz_android_counter_provisioning_tests COMMAND adamz_android_counter_provisioning_tests)
+
+    add_executable(adamz_partition_mapping_tests ../device-framework/tests/partition_mapping_tests.cpp)
+    target_link_libraries(adamz_partition_mapping_tests PRIVATE adamz_core)
+    add_test(NAME adamz_partition_mapping_tests COMMAND adamz_partition_mapping_tests)
+
+    add_executable(adamz_partition_safety_guard_tests ../device-framework/tests/partition_safety_guard_tests.cpp)
+    target_link_libraries(adamz_partition_safety_guard_tests PRIVATE adamz_core)
+    add_test(NAME adamz_partition_safety_guard_tests COMMAND adamz_partition_safety_guard_tests)
+
+    add_executable(adamz_slot_topology_tests ../device-framework/tests/slot_topology_tests.cpp)
+    target_link_libraries(adamz_slot_topology_tests PRIVATE adamz_core)
+    add_test(NAME adamz_slot_topology_tests COMMAND adamz_slot_topology_tests)
+
+    add_executable(adamz_boot_control_metadata_tests ../device-framework/tests/boot_control_metadata_tests.cpp)
+    target_link_libraries(adamz_boot_control_metadata_tests PRIVATE adamz_core)
+    add_test(NAME adamz_boot_control_metadata_tests COMMAND adamz_boot_control_metadata_tests)
+
+    add_executable(adamz_profiled_boot_control_source_tests ../device-framework/tests/profiled_boot_control_source_tests.cpp)
+    target_link_libraries(adamz_profiled_boot_control_source_tests PRIVATE adamz_core)
+    add_test(NAME adamz_profiled_boot_control_source_tests COMMAND adamz_profiled_boot_control_source_tests)
+
+    add_executable(adamz_linux_read_only_partition_reader_tests ../device-framework/tests/linux_read_only_partition_reader_tests.cpp)
+    target_link_libraries(adamz_linux_read_only_partition_reader_tests PRIVATE adamz_core)
+    add_test(NAME adamz_linux_read_only_partition_reader_tests COMMAND adamz_linux_read_only_partition_reader_tests)
+
+    add_executable(adamz_current_catalog_block_device_resolver_tests ../device-framework/tests/current_catalog_block_device_resolver_tests.cpp)
+    target_link_libraries(adamz_current_catalog_block_device_resolver_tests PRIVATE adamz_core)
+    add_test(NAME adamz_current_catalog_block_device_resolver_tests COMMAND adamz_current_catalog_block_device_resolver_tests)
+    add_executable(adamz_linux_block_mapping_probe_tests ../device-framework/tests/linux_block_mapping_probe_tests.cpp)
+    target_link_libraries(adamz_linux_block_mapping_probe_tests PRIVATE adamz_core)
+    add_test(NAME adamz_linux_block_mapping_probe_tests COMMAND adamz_linux_block_mapping_probe_tests)
+
+    add_executable(adamz_logical_metadata_tests ../device-framework/tests/logical_metadata_tests.cpp)
+    target_link_libraries(adamz_logical_metadata_tests PRIVATE adamz_core)
+    add_test(NAME adamz_logical_metadata_tests COMMAND adamz_logical_metadata_tests)
+
+    add_executable(adamz_logical_metadata_decoder_tests ../device-framework/tests/logical_metadata_decoder_tests.cpp)
+    target_link_libraries(adamz_logical_metadata_decoder_tests PRIVATE adamz_core)
+    add_test(NAME adamz_logical_metadata_decoder_tests COMMAND adamz_logical_metadata_decoder_tests)
+
+    add_executable(adamz_storage_registry_tests ../storage/tests/provider_registry_tests.cpp)
+    target_link_libraries(adamz_storage_registry_tests PRIVATE adamz_core)
+    add_test(NAME adamz_storage_registry_tests COMMAND adamz_storage_registry_tests)
+endif()
+
+if(ADAMZ_BUILD_FUZZERS)
+    if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        message(FATAL_ERROR "ADAMZ_BUILD_FUZZERS requires Clang with libFuzzer support")
+    endif()
+    target_compile_options(adamz_core PRIVATE
+        -fsanitize=fuzzer-no-link,address,undefined
+        -fno-omit-frame-pointer
+    )
+    add_executable(adamz_liblp_decoder_fuzzer
+        ../device-framework/fuzz/logical_metadata_decoder_fuzzer.cpp
+    )
+    target_link_libraries(adamz_liblp_decoder_fuzzer PRIVATE adamz_core)
+    target_compile_options(adamz_liblp_decoder_fuzzer PRIVATE
+        -fsanitize=fuzzer,address,undefined
+        -fno-omit-frame-pointer
+    )
+    target_link_options(adamz_liblp_decoder_fuzzer PRIVATE
+        -fsanitize=fuzzer,address,undefined
+    )
+endif()

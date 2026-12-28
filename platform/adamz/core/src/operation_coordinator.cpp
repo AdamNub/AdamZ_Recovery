@@ -1,0 +1,141 @@
+#include "adamz/core/operation_coordinator.h"
+
+namespace adamz::core {
+namespace {
+Error MakeError(ErrorCode code, const std::string& message,
+                bool partial = false) {
+    return Error{code, message, "", false, partial};
+}
+}  // namespace
+
+OperationCoordinator::OperationCoordinator(
+    CapabilityRegistry& capabilities, OperationStateMachine& states,
+    security::PolicyEngine& policy,
+    security::AuthorizationRegistry& authorizations,
+    recovery::IRecoveryBridge& bridge)
+    : capabilities_(capabilities), states_(states), policy_(policy),
+      authorizations_(authorizations), bridge_(bridge) {}
+
+Result<OperationSubmission> OperationCoordinator::Submit(
+    const OperationRequest& request) {
+    if (request.operation_id.empty() || request.caller_id.empty() ||
+        request.required_capability.empty() || request.operation_type.empty() ||
+        request.logical_target.empty() || request.parameters_fingerprint.empty()) {
+        return Result<OperationSubmission>::Failure(
+            MakeError(ErrorCode::kInvalidArgument,
+                      "Operation identity, capability, target and parameter fingerprint are required."));
+    }
+
+    auto created = states_.Create(request.operation_id, request.caller_id,
+                                  request.logical_target);
+    if (!created.ok()) {
+        return Result<OperationSubmission>::Failure(created.error());
+    }
+
+    auto capability = capabilities_.Query(request.required_capability);
+    if (!capability.ok() ||
+        capability.value().status != CapabilityStatus::kSupportedTested) {
+        states_.Transition(request.operation_id, OperationState::kFailed,
+                           "Required capability is not validated as tested.");
+        return Result<OperationSubmission>::Failure(
+            MakeError(capability.ok() ? ErrorCode::kUnsupportedCapability
+                                      : ErrorCode::kUnknownCapability,
+                      "Operation requires a registered, tested capability."));
+    }
+
+    auto identity = bridge_.QueryIdentity();
+    if (!identity.ok() || !identity.value().verified ||
+        identity.value().codename.empty() || identity.value().hardware_id.empty()) {
+        states_.Transition(request.operation_id, OperationState::kFailed,
+                           "Device identity verification failed.");
+        return Result<OperationSubmission>::Failure(
+            MakeError(ErrorCode::kDeviceIdentityMismatch,
+                      "Recovery Bridge did not provide a verified device identity."));
+    }
+
+    auto preflight_state = states_.Transition(request.operation_id,
+                                               OperationState::kPreflight);
+    if (!preflight_state.ok()) {
+        return Result<OperationSubmission>::Failure(preflight_state.error());
+    }
+
+    auto preflight = bridge_.Preflight(request.operation_type,
+                                       request.logical_target);
+    if (!preflight.ok() || !preflight.value().passed ||
+        !preflight.value().blockers.empty() ||
+        preflight.value().device_identity_reference.empty() ||
+        preflight.value().target_reference.empty() ||
+        preflight.value().capability_reference.empty()) {
+        states_.Transition(request.operation_id, OperationState::kFailed,
+                           "Preflight did not provide complete passing evidence.");
+        return Result<OperationSubmission>::Failure(
+            MakeError(ErrorCode::kPreconditionFailed,
+                      "Operation preflight failed or its evidence was incomplete."));
+    }
+
+    security::PolicyRequest policy_request{};
+    policy_request.caller_id = request.caller_id;
+    policy_request.capability = request.required_capability;
+    policy_request.operation_type = request.operation_type;
+    policy_request.target = request.logical_target;
+    policy_request.parameters_fingerprint = request.parameters_fingerprint;
+    policy_request.risk = request.risk;
+    policy_request.device_identity_verified = true;
+    policy_request.preflight_passed = true;
+
+    if (request.risk == security::RiskLevel::kHigh ||
+        request.risk == security::RiskLevel::kCritical) {
+        auto waiting = states_.Transition(request.operation_id,
+                                          OperationState::kAwaitingApproval);
+        if (!waiting.ok()) {
+            return Result<OperationSubmission>::Failure(waiting.error());
+        }
+        security::ApprovalScope scope{
+            request.caller_id, request.operation_type, request.logical_target,
+            request.parameters_fingerprint, 0};
+        auto approved = authorizations_.ConsumeApproval(
+            request.approval_reference, scope, request.now_unix_seconds);
+        if (!approved.ok()) {
+            states_.Transition(request.operation_id, OperationState::kFailed,
+                               "Required approval was absent, expired, or out of scope.");
+            return Result<OperationSubmission>::Failure(approved.error());
+        }
+        policy_request.approval_present = true;
+        policy_request.approval_scope_matches = true;
+    }
+
+    const auto decision = policy_.Evaluate(policy_request);
+    if (decision.decision != security::Decision::kAllow) {
+        states_.Transition(request.operation_id, OperationState::kFailed,
+                           decision.reason);
+        return Result<OperationSubmission>::Failure(
+            MakeError(ErrorCode::kPolicyDenied, decision.reason));
+    }
+
+    auto running = states_.Transition(request.operation_id,
+                                      OperationState::kRunning);
+    if (!running.ok()) {
+        return Result<OperationSubmission>::Failure(running.error());
+    }
+
+    auto submitted = bridge_.SubmitApprovedOperation(
+        request.operation_type, request.logical_target,
+        request.parameters_fingerprint, request.approval_reference);
+    if (!submitted.ok() || !submitted.value().accepted ||
+        submitted.value().operation_id != request.operation_id) {
+        states_.Transition(request.operation_id, OperationState::kFailed,
+                           "Recovery Bridge rejected or mismatched submission.");
+        return Result<OperationSubmission>::Failure(
+            MakeError(ErrorCode::kIoFailure,
+                      "Recovery Bridge did not accept the requested operation."));
+    }
+
+    auto snapshot = states_.Get(request.operation_id);
+    if (!snapshot.ok()) {
+        return Result<OperationSubmission>::Failure(snapshot.error());
+    }
+    return Result<OperationSubmission>::Success(OperationSubmission{
+        snapshot.value(), submitted.value(), preflight.value()});
+}
+
+}  // namespace adamz::core
