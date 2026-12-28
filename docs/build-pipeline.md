@@ -65,4 +65,4 @@ The exact directory names are implementation decisions and must be consistent ac
 
 ## 8. Current implementation status
 
-Implemented: a host CMake build/test target, canonical Android Soong library declaration, source/manifest validation script, and GitHub Actions host-validation workflow. Still pending: a complete release-ready manifest, tested host dependency/toolchain matrix, target lunch/configuration integration, Android recovery packaging rules, successful Android Soong/device build, and a bootable Adamz Recovery image.
+Implemented and CI-verified: a host CMake build/test target (32/32 CTest tests passed), canonical Android Soong library declaration and complete CMake-to-Soong source/test coverage, source/manifest validator with remote commit verification, and GitHub Actions host-validation workflow ([run 52308641232](https://github.com/AdamNub/AdamZ_Recovery/actions/runs/52308641232)). Still pending: a complete release-ready manifest, tested host dependency/toolchain matrix, target lunch/configuration integration, Android recovery packaging rules, successful Android Soong/device build, and a bootable Adamz Recovery image.
