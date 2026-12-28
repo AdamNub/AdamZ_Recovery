@@ -42,6 +42,22 @@ public:
  std::vector<std::uint8_t> signature=std::vector<std::uint8_t>(64,0x42);
  std::vector<std::vector<std::uint8_t>> approved;
 };
+class FakeSequenceAnchor final : public IMonotonicSequenceAnchor {
+public:
+ core::Result<std::uint64_t> Read() override {
+  if(!available)return core::Result<std::uint64_t>::Failure(
+   {core::ErrorCode::kIoFailure,"anchor unavailable","test-anchor",false,false});
+  return core::Result<std::uint64_t>::Success(sequence);
+ }
+ core::Result<bool> Advance(std::uint64_t expected,std::uint64_t next) override {
+  if(!available)return core::Result<bool>::Failure(
+   {core::ErrorCode::kIoFailure,"anchor unavailable","test-anchor",false,false});
+  if(sequence!=expected || next<=expected)return core::Result<bool>::Success(false);
+  sequence=next;return core::Result<bool>::Success(true);
+ }
+ std::uint64_t sequence{1};
+ bool available{true};
+};
 class MemoryPersistence final : public IProfileTrustStorePersistence {
 public:
  core::Result<ProfileTrustStoreState> Load() override {
@@ -74,24 +90,24 @@ SignedProfileTrustStoreUpdate MakeUpdate(FakeCrypto* crypto,std::uint64_t seq,
 } // namespace
 
 int main(){
- FakeCrypto crypto;MemoryPersistence persistence;
+ FakeCrypto crypto;MemoryPersistence persistence;FakeSequenceAnchor anchor;
  SignedProfileTrustStoreUpdate initial{1,
   {{"profile-key-1",std::vector<std::uint8_t>(32,0x11),false}},
   {},crypto.signature};
  crypto.Approve(initial);
  persistence.state={1,initial.keys,{},crypto.signature};
- ProfileTrustStore store(crypto,crypto.root,persistence);
+ ProfileTrustStore store(crypto,crypto.root,persistence,anchor);
  auto loaded=store.Load();assert(loaded.ok()&&loaded.value().sequence==1);
 
  auto update=MakeUpdate(&crypto,2);
- auto applied=store.Apply(update);assert(applied.ok()&&applied.value().sequence==2);
+ auto applied=store.Apply(update);assert(applied.ok()&&applied.value().sequence==2);\n assert(anchor.sequence==2);
  auto replay=store.Apply(update);assert(!replay.ok());
 
  auto bad=MakeUpdate(&crypto,3);bad.root_signature[0]^=1;
  assert(!store.Apply(bad).ok());
 
  auto revoke=MakeUpdate(&crypto,3,true);
- auto revoked=store.Apply(revoke);assert(revoked.ok());
+ auto revoked=store.Apply(revoke);assert(revoked.ok());\n assert(anchor.sequence==3);
  auto resurrect=MakeUpdate(&crypto,4,false,{"profile-key-2"});
  assert(!store.Apply(resurrect).ok());
 
