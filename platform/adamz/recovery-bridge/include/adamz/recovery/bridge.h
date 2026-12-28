@@ -33,11 +33,22 @@ struct PreflightEvidence {
     std::vector<std::string> blockers;
 };
 
+enum class OperationOutcome {
+    kInProgress,
+    kSucceeded,
+    kFailed,
+    kCancelled,
+    kPartial,
+    kRecoveryRequired,
+};
+
 struct OperationProgress {
     core::OperationId operation_id;
     std::uint64_t completed{0};
     std::uint64_t total{0};
     std::string phase;
+    OperationOutcome outcome{OperationOutcome::kInProgress};
+    std::string detail;
 };
 
 struct BridgeResult {
@@ -63,6 +74,14 @@ public:
         const std::string& parameters_fingerprint,
         const std::string& authorization_reference) = 0;
     virtual core::Result<OperationProgress> QueryProgress(
+        const core::OperationId& operation_id) = 0;
+    // Cancellation is a request, not proof that the operation stopped.
+    // The monitor must wait for a terminal QueryProgress outcome.
+    virtual core::Result<bool> RequestCancellation(
+        const core::OperationId& operation_id) = 0;
+    // Called after the bridge reports success; only verified results may
+    // transition the platform operation to kSucceeded.
+    virtual core::Result<bool> VerifyOperation(
         const core::OperationId& operation_id) = 0;
 };
 
