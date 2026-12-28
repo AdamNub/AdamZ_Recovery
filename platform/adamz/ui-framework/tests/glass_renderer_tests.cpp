@@ -27,6 +27,17 @@ public:
 };
 }
 int main() {
+    std::uint32_t pixels[25]{};
+    std::uint32_t blurred[25]{};
+    pixels[12] = 0xFFFFFFFFU;
+    Check(BlurRgba8888(pixels, blurred, 5, 5, 1), "bounded RGBA blur accepts valid input");
+    Check(blurred[12] > 0U && blurred[12] < 0xFFFFFFFFU &&
+          blurred[11] > 0U, "box blur spreads and softens a bright center pixel");
+    Check(!BlurRgba8888(pixels, blurred, 0, 5, 1),
+          "RGBA blur rejects invalid dimensions");
+    Check(!BlurRgba8888(pixels, blurred, 5, 5, 99),
+          "RGBA blur rejects unbounded radius");
+
     GlassComponentRenderer renderer;
     Canvas minui;
     GlassSurfaceStyle style;
