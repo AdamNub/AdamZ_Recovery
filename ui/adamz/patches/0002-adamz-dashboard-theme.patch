@@ -191,22 +191,22 @@ diff --git a/gui/theme/common/portrait.xml b/gui/theme/common/portrait.xml
 +				<placement x="%indent%" y="%row21a_y%" w="%content_width%" h="104"/>
 +			</glass>
 +			<button style="adamz_dock_button">
-+				<placement x="%indent%" y="%row21a_y%" w="216" h="104"/>
++				<placement x="%indent%" y="%row21a_y%" w="234" h="104"/>
 +				<text>Home</text>
 +				<action function="page">main</action>
 +			</button>
 +			<button style="adamz_dock_button">
-+				<placement x="%tab3_col2_x%" y="%row21a_y%" w="216" h="104"/>
++				<placement x="270" y="%row21a_y%" w="234" h="104"/>
 +				<text>Tools</text>
 +				<action function="page">advanced</action>
 +			</button>
 +			<button style="adamz_dock_button">
-+				<placement x="%tab3_col3_x%" y="%row21a_y%" w="216" h="104"/>
++				<placement x="504" y="%row21a_y%" w="234" h="104"/>
 +				<text>Settings</text>
 +				<action function="page">settings</action>
 +			</button>
 +			<button style="adamz_dock_button">
-+				<placement x="%indent_right%" y="%row21a_y%" w="216" h="104"/>
++				<placement x="738" y="%row21a_y%" w="234" h="104"/>
 +				<text>Logs</text>
 +				<action function="page">copylog</action>
 +			</button>
