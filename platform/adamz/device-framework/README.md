@@ -46,5 +46,5 @@ BoringSslSha256Provider implements the decoder's ISha256Provider interface with 
 
 The host CMake test suite continues to use an injected fake digest provider and does not compile the Android/BoringSSL adapter. The Android Soong targets have been added but have not been built or run in this environment. The generated fixture follows the public AOSP binary layout; it is not yet an independently generated AOSP golden image. Build verification, comparison against official liblp-generated fixtures, fuzzing, and crypto review remain required before production use.
 
-AOSP format reference: fs_mgr/liblp/include/liblp/metadata_format.h.
-AOSP reader reference: fs_mgr/liblp/reader.cpp.
+AOSP format reference: https://android.googlesource.com/platform/system/core/+/refs/heads/main/fs_mgr/liblp/include/liblp/metadata_format.h
+AOSP reader reference: https://android.googlesource.com/platform/system/core/+/refs/heads/android14-release/fs_mgr/liblp/reader.cpp
