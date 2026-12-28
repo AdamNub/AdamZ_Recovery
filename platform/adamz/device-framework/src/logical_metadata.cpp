@@ -1,0 +1,140 @@
+#include "adamz/device/logical_metadata.h"
+
+#include <algorithm>
+#include <cctype>
+#include <limits>
+#include <set>
+
+namespace adamz::device {
+namespace {
+core::Error Invalid(const std::string& message) {
+    return core::Error{core::ErrorCode::kInvalidArgument, message, "", false, false};
+}
+core::Error Denied(const std::string& message) {
+    return core::Error{core::ErrorCode::kPreconditionFailed, message, "", false, false};
+}
+bool ValidName(const std::string& value) {
+    if (value.empty() || value.size() > 128 || value == "." || value == "..") return false;
+    for (unsigned char c : value) {
+        if (!(std::isalnum(c) || c == '_' || c == '-' || c == '.')) return false;
+    }
+    return true;
+}
+bool Fits(std::uint64_t start, std::uint64_t count, std::uint64_t limit) {
+    return count != 0 && start <= limit && count <= limit - start;
+}
+}  // namespace
+
+core::Result<VerifiedLogicalMetadata> LogicalMetadataValidator::Validate(
+    const PartitionCatalogSnapshot& catalog,
+    const LogicalMetadataModel& model) const {
+    if (!catalog.identity.verified || catalog.identity.hardware_id.empty() ||
+        catalog.generation == 0 || catalog.partitions.empty()) {
+        return core::Result<VerifiedLogicalMetadata>::Failure(
+            Denied("A verified current partition catalog is required."));
+    }
+    if (model.hardware_id != catalog.identity.hardware_id ||
+        model.catalog_generation != catalog.generation) {
+        return core::Result<VerifiedLogicalMetadata>::Failure(
+            Denied("Logical metadata belongs to another device or stale catalog."));
+    }
+    if (model.source_evidence_reference.empty() ||
+        model.source_evidence_reference.size() > 256) {
+        return core::Result<VerifiedLogicalMetadata>::Failure(
+            Invalid("Logical metadata source evidence is required."));
+    }
+
+    const auto& g = model.geometry;
+    if (g.metadata_max_size == 0 || g.metadata_max_size > 16 * 1024 * 1024 ||
+        (g.slot_count != 2 && g.slot_count != 3) ||
+        (g.logical_block_size != 512 && g.logical_block_size != 4096) ||
+        g.primary_copy_offset == g.backup_copy_offset ||
+        g.primary_copy_offset % g.logical_block_size != 0 ||
+        g.backup_copy_offset % g.logical_block_size != 0 ||
+        !Fits(g.primary_copy_offset, g.metadata_max_size, g.backup_copy_offset) ||
+        g.backup_copy_offset > std::numeric_limits<std::uint64_t>::max() -
+                                    g.metadata_max_size) {
+        return core::Result<VerifiedLogicalMetadata>::Failure(
+            Invalid("Logical metadata geometry or redundant-copy bounds are invalid."));
+    }
+    if (model.metadata_slot >= g.slot_count) {
+        return core::Result<VerifiedLogicalMetadata>::Failure(
+            Invalid("Selected metadata slot is outside the declared slot count."));
+    }
+    if (model.block_devices.empty() || model.block_devices.size() > 32 ||
+        model.groups.empty() || model.groups.size() > 256 ||
+        model.partitions.empty() || model.partitions.size() > 4096) {
+        return core::Result<VerifiedLogicalMetadata>::Failure(
+            Invalid("Logical metadata table counts are outside supported bounds."));
+    }
+
+    std::set<std::string> device_names;
+    for (const auto& device : model.block_devices) {
+        if (!ValidName(device.name) || device.size_bytes == 0 ||
+            device.first_logical_sector > device.size_bytes / g.logical_block_size ||
+            !device_names.insert(device.name).second) {
+            return core::Result<VerifiedLogicalMetadata>::Failure(
+                Invalid("Block-device table contains invalid or duplicate entries."));
+        }
+    }
+
+    std::set<std::string> group_names;
+    for (const auto& group : model.groups) {
+        if (!ValidName(group.name) || group.maximum_size_bytes == 0 ||
+            group.maximum_size_bytes % g.logical_block_size != 0 ||
+            !group_names.insert(group.name).second) {
+            return core::Result<VerifiedLogicalMetadata>::Failure(
+                Invalid("Logical partition group table is invalid."));
+        }
+    }
+
+    std::set<std::string> partition_names;
+    std::set<std::string> catalog_names;
+    for (const auto& p : catalog.partitions) catalog_names.insert(p.logical_name);
+    for (const auto& partition : model.partitions) {
+        if (!ValidName(partition.name) || !ValidName(partition.group_name) ||
+            !group_names.count(partition.group_name) ||
+            !partition_names.insert(partition.name).second ||
+            !catalog_names.count(partition.name) ||
+            partition.extents.empty() || partition.extents.size() > 65536) {
+            return core::Result<VerifiedLogicalMetadata>::Failure(
+                Denied("Logical partition table contains invalid, duplicate, or uncatalogued entries."));
+        }
+        const auto catalog_part = std::find_if(catalog.partitions.begin(), catalog.partitions.end(),
+            [&](const recovery::PartitionInfo& item) { return item.logical_name == partition.name; });
+        if (catalog_part == catalog.partitions.end()) {
+            return core::Result<VerifiedLogicalMetadata>::Failure(
+                Denied("Logical partition is absent from the current catalog."));
+        }
+
+        std::uint64_t logical_end = 0;
+        for (const auto& extent : partition.extents) {
+            const auto device = std::find_if(model.block_devices.begin(), model.block_devices.end(),
+                [&](const LogicalMetadataBlockDevice& item) {
+                    return item.name == extent.block_device_name;
+                });
+            if (device == model.block_devices.end() ||
+                extent.logical_sector != logical_end ||
+                !Fits(extent.physical_sector, extent.sector_count,
+                      device->size_bytes / g.logical_block_size) ||
+                extent.physical_sector < device->first_logical_sector ||
+                extent.sector_count > std::numeric_limits<std::uint64_t>::max() - logical_end) {
+                return core::Result<VerifiedLogicalMetadata>::Failure(
+                    Denied("Extent references an unknown device, overlaps/gaps logical space, or exceeds device bounds."));
+            }
+            logical_end += extent.sector_count;
+        }
+        if (logical_end > std::numeric_limits<std::uint64_t>::max() /
+                              g.logical_block_size ||
+            logical_end * g.logical_block_size != catalog_part->size_bytes) {
+            return core::Result<VerifiedLogicalMetadata>::Failure(
+                Denied("Logical extent size does not match the catalog partition size."));
+        }
+    }
+
+    return core::Result<VerifiedLogicalMetadata>::Success(VerifiedLogicalMetadata{
+        catalog.generation, model.metadata_slot, model.block_devices, model.groups,
+        model.partitions, model.source_evidence_reference});
+}
+
+}  // namespace adamz::device
