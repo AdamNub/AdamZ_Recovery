@@ -114,17 +114,17 @@ int main() {
     assert(multi_verified.ok() && multi_verified.value().metadata.slot_count == 4);
 
     source.evidence.bytes = MakeRecord('b');
-    assert(!discovery.Discover(catalog, topology, source).ok());
+    assert(!discovery.Discover(catalog, topology, {}, source).ok());
     source.evidence.bytes = MakeRecord('c');
-    assert(!discovery.Discover(catalog, topology, source).ok());
+    assert(!discovery.Discover(catalog, topology, {}, source).ok());
     source.evidence.bytes = MakeRecord(); source.evidence.hardware_id = "other";
-    assert(!discovery.Discover(catalog, topology, source).ok());
+    assert(!discovery.Discover(catalog, topology, {}, source).ok());
     source.evidence.hardware_id = "hw-1"; source.evidence.catalog_generation = 4;
-    assert(!discovery.Discover(catalog, topology, source).ok());
+    assert(!discovery.Discover(catalog, topology, {}, source).ok());
     source.evidence.catalog_generation = 5;
     source.evidence.byte_offset = 4 * 1024 * 1024 - 20;
-    assert(!discovery.Discover(catalog, topology, source).ok());
+    assert(!discovery.Discover(catalog, topology, {}, source).ok());
     source.evidence.byte_offset = 2048; source.evidence.source_partition = "not-present";
-    assert(!discovery.Discover(catalog, topology, source).ok());
+    assert(!discovery.Discover(catalog, topology, {}, source).ok());
     return 0;
 }
