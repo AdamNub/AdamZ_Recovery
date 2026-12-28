@@ -52,6 +52,8 @@ VerifiedSlotTopology MakeTopology() {
 
 int main() {
     auto bytes = MakeRecord();
+    assert(bytes[28] == 0xa9 && bytes[29] == 0x52 &&
+           bytes[30] == 0x81 && bytes[31] == 0xb2);
     auto parsed = ParseBootloaderControlV1(bytes);
     assert(parsed.ok() && parsed.value().active_slot == "a");
     assert(parsed.value().slot_count == 2 && parsed.value().slots[0].successful_boot);
