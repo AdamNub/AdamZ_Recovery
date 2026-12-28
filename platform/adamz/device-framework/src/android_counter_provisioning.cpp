@@ -4,7 +4,7 @@ namespace adamz::device {
 namespace {
 
 core::Error Failure(const char* message) {
-    return {core::ErrorCode::kSecurityViolation, message,
+    return {core::ErrorCode::kIntegrityFailure, message,
             "android-counter-provisioning", false, false};
 }
 
