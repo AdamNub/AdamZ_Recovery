@@ -20,7 +20,7 @@ This is a consistency verifier, not a trusted hardware probe. It cannot prove th
 
 ## Partition safety guard 0.1
 
-`PartitionSafetyGuard` is a final metadata-and-approval gate for flash, wipe, format and restore requests. It requires a verified catalog identity to match a freshly queried identity, a mapping tied to the current catalog generation and exact logical target, matching partition capacity, a write-capable partition declaration, a bounded requested byte count, and (for format) a mountable partition declaration. It then consumes a one-time approval scoped to the exact caller, operation, logical target and parameter fingerprint before returning an opaque-target permit.
+`PartitionSafetyGuard` is a final metadata-and-approval gate for flash, wipe, format and restore requests. It requires a verified catalog identity to match a freshly queried identity, a mapping tied to the current catalog generation and exact logical target, matching partition capacity, a write-capable partition declaration, and (for format) a mountable partition declaration. It then consumes a one-time approval scoped to the exact caller, operation, logical target and parameter fingerprint before returning an opaque-target permit.
 
 The guard does not execute operations, open block devices, or make a permit durable. Its returned permit is an in-process decision and must not be cached or reused after device topology changes. The caller must perform a fresh identity/mapping check immediately before dispatch and must pass the operation through the central coordinator. The current authorization registry is an in-memory baseline whose trusted-presence assertion is caller-supplied; it is not production-grade human authentication. This guard is therefore a host-testable safety layer, not a production security boundary on its own.
 
@@ -32,19 +32,34 @@ The result is tied to the catalog generation and retains the probe evidence refe
 
 ## Logical partition metadata validation 0.1
 
-LogicalMetadataValidator validates a decoded model against one verified partition-catalog snapshot. It checks hardware identity and generation binding, bounded geometry and metadata-copy offsets, slot bounds, table counts, unique names, group references, catalog membership, contiguous logical extents, physical device bounds, logical-block alignment, exact catalog size agreement, metadata-reserved region separation, and group capacity.
+`LogicalMetadataValidator` validates a decoded model against one verified partition-catalog snapshot. It checks hardware identity and generation binding, bounded geometry and metadata-copy offsets, slot bounds, table counts, unique names, group references, catalog membership, contiguous logical extents, physical device bounds, logical-block alignment, exact catalog size agreement, metadata-reserved region separation, and group capacity.
 
 The validator consumes decoded fields only. It does not discover devices, open block devices, switch slots, create or merge snapshots, or write metadata. Its result is a consistency check and not proof that the source metadata or hardware probe is authentic.
 
-LogicalMetadataDecoder is the bounded binary reader for Android liblp major version 10, minor versions 0–2. It validates geometry/header/table SHA-256 checksums, descriptor bounds and coverage, version-specific attributes, block-device/group/partition tables, linear and zero extents, slot suffix flags, physical bounds and overlap, and the reserved metadata region. It tries the selected slot's primary metadata copy first and falls back to its backup copy if the primary is invalid. It also falls back to the backup geometry copy when the primary geometry is invalid; two valid but conflicting geometry copies are rejected.
+## liblp binary decoder 0.1
+
+`LogicalMetadataDecoder` is a bounded binary reader for Android liblp major version 10, minor versions 0–2. It validates geometry/header/table SHA-256 checksums, descriptor bounds and coverage, version-specific attributes, block-device/group/partition tables, linear and zero extents, slot suffix flags, physical bounds and overlap, and the reserved metadata region. It tries the selected slot's primary metadata copy first and falls back to its backup copy if the primary is invalid. It also falls back to the backup geometry copy when the primary geometry is invalid; two valid but conflicting geometry copies are rejected.
 
 The parser currently applies a 16 MiB metadata-copy cap and bounded table-count limits. It does not yet support every possible liblp extension, compare independently parsed primary and backup metadata when both are valid, probe physical block-device identity, or handle metadata writes. It requires an in-memory image supplied by a trusted caller.
 
-## BoringSSL SHA-256 provider 0.1
+## SHA-256 adapter status
 
-BoringSslSha256Provider implements the decoder's ISha256Provider interface with BoringSSL's EVP SHA-256 API. The Android Soong module libadamz_liblp_metadata links libcrypto and is marked recovery-available. The adamz_liblp_metadata_tests Android test target includes the standard SHA-256 digest vector, real checksum generation for a bounded liblp fixture, decoder/validator integration, and corrupted-copy fallback checks.
+`ISha256Provider` keeps checksum computation injectable. The Android-specific `BoringSslSha256Provider` implementation source and header are present and use BoringSSL EVP, but the expected Soong `Android.bp` module and Android test target could not be found on the feature branch during this pass. Therefore the adapter is **not yet integrated into a verified Android build target**. Host CMake tests use an injected fake digest provider and do not validate cryptographic correctness.
 
-The host CMake test suite continues to use an injected fake digest provider and does not compile the Android/BoringSSL adapter. The Android Soong targets have been added but have not been built or run in this environment. The generated fixture follows the public AOSP binary layout; it is not yet an independently generated AOSP golden image. Build verification, comparison against official liblp-generated fixtures, fuzzing, and crypto review remain required before production use.
+## liblp fuzzing 0.1
 
-AOSP format reference: https://android.googlesource.com/platform/system/core/+/refs/heads/main/fs_mgr/liblp/include/liblp/metadata_format.h
-AOSP reader reference: https://android.googlesource.com/platform/system/core/+/refs/heads/android14-release/fs_mgr/liblp/reader.cpp
+A Clang/libFuzzer entry point is provided at `fuzz/logical_metadata_decoder_fuzzer.cpp`. It caps inputs at 32 MiB and invokes the decoder with a deterministic zero-digest test provider so zero-checksum synthetic inputs can exercise parser bounds and structural validation. This harness is for memory-safety and malformed-input exploration; it is not a cryptographic checksum test and must never be linked into a production recovery image.
+
+Build from `platform/adamz/core` with a Clang toolchain:
+
+```sh
+cmake -S . -B build-fuzz -DADAMZ_BUILD_TESTS=OFF -DADAMZ_BUILD_FUZZERS=ON -DCMAKE_CXX_COMPILER=clang++
+cmake --build build-fuzz --target adamz_liblp_decoder_fuzzer
+./build-fuzz/adamz_liblp_decoder_fuzzer corpus -max_len=33554432
+```
+
+The harness and CMake target have been added but have not been compiled or run. Official AOSP-generated golden fixtures, differential comparison with liblp, a maintained fuzz corpus, sanitizer runs, and independent crypto review remain required before production use.
+
+AOSP references:
+- https://android.googlesource.com/platform/system/core/+/refs/heads/main/fs_mgr/liblp/include/liblp/metadata_format.h
+- https://android.googlesource.com/platform/system/core/+/refs/heads/android14-release/fs_mgr/liblp/reader.cpp
