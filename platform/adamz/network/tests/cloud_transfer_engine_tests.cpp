@@ -53,7 +53,7 @@ int main() {
     Check(!engine.Resume(failed.value().transfer_id).ok(),"cancelled cannot resume");
     auto mismatch=Request(); mismatch.expected_sha256=std::string(64,'b');
     auto integrity=engine.Queue(mismatch); Check(integrity.ok(),"queue integrity test");
-    provider.bytes=8; provider.digest_override=std::string(64,'b');
+    provider.bytes=8; provider.digest_override=std::string(64,'a');
     Check(!engine.Step(integrity.value().transfer_id).ok(),"digest mismatch rejected");
     Check(engine.Inspect(integrity.value().transfer_id).value().state==network::TransferState::kFailed,
           "integrity failure terminal");
