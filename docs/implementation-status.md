@@ -41,3 +41,8 @@ No device-specific porting is authorized by this tracker. A device port begins o
 ## Linux block-mapping probe 0.2 follow-up
 
 The POSIX sysfs probe now handles common Linux partition-link layouts: it follows validated kernel-owned per-disk partition links, requires the opened target to expose the sysfs partition attribute, skips helper directories, and parses major/minor and sector counts using strict decimal-only conversion. The fixture source covers a device-mapper entry, a physical partition symlink and an unrelated helper directory. These changes are committed on platform/foundation-v0.1 and fetched back for verification. Compilation, automated test execution and Android hardware validation remain pending.
+
+
+## Verified device discovery pipeline 0.1
+
+A read-only orchestration service now refreshes the partition catalog, validates verified device identity, obtains and verifies generation-bound live partition mappings, validates slot topology against the same catalog snapshot, and rejects publication if the catalog changes during probing. Fake-source tests cover success, partition/mapping/topology failures and concurrent catalog replacement. CMake and Soong declarations are added; compile and test execution remain pending.
