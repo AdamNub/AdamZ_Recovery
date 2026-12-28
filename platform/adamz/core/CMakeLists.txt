@@ -13,6 +13,7 @@ add_library(adamz_core
     ../storage/src/provider_registry.cpp
     ../storage/src/file_engine.cpp
     ../storage/src/mount_monitor.cpp
+    ../storage/src/filesystem_provider.cpp
 )
 target_include_directories(adamz_core PUBLIC
     include
@@ -55,6 +56,13 @@ if(ADAMZ_BUILD_TESTS)
     target_link_libraries(adamz_storage_mount_monitor_tests PRIVATE adamz_core)
     add_test(NAME adamz_storage_mount_monitor_tests
         COMMAND adamz_storage_mount_monitor_tests)
+
+    add_executable(adamz_filesystem_provider_tests
+        ../storage/tests/filesystem_provider_tests.cpp
+    )
+    target_link_libraries(adamz_filesystem_provider_tests PRIVATE adamz_core)
+    add_test(NAME adamz_filesystem_provider_tests
+        COMMAND adamz_filesystem_provider_tests)
 
     add_executable(adamz_storage_registry_tests
         ../storage/tests/provider_registry_tests.cpp
