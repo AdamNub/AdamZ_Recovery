@@ -122,22 +122,14 @@ core::Result<ProfileTrustStoreState> ProfileTrustStore::Apply(
         return core::Result<ProfileTrustStoreState>::Failure(
             TrustError("Update revocation history contains duplicates"));
     }
+    if (revoked.size() != update.permanently_revoked_key_ids.size()) {
+        return core::Result<ProfileTrustStoreState>::Failure(
+            TrustError("Update revocation history contains duplicates"));
+    }
     for (const auto& id : revoked) {
-        if (!ValidId(id) ||
-            std::find(current.value().permanently_revoked_key_ids.begin(),
-                      current.value().permanently_revoked_key_ids.end(), id) ==
-                current.value().permanently_revoked_key_ids.end()) {
-            // Newly revoked IDs are permitted only when a currently trusted key
-            // or a key in this update is explicitly marked revoked.
-            bool explicitly_revoked = false;
-            for (const auto& key : update.keys)
-                if (key.key_id == id && key.revoked) explicitly_revoked = true;
-            for (const auto& old : current.value().keys)
-                if (old.key_id == id && old.revoked) explicitly_revoked = true;
-            if (!explicitly_revoked) {
-                return core::Result<ProfileTrustStoreState>::Failure(
-                    TrustError("Update adds an unsupported revocation entry"));
-            }
+        if (!ValidId(id)) {
+            return core::Result<ProfileTrustStoreState>::Failure(
+                TrustError("Update revocation history contains an invalid key ID"));
         }
     }
     for (const auto& old_id : current.value().permanently_revoked_key_ids) {
@@ -154,13 +146,9 @@ core::Result<ProfileTrustStoreState> ProfileTrustStore::Apply(
             return core::Result<ProfileTrustStoreState>::Failure(
                 TrustError("Update contains malformed, duplicate, or resurrected keys"));
         }
-        if (key.revoked && !revoked.count(key.key_id)) {
+        if (key.revoked != (revoked.count(key.key_id) != 0)) {
             return core::Result<ProfileTrustStoreState>::Failure(
-                TrustError("Revoked key is missing from signed revocation history"));
-        }
-        if (revoked.count(key.key_id) && !key.revoked) {
-            return core::Result<ProfileTrustStoreState>::Failure(
-                TrustError("Revocation history conflicts with active key record"));
+                TrustError("Key revocation flag conflicts with signed revocation history"));
         }
     }
     // A previously trusted key may not silently disappear. It must remain
