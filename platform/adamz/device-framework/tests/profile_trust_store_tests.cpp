@@ -61,7 +61,9 @@ adamz::device::SignedProfileTrustStoreUpdate MakeUpdate(FakeCrypto* crypto,
                                                         std::uint64_t seq,
                                                         bool revoke = false) {
     adamz::device::SignedProfileTrustStoreUpdate update{
-        seq, {{"profile-key-2", std::vector<std::uint8_t>(32, 0x22), revoke}},
+        seq,
+        {{"profile-key-1", std::vector<std::uint8_t>(32, 0x11), false},
+         {"profile-key-2", std::vector<std::uint8_t>(32, 0x22), revoke}},
         crypto->sig};
     crypto->expected = Canonical(update);
     return update;
