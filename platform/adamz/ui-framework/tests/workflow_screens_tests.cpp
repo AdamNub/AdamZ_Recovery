@@ -1,0 +1,93 @@
+#include "adamz/ui/workflow_screens.h"
+
+#include <cstdlib>
+#include <iostream>
+#include <string>
+
+using namespace adamz::ui;
+using namespace adamz::workflows;
+namespace {
+void Check(bool value, const char* message) {
+    if (!value) { std::cerr << "FAIL: " << message << '\n'; std::exit(1); }
+}
+class Backend final : public IRecoveryWorkflowBackend {
+public:
+    bool QueryVerifiedDeviceContext(VerifiedDeviceContext& out) override {
+        out = {true, "test-device", 4}; return true;
+    }
+    bool Preflight(const WorkflowRequest&, const VerifiedDeviceContext&,
+                   WorkflowPreflight& out) override {
+        out = {true, "test-device", 4, "evidence:ui", {}, {}}; return true;
+    }
+    bool Submit(const WorkflowRequest&, const WorkflowPreflight&,
+                const std::string&, WorkflowSubmission& out) override {
+        out = {true, "ui-operation-1"}; return true;
+    }
+    bool QueryProgress(const std::string& id, WorkflowProgress& out) override {
+        out = {id, 25, 100, "copying", WorkflowOutcome::kInProgress, "Processing"};
+        return true;
+    }
+    bool RequestCancellation(const std::string& id) override {
+        cancelled = id; return true;
+    }
+    std::string cancelled;
+};
+}
+int main() {
+    WorkflowScreenPresenter presenter;
+    const WorkflowKind kinds[] = {
+        WorkflowKind::kInspectPackage, WorkflowKind::kInstallPackage,
+        WorkflowKind::kCreateBackup, WorkflowKind::kRestoreBackup,
+        WorkflowKind::kWipePartition, WorkflowKind::kMountPartition,
+        WorkflowKind::kUnmountPartition, WorkflowKind::kBrowseFiles,
+        WorkflowKind::kCopyFile, WorkflowKind::kMoveFile, WorkflowKind::kDeleteFile,
+        WorkflowKind::kCreateDirectory, WorkflowKind::kInspectArchive,
+        WorkflowKind::kCreateArchive, WorkflowKind::kExtractArchive,
+        WorkflowKind::kReadRecoveryLogs, WorkflowKind::kAdbSideload,
+        WorkflowKind::kStartMtp, WorkflowKind::kStopMtp, WorkflowKind::kReboot
+    };
+    for (const auto kind : kinds) {
+        const auto screen = presenter.Describe(kind);
+        Check(!screen.title.empty() && !screen.description.empty() &&
+              !screen.primary_action.empty(), "every workflow has a usable screen model");
+        const bool mutating = RiskFor(kind) != WorkflowRisk::kReadOnly;
+        Check(screen.requires_local_confirmation == mutating &&
+              screen.requires_scoped_approval == mutating,
+              "screen confirmation requirements derive from workflow risk");
+    }
+
+    Backend backend;
+    RecoveryWorkflowCoordinator coordinator(backend);
+    WorkflowStartResult started;
+    const auto inspect_screen = presenter.Describe(WorkflowKind::kInspectPackage);
+    WorkflowRequest inspect{WorkflowKind::kInspectPackage, "", "storage:pkg", "", ""};
+    Check(presenter.Start(inspect_screen, inspect, false, "", coordinator, started),
+          "read-only screen submits through workflow coordinator");
+    Check(!presenter.Start(inspect_screen,
+          {WorkflowKind::kWipePartition, "partition:data", "", "", ""},
+          true, "approval:1", coordinator, started),
+          "screen cannot submit a different workflow kind");
+
+    const auto wipe_screen = presenter.Describe(WorkflowKind::kWipePartition);
+    WorkflowRequest wipe{WorkflowKind::kWipePartition, "partition:data", "", "", ""};
+    Check(!presenter.Start(wipe_screen, wipe, false, "approval:2", coordinator, started),
+          "critical screen requires local confirmation");
+    Check(presenter.Start(wipe_screen, wipe, true, "approval:2", coordinator, started),
+          "confirmed critical screen delegates scoped approval to Core backend");
+
+    WorkflowProgress progress{"ui-operation-1", 25, 100, "copying",
+                              WorkflowOutcome::kInProgress, "Processing"};
+    auto view = presenter.Project(progress);
+    Check(view.state == WorkflowUiState::kRunning && view.percent == 25 &&
+          view.phase == "copying", "progress projects to accessible screen state");
+    progress.outcome = WorkflowOutcome::kRecoveryRequired;
+    view = presenter.Project(progress);
+    Check(view.state == WorkflowUiState::kRecoveryRequired,
+          "recovery-required state is preserved");
+    progress.total = 0;
+    view = presenter.Project(progress);
+    Check(view.percent == -1, "unknown total is not misrepresented as zero percent");
+    Check(presenter.Cancel("ui-operation-1", coordinator) &&
+          backend.cancelled == "ui-operation-1", "cancel delegates to workflow coordinator");
+    std::cout << "All workflow screen presenter tests passed\n";
+}
