@@ -1,21 +1,33 @@
 #include <cassert>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "adamz/device/signed_profile_bundle.h"
 
 namespace {
 
+std::vector<std::uint8_t> SignedMessage() {
+    const std::string domain = "ADAMZ_DEVICE_PROFILE_V1";
+    const std::string key_id = "adamz-root-2026";
+    std::vector<std::uint8_t> message(domain.begin(), domain.end());
+    message.push_back(0);
+    message.push_back(0);
+    message.push_back(static_cast<std::uint8_t>(key_id.size()));
+    message.insert(message.end(), key_id.begin(), key_id.end());
+    message.insert(message.end(), {0x41, 0x44, 0x5a});
+    return message;
+}
+
 class FakeEd25519 final : public adamz::device::IEd25519SignatureVerifier {
 public:
     bool Verify(const std::vector<std::uint8_t>& key,
                 const std::vector<std::uint8_t>& message,
                 const std::vector<std::uint8_t>& signature) const override {
-        return key == expected_key && message == expected_message &&
+        return key == expected_key && message == SignedMessage() &&
                signature == expected_signature;
     }
     std::vector<std::uint8_t> expected_key = std::vector<std::uint8_t>(32, 0x11);
-    std::vector<std::uint8_t> expected_message{0x41, 0x44, 0x5a};
     std::vector<std::uint8_t> expected_signature = std::vector<std::uint8_t>(64, 0x22);
 };
 
@@ -38,7 +50,7 @@ int main() {
     auto valid = verifier.Verify(Bundle());
     assert(valid.ok());
     assert(valid.value().key_id() == "adamz-root-2026");
-    assert(valid.value().bytes() == crypto.expected_message);
+    assert(valid.value().bytes() == std::vector<std::uint8_t>({0x41, 0x44, 0x5a}));
 
     auto tampered = Bundle();
     tampered.canonical_payload[0] ^= 0x01;
