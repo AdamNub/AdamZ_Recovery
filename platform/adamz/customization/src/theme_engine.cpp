@@ -29,7 +29,7 @@ ThemeProfile DefaultLightTheme() {
 }
 ThemeValidation ValidateTheme(const ThemeProfile& p) {
  ThemeValidation r; const auto fail=[&r](const std::string& e){r.errors.push_back(e);};
- if(p.id.empty()||p.id.size()>48) fail("theme id must contain 1..48 characters");
+ if(p.id=="."||p.id==".."||p.id.empty()||p.id.size()>48) fail("theme id must contain 1..48 characters");
  for(char c:p.id) if(!((c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='.'||c=='-'||c=='_')) {
   fail("theme id contains unsupported characters"); break;
  }
