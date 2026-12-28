@@ -54,7 +54,10 @@ int main() {
     auto mismatch=Request(); mismatch.expected_sha256=std::string(64,'b');
     auto integrity=engine.Queue(mismatch); Check(integrity.ok(),"queue integrity test");
     provider.bytes=8; provider.digest_override=std::string(64,'a');
-    Check(!engine.Step(integrity.value().transfer_id).ok(),"digest mismatch rejected");
+    auto integrity_progress=engine.Step(integrity.value().transfer_id);
+    Check(integrity_progress.ok() && integrity_progress.value().transferred_bytes==4,
+          "integrity transfer remains incomplete until final chunk");
+    Check(!engine.Step(integrity.value().transfer_id).ok(),"digest mismatch rejected on final chunk");
     Check(engine.Inspect(integrity.value().transfer_id).value().state==network::TransferState::kFailed,
           "integrity failure terminal");
     std::cout << "All cloud transfer engine tests passed\n";
