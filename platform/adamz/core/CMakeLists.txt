@@ -7,6 +7,7 @@ add_library(adamz_core
     src/capability_registry.cpp
     ../security/src/authorization.cpp
     src/operation_state_machine.cpp
+    src/operation_coordinator.cpp
 )
 target_include_directories(adamz_core PUBLIC
     include
