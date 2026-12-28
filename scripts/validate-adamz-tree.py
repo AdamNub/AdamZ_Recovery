@@ -53,6 +53,9 @@ def verify_commit(url: str, revision: str, label: str, patches: list[Path] | Non
                     fail("Adamz TWRP theme is missing its dashboard or appearance page")
                 if sum(1 for _ in portrait.iter("glass")) < 10:
                     fail("Adamz TWRP theme is missing glass surfaces")
+                if sum(1 for action in portrait.iter("action")
+                       if action.get("function") == "adamz_workflow") < 7:
+                    fail("Adamz portrait dashboard actions are not routed through Core dispatch")
                 color_variables = (
                     "background_color", "accent_color", "accent_color_semitransparent",
                     "text_color", "text_button_color", "text_success_color", "text_fail_color",
@@ -90,6 +93,9 @@ def verify_commit(url: str, revision: str, label: str, patches: list[Path] | Non
                     fail("Adamz landscape theme is missing its dashboard or appearance page")
                 if sum(1 for _ in landscape.iter("glass")) < 10:
                     fail("Adamz landscape theme is missing glass surfaces")
+                if sum(1 for action in landscape.iter("action")
+                       if action.get("function") == "adamz_workflow") < 7:
+                    fail("Adamz landscape dashboard actions are not routed through Core dispatch")
                 for variant, expected_width, expected_dock_y in (
                     ("landscape_hdpi", "888", "980"),
                     ("landscape_mdpi", "370", "390"),
