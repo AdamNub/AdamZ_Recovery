@@ -66,7 +66,7 @@ core::Result<VerifiedSlotTopology> SlotTopologyVerifier::Verify(
                     Invalid("Slot suffix list is malformed or contains duplicates."));
             }
         }
-        if (*unique_slots.begin() != "a" ||
+        if (unique_slots.size() != slots.size() || *unique_slots.begin() != "a" ||
             *unique_slots.rbegin() != std::string(1, static_cast<char>('a' + slots.size() - 1))) {
             return core::Result<VerifiedSlotTopology>::Failure(
                 Invalid("Slot suffixes must be contiguous from a."));
