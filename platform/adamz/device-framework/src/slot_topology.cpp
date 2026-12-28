@@ -47,7 +47,7 @@ core::Result<VerifiedSlotTopology> SlotTopologyVerifier::Verify(
 
     if (evidence.scheme == SlotScheme::kNonA) {
         if (!evidence.active_slot.empty() || evidence.virtual_ab_metadata_present ||
-            !evidence.slotted_partition_bases.empty()) {
+            !evidence.slotted_partition_bases.empty() || !evidence.available_slots.empty()) {
             return core::Result<VerifiedSlotTopology>::Failure(
                 Invalid("Non-A/B topology cannot declare slots or Virtual A/B metadata."));
         }
