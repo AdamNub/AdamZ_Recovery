@@ -14,7 +14,7 @@ visibility, selected-destination state, dashboard tiles based on capability avai
 action dispatch through an injected Core-facing interface. Mutating and critical actions require
 explicit presentation confirmation.
 
-`WorkflowScreenPresenter.Start` delegates to `RecoveryWorkflowCoordinator`, which performs the workflow preflight and backend handoff. The dashboard dispatcher validates action identity, operation type, capability and risk before opening the matching typed screen. The TWRP XML overlay is not yet wired to that submission path. A UI confirmation flag is
+`WorkflowScreenPresenter.Start` delegates to `RecoveryWorkflowCoordinator`, which performs the workflow preflight and backend handoff. The dashboard dispatcher validates action identity, operation type, capability and risk before opening the matching typed screen. The TWRP dashboard now routes navigation through the Core action dispatcher, but its native page submit handlers are not yet wired to that submission path. A UI confirmation flag is
 not security evidence.
 
 ## Validation boundary
