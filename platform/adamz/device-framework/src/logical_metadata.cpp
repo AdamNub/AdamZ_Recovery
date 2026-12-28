@@ -81,8 +81,8 @@ core::Result<VerifiedLogicalMetadata> LogicalMetadataValidator::Validate(
 
     std::set<std::string> group_names;
     for (const auto& group : model.groups) {
-        if (!ValidName(group.name) || group.maximum_size_bytes == 0 ||
-            group.maximum_size_bytes % g.logical_block_size != 0 ||
+        if (!ValidName(group.name) ||
+            (group.maximum_size_bytes != 0 && group.maximum_size_bytes % g.logical_block_size != 0) ||
             !group_names.insert(group.name).second) {
             return core::Result<VerifiedLogicalMetadata>::Failure(
                 Invalid("Logical partition group table is invalid."));
@@ -150,8 +150,9 @@ core::Result<VerifiedLogicalMetadata> LogicalMetadataValidator::Validate(
                 return item.name == partition.group_name;
             });
         if (group == model.groups.end() ||
-            partition_bytes > group->maximum_size_bytes -
-                (used > group->maximum_size_bytes ? group->maximum_size_bytes : used)) {
+            (group->maximum_size_bytes != 0 &&
+             (used > group->maximum_size_bytes ||
+              partition_bytes > group->maximum_size_bytes - used))) {
             return core::Result<VerifiedLogicalMetadata>::Failure(
                 Denied("Logical partitions exceed their group's declared maximum size."));
         }
