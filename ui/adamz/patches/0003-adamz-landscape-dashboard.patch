@@ -130,14 +130,14 @@ diff --git a/gui/theme/common/landscape.xml b/gui/theme/common/landscape.xml
 +			<glass radius="%adamz_corner_radius%" blur="%adamz_blur_radius%" tint="#191E2BB8" border="%accent_color_semitransparent%" highlight="%highlight_color%" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
 +				<placement x="%center_x%" y="%adamz_row19_y%" w="%adamz_card_width%" h="%adamz_card_height%"/>
 +			</glass>
-+			<button style="adamz_main_button"><placement x="%indent%" y="%adamz_row2a_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>Install</text><actions><action function="queueclear"/><action function="set">tw_selectimage=0</action><action function="page">install</action></actions></button>
-+			<button style="adamz_main_button"><placement x="%center_x%" y="%adamz_row2a_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>Backup</text><action function="page">backup</action></button>
-+			<button style="adamz_main_button"><placement x="%indent%" y="%adamz_row8_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>Restore</text><action function="page">restore</action></button>
-+			<button style="adamz_main_button"><placement x="%center_x%" y="%adamz_row8_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>Wipe</text><action function="page">wipe</action></button>
-+			<button style="adamz_main_button"><placement x="%indent%" y="%adamz_row13a_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>Mount</text><action function="page">mount</action></button>
++			<button style="adamz_main_button"><placement x="%indent%" y="%adamz_row2a_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>Install</text><actions><action function="queueclear"/><action function="set">tw_selectimage=0</action><action function="adamz_workflow">install</action></actions></button>
++			<button style="adamz_main_button"><placement x="%center_x%" y="%adamz_row2a_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>Backup</text><action function="adamz_workflow">backup</action></button>
++			<button style="adamz_main_button"><placement x="%indent%" y="%adamz_row8_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>Restore</text><action function="adamz_workflow">restore</action></button>
++			<button style="adamz_main_button"><placement x="%center_x%" y="%adamz_row8_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>Wipe</text><action function="adamz_workflow">wipe</action></button>
++			<button style="adamz_main_button"><placement x="%indent%" y="%adamz_row13a_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>Mount</text><action function="adamz_workflow">mount</action></button>
 +			<button style="adamz_main_button"><placement x="%center_x%" y="%adamz_row13a_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>File Manager</text><action function="adamz_workflow">files</action></button>
 +			<button style="adamz_main_button"><placement x="%indent%" y="%adamz_row19_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>Advanced Tools</text><action function="page">advanced</action></button>
-+			<button style="adamz_main_button"><placement x="%center_x%" y="%adamz_row19_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>Reboot</text><action function="page">reboot</action></button>
++			<button style="adamz_main_button"><placement x="%center_x%" y="%adamz_row19_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>Reboot</text><action function="adamz_workflow">reboot</action></button>
 +			<glass radius="%adamz_corner_radius%" blur="%adamz_blur_radius%" tint="#191E2BB8" border="%accent_color_semitransparent%" highlight="%highlight_color%" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
 +				<placement x="%indent%" y="%adamz_dock_y%" w="%content_width%" h="%adamz_dock_height%"/>
 +			</glass>
