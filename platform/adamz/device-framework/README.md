@@ -116,3 +116,12 @@ The profile rule supplies the normalized manufacturer, product, codename and har
 `SignedProfileBoundDeviceIdentityVerifier` wires the authenticated payload decoder directly into cross-source device identity reconciliation. It does not accept a caller-provided unsigned rule vector. The older `ProfileBoundDeviceIdentityVerifier` remains available for isolated host tests and transitional integrations; production wiring should use the signed-payload verifier only.
 
 This is a first strict format, not yet a complete profile distribution system. Canonical signing tools, key provisioning/rotation, rollback protection, official Ed25519 test vectors, profile lifecycle management, and full Android recovery build/test validation remain pending.
+
+
+## Signed profile trust store 0.1
+
+`ProfileTrustStore` accepts a trust-store update only when its Ed25519 signature verifies under a separately pinned 32-byte root public key. The canonical signed message is domain-separated (`ADAMZ_PROFILE_TRUST_STORE_V1`) and covers the monotonically increasing sequence number and the complete ordered key list. Updates are bounded to 256 profile keys and 64-byte signatures.
+
+The store rejects stale/replayed sequence numbers, duplicate key IDs, duplicate public keys, malformed keys, revoked-key resurrection, and removal of a previously trusted key unless that key is explicitly marked permanently revoked. Revocation history is carried forward across updates. Persistence is injected through `IProfileTrustStorePersistence`; commits must atomically compare the expected previous sequence and replace the full state. A failed load or commit fails closed.
+
+**Important limitations:** this increment supplies the trust-store policy engine and persistence contract, not a production persistence backend. The first trust-store state must be provisioned out-of-band and authenticated by the product release process. The monotonic sequence is only rollback-resistant if the persistence backend anchors it in storage that an attacker cannot roll back (for example, a hardware-backed monotonic service or a suitably protected recovery-owned store). A normal file implementation alone cannot provide that guarantee. Root-key rotation is not implemented; it requires a separately designed root-transition protocol. The current test persistence is in-memory only.
