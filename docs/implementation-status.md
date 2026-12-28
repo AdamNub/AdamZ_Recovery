@@ -36,3 +36,8 @@ The liblp decoder fuzz harness is an opt-in Clang/libFuzzer target. It uses a de
 No device-specific porting is authorized by this tracker. A device port begins only after the universal platform release candidate gate passes.
 
 | Signed profile payload AZPF v2 | Specified | Decoder supports v1 identity-only and v2 signed boot-control region descriptors; exact 32-byte region and decimal offset validated | Decoder tests added; execution pending | Pending |
+
+
+## Linux block-mapping probe 0.2 follow-up
+
+The POSIX sysfs probe now handles common Linux partition-link layouts: it follows validated kernel-owned per-disk partition links, requires the opened target to expose the sysfs partition attribute, skips helper directories, and parses major/minor and sector counts using strict decimal-only conversion. The fixture source covers a device-mapper entry, a physical partition symlink and an unrelated helper directory. These changes are committed on platform/foundation-v0.1 and fetched back for verification. Compilation, automated test execution and Android hardware validation remain pending.
