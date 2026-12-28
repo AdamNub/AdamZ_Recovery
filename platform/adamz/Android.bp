@@ -7,6 +7,7 @@ cc_library_static {
         "customization/src/theme_engine.cpp",
         "customization/src/posix_theme_profile_store.cpp",
         "workflows/src/recovery_workflow.cpp",
+        "ui-framework/src/glass_renderer.cpp",
         "ui-framework/src/navigation.cpp",
         "ui-framework/src/dashboard.cpp",
         "security/src/authorization.cpp",
@@ -105,6 +106,17 @@ cc_test {
     name: "adamz_theme_engine_tests",
     srcs: ["customization/tests/theme_engine_tests.cpp"],
     local_include_dirs: ["customization/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_glass_renderer_tests",
+    srcs: ["ui-framework/tests/glass_renderer_tests.cpp"],
+    local_include_dirs: ["ui-framework/include"],
     static_libs: ["libadamz_core"],
     recovery: true,
     test_suites: ["device-tests"],
@@ -402,6 +414,17 @@ cc_test {
     static_libs: ["libadamz_core"],
     recovery: true,
     test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_library_static {
+    name: "libadamz_twrp_ui",
+    srcs: ["ui-framework/src/minui_glass_canvas.cpp"],
+    local_include_dirs: ["ui-framework/include"],
+    include_dirs: ["bootable/recovery/minuitwrp/include"],
+    static_libs: ["libadamz_core", "libminuitwrp"],
+    recovery_available: true,
     cflags: ["-Wall", "-Wextra", "-Werror"],
     cpp_std: "c++17",
 }
