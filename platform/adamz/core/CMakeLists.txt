@@ -7,7 +7,18 @@ add_library(adamz_core
     src/capability_registry.cpp
     src/operation_state_machine.cpp
 )
-target_include_directories(adamz_core PUBLIC include)
+target_include_directories(adamz_core PUBLIC
+    include
+    ../recovery-bridge/include
+    ../security/include
+    ../storage/include
+    ../backup/include
+    ../update/include
+    ../network/include
+    ../plugin-runtime/include
+    ../remote/include
+    ../device-framework/include
+)
 target_compile_features(adamz_core PUBLIC cxx_std_17)
 set_target_properties(adamz_core PROPERTIES CXX_EXTENSIONS OFF)
 
