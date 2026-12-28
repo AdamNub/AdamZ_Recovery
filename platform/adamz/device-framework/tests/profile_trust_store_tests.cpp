@@ -100,20 +100,29 @@ int main(){
  auto loaded=store.Load();assert(loaded.ok()&&loaded.value().sequence==1);
 
  auto update=MakeUpdate(&crypto,2);
- auto applied=store.Apply(update);assert(applied.ok()&&applied.value().sequence==2);\n assert(anchor.sequence==2);
+ auto applied=store.Apply(update);assert(applied.ok()&&applied.value().sequence==2);
+ assert(anchor.sequence==2);
+ // Simulate power loss after snapshot persistence but before counter advance.
+ anchor.sequence=1;
+ auto recovered=store.Load();assert(recovered.ok()&&anchor.sequence==2);
  auto replay=store.Apply(update);assert(!replay.ok());
 
  auto bad=MakeUpdate(&crypto,3);bad.root_signature[0]^=1;
  assert(!store.Apply(bad).ok());
 
  auto revoke=MakeUpdate(&crypto,3,true);
- auto revoked=store.Apply(revoke);assert(revoked.ok());\n assert(anchor.sequence==3);
+ auto revoked=store.Apply(revoke);assert(revoked.ok());
+ assert(anchor.sequence==3);
  auto resurrect=MakeUpdate(&crypto,4,false,{"profile-key-2"});
  assert(!store.Apply(resurrect).ok());
 
  // Tampering with persisted key bytes while retaining the old signature fails.
  persistence.state.keys[0].ed25519_public_key[0]^=1;
  assert(!store.Load().ok());
+ persistence.state=revoked.value();
+ anchor.sequence=4;
+ assert(!store.Load().ok()); // Reject a signed snapshot older than the protected counter.
+ anchor.sequence=3;
  persistence.available=false;
  assert(!store.Load().ok());
  return 0;
