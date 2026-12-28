@@ -170,7 +170,8 @@ WorkflowProgressView WorkflowScreenPresenter::Project(
     view.phase = progress.phase;
     view.safe_detail = progress.safe_detail;
     if (progress.total > 0 && progress.completed <= progress.total) {
-        view.percent = static_cast<int>((static_cast<long double>(progress.completed) /\n                                      static_cast<long double>(progress.total)) * 100.0L);
+        view.percent = static_cast<int>((static_cast<long double>(progress.completed) /
+                                      static_cast<long double>(progress.total)) * 100.0L);
     }
     switch (progress.outcome) {
         case workflows::WorkflowOutcome::kInProgress: view.state = WorkflowUiState::kRunning; break;
