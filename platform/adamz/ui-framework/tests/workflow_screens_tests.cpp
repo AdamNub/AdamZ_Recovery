@@ -75,6 +75,16 @@ int main() {
     Check(!dispatcher.Dispatch({"unknown", "inspect", "package.inspect", ActionRisk::kReadOnly}),
           "unknown dashboard actions are rejected");
 
+    DashboardSnapshot dashboard_snapshot{"Test device", "test-build", 0,
+        {{"partition.wipe", true}}};
+    QuickAction wipe_action{"wipe", "Wipe", "partition.wipe", "wipe", ActionRisk::kCritical};
+    DashboardPresenter dashboard(dispatcher);
+    Check(dashboard.Invoke(dashboard_snapshot, wipe_action, true) &&
+          navigator.last.kind == WorkflowKind::kWipePartition,
+          "dashboard invocation opens Core workflow screen after confirmation");
+    Check(!dashboard.Invoke(dashboard_snapshot, wipe_action, false),
+          "dashboard blocks unconfirmed critical workflow navigation");
+
     Backend backend;
     RecoveryWorkflowCoordinator coordinator(backend);
     WorkflowStartResult started;
