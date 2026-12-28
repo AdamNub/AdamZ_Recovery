@@ -19,6 +19,7 @@ cc_library_static {
         "src/boringssl_ed25519_verifier.cpp",
         "src/bionic_system_property_reader.cpp",
         "src/boot_control_metadata.cpp",
+        "src/profiled_boot_control_source.cpp",
         "src/slot_topology.cpp",
         "src/logical_metadata.cpp",
         "src/logical_metadata_decoder.cpp",
@@ -264,6 +265,21 @@ cc_test {
 cc_test {
     name: "adamz_android_counter_qualification_recovery_tests",
     srcs: ["tests/android_counter_qualification_tests.cpp"],
+    static_libs: ["libadamz_liblp_metadata"],
+    include_dirs: [
+        "platform/adamz/core/include",
+        "platform/adamz/recovery-bridge/include",
+    ],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+
+cc_test {
+    name: "adamz_profiled_boot_control_source_recovery_tests",
+    srcs: ["tests/profiled_boot_control_source_tests.cpp"],
     static_libs: ["libadamz_liblp_metadata"],
     include_dirs: [
         "platform/adamz/core/include",
