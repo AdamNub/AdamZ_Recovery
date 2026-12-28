@@ -11,6 +11,6 @@ Plugins do not receive:
 - unrestricted root shell;
 - authority to grant permissions to themselves.
 
-The initial C++ manifest contract is in `platform/adamz/plugin-runtime/include/adamz/plugins/plugin_manifest.h`.
+The manifest and runtime contracts are in `platform/adamz/plugin-runtime/include/adamz/plugins/`. `PluginRuntime` validates bounded identity/version fields, Core API compatibility, the declared capability allowlist, verifier-issued signature evidence, and explicit local permission consent. It supports start/stop/revoke through an injected sandbox host; it does not load code itself.
 
 A production plugin runtime still requires a reviewed sandbox/isolation strategy, signed package format, parser hardening, resource limits, lifecycle supervision, and security tests. Do not load third-party executable code until those controls exist.
