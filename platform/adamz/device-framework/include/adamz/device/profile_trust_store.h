@@ -32,11 +32,22 @@ public:
                                       const ProfileTrustStoreState& next) = 0;
 };
 
+// Must be backed by rollback-resistant hardware or an equally protected
+// platform primitive. Implementations must provide atomic compare-and-advance.
+class IMonotonicSequenceAnchor {
+public:
+    virtual ~IMonotonicSequenceAnchor() = default;
+    virtual core::Result<std::uint64_t> Read() = 0;
+    virtual core::Result<bool> Advance(std::uint64_t expected,
+                                       std::uint64_t next) = 0;
+};
+
 class ProfileTrustStore final {
 public:
     ProfileTrustStore(const IEd25519SignatureVerifier& crypto,
                       std::vector<std::uint8_t> pinned_root_public_key,
-                      IProfileTrustStorePersistence& persistence);
+                      IProfileTrustStorePersistence& persistence,
+                      IMonotonicSequenceAnchor& sequence_anchor);
 
     core::Result<ProfileTrustStoreState> Load();
     core::Result<ProfileTrustStoreState> Apply(
@@ -46,6 +57,7 @@ private:
     const IEd25519SignatureVerifier& crypto_;
     std::vector<std::uint8_t> root_public_key_;
     IProfileTrustStorePersistence& persistence_;
+    IMonotonicSequenceAnchor& sequence_anchor_;
 };
 
 }  // namespace adamz::device
