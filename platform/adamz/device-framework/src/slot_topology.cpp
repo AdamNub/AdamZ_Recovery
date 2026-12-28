@@ -4,6 +4,7 @@
 #include <cctype>
 #include <set>
 #include <utility>
+#include <utility>
 
 namespace adamz::device {
 namespace {
@@ -70,8 +71,8 @@ core::Result<VerifiedSlotTopology> SlotTopologyVerifier::Verify(
     std::set<std::string> bases;
     for (const auto& base : evidence.slotted_partition_bases) {
         if (!ValidName(base) || base.size() > 123 ||
-            base.size() >= 2 && base.compare(base.size() - 2, 2, "_a") == 0 ||
-            base.size() >= 2 && base.compare(base.size() - 2, 2, "_b") == 0) {
+            (base.size() >= 2 && base.compare(base.size() - 2, 2, "_a") == 0) ||
+            (base.size() >= 2 && base.compare(base.size() - 2, 2, "_b") == 0)) {
             return core::Result<VerifiedSlotTopology>::Failure(
                 Invalid("Slotted partition base name is invalid or already suffixed."));
         }
