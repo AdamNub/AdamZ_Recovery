@@ -46,3 +46,8 @@ The POSIX sysfs probe now handles common Linux partition-link layouts: it follow
 ## Verified device discovery pipeline 0.1
 
 A read-only orchestration service now refreshes the partition catalog, validates verified device identity, obtains and verifies generation-bound live partition mappings, validates slot topology against the same catalog snapshot, and rejects publication if the catalog changes during probing. Fake-source tests cover success, partition/mapping/topology failures and concurrent catalog replacement. CMake and Soong declarations are added; compile and test execution remain pending.
+
+
+## Boot-control metadata integrated discovery 0.2
+
+The unified discovery result now carries optional verified boot-control metadata. A/B-like topologies require a source and fail closed on missing/invalid metadata; non-A/B topologies omit the field. The source contract now receives the current catalog and verified mappings at read time, avoiding stale generation-bound snapshots in long-lived source objects. The authenticated profile-backed source was refactored to use this current context. Test declarations remain in place; compilation and test execution are pending.
