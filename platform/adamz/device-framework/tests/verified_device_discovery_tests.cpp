@@ -113,13 +113,13 @@ public:
 
 class FakeBootControlSource final : public device::IBootControlMetadataSource {
 public:
-    core::Result<device::BootControlMetadataEvidence> ReadBootControlMetadata() override {
+    core::Result<device::BootControlMetadataEvidence> ReadBootControlMetadata(\n        const device::PartitionCatalogSnapshot& catalog,\n        const std::vector<device::VerifiedPartitionMapping>& mappings) override {
         if (fail) {
             return core::Result<device::BootControlMetadataEvidence>::Failure(
                 {core::ErrorCode::kIoFailure, "boot-control read failed", "fake", false, false});
         }
         return core::Result<device::BootControlMetadataEvidence>::Success(
-            {"hw-1", generation, "misc", 0, ValidBootControl(), "fixture:boot-control"});
+            {catalog.identity.hardware_id, catalog.generation, "misc", 0, ValidBootControl(),\n             mappings.empty() ? "missing-mapping" : "fixture:boot-control"});
     }
     std::uint64_t generation{0};
     bool fail{false};
