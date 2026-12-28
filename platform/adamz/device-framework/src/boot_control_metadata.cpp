@@ -45,7 +45,7 @@ core::Result<ParsedBootControlMetadata> ParseBootloaderControlV1(
         return core::Result<ParsedBootControlMetadata>::Failure(
             Invalid("AOSP bootloader_control v1 must be exactly 32 bytes."));
     }
-    if (bytes[0] != '_' || (bytes[1] != 'a' && bytes[1] != 'b') ||
+    if (bytes[0] != '_' || (bytes[1] < 'a' || bytes[1] > 'd') ||
         bytes[2] != 0 || bytes[3] != 0) {
         return core::Result<ParsedBootControlMetadata>::Failure(
             Invalid("Bootloader control active-slot suffix is malformed."));
@@ -62,7 +62,7 @@ core::Result<ParsedBootControlMetadata> ParseBootloaderControlV1(
         return core::Result<ParsedBootControlMetadata>::Failure(
             Invalid("Bootloader control slot count or reserved fields are invalid."));
     }
-    const std::size_t active_index = bytes[1] == 'a' ? 0 : 1;
+    const std::size_t active_index = static_cast<std::size_t>(bytes[1] - 'a');
     if (active_index >= slot_count) {
         return core::Result<ParsedBootControlMetadata>::Failure(
             Invalid("Active slot is outside the declared slot count."));
@@ -145,6 +145,10 @@ core::Result<VerifiedBootControlMetadata> BootControlMetadataDiscovery::Discover
     auto parsed = ParseBootloaderControlV1(evidence.bytes);
     if (!parsed.ok()) {
         return core::Result<VerifiedBootControlMetadata>::Failure(parsed.error());
+    }
+    if (parsed.value().slot_count != 2) {
+        return core::Result<VerifiedBootControlMetadata>::Failure(
+            Denied("Current verified slot topology supports two-slot A/B metadata only."));
     }
     if (parsed.value().active_slot != topology.active_slot) {
         return core::Result<VerifiedBootControlMetadata>::Failure(
