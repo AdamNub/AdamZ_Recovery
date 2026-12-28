@@ -23,6 +23,18 @@ using adamz::core::ErrorCode;
 using adamz::core::OperationState;
 using adamz::core::OperationStateMachine;
 
+class MockReadinessGate final : public adamz::core::IOperationReadinessGate {
+public:
+    adamz::core::OperationReadiness Check(
+        const adamz::core::OperationRequest&) override {
+        ++checks;
+        return {allowed, "fixture-hw-01", allowed ? "compatibility:evidence" : "",
+                allowed ? "fixture ready" : "fixture denied"};
+    }
+    bool allowed{true};
+    int checks{0};
+};
+
 class MockRecoveryBridge final : public adamz::recovery::IRecoveryBridge {
 public:
     adamz::core::Result<adamz::recovery::DeviceIdentity> QueryIdentity() override {
@@ -40,6 +52,7 @@ public:
     adamz::core::Result<adamz::recovery::BridgeResult> SubmitApprovedOperation(
         const std::string&, const std::string&, const std::string&,
         const std::string&) override {
+        ++submit_count;
         return adamz::core::Result<adamz::recovery::BridgeResult>::Success(
             {true, submitted_id, "mock-diagnostic"});
     }
@@ -58,6 +71,7 @@ public:
         return adamz::core::Result<bool>::Success(verification_passes);
     }
     std::string submitted_id{"op-coordinator"};
+    int submit_count{0};
     std::uint64_t progress_completed{0};
     adamz::recovery::OperationOutcome progress_outcome{
         adamz::recovery::OperationOutcome::kInProgress};
@@ -134,9 +148,10 @@ int main() {
     adamz::security::PolicyEngine coordinator_policy;
     adamz::security::AuthorizationRegistry coordinator_approvals;
     MockRecoveryBridge mock_bridge;
+    MockReadinessGate readiness_gate;
     adamz::core::OperationCoordinator coordinator(
         coordinator_capabilities, coordinator_states, coordinator_policy,
-        coordinator_approvals, mock_bridge);
+        coordinator_approvals, readiness_gate, mock_bridge);
 
     adamz::core::OperationRequest coordinator_request{};
     coordinator_request.operation_id = "op-coordinator";
@@ -146,6 +161,31 @@ int main() {
     coordinator_request.logical_target = "logical:cache";
     coordinator_request.parameters_fingerprint = "sha256:inspect-params";
     coordinator_request.risk = adamz::security::RiskLevel::kReadOnly;
+    // A denied fresh readiness check must happen before approval consumption
+    // and before any Recovery Bridge submission.
+    adamz::security::ApprovalScope protected_scope{
+        "ui.inspect", "wipe", "logical:cache", "sha256:protected", 9000};
+    assert(coordinator_approvals.RegisterApproval(
+        "grant-readiness-denied", protected_scope, true).ok());
+    auto protected_request = coordinator_request;
+    protected_request.operation_id = "op-readiness-denied";
+    protected_request.operation_type = "wipe";
+    protected_request.parameters_fingerprint = "sha256:protected";
+    protected_request.risk = adamz::security::RiskLevel::kCritical;
+    protected_request.approval_reference = "grant-readiness-denied";
+    readiness_gate.allowed = false;
+    const int submissions_before_denial = mock_bridge.submit_count;
+    auto denied = coordinator.Submit(protected_request);
+    assert(!denied.ok());
+    assert(mock_bridge.submit_count == submissions_before_denial);
+    assert(coordinator_approvals.ConsumeApproval(
+        "grant-readiness-denied", protected_scope, 1000).ok());
+
+    readiness_gate.allowed = true;
+    coordinator_request.operation_id = "op-coordinator";
+    coordinator_request.operation_type = "inspect";
+    coordinator_request.risk = adamz::security::RiskLevel::kReadOnly;
+    coordinator_request.approval_reference.clear();
     auto coordinated = coordinator.Submit(coordinator_request);
     assert(coordinated.ok());
     assert(coordinated.value().snapshot.state == OperationState::kRunning);
