@@ -39,7 +39,7 @@ class PartitionSafetyGuard {
 public:
     core::Result<PartitionSafetyPermit> Authorize(
         const PartitionCatalogSnapshot& catalog,
-        const recovery::DeviceIdentity& freshly_querified_identity,
+        const recovery::DeviceIdentity& freshly_queried_identity,
         const VerifiedPartitionMapping& mapping,
         const PartitionSafetyRequest& request,
         security::AuthorizationRegistry& authorizations) const;
