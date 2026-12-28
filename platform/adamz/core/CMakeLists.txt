@@ -27,6 +27,7 @@ add_library(adamz_core
     ../device-framework/src/profile_trust_store.cpp
     ../device-framework/src/android_monotonic_anchor.cpp
     ../device-framework/src/android_counter_qualification.cpp
+    ../device-framework/src/android_counter_provisioning.cpp
     ../device-framework/src/posix_profile_trust_store_persistence.cpp
     ../device-framework/src/partition_mapping.cpp
     ../device-framework/src/partition_safety_guard.cpp
@@ -122,6 +123,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_android_counter_qualification_tests ../device-framework/tests/android_counter_qualification_tests.cpp)
     target_link_libraries(adamz_android_counter_qualification_tests PRIVATE adamz_core)
     add_test(NAME adamz_android_counter_qualification_tests COMMAND adamz_android_counter_qualification_tests)
+
+    add_executable(adamz_android_counter_provisioning_tests ../device-framework/tests/android_counter_provisioning_tests.cpp)
+    target_link_libraries(adamz_android_counter_provisioning_tests PRIVATE adamz_core)
+    add_test(NAME adamz_android_counter_provisioning_tests COMMAND adamz_android_counter_provisioning_tests)
 
     add_executable(adamz_partition_mapping_tests ../device-framework/tests/partition_mapping_tests.cpp)
     target_link_libraries(adamz_partition_mapping_tests PRIVATE adamz_core)
