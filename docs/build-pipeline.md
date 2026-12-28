@@ -65,4 +65,4 @@ The exact directory names are implementation decisions and must be consistent ac
 
 ## 8. Current implementation status
 
-Not implemented yet: build scripts, a pinned usable manifest, host dependency installer, target lunch/configuration integration, packaging rules, CI workflows, and a bootable Adamz Recovery image.
+Implemented: a host CMake build/test target, canonical Android Soong library declaration, source/manifest validation script, and GitHub Actions host-validation workflow. Still pending: a complete release-ready manifest, tested host dependency/toolchain matrix, target lunch/configuration integration, Android recovery packaging rules, successful Android Soong/device build, and a bootable Adamz Recovery image.
