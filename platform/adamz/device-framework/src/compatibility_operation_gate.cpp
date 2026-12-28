@@ -6,8 +6,12 @@ namespace adamz::device {
 
 core::OperationReadiness DeviceCompatibilityOperationGate::Check(
     const core::OperationRequest& request) {
-    if (request.risk != security::RiskLevel::kReadOnly) {
-        return {false, {}, {}, "Device compatibility gate currently permits read-only operations only."};
+    // Operation type is caller supplied, so do not infer safety from risk alone.
+    // Until an operation-to-capability policy is defined, only the explicit
+    // non-mutating inspection operation is admitted by this adapter.
+    if (request.risk != security::RiskLevel::kReadOnly ||
+        request.operation_type != "inspect") {
+        return {false, {}, {}, "Device compatibility gate currently permits inspection operations only."};
     }
 
     auto discovery = discovery_.Discover();
