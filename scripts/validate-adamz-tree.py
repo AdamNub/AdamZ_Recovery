@@ -190,6 +190,26 @@ def validate_build_files() -> None:
         if not android_only.issubset(soong_sources):
             errors.append("libadamz_core is missing Android-only BoringSSL/property adapter sources")
 
+    # Every CTest source must also have an Android Soong test module.
+    cmake_test_sources = set()
+    for target, source in re.findall(r"add_executable\\((\\w+)\\s+([^)]+)\\)", content):
+        if target == "adamz_liblp_decoder_fuzzer":
+            continue
+        cmake_test_sources.add(Path(source.strip()).name)
+    soong_test_sources = set()
+    for bp in ROOT.rglob("Android.bp"):
+        text = bp.read_text(encoding="utf-8")
+        for block in re.findall(r"cc_test\\s*\\{([\\s\\S]*?)\\n\\}", text):
+            srcs = re.search(r"srcs\\s*:\\s*\\[([\\s\\S]*?)\\]", block)
+            if srcs:
+                soong_test_sources.update(
+                    Path(source).name
+                    for source in re.findall(r'"([^"]+\\.(?:cpp|cc|c))"', srcs.group(1))
+                )
+    tests_missing_in_soong = cmake_test_sources - soong_test_sources
+    if tests_missing_in_soong:
+        errors.append("CMake tests without Soong test modules: " + ", ".join(sorted(tests_missing_in_soong)))
+
     if errors:
         for error in errors:
             print(f"ERROR: {error}", file=sys.stderr)
