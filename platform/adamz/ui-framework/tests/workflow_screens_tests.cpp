@@ -65,6 +65,11 @@ int main() {
               "screen confirmation requirements derive from workflow risk");
     }
 
+    Check(dispatcher.DispatchActionId("wipe") &&
+          navigator.last.kind == WorkflowKind::kWipePartition,
+          "trusted dashboard action ID resolves through Core mapping");
+    Check(!dispatcher.DispatchActionId("unrecognized"),
+          "unrecognized action ID fails closed");
     Check(dispatcher.Dispatch({"wipe", "wipe", "partition.wipe", ActionRisk::kCritical}) &&
           navigator.last.kind == WorkflowKind::kWipePartition,
           "dashboard dispatch opens the typed Core wipe screen");
