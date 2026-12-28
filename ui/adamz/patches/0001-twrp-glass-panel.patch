@@ -2,6 +2,7 @@ diff --git a/gui/Android.bp b/gui/Android.bp
 --- a/gui/Android.bp
 +++ b/gui/Android.bp
 @@ -87,4 +87,5 @@
+
 -    static_libs: [
 -        "libotautil",
 -        "libpng"
@@ -23,6 +24,14 @@ diff --git a/gui/objects.hpp b/gui/objects.hpp
 +#include "../../../platform/adamz/ui-framework/include/adamz/ui/twrp_glass_panel_factory.h"
  
  #ifndef TW_X_OFFSET
+@@ -309,5 +310,6 @@
+ 	int home(std::string arg);
+ 	int key(std::string arg);
+-	int page(std::string arg);
++	int page(std::string arg);
++	int adamzworkflow(std::string arg);
+ 	int reload(std::string arg);
+ 	int savesettings(std::string arg);
 diff --git a/gui/pages.cpp b/gui/pages.cpp
 --- a/gui/pages.cpp
 +++ b/gui/pages.cpp
@@ -70,3 +79,36 @@ diff --git a/gui/pages.cpp b/gui/pages.cpp
 +	// Render remaining objects
  	std::vector<RenderObject*>::iterator iter;
  	for (iter = mRenders.begin(); iter != mRenders.end(); iter++)
+diff --git a/gui/action.cpp b/gui/action.cpp
+--- a/gui/action.cpp
++++ b/gui/action.cpp
+@@ -168,5 +168,6 @@
+ 		ADD_ACTION(home);
+ 		ADD_ACTION(key);
+-		ADD_ACTION(page);
++		ADD_ACTION(page);
++		ADD_ACTION_EX("adamz_workflow", adamzworkflow);
+ 		ADD_ACTION(reload);
+ 		ADD_ACTION(savesettings);
+@@ -579,10 +580,15 @@
+ }
+ 
+-int GUIAction::page(std::string arg)
+-{
+-	property_set("twrp.action_complete", "0");
+-	std::string page_name = gui_parse_text(arg);
+-	return gui_changePage(page_name);
+-}
++int GUIAction::page(std::string arg)
++{
++	property_set("twrp.action_complete", "0");
++	std::string page_name = gui_parse_text(arg);
++	return gui_changePage(page_name);
++}
++
++int GUIAction::adamzworkflow(std::string arg)
++{
++	return DispatchTwrpWorkflow(arg) ? 0 : -1;
++}
+ 
+ int GUIAction::reload(std::string arg __unused)
