@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <iterator>
 
 namespace adamz::remote {
 namespace {
@@ -139,6 +140,17 @@ core::Result<RemoteCommandDecision> RemoteSessionManager::AuthorizeCommand(
         if (!approved.value())
             return core::Result<RemoteCommandDecision>::Success(
                 {false, session_id, session.peer_identity, "local_destructive_approval_denied"});
+    }
+    // Revalidate after interactive consent so a concurrently revoked or
+    // expired session cannot authorize a stale command.
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        auto current = sessions_.find(session_id);
+        if (current == sessions_.end() ||
+            current->second.scope.expires_at_unix_seconds <= clock_.NowUnixSeconds())
+            return core::Result<RemoteCommandDecision>::Failure(
+                MakeError(core::ErrorCode::kAuthorizationExpired,
+                          "session revoked or expired during authorization"));
     }
     return core::Result<RemoteCommandDecision>::Success(
         {true, session_id, session.peer_identity, "session_scope_accepted"});
