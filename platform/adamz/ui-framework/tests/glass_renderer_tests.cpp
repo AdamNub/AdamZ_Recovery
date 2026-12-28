@@ -41,6 +41,10 @@ int main() {
     GlassComponentRenderer renderer;
     Canvas minui;
     GlassSurfaceStyle style;
+    style.fresnel_strength = 1.1F;
+    Check(renderer.DrawSurface(minui, {12, 24, 320, 180}, style) ==
+          GlassRenderResult::kInvalid, "Fresnel strength is bounded");
+    style = GlassSurfaceStyle{};
     const auto fallback = renderer.DrawSurface(minui, {12, 24, 320, 180}, style);
     Check(fallback == GlassRenderResult::kTranslucentFallback,
           "minui renderer selects translucent fallback without blur");
