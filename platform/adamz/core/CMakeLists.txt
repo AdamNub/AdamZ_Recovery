@@ -16,6 +16,7 @@ add_library(adamz_core
     ../storage/src/mount_monitor.cpp
     ../storage/src/filesystem_provider.cpp
     ../device-framework/src/partition_catalog.cpp
+    ../device-framework/src/partition_discovery.cpp
     ../device-framework/src/partition_mapping.cpp
     ../device-framework/src/partition_safety_guard.cpp
     ../device-framework/src/slot_topology.cpp
@@ -62,6 +63,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_partition_catalog_tests ../device-framework/tests/partition_catalog_tests.cpp)
     target_link_libraries(adamz_partition_catalog_tests PRIVATE adamz_core)
     add_test(NAME adamz_partition_catalog_tests COMMAND adamz_partition_catalog_tests)
+
+    add_executable(adamz_partition_discovery_tests ../device-framework/tests/partition_discovery_tests.cpp)
+    target_link_libraries(adamz_partition_discovery_tests PRIVATE adamz_core)
+    add_test(NAME adamz_partition_discovery_tests COMMAND adamz_partition_discovery_tests)
 
     add_executable(adamz_partition_mapping_tests ../device-framework/tests/partition_mapping_tests.cpp)
     target_link_libraries(adamz_partition_mapping_tests PRIVATE adamz_core)
