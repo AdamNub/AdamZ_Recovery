@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <limits>
 #include <vector>
+#include <utility>
 
 namespace adamz::update {
 namespace {
@@ -40,6 +41,7 @@ bool ParseVersion(const std::string& value, std::vector<std::uint32_t>* parts) {
         }
         parts->push_back(static_cast<std::uint32_t>(number));
         if (end == std::string::npos) break;
+        if (end + 1 == value.size()) return false;
         start = end + 1;
     }
     return parts->size() == 3;
