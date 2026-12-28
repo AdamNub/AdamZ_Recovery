@@ -5,10 +5,10 @@ namespace {
 using namespace adamz::device;
 class FakeResolver final:public IVerifiedBlockDeviceResolver{
 public:
- core::Result<VerifiedBlockDeviceTarget> Resolve(const std::string& ref) override{
-  ++calls;last=ref;if(fail)return core::Result<VerifiedBlockDeviceTarget>::Failure(
-   {core::ErrorCode::kTargetNotFound,"unknown target","fixture",false,false});
-  return core::Result<VerifiedBlockDeviceTarget>::Success(target);
+ adamz::core::Result<VerifiedBlockDeviceTarget> Resolve(const std::string& ref) override{
+  ++calls;last=ref;if(fail)return adamz::core::Result<VerifiedBlockDeviceTarget>::Failure(
+   {adamz::core::ErrorCode::kTargetNotFound,"unknown target","fixture",false,false});
+  return adamz::core::Result<VerifiedBlockDeviceTarget>::Success(target);
  }
  VerifiedBlockDeviceTarget target{"/dev/block/dm-0",253,0,4096};
  bool fail{false};int calls{0};std::string last;
