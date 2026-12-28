@@ -65,6 +65,11 @@ int main() {
     assert(!ParseBootloaderControlV1(truncated).ok());
     auto bad_magic = bytes; bad_magic[4] ^= 1;
     assert(!ParseBootloaderControlV1(bad_magic).ok());
+    auto bad_suffix = bytes; bad_suffix[0] = '_';
+    assert(!ParseBootloaderControlV1(bad_suffix).ok());
+    auto one_slot = bytes; one_slot[9] = 1;
+    PutLe32(one_slot, 28, Crc32(one_slot, 28));
+    assert(!ParseBootloaderControlV1(one_slot).ok());
     auto bad_reserved = bytes; bad_reserved[13] = 0x02;
     PutLe32(bad_reserved, 28, Crc32(bad_reserved, 28));
     assert(!ParseBootloaderControlV1(bad_reserved).ok());
