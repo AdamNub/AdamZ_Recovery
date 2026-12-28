@@ -80,6 +80,9 @@ int main() {
     auto one_slot = bytes; one_slot[9] = 1;
     PutLe32(one_slot, 28, Crc32(one_slot, 28));
     assert(!ParseBootloaderControlV1(one_slot).ok());
+    auto reserved_count_bits = bytes; reserved_count_bits[9] |= 0x80;
+    PutLe32(reserved_count_bits, 28, Crc32(reserved_count_bits, 28));
+    assert(!ParseBootloaderControlV1(reserved_count_bits).ok());
     auto bad_reserved = bytes; bad_reserved[13] = 0x02;
     PutLe32(bad_reserved, 28, Crc32(bad_reserved, 28));
     assert(!ParseBootloaderControlV1(bad_reserved).ok());
