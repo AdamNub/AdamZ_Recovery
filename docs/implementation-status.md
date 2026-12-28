@@ -35,7 +35,7 @@ The liblp decoder fuzz harness is an opt-in Clang/libFuzzer target. It uses a de
 
 No device-specific porting is authorized by this tracker. A device port begins only after the universal platform release candidate gate passes.
 
-| Signed profile payload AZPF v2 | Specified | Decoder supports v1 identity-only and v2 signed boot-control region descriptors; exact 32-byte region and decimal offset validated | Decoder tests added; execution pending | Pending |
+| Signed profile payload AZPF v2 | Specified | Decoder supports v1 identity-only and v2 signed boot-control region descriptors; exact 32-byte region and decimal offset validated | Decoder tests passed in host CTest | Pending |
 
 
 ## Linux block-mapping probe 0.2 follow-up
