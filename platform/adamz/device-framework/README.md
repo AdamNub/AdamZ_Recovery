@@ -41,3 +41,14 @@ The result is tied to the catalog generation and retains the probe evidence refe
 `LogicalMetadataValidator` validates a normalized, decoded metadata model against one verified partition-catalog snapshot. It checks hardware identity and generation binding, bounded geometry and redundant-copy offsets, metadata slot bounds, table counts, unique block-device/group/partition names, group references, catalog membership, contiguous logical extents, physical extent bounds, exact catalog size agreement, and per-group maximum capacity.
 
 **Important scope:** this is not yet a binary Android `liblp` / super-metadata parser. The input model must be produced by a future independently reviewed decoder. The validator does not read block devices, parse raw metadata bytes, verify checksums or signatures, resolve physical device identity, or write metadata. Its geometry and extent checks are defensive consistency checks over supplied decoded fields, not proof that the source metadata is authentic. No slot switching, snapshot creation/merge, or metadata mutation is implemented.
+
+
+## Android liblp binary metadata decoder 0.1
+
+`LogicalMetadataDecoder` reads an in-memory super-partition image and decodes the Android logical-partition metadata geometry copies, selected primary metadata slot, versioned header, table descriptors, block-device table, group table, partition table and linear/zero extents. It validates the geometry and metadata SHA-256 checksums through an injected `ISha256Provider`, rejects unsupported major/minor versions and unknown extent targets, checks table bounds/coverage, enforces unique names and extent ownership, rejects physical extent overlap, checks physical device bounds, and applies slot suffix flags to partition/group/block-device names.
+
+The decoder only operates on a supplied byte vector; it does not open block devices, discover a real super partition, choose the active boot slot, or write metadata. The SHA-256 provider is an explicit dependency and must be bound to the platform's vetted crypto implementation; test fixtures use a deterministic fake provider and do **not** test cryptographic correctness. The decoded model must still pass `LogicalMetadataValidator` against the current verified partition catalog before it is used.
+
+This is an initial bounded format implementation for liblp major version 10, minor versions 0 through 2. It does not yet implement every liblp compatibility behavior, backup metadata recovery/selection, metadata-copy reconciliation, retrofit layout discovery, or production device probing. Independent comparison against AOSP liblp fixtures and fuzzing are required before treating it as production-ready.
+
+Format reference: AOSP `fs_mgr/liblp/include/liblp/metadata_format.h` — https://android.googlesource.com/platform/system/core/+/refs/heads/main/fs_mgr/liblp/include/liblp/metadata_format.h
