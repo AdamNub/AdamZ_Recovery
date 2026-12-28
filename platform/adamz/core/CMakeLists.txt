@@ -6,6 +6,9 @@ option(ADAMZ_BUILD_FUZZERS "Build Clang libFuzzer targets" OFF)
 
 add_library(adamz_core
     src/capability_registry.cpp
+    ../customization/src/theme_engine.cpp
+    ../ui-framework/src/navigation.cpp
+    ../ui-framework/src/dashboard.cpp
     ../security/src/authorization.cpp
     ../security/src/audit_log.cpp
     ../plugin-runtime/src/plugin_runtime.cpp
@@ -68,12 +71,22 @@ target_include_directories(adamz_core PUBLIC
     ../developer-studio/include
     ../remote/include
     ../device-framework/include
+    ../customization/include
+    ../ui-framework/include
 )
 target_compile_features(adamz_core PUBLIC cxx_std_17)
 set_target_properties(adamz_core PROPERTIES CXX_EXTENSIONS OFF)
 
 if(ADAMZ_BUILD_TESTS)
     enable_testing()
+    add_executable(adamz_theme_engine_tests ../customization/tests/theme_engine_tests.cpp)
+    target_link_libraries(adamz_theme_engine_tests PRIVATE adamz_core)
+    add_test(NAME adamz_theme_engine_tests COMMAND adamz_theme_engine_tests)
+
+    add_executable(adamz_ui_framework_tests ../ui-framework/tests/ui_framework_tests.cpp)
+    target_link_libraries(adamz_ui_framework_tests PRIVATE adamz_core)
+    add_test(NAME adamz_ui_framework_tests COMMAND adamz_ui_framework_tests)
+
     add_executable(adamz_plugin_runtime_tests ../plugin-runtime/tests/plugin_runtime_tests.cpp)
     target_link_libraries(adamz_plugin_runtime_tests PRIVATE adamz_core)
     add_test(NAME adamz_plugin_runtime_tests COMMAND adamz_plugin_runtime_tests)
