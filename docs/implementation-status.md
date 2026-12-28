@@ -23,7 +23,7 @@ This tracker separates documentation, source implementation, tests, and device v
 | Plugin runtime/SDK | Specified | Manifest/broker contracts and SDK safety notes added; runtime pending | Compile smoke coverage included; execution pending | Pending |
 | Update Center | Specified | Pending | Pending | Pending |
 | Developer Studio | Designed | Pending | Pending | Pending |
-| Universal device framework | Specified | Device profile schema, evidence-backed partition catalog, catalog-bound mapping verifier and scoped-approval partition safety guard implemented; trusted hardware discovery/probe adapters pending | Partition catalog, mapping and safety guard tests added; execution pending | Pending |
+| Universal device framework | Specified | Device profile schema, evidence-backed partition catalog, catalog-bound mapping verifier, scoped-approval safety guard and A/B/dynamic topology verifier implemented; trusted hardware discovery and slot-metadata probe adapters pending | Partition catalog, mapping, safety guard and slot topology tests added; execution pending | Pending |
 | Build and release system | Specified | Pending | Pending | Pending |
 
 ## Current milestone
