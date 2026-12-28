@@ -2,7 +2,9 @@
 
 #include "adamz/ui/glass_renderer.h"
 #include "adamz/ui/minui_glass_canvas.h"
+#include "adamz/ui/workflow_screens.h"
 #include "objects.hpp"
+#include "pages.hpp"
 
 #include <memory>
 
@@ -12,6 +14,37 @@ using rapidxml::xml_node;
 adamz::ui::GlassColor ToGlassColor(const COLOR& color) {
     return {color.red, color.green, color.blue, color.alpha};
 }
+
+class TwrpWorkflowNavigator final : public adamz::ui::IWorkflowScreenNavigator {
+public:
+    bool Open(const adamz::ui::WorkflowScreenModel& screen) override {
+        using adamz::workflows::WorkflowKind;
+        const char* page = nullptr;
+        switch (screen.kind) {
+            case WorkflowKind::kInspectPackage:
+            case WorkflowKind::kInstallPackage: page = "install"; break;
+            case WorkflowKind::kCreateBackup: page = "backup"; break;
+            case WorkflowKind::kRestoreBackup: page = "restore"; break;
+            case WorkflowKind::kWipePartition: page = "wipe"; break;
+            case WorkflowKind::kMountPartition:
+            case WorkflowKind::kUnmountPartition:
+            case WorkflowKind::kStartMtp:
+            case WorkflowKind::kStopMtp: page = "mount"; break;
+            case WorkflowKind::kBrowseFiles:
+            case WorkflowKind::kCopyFile:
+            case WorkflowKind::kMoveFile:
+            case WorkflowKind::kDeleteFile:
+            case WorkflowKind::kCreateDirectory:
+            case WorkflowKind::kInspectArchive: page = "filemanagerlist"; break;
+            case WorkflowKind::kCreateArchive:
+            case WorkflowKind::kExtractArchive: page = "advanced"; break;
+            case WorkflowKind::kReadRecoveryLogs: page = "copylog"; break;
+            case WorkflowKind::kAdbSideload: page = "sideload"; break;
+            case WorkflowKind::kReboot: page = "reboot"; break;
+        }
+        return page != nullptr && PageManager::ChangePage(page) == 0;
+    }
+};
 
 class TwrpGlassPanel final : public GUIObject, public RenderObject {
 public:
@@ -48,4 +81,11 @@ private:
 TwrpGlassPanelHandles CreateTwrpGlassPanel(rapidxml::xml_node<>* node) {
     auto* panel = new TwrpGlassPanel(node);
     return {panel, panel};
+}
+
+bool DispatchTwrpWorkflow(const std::string& action_id) {
+    static adamz::ui::WorkflowScreenPresenter presenter;
+    static TwrpWorkflowNavigator navigator;
+    static adamz::ui::CoreWorkflowActionDispatcher dispatcher(presenter, navigator);
+    return dispatcher.DispatchActionId(action_id);
 }
