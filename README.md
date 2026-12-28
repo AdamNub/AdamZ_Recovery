@@ -57,6 +57,7 @@ The universal platform architecture baseline is documented in:
 - [Module API contracts](docs/module-api-contracts.md)
 - [Dependency and trust graph](docs/dependency-and-trust-graph.md)
 - [Platform implementation roadmap](docs/platform-implementation-roadmap.md)
+- [Customization and UI framework status](docs/customization-and-ui-framework.md)
 
 These documents complete the platform-level architecture specification. They are not implementation evidence: source modules, repositories, tests, and a bootable image remain future engineering work. Device-specific porting remains deferred until the universal platform gates are passed.
 
