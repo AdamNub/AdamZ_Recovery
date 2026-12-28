@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "project": "Adamz Recovery",
+  "profile": "nashc-bootstrap",
+  "status": "bootstrap-not-release-locked",
+  "release_lock_complete": false,
+  "upstream_manifest": {
+    "repository": "https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git",
+    "branch": "twrp-12.1",
+    "commit": "6dc117d9cbd08430daa16db2013560e1c4017fa8",
+    "default_xml_blob": "683a9d54de7dab1096e581f3a24967e650492518",
+    "aosp_revision": "refs/tags/android-12.1.0_r4"
+  },
+  "pinned_projects": [
+    {
+      "name": "android_bootable_recovery",
+      "remote": "TeamWin",
+      "path": "bootable/recovery",
+      "revision": "5c3d206a5eeb3d446bcda8248a405a4b278bab5c",
+      "role": "twrp-recovery-engine"
+    },
+    {
+      "name": "android_vendor_twrp",
+      "remote": "TeamWin",
+      "path": "vendor/twrp",
+      "revision": "664ac3aa7a569d28d902734c741a629a59bab32d",
+      "role": "twrp-build-configuration"
+    },
+    {
+      "name": "android_device_realme_nashc-AERA",
+      "remote": "AdamNub",
+      "path": "reference/device/realme/nashc-aera",
+      "revision": "a43777e8ee23a3c0c09a9cbd7a614edb76c3c01c",
+      "role": "reference-only-not-an-adamz-device-tree"
+    },
+    {
+      "name": "android_kernel_realme_nashc",
+      "remote": "AdamNub",
+      "path": "reference/kernel/realme/nashc-rr17",
+      "revision": "713544244e37806e9599ab24773c007b3fefc156",
+      "role": "reference-only-rr-android-17-kernel"
+    }
+  ],
+  "known_unlocked_upstream_refs": [
+    "TeamWin projects inherited from twrp-default.xml other than the two explicitly extended above",
+    "LineageOS projects inherited from twrp-default.xml",
+    "phhusson/vendor_lptools master"
+  ],
+  "validation": {
+    "xml_syntax_checked": false,
+    "repo_init_tested": false,
+    "repo_sync_tested": false,
+    "device_build_tested": false,
+    "device_boot_tested": false
+  },
+  "safety": "Do not use this bootstrap manifest to produce or flash a release image."
+}
