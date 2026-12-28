@@ -1,4 +1,6 @@
 #include "adamz/ui/glass_renderer.h"
+#include "adamz/ui/minui_glass_canvas.h"
+#include <memory>
 #include "minuitwrp/minui.h"
 
 namespace adamz::ui {
