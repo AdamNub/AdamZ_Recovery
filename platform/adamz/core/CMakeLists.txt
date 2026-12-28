@@ -18,6 +18,7 @@ add_library(adamz_core
     ../device-framework/src/partition_catalog.cpp
     ../device-framework/src/partition_discovery.cpp
     ../device-framework/src/verified_device_discovery.cpp
+    ../device-framework/src/compatibility_assessment.cpp
     ../device-framework/src/linux_partition_provider.cpp
     ../device-framework/src/linux_sysfs_reader.cpp
     ../device-framework/src/device_tree_identity.cpp
@@ -89,6 +90,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_verified_device_discovery_tests ../device-framework/tests/verified_device_discovery_tests.cpp)
     target_link_libraries(adamz_verified_device_discovery_tests PRIVATE adamz_core)
     add_test(NAME adamz_verified_device_discovery_tests COMMAND adamz_verified_device_discovery_tests)
+
+    add_executable(adamz_compatibility_assessment_tests ../device-framework/tests/compatibility_assessment_tests.cpp)
+    target_link_libraries(adamz_compatibility_assessment_tests PRIVATE adamz_core)
+    add_test(NAME adamz_compatibility_assessment_tests COMMAND adamz_compatibility_assessment_tests)
 
     add_executable(adamz_linux_partition_provider_tests ../device-framework/tests/linux_partition_provider_tests.cpp)
     target_link_libraries(adamz_linux_partition_provider_tests PRIVATE adamz_core)
