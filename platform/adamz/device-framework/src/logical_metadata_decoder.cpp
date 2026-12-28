@@ -54,6 +54,39 @@ bool Geometry(const std::vector<std::uint8_t>& b,std::size_t o,const ISha256Prov
  return g->size&&g->size<=16*1024*1024&&g->size%kSector==0&&g->slots>=1&&g->slots<=26&&
         g->block>=kSector&&g->block%kSector==0;
 }
+bool Equivalent(const LogicalMetadataModel& a,const LogicalMetadataModel& b) {
+ if(a.hardware_id!=b.hardware_id || a.catalog_generation!=b.catalog_generation ||
+    a.metadata_slot!=b.metadata_slot ||
+    a.geometry.metadata_max_size!=b.geometry.metadata_max_size ||
+    a.geometry.slot_count!=b.geometry.slot_count ||
+    a.geometry.logical_block_size!=b.geometry.logical_block_size ||
+    a.geometry.primary_copy_offset!=b.geometry.primary_copy_offset ||
+    a.geometry.backup_copy_offset!=b.geometry.backup_copy_offset ||
+    a.virtual_ab_device!=b.virtual_ab_device || a.overlays_active!=b.overlays_active ||
+    a.block_devices.size()!=b.block_devices.size() ||
+    a.groups.size()!=b.groups.size() || a.partitions.size()!=b.partitions.size()) return false;
+ for(std::size_t i=0;i<a.block_devices.size();++i) {
+  const auto& x=a.block_devices[i]; const auto& y=b.block_devices[i];
+  if(x.name!=y.name || x.size_bytes!=y.size_bytes ||
+     x.first_logical_sector!=y.first_logical_sector) return false;
+ }
+ for(std::size_t i=0;i<a.groups.size();++i) {
+  const auto& x=a.groups[i]; const auto& y=b.groups[i];
+  if(x.name!=y.name || x.maximum_size_bytes!=y.maximum_size_bytes) return false;
+ }
+ for(std::size_t i=0;i<a.partitions.size();++i) {
+  const auto& x=a.partitions[i]; const auto& y=b.partitions[i];
+  if(x.name!=y.name || x.group_name!=y.group_name ||
+     x.attributes!=y.attributes || x.extents.size()!=y.extents.size()) return false;
+  for(std::size_t j=0;j<x.extents.size();++j) {
+   const auto& xe=x.extents[j]; const auto& ye=y.extents[j];
+   if(xe.logical_sector!=ye.logical_sector || xe.sector_count!=ye.sector_count ||
+      xe.target!=ye.target || xe.block_device_name!=ye.block_device_name ||
+      xe.physical_sector!=ye.physical_sector) return false;
+  }
+ }
+ return true;
+}
 struct Desc { std::uint32_t offset,count,entry; };
 bool Descriptor(const std::vector<std::uint8_t>& b,std::size_t o,Desc* d) {
  return U32(b,o,&d->offset)&&U32(b,o+4,&d->count)&&U32(b,o+8,&d->entry);
@@ -202,11 +235,17 @@ core::Result<LogicalMetadataModel> LogicalMetadataDecoder::Decode(
  return core::Result<LogicalMetadataModel>::Success(std::move(out));
  };
  auto primary_result=parse_copy(mo);
- if(primary_result.ok()) return primary_result;
- if(In(image.size(),backup_mo,a.size)) {
-  auto backup_result=parse_copy(backup_mo);
-  if(backup_result.ok()) return backup_result;
+ core::Result<LogicalMetadataModel> backup_result =
+     core::Result<LogicalMetadataModel>::Failure(Bad("Backup metadata copy is outside image bounds."));
+ if(In(image.size(),backup_mo,a.size)) backup_result=parse_copy(backup_mo);
+ if(primary_result.ok() && backup_result.ok()) {
+  if(!Equivalent(primary_result.value(),backup_result.value()))
+   return core::Result<LogicalMetadataModel>::Failure(
+       Bad("Valid primary and backup metadata copies disagree.",core::ErrorCode::kIntegrityFailure));
+  return primary_result;
  }
+ if(primary_result.ok()) return primary_result;
+ if(backup_result.ok()) return backup_result;
  return primary_result;
 }
 } // namespace adamz::device
