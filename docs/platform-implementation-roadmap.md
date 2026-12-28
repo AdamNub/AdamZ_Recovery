@@ -48,18 +48,19 @@ Exit: privileged requests cannot bypass policy through UI, plugin, remote, or se
 - [ ] Liquid Glass component library and Android renderer.
 - [x] Capability-filtered navigation and dashboard model; TWRP dashboard, four-item dock and appearance page overlay added; device touch/accessibility validation pending.
 - [x] Theme-level contrast/reduced-motion validation and persisted TWRP appearance presets; full focus/keyboard/accessibility validation pending.
-- Workflow UI driven only by Core APIs.
-- Mock-data and failure-state tests.
+- [x] Typed workflow screen models for all twenty workflow kinds; submit/progress/cancel delegate to the Core workflow coordinator.
+- [x] Mock-backend workflow and failure-state tests; TWRP XML navigation remains transitional and is not yet fully Core-mediated.
 
 Exit: complete navigation and workflow prototypes operate against mock services.
 
 ## Gate 5 — Core recovery workflows
-- Package inspection and installation workflow.
-- Backup/restore orchestration.
-- Wipe and mount workflows.
-- File manager and archive operations.
-- Reboot/lifecycle and log viewer.
-- ADB/sideload/MTP integration where upstream and build environment support it.
+- [x] Package inspection and installation preflight/submit orchestration (simulated backend).
+- [x] Backup/restore orchestration (metadata, target and approval checks).
+- [x] Wipe and mount workflows (risk-classified and confirmation-gated).
+- [x] File manager and archive operations (provider-scoped references and traversal rejection).
+- [x] Reboot/lifecycle and log viewer workflow contracts.
+- [x] ADB/sideload/MTP workflow contracts where upstream supports them.
+- [ ] Production Recovery Bridge/TWRP backend for all operations; intentionally deferred until universal compatibility and device-independent safety gates are complete.
 
 Exit: integration tests pass with simulated partitions and test artifacts; no device-specific flash claim.
 
