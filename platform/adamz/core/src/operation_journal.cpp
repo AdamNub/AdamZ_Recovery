@@ -1,5 +1,6 @@
 #include "adamz/core/operation_journal.h"
 
+#include <limits>
 #include <utility>
 
 namespace adamz::core {
@@ -35,6 +36,11 @@ Result<OperationJournalEvent> OperationJournal::Append(
                          "Journal timestamps must not move backwards per operation."));
     }
 
+    if (next_sequence_ == std::numeric_limits<std::uint64_t>::max()) {
+        return Result<OperationJournalEvent>::Failure(
+            JournalError(ErrorCode::kStorageFull,
+                         "Journal sequence space is exhausted."));
+    }
     event.sequence = next_sequence_++;
     last_timestamp_by_operation_[event.operation_id] =
         event.timestamp_unix_seconds;
