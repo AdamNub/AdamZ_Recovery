@@ -124,7 +124,7 @@ bool RecoveryWorkflowCoordinator::Query(const std::string& id, WorkflowProgress&
     WorkflowProgress candidate;
     if (!backend_.QueryProgress(id, candidate) || candidate.operation_id != id ||
         candidate.phase.size() > 64 || candidate.safe_detail.size() > 256 ||
-        candidate.completed > candidate.total && candidate.total != 0) return false;
+        (candidate.completed > candidate.total && candidate.total != 0)) return false;
     const auto outcome = static_cast<unsigned>(candidate.outcome);
     if (outcome > static_cast<unsigned>(WorkflowOutcome::kRecoveryRequired)) return false;
     progress = std::move(candidate);
