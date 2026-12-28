@@ -8,6 +8,7 @@ add_library(adamz_core
     src/capability_registry.cpp
     ../customization/src/theme_engine.cpp
     ../customization/src/posix_theme_profile_store.cpp
+    ../workflows/src/recovery_workflow.cpp
     ../ui-framework/src/navigation.cpp
     ../ui-framework/src/dashboard.cpp
     ../security/src/authorization.cpp
@@ -80,6 +81,10 @@ set_target_properties(adamz_core PROPERTIES CXX_EXTENSIONS OFF)
 
 if(ADAMZ_BUILD_TESTS)
     enable_testing()
+    add_executable(adamz_recovery_workflow_tests ../workflows/tests/recovery_workflow_tests.cpp)
+    target_link_libraries(adamz_recovery_workflow_tests PRIVATE adamz_core)
+    add_test(NAME adamz_recovery_workflow_tests COMMAND adamz_recovery_workflow_tests)
+
     add_executable(adamz_theme_engine_tests ../customization/tests/theme_engine_tests.cpp)
     target_link_libraries(adamz_theme_engine_tests PRIVATE adamz_core)
     add_test(NAME adamz_theme_engine_tests COMMAND adamz_theme_engine_tests)
