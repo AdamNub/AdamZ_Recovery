@@ -490,10 +490,10 @@ diff --git a/gui/theme/portrait_mdpi/ui.xml b/gui/theme/portrait_mdpi/ui.xml
 +		<variable name="adamz_dock_height" value="64" persist="1"/>
 +		<variable name="adamz_dock_button_width" value="90" persist="1"/>
 +		<variable name="adamz_dock_button_height" value="64" persist="1"/>
-+		<variable name="adamz_dock1_x" value="30" persist="1"/>
-+		<variable name="adamz_dock2_x" value="135" persist="1"/>
-+		<variable name="adamz_dock3_x" value="240" persist="1"/>
-+		<variable name="adamz_dock4_x" value="345" persist="1"/>
++		<variable name="adamz_dock1_x" value="38" persist="1"/>
++		<variable name="adamz_dock2_x" value="143" persist="1"/>
++		<variable name="adamz_dock3_x" value="248" persist="1"/>
++		<variable name="adamz_dock4_x" value="353" persist="1"/>
 +		<variable name="adamz_corner_radius" value="16" persist="1"/>
 +		<variable name="adamz_blur_radius" value="8" persist="1"/>
 +		<variable name="tw_adamz_mode" value="dark" persist="1"/>
