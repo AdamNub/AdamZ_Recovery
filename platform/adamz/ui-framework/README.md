@@ -9,3 +9,24 @@ boundary; Core remains authoritative and must independently authorize every acti
 This is not yet an Android View/Compose renderer or finished Liquid Glass interface. Floating
 dock rendering, animations, touch/keyboard focus, accessibility semantics, localization,
 responsive layouts, workflow screens, and Recovery Bridge integration remain pending.
+
+
+## TWRP renderer integration
+
+The `GlassComponentRenderer` draws bounded rounded surfaces, layered shadows, translucent tint,
+edge borders and specular highlights. The pinned TWRP minui adapter is connected through
+`libadamz_twrp_ui` and a small upstream patch that registers the `<glass>` GUI object in the
+page parser. TWRP minui exposes framebuffer fills but no backdrop sampling or shader API, so
+this renderer uses a translucent glass approximation; it does not claim true backdrop blur,
+refraction or chromatic dispersion. A future GPU-capable canvas can implement the same
+`IGlassCanvas` contract.
+
+Apply the UI patches only to the exact TWRP revision pinned in `manifests/adamz-nashc.xml`:
+```sh
+./tools/apply-adamz-twrp-ui.sh /path/to/android-build-top
+```
+
+The dashboard routes to TWRP's existing install, backup, restore, wipe, mount, file-manager,
+advanced-tools, reboot and log pages. The appearance page exposes persisted Midnight/Daylight
+palettes, accent presets and reduced-motion preference. The full platform workflow coordinator
+remains a separate Core boundary; TWRP page actions are not yet all mediated by that coordinator.
