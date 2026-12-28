@@ -37,6 +37,12 @@ std::vector<std::uint8_t> CanonicalUpdate(const SignedProfileTrustStoreUpdate& u
         out.insert(out.end(), key.ed25519_public_key.begin(), key.ed25519_public_key.end());
         out.push_back(key.revoked ? 1 : 0);
     }
+    out.push_back(static_cast<std::uint8_t>(update.permanently_revoked_key_ids.size() >> 8));
+    out.push_back(static_cast<std::uint8_t>(update.permanently_revoked_key_ids.size()));
+    for (const auto& id : update.permanently_revoked_key_ids) {
+        out.push_back(static_cast<std::uint8_t>(id.size()));
+        out.insert(out.end(), id.begin(), id.end());
+    }
     return out;
 }
 
@@ -58,7 +64,7 @@ core::Result<ProfileTrustStoreState> ProfileTrustStore::Load() {
     if (!loaded.ok()) return loaded;
     const auto& state = loaded.value();
     if (state.sequence == 0 || state.keys.empty() || state.keys.size() > 256 ||
-        state.permanently_revoked_key_ids.size() > 4096) {
+        state.permanently_revoked_key_ids.size() > 4096 || state.root_signature.size() != 64) {
         return core::Result<ProfileTrustStoreState>::Failure(
             TrustError("Persisted trust-store state is incomplete or outside limits"));
     }
@@ -83,6 +89,12 @@ core::Result<ProfileTrustStoreState> ProfileTrustStore::Load() {
                 TrustError("Persisted trusted-key set is malformed or revives a revoked key"));
         }
     }
+    SignedProfileTrustStoreUpdate authenticated{state.sequence, state.keys,
+        state.permanently_revoked_key_ids, state.root_signature};
+    if (!crypto_.Verify(root_public_key_, CanonicalUpdate(authenticated), state.root_signature)) {
+        return core::Result<ProfileTrustStoreState>::Failure(
+            TrustError("Persisted trust-store root signature verification failed"));
+    }
     return loaded;
 }
 
@@ -91,7 +103,7 @@ core::Result<ProfileTrustStoreState> ProfileTrustStore::Apply(
     constexpr std::size_t kMaxKeys = 256;
     if (root_public_key_.size() != 32 || update.sequence == 0 ||
         update.keys.empty() || update.keys.size() > kMaxKeys ||
-        update.root_signature.size() != 64) {
+        update.permanently_revoked_key_ids.size() > 4096 || update.root_signature.size() != 64) {
         return core::Result<ProfileTrustStoreState>::Failure(
             TrustError("Trust-store update envelope is malformed"));
     }
@@ -104,9 +116,36 @@ core::Result<ProfileTrustStoreState> ProfileTrustStore::Apply(
 
     std::set<std::string> ids;
     std::set<std::vector<std::uint8_t>> public_keys;
-    std::set<std::string> revoked(
-        current.value().permanently_revoked_key_ids.begin(),
-        current.value().permanently_revoked_key_ids.end());
+    std::set<std::string> revoked(update.permanently_revoked_key_ids.begin(),
+                                  update.permanently_revoked_key_ids.end());
+    if (revoked.size() != update.permanently_revoked_key_ids.size()) {
+        return core::Result<ProfileTrustStoreState>::Failure(
+            TrustError("Update revocation history contains duplicates"));
+    }
+    for (const auto& id : revoked) {
+        if (!ValidId(id) ||
+            std::find(current.value().permanently_revoked_key_ids.begin(),
+                      current.value().permanently_revoked_key_ids.end(), id) ==
+                current.value().permanently_revoked_key_ids.end()) {
+            // Newly revoked IDs are permitted only when a currently trusted key
+            // or a key in this update is explicitly marked revoked.
+            bool explicitly_revoked = false;
+            for (const auto& key : update.keys)
+                if (key.key_id == id && key.revoked) explicitly_revoked = true;
+            for (const auto& old : current.value().keys)
+                if (old.key_id == id && old.revoked) explicitly_revoked = true;
+            if (!explicitly_revoked) {
+                return core::Result<ProfileTrustStoreState>::Failure(
+                    TrustError("Update adds an unsupported revocation entry"));
+            }
+        }
+    }
+    for (const auto& old_id : current.value().permanently_revoked_key_ids) {
+        if (!revoked.count(old_id)) {
+            return core::Result<ProfileTrustStoreState>::Failure(
+                TrustError("Update attempts to remove permanent revocation history"));
+        }
+    }
     for (const auto& key : update.keys) {
         if (!ValidId(key.key_id) || key.ed25519_public_key.size() != 32 ||
             !ids.insert(key.key_id).second ||
@@ -115,7 +154,14 @@ core::Result<ProfileTrustStoreState> ProfileTrustStore::Apply(
             return core::Result<ProfileTrustStoreState>::Failure(
                 TrustError("Update contains malformed, duplicate, or resurrected keys"));
         }
-        if (key.revoked) revoked.insert(key.key_id);
+        if (key.revoked && !revoked.count(key.key_id)) {
+            return core::Result<ProfileTrustStoreState>::Failure(
+                TrustError("Revoked key is missing from signed revocation history"));
+        }
+        if (revoked.count(key.key_id) && !key.revoked) {
+            return core::Result<ProfileTrustStoreState>::Failure(
+                TrustError("Revocation history conflicts with active key record"));
+        }
     }
     // A previously trusted key may not silently disappear. It must remain
     // present or be explicitly added to the permanent revocation history.
@@ -138,7 +184,7 @@ core::Result<ProfileTrustStoreState> ProfileTrustStore::Apply(
     }
 
     ProfileTrustStoreState next{update.sequence, update.keys,
-        std::vector<std::string>(revoked.begin(), revoked.end())};
+        std::vector<std::string>(revoked.begin(), revoked.end()), update.root_signature};
     auto committed = persistence_.Commit(current.value().sequence, next);
     if (!committed.ok()) {
         return core::Result<ProfileTrustStoreState>::Failure(committed.error());
