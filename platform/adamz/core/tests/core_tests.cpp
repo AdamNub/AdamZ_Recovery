@@ -4,6 +4,7 @@
 #include "adamz/core/capability_registry.h"
 #include "adamz/core/operation_state_machine.h"
 #include "adamz/core/operation_coordinator.h"
+#include "adamz/core/operation_monitor.h"
 #include "adamz/recovery/bridge.h"
 #include "adamz/security/policy.h"
 #include "adamz/security/authorization.h"
@@ -45,9 +46,23 @@ public:
     adamz::core::Result<adamz::recovery::OperationProgress> QueryProgress(
         const adamz::core::OperationId& id) override {
         return adamz::core::Result<adamz::recovery::OperationProgress>::Success(
-            {id, 0, 1, "mock"});
+            {id, progress_completed, 1, "mock-phase", progress_outcome, "mock detail"});
+    }
+    adamz::core::Result<bool> RequestCancellation(
+        const adamz::core::OperationId&) override {
+        cancellation_requested = true;
+        return adamz::core::Result<bool>::Success(true);
+    }
+    adamz::core::Result<bool> VerifyOperation(
+        const adamz::core::OperationId&) override {
+        return adamz::core::Result<bool>::Success(verification_passes);
     }
     std::string submitted_id{"op-coordinator"};
+    std::uint64_t progress_completed{0};
+    adamz::recovery::OperationOutcome progress_outcome{
+        adamz::recovery::OperationOutcome::kInProgress};
+    bool verification_passes{true};
+    bool cancellation_requested{false};
 };
 
 int main() {
@@ -136,6 +151,39 @@ int main() {
     assert(coordinated.value().snapshot.state == OperationState::kRunning);
     assert(coordinated.value().bridge_result.accepted);
 
-    std::cout << "Adamz Core, authorization and coordinator tests passed.\\n";
+    adamz::core::OperationMonitor monitor(coordinator_states, mock_bridge);
+    auto in_progress = monitor.Poll("op-coordinator");
+    assert(in_progress.ok());
+    assert(!in_progress.value().terminal);
+    assert(in_progress.value().percent == 0);
+
+    mock_bridge.progress_completed = 1;
+    mock_bridge.progress_outcome = adamz::recovery::OperationOutcome::kSucceeded;
+    auto completed = monitor.Poll("op-coordinator");
+    assert(completed.ok());
+    assert(completed.value().terminal);
+    assert(completed.value().percent == 100);
+    assert(completed.value().operation.state == OperationState::kSucceeded);
+
+    // Cancellation is acknowledged as a request, not treated as completion.
+    mock_bridge.submitted_id = "op-cancel";
+    coordinator_request.operation_id = "op-cancel";
+    auto cancel_submission = coordinator.Submit(coordinator_request);
+    assert(cancel_submission.ok());
+    mock_bridge.progress_completed = 0;
+    mock_bridge.progress_outcome = adamz::recovery::OperationOutcome::kInProgress;
+    auto cancel_requested = monitor.RequestCancellation("op-cancel");
+    assert(cancel_requested.ok() && cancel_requested.value());
+    assert(mock_bridge.cancellation_requested);
+    assert(coordinator_states.Get("op-cancel").value().state ==
+           OperationState::kRunning);
+
+    mock_bridge.progress_outcome = adamz::recovery::OperationOutcome::kCancelled;
+    auto cancelled = monitor.Poll("op-cancel");
+    assert(cancelled.ok());
+    assert(cancelled.value().terminal);
+    assert(cancelled.value().operation.state == OperationState::kCancelled);
+
+    std::cout << "Adamz Core, authorization, coordinator and monitor tests passed.\\n";
     return 0;
 }
