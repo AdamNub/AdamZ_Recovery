@@ -96,8 +96,8 @@ int main() {
     auto authenticated = AuthenticatedProfile();
     FakeReader reader;
     ProfiledBootControlMetadataSource source(
-        catalog, {Mapping()}, authenticated, "profile:device-1", reader);
-    auto result = source.ReadBootControlMetadata();
+        authenticated, "profile:device-1", reader);
+    auto result = source.ReadBootControlMetadata(catalog, {Mapping()});
     assert(result.ok());
     assert(result.value().hardware_id == "hw-1");
     assert(result.value().catalog_generation == 9);
@@ -111,34 +111,34 @@ int main() {
     stale_mapping.catalog_generation = 8;
     FakeReader untouched;
     ProfiledBootControlMetadataSource stale(
-        catalog, {stale_mapping}, authenticated, "profile:device-1", untouched);
-    assert(!stale.ReadBootControlMetadata().ok() && untouched.calls == 0);
+        authenticated, "profile:device-1", untouched);
+    assert(!stale.ReadBootControlMetadata(catalog, {stale_mapping}).ok() && untouched.calls == 0);
 
     ProfiledBootControlMetadataSource wrong_profile(
-        catalog, {Mapping()}, authenticated, "profile:other", untouched);
-    assert(!wrong_profile.ReadBootControlMetadata().ok() && untouched.calls == 0);
+        authenticated, "profile:other", untouched);
+    assert(!wrong_profile.ReadBootControlMetadata(catalog, {Mapping()}).ok() && untouched.calls == 0);
 
     auto wrong_catalog = catalog;
     wrong_catalog.identity.hardware_id = "other-hw";
     ProfiledBootControlMetadataSource wrong_hardware(
-        wrong_catalog, {Mapping()}, authenticated, "profile:device-1", untouched);
-    assert(!wrong_hardware.ReadBootControlMetadata().ok() && untouched.calls == 0);
+        authenticated, "profile:device-1", untouched);
+    assert(!wrong_hardware.ReadBootControlMetadata(wrong_catalog, {Mapping()}).ok() && untouched.calls == 0);
 
     auto v1 = AuthenticatedProfile(1);
     ProfiledBootControlMetadataSource unsigned_region(
-        catalog, {Mapping()}, v1, "profile:device-1", untouched);
-    assert(!unsigned_region.ReadBootControlMetadata().ok() && untouched.calls == 0);
+        v1, "profile:device-1", untouched);
+    assert(!unsigned_region.ReadBootControlMetadata(catalog, {Mapping()}).ok() && untouched.calls == 0);
 
     FakeReader short_reader;
     short_reader.short_read = true;
     ProfiledBootControlMetadataSource short_source(
-        catalog, {Mapping()}, authenticated, "profile:device-1", short_reader);
-    assert(!short_source.ReadBootControlMetadata().ok());
+        authenticated, "profile:device-1", short_reader);
+    assert(!short_source.ReadBootControlMetadata(catalog, {Mapping()}).ok());
 
     FakeReader failed_reader;
     failed_reader.fail = true;
     ProfiledBootControlMetadataSource failed(
-        catalog, {Mapping()}, authenticated, "profile:device-1", failed_reader);
-    assert(!failed.ReadBootControlMetadata().ok());
+        authenticated, "profile:device-1", failed_reader);
+    assert(!failed.ReadBootControlMetadata(catalog, {Mapping()}).ok());
     return 0;
 }
