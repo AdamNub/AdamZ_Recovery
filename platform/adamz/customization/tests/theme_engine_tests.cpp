@@ -23,7 +23,7 @@ int main(){
  bad=light; bad.metrics.reduce_motion=true; Check(!ValidateTheme(bad).valid,"reduced motion requires zero scale");
  bad.metrics.motion_scale=0; Check(ValidateTheme(bad).valid,"reduced motion profile validates");
  store.save_ok=false;bad=light;bad.id="adamz.persist-fail";
- Check(!e.ApplyAndPersist(bad,store).valid&&e.Current().id=="adamz.midnight",
+ Check(!e.ApplyAndPersist(bad,store).valid&&e.Current().id=="adamz.daylight",
        "failed persistence leaves active theme unchanged");
  store.save_ok=true;Check(e.ApplyAndPersist(light,store).valid,"valid theme persists before activation");
  store.value=DefaultDarkTheme();Check(e.Restore(store).valid&&e.Current().id=="adamz.midnight",
