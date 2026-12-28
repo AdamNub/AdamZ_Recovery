@@ -48,7 +48,7 @@ int main() {
     WriteBlockAttributes(root + "/sda", "8:0", "16",
                          "MAJOR=8\nMINOR=0\nDEVNAME=sda\n");
     WriteBlockAttributes(partition_target, "8:1", "8",
-                         "MAJOR=8\nMINOR=1\nDEVNAME/sda1\nDEVNAME=sda1\nPARTNAME=vendor_a\n");
+                         "MAJOR=8\nMINOR=1\nDEVNAME=sda1\nPARTNAME=vendor_a\n");
     WriteFile(partition_target + "/partition", "1\n");
     assert(symlink((root + "/partition-sda1").c_str(),
                    (root + "/sda/sda1").c_str()) == 0);
