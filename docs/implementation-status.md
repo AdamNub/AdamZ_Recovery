@@ -51,3 +51,8 @@ A read-only orchestration service now refreshes the partition catalog, validates
 ## Boot-control metadata integrated discovery 0.2
 
 The unified discovery result now carries optional verified boot-control metadata. A/B-like topologies require a source and fail closed on missing/invalid metadata; non-A/B topologies omit the field. The source contract now receives the current catalog and verified mappings at read time, avoiding stale generation-bound snapshots in long-lived source objects. The authenticated profile-backed source was refactored to use this current context. Test declarations remain in place; compilation and test execution are pending.
+
+
+## Device Compatibility Assessment 0.1
+
+Implemented a pure DeviceCompatibilityAssessor over VerifiedDeviceDiscovery. It validates snapshot generation consistency, verified identity, partition catalog uniqueness and sizes, full one-to-one mapping coverage and boot-control consistency. Output is capability-by-capability readiness with evidence references and blockers. Read-only discovery facts can be marked ready; incomplete mapping is unknown; missing A/B boot-control is blocked. Dynamic partition inspection remains unknown because discovery does not yet attach a fully validated liblp result. Mount, write, flash and format are explicitly blocked; destructive_operations_permitted is always false. Host and Soong test targets are declared, but no compilation or test execution has been performed.
