@@ -122,6 +122,15 @@ int main() {
     assert(policy.Evaluate(policy_request).decision ==
            adamz::security::Decision::kRequireApproval);
 
+    // A caller cannot downgrade a mutating operation by supplying a
+    // read-only risk label or an unrecognized capability.
+    auto forged_policy_request = policy_request;
+    forged_policy_request.operation_type = "wipe";
+    forged_policy_request.capability = "partition.wipe";
+    forged_policy_request.risk = adamz::security::RiskLevel::kReadOnly;
+    assert(policy.Evaluate(forged_policy_request).decision ==
+           adamz::security::Decision::kRequireApproval);
+
     adamz::security::AuthorizationRegistry approvals;
     adamz::security::ApprovalScope scope{
         "ui.wipe", "wipe", "logical:cache", "sha256:params-a", 5000};
