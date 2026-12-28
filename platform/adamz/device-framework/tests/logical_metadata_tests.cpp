@@ -39,7 +39,7 @@ int main() {
     assert(!validator.Validate(catalog, bad_slot).ok());
 
     auto bad_geometry = model;
-    bad_geometry.geometry.logical_block_size = 1024;
+    bad_geometry.geometry.logical_block_size = 768;
     assert(!validator.Validate(catalog, bad_geometry).ok());
 
     auto duplicate_group = model;
