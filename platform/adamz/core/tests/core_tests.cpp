@@ -5,6 +5,7 @@
 #include "adamz/core/operation_state_machine.h"
 #include "adamz/recovery/bridge.h"
 #include "adamz/security/policy.h"
+#include "adamz/security/authorization.h"
 #include "adamz/storage/storage.h"
 #include "adamz/backup/backup.h"
 #include "adamz/update/update.h"
