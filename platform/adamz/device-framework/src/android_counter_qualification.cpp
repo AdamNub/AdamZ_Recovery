@@ -71,7 +71,7 @@ core::Result<bool> AndroidSecureCounterQualification::Verify(
     if (evidence.signature.size() != 64 ||
         evidence.signing_key_id != policy.trusted_key_id ||
         evidence.provider_id != policy.expected_provider_id ||
-        evidence.provider_version < policy.minimum_provider_version ||
+        evidence.provider_version != policy.expected_provider_version ||
         evidence.security_domain != policy.expected_security_domain ||
         (evidence.guarantees & policy.required_guarantees) !=
             policy.required_guarantees ||
