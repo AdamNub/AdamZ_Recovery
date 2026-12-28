@@ -11,7 +11,7 @@ This tracker separates documentation, source implementation, tests, and device v
 | Core types | Complete | Implemented 0.1 | Included; host CTest passed | N/A |
 | Capability registry | Complete | Implemented 0.1 | Included; host CTest passed | N/A |
 | Operation state machine | Complete | Implemented 0.1 | Included; host CTest passed | N/A |
-| Operation Coordinator | Specified | Initial policy-gated orchestration implemented; mock bridge integration added | Host integration test passed in CTest | Pending |
+| Operation Coordinator | Specified | Mandatory readiness gate now runs fresh verified discovery and compatibility assessment before bridge preflight and before approval consumption; device adapter permits only explicitly assessed read-only capabilities; bridge identity must match fresh discovery | Host integration test covers denial before approval consumption and bridge submission; CI pending | Pending |
 | Operation Monitor | Specified | Progress validation, terminal outcome mapping, completion verification and cancellation request contract implemented | Mock progress, success verification and cancellation lifecycle tests passed in CTest | Pending |
 | Operation Journal | Specified | Thread-safe append-only in-memory event journal with per-operation reads and sequence validation | Dedicated CTest suite passed | Pending |
 | Recovery Bridge | Specified | Interface contract added | Smoke compile test included; execution pending | Pending |
@@ -56,3 +56,8 @@ The unified discovery result now carries optional verified boot-control metadata
 ## Device Compatibility Assessment 0.1
 
 Implemented a pure DeviceCompatibilityAssessor over VerifiedDeviceDiscovery. It validates snapshot generation consistency, verified identity, partition catalog uniqueness and sizes, full one-to-one mapping coverage and boot-control consistency. Output is capability-by-capability readiness with evidence references and blockers. Read-only discovery facts can be marked ready; incomplete mapping is unknown; missing A/B boot-control is blocked. Dynamic partition inspection remains unknown because discovery does not yet attach a fully validated liblp result. Mount, write, flash and format are explicitly blocked; destructive_operations_permitted is always false. Host CMake compilation and compatibility-assessment tests passed in CI; Android Soong compilation remains unverified.
+
+
+## Operation preflight integration 0.1
+
+The operation coordinator now requires a non-optional readiness gate. The device-framework adapter performs a fresh verified discovery and compatibility assessment for each submitted operation, requires the assessed hardware identity to match the Recovery Bridge identity, and allows only capabilities explicitly marked ready for read-only use. The gate executes before bridge preflight and before any one-time approval is consumed. Missing, stale, unknown, blocked, mismatched, or non-read-only readiness fails closed. Host tests assert that a denied gate neither consumes a scoped approval nor reaches bridge submission. This integration remains source-level until CI, Android Soong compilation, and recovery-device validation complete.
