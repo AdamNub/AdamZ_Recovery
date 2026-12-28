@@ -23,7 +23,7 @@ This tracker separates documentation, source implementation, tests, and device v
 | Plugin runtime/SDK | Specified | Manifest/broker contracts and SDK safety notes added; runtime pending | Compile smoke coverage included; execution pending | Pending |
 | Update Center | Specified | Pending | Pending | Pending |
 | Developer Studio | Designed | Pending | Pending | Pending |
-| Universal device framework | Specified | Device profile schema, evidence-backed partition catalog, catalog-bound mapping verifier, scoped-approval safety guard and A/B/dynamic topology verifier and normalized logical-metadata model validator implemented; binary liblp decoder and trusted hardware discovery adapters pending | Partition catalog, mapping, safety guard and slot topology and logical metadata tests added; execution pending | Pending |
+| Universal device framework | Specified | Device profile schema, evidence-backed partition catalog, catalog-bound mapping verifier, scoped-approval safety guard and A/B/dynamic topology verifier and normalized logical-metadata validator and initial liblp v10.0-10.2 binary decoder implemented; vetted crypto binding, AOSP fixture comparison and trusted hardware discovery adapters pending | Partition catalog, mapping, safety guard and slot topology, logical metadata and binary decoder tests added; execution pending | Pending |
 | Build and release system | Specified | Pending | Pending | Pending |
 
 ## Current milestone
