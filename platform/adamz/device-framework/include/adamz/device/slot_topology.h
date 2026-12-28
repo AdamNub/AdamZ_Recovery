@@ -20,7 +20,7 @@ struct SlotTopologyEvidence {
     std::string hardware_id;
     std::uint64_t catalog_generation{0};
     SlotScheme scheme{SlotScheme::kNonA};
-    std::string active_slot;  // "a", "b", or empty for non-A/B.
+    std::string active_slot;  // "a" through "d", or empty for non-A/B.
     bool virtual_ab_metadata_present{false};
     std::vector<std::string> slotted_partition_bases;
     std::vector<DynamicPartitionGroup> groups;
