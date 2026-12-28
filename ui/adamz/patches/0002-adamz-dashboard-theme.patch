@@ -52,32 +52,32 @@ diff --git a/gui/theme/common/portrait.xml b/gui/theme/common/portrait.xml
 -				<actions>
 -					<action function="queueclear"/>
 -					<action function="set">tw_selectimage=0</action>
--					<action function="adamz_workflow">install</action>
+-					<action function="page">install</action>
 -				</actions>
 -			</button>
 -
 -			<button style="main_button">
 -				<placement x="%center_x%" y="%row2a_y%"/>
 -				<text>{@wipe_btn=Wipe}</text>
--				<action function="adamz_workflow">wipe</action>
+-				<action function="page">wipe</action>
 -			</button>
 -
 -			<button style="main_button">
 -				<placement x="%indent%" y="%row8_y%"/>
 -				<text>{@backup_btn=Backup}</text>
--				<action function="adamz_workflow">backup</action>
+-				<action function="page">backup</action>
 -			</button>
 -
 -			<button style="main_button">
 -				<placement x="%center_x%" y="%row8_y%"/>
 -				<text>{@restore_btn=Restore}</text>
--				<action function="adamz_workflow">restore</action>
+-				<action function="page">restore</action>
 -			</button>
 -
 -			<button style="main_button">
 -				<placement x="%indent%" y="%row13a_y%"/>
 -				<text>{@mount_btn=Mount}</text>
--				<action function="adamz_workflow">mount</action>
+-				<action function="page">mount</action>
 -			</button>
 -
 -			<button style="main_button">
@@ -95,7 +95,7 @@ diff --git a/gui/theme/common/portrait.xml b/gui/theme/common/portrait.xml
 -			<button style="main_button">
 -				<placement x="%center_x%" y="%row19_y%"/>
 -				<text>{@reboot_btn=Reboot}</text>
--				<action function="adamz_workflow">reboot</action>
+-				<action function="page">reboot</action>
 -			</button>
 -		</page>
 +		<page name="main2">
