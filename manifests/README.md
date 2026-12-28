@@ -1,0 +1,66 @@
+# Adamz Recovery source manifest
+
+## Current manifest status
+
+This repository now contains a **bootstrap local manifest** for the first nashc engineering workspace. It is not yet a release-locked, build-ready Adamz Recovery manifest.
+
+The selected upstream base is the public TWRP AOSP manifest at:
+
+- Repository: https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp
+- Branch: `twrp-12.1`
+- Pinned manifest commit: `6dc117d9cbd08430daa16db2013560e1c4017fa8`
+- AOSP platform tag in its default manifest: `android-12.1.0_r4`
+
+The local overlay is [adamz-nashc.xml](adamz-nashc.xml). It pins the TWRP recovery engine and TWRP vendor project to reviewed commit IDs, and imports the existing AERA device tree and RR kernel only under `reference/`.
+
+## Initialize a clean workspace
+
+From a clone of this repository, run:
+
+```bash
+./scripts/init-nashc-source.sh
+```
+
+Or supply a workspace path:
+
+```bash
+./scripts/init-nashc-source.sh "$HOME/AdamzRecovery"
+```
+
+The script requires the Android `repo` launcher and Git. It initializes the pinned upstream manifest, installs the Adamz local overlay, and synchronizes the workspace.
+
+## What is included
+
+| Source | Workspace path | Purpose |
+|---|---|---|
+| TWRP AOSP manifest | `.repo/manifests` | Android/TWRP source baseline |
+| TeamWin recovery | `bootable/recovery` | Recovery engine |
+| TeamWin vendor | `vendor/twrp` | TWRP build configuration |
+| Existing AERA nashc tree | `reference/device/realme/nashc-aera` | Read-only porting reference |
+| Existing nashc kernel | `reference/kernel/realme/nashc-rr17` | Kernel source reference |
+
+The reference projects are intentionally not placed at `device/realme/nashc` or `kernel/realme/nashc`. The existing device tree is AERA-specific and the kernel branch is maintained for the RR Android 17 ROM. Neither has been approved as the Adamz recovery implementation.
+
+## Not included yet
+
+- A new `android_device_adamz_nashc` repository and real Adamz device tree.
+- A recovery-specific vendor/device dependency set.
+- A validated Trustonic recovery decryption implementation.
+- A complete immutable lock of every upstream TeamWin and LineageOS project.
+- A clean `repo sync` result and successful nashc recovery build.
+
+The upstream manifest still contains some branch-based TeamWin/LineageOS project revisions. The two core TeamWin projects above and the Adamz reference projects are pinned, but this is not yet a fully reproducible release lock.
+
+## Compatibility warning
+
+The selected public TWRP baseline is Android 12.1. The nashc reference tree currently comes from a separate AERA Android 16.0 workspace, while the kernel reference is from the RR Android 17 branch. These are source references only; they do not establish cross-version compatibility. The Adamz device tree must be ported and validated against the selected TWRP baseline before building or flashing.
+
+Do not flash an image produced from this bootstrap workspace. It is a source synchronization starting point, not a validated device build.
+
+## Next acceptance criteria
+
+1. Create and review the Adamz-specific nashc device repository.
+2. Port only the required recovery configuration from the AERA reference.
+3. Select the exact kernel strategy and required vendor blobs.
+4. Pin all remaining upstream project revisions in a release manifest.
+5. Run a clean sync, build, image inspection, and controlled boot validation.
