@@ -1,0 +1,41 @@
+// Android recovery integration for the universal liblp metadata reader.
+cc_library_static {
+    name: "libadamz_liblp_metadata",
+    srcs: [
+        "src/logical_metadata.cpp",
+        "src/logical_metadata_decoder.cpp",
+        "src/boringssl_sha256_provider.cpp",
+    ],
+    export_include_dirs: ["include"],
+    local_include_dirs: [
+        "../core/include",
+        "../recovery-bridge/include",
+    ],
+    shared_libs: ["libcrypto"],
+    recovery_available: true,
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+    ],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_liblp_sha256_recovery_tests",
+    srcs: ["tests/boringssl_sha256_provider_tests.cpp"],
+    static_libs: ["libadamz_liblp_metadata"],
+    shared_libs: ["libcrypto"],
+    local_include_dirs: [
+        "../core/include",
+        "../recovery-bridge/include",
+    ],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+    ],
+    cpp_std: "c++17",
+}
