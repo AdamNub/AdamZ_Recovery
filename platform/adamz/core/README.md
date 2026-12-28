@@ -53,3 +53,11 @@ The initial `OperationMonitor` polls the Recovery Bridge and validates that prog
 The bridge contract now exposes terminal outcomes, cancellation requests and operation verification. The mock integration tests cover progress, verified completion and the distinction between requesting cancellation and observing cancellation.
 
 This monitor is synchronous and caller-driven: a future service/UI loop must schedule polling, persist audit events and handle process restarts. No concrete device bridge or hardware behavior exists yet.
+
+## Operation Journal
+
+The initial `OperationJournal` is a thread-safe append-only in-memory event store. It assigns global sequence numbers, validates required fields and bounded summary/diagnostic sizes, rejects per-operation timestamp rollback, supports per-operation history and full-history reads, and checks contiguous sequence numbering.
+
+A separate CTest executable covers append ordering, per-operation reads, invalid events, timestamp rollback and sequence integrity.
+
+This is not durable audit storage: events disappear when the process exits. The sequence check is not cryptographic tamper detection. Production persistence, atomic writes/fsync, authenticated integrity, rotation, privacy-safe export and crash recovery remain future work.
