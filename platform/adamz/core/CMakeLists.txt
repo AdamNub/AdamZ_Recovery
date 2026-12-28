@@ -20,6 +20,7 @@ add_library(adamz_core
     ../device-framework/src/linux_partition_provider.cpp
     ../device-framework/src/linux_sysfs_reader.cpp
     ../device-framework/src/device_tree_identity.cpp
+    ../device-framework/src/device_identity_verifier.cpp
     ../device-framework/src/partition_mapping.cpp
     ../device-framework/src/partition_safety_guard.cpp
     ../device-framework/src/slot_topology.cpp
@@ -82,6 +83,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_device_tree_identity_tests ../device-framework/tests/device_tree_identity_tests.cpp)
     target_link_libraries(adamz_device_tree_identity_tests PRIVATE adamz_core)
     add_test(NAME adamz_device_tree_identity_tests COMMAND adamz_device_tree_identity_tests)
+
+    add_executable(adamz_device_identity_verifier_tests ../device-framework/tests/device_identity_verifier_tests.cpp)
+    target_link_libraries(adamz_device_identity_verifier_tests PRIVATE adamz_core)
+    add_test(NAME adamz_device_identity_verifier_tests COMMAND adamz_device_identity_verifier_tests)
 
     add_executable(adamz_partition_mapping_tests ../device-framework/tests/partition_mapping_tests.cpp)
     target_link_libraries(adamz_partition_mapping_tests PRIVATE adamz_core)
