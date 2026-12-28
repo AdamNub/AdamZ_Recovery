@@ -80,6 +80,7 @@ std::vector<std::uint8_t> MakeSuperImage(BoringSslSha256Provider& sha) {
     PutName(b, t + 148, "super"); Put32(b, t + 184, 0);
 
     Seal(sha, &b);
+    std::copy(b.begin() + 8192, b.begin() + 12288, b.begin() + 12288);
     return b;
 }
 }  // namespace
@@ -112,14 +113,16 @@ int main() {
 
     auto damaged_geometry = image;
     damaged_geometry[8] ^= 0x01;
-    assert(!decoder.Decode(damaged_geometry, "fixture-hardware", 7, 0, "fixture:super", sha).ok());
+    assert(decoder.Decode(damaged_geometry, "fixture-hardware", 7, 0, "fixture:super", sha).ok());
 
     auto damaged_header = image;
     damaged_header[8192 + 12] ^= 0x01;
-    assert(!decoder.Decode(damaged_header, "fixture-hardware", 7, 0, "fixture:super", sha).ok());
+    assert(decoder.Decode(damaged_header, "fixture-hardware", 7, 0, "fixture:super", sha).ok());
 
     auto damaged_tables = image;
     damaged_tables[8192 + 128 + 52] ^= 0x01;
+    assert(decoder.Decode(damaged_tables, "fixture-hardware", 7, 0, "fixture:super", sha).ok());
+    damaged_tables[12288 + 128 + 52] ^= 0x01;
     assert(!decoder.Decode(damaged_tables, "fixture-hardware", 7, 0, "fixture:super", sha).ok());
     return 0;
 }
