@@ -21,7 +21,7 @@ refraction or chromatic dispersion. A future GPU-capable canvas can implement th
 
 Apply the UI patches only to the exact TWRP revision pinned in `manifests/adamz-nashc.xml`:
 ```sh
-./tools/apply-adamz-twrp-ui.sh /path/to/android-build-top
+bash tools/apply-adamz-twrp-ui.sh /path/to/android-build-top
 ```
 
 The dashboard routes to TWRP's existing install, backup, restore, wipe, mount, file-manager,
