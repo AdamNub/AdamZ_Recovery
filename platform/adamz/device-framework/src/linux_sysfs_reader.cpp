@@ -75,6 +75,16 @@ core::Result<std::string> ReadAttribute(int directory_fd, const char* name) {
     return core::Result<std::string>::Success(std::move(value));
 }
 
+bool IsRealDirectoryAt(int directory_fd, const char* name, bool* exists) {
+    struct stat info {};
+    if (fstatat(directory_fd, name, &info, AT_SYMLINK_NOFOLLOW) != 0) {
+        *exists = false;
+        return false;
+    }
+    *exists = true;
+    return S_ISDIR(info.st_mode);
+}
+
 bool HasAttribute(int directory_fd, const char* name) {
     struct stat info {};
     return fstatat(directory_fd, name, &info, 0) == 0 && S_ISREG(info.st_mode);
@@ -174,7 +184,7 @@ PosixLinuxSysfsInventorySource::ReadPartitionInventory() {
         return core::Result<LinuxSysfsInventory>::Failure(
             InvalidSysfs("sysfs block root is empty"));
     }
-    const int root_fd = open(sys_block_root_.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    const int root_fd = open(sys_block_root_.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     if (root_fd < 0) {
         return core::Result<LinuxSysfsInventory>::Failure(IoError("open sysfs block root"));
     }
@@ -213,7 +223,13 @@ PosixLinuxSysfsInventorySource::ReadPartitionInventory() {
         }
         const int disk_fd = openat(root_fd, disk_entry->d_name,
                                    O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-        if (disk_fd < 0) continue;  // Ignore non-directory kernel entries.
+        if (disk_fd < 0) {
+            const int saved_errno = errno;
+            close(root_fd);
+            errno = saved_errno;
+            return core::Result<LinuxSysfsInventory>::Failure(
+                IoError("open sysfs block device entry"));
+        }
 
         auto direct = ScanPartitionDirectory(disk_fd, disk_entry->d_name, inventory);
         if (!direct.ok()) {
@@ -255,9 +271,30 @@ PosixLinuxSysfsInventorySource::ReadPartitionInventory() {
                 return core::Result<LinuxSysfsInventory>::Failure(
                     InvalidSysfs("sysfs block entry limit exceeded"));
             }
+            bool child_exists = false;
+            const bool child_is_directory =
+                IsRealDirectoryAt(disk_fd, child->d_name, &child_exists);
+            if (!child_exists) {
+                const int saved_errno = errno;
+                children.reset();
+                close(disk_fd);
+                close(root_fd);
+                errno = saved_errno;
+                return core::Result<LinuxSysfsInventory>::Failure(
+                    IoError("inspect sysfs partition entry"));
+            }
+            if (!child_is_directory) continue;  // Do not follow holders/slaves symlinks.
             const int child_fd = openat(disk_fd, child->d_name,
-                                        O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-            if (child_fd < 0) continue;
+                                        O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+            if (child_fd < 0) {
+                const int saved_errno = errno;
+                children.reset();
+                close(disk_fd);
+                close(root_fd);
+                errno = saved_errno;
+                return core::Result<LinuxSysfsInventory>::Failure(
+                    IoError("open sysfs partition entry"));
+            }
             const std::string kernel_name = std::string(disk_entry->d_name) +
                                             "/" + child->d_name;
             auto scanned = ScanPartitionDirectory(child_fd, kernel_name, inventory);
