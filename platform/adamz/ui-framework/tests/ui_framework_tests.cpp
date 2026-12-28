@@ -13,6 +13,11 @@ int main(){
  Check(n.Select("install",{"package.inspect"})&&n.SelectedId()=="install","selection retained");
  Check(!n.SetItems({{"dup","One","one",""},{"dup","Two","two",""}}),"duplicate ids rejected");
  Check(!n.SetItems({{"../escape","Bad","bad",""}}),"unsafe id rejected");
+ DockModel dock;Check(dock.SetPinnedItems(n,{"home","install","backup"}),"three-item dock accepted");
+ Check(dock.VisibleItems(n,{"package.inspect"}).size()==2,"dock hides unavailable destinations");
+ Check(!dock.SetPinnedItems(n,{"home","install"}),"dock requires at least three items");
+ Check(!dock.SetPinnedItems(n,{"home","install","install"}),"dock rejects duplicate pins");
+ Check(!dock.SetPinnedItems(n,{"home","install","backup","tools","home","backup"}),"dock bounds pin count");
  Dispatcher d;DashboardPresenter p(d);
  DashboardSnapshot s{"Verified device","Recovery build",1,{{"package.inspect",true},{"partition.wipe",true},{"backup.create",false}}};
  std::vector<QuickAction>a{{"inspect","Inspect device","package.inspect","inspect",ActionRisk::kReadOnly},
