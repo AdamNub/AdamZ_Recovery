@@ -422,7 +422,7 @@ cc_library_static {
     name: "libadamz_twrp_ui",
     srcs: ["ui-framework/src/minui_glass_canvas.cpp", "ui-framework/src/twrp_glass_panel_factory.cpp"],
     local_include_dirs: ["ui-framework/include"],
-    include_dirs: ["bootable/recovery/minuitwrp/include", "bootable/recovery/gui"],
+    include_dirs: ["bootable/recovery/minuitwrp/include", "bootable/recovery/gui", "system/libziparchive/include"],
     static_libs: ["libadamz_core", "libminuitwrp"],
     recovery_available: true,
     cflags: ["-Wall", "-Wextra", "-Werror"],
