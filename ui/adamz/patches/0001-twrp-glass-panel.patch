@@ -1,9 +1,7 @@
 diff --git a/gui/Android.bp b/gui/Android.bp
 --- a/gui/Android.bp
 +++ b/gui/Android.bp
-@@ -85,8 +85,9 @@
-         "libziparchive"
-     ],
+@@ -87,4 +87,5 @@
 -    static_libs: [
 -        "libotautil",
 -        "libpng"
@@ -13,8 +11,6 @@ diff --git a/gui/Android.bp b/gui/Android.bp
 +        "libpng"
 +    ],
 +    whole_static_libs: ["libadamz_twrp_ui"]
- }
- 
 diff --git a/gui/objects.hpp b/gui/objects.hpp
 --- a/gui/objects.hpp
 +++ b/gui/objects.hpp
