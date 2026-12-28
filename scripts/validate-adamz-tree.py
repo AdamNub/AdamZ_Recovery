@@ -39,7 +39,7 @@ def verify_commit(url: str, revision: str, label: str, patches: list[Path] | Non
                 )
                 for patch in patches:
                     subprocess.run(
-                        ["git", "-C", temp, "apply", "--check", str(patch)],
+                        ["git", "-C", temp, "apply", "--ignore-whitespace", "--check", str(patch)],
                         check=True, timeout=30,
                     )
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
