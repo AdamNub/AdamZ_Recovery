@@ -92,6 +92,10 @@ if(ADAMZ_BUILD_FUZZERS)
     if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
         message(FATAL_ERROR "ADAMZ_BUILD_FUZZERS requires Clang with libFuzzer support")
     endif()
+    target_compile_options(adamz_core PRIVATE
+        -fsanitize=fuzzer-no-link,address,undefined
+        -fno-omit-frame-pointer
+    )
     add_executable(adamz_liblp_decoder_fuzzer
         ../device-framework/fuzz/logical_metadata_decoder_fuzzer.cpp
     )
