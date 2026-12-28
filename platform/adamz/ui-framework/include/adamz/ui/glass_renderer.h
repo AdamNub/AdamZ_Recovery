@@ -27,6 +27,10 @@ public:
     virtual void FillRect(const GlassRect& rect, GlassColor color) = 0;
 };
 
+// Separable box blur for RGBA8888 pixels. Returns false for invalid bounds.
+bool BlurRgba8888(const std::uint32_t* source, std::uint32_t* destination,
+                  int width, int height, unsigned radius);
+
 class GlassComponentRenderer {
 public:
     // Uses a real backdrop blur only when the canvas supports it. Recovery
