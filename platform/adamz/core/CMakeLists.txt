@@ -15,6 +15,7 @@ add_library(adamz_core
     ../storage/src/mount_monitor.cpp
     ../storage/src/filesystem_provider.cpp
     ../device-framework/src/partition_catalog.cpp
+    ../device-framework/src/partition_mapping.cpp
 )
 target_include_directories(adamz_core PUBLIC
     include
@@ -71,6 +72,13 @@ if(ADAMZ_BUILD_TESTS)
     target_link_libraries(adamz_partition_catalog_tests PRIVATE adamz_core)
     add_test(NAME adamz_partition_catalog_tests
         COMMAND adamz_partition_catalog_tests)
+
+    add_executable(adamz_partition_mapping_tests
+        ../device-framework/tests/partition_mapping_tests.cpp
+    )
+    target_link_libraries(adamz_partition_mapping_tests PRIVATE adamz_core)
+    add_test(NAME adamz_partition_mapping_tests
+        COMMAND adamz_partition_mapping_tests)
 
     add_executable(adamz_storage_registry_tests
         ../storage/tests/provider_registry_tests.cpp
