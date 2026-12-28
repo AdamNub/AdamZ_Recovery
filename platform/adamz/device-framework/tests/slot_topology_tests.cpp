@@ -73,6 +73,10 @@ int main() {
     duplicate_slots.available_slots = {"a", "b", "b"};
     assert(!verifier.Verify(catalog, duplicate_slots).ok());
 
+    auto reversed_slots = three_slot;
+    reversed_slots.available_slots = {"b", "a", "c"};
+    assert(!verifier.Verify(catalog, reversed_slots).ok());
+
     auto missing_c_peer_catalog = catalog;
     missing_c_peer_catalog.partitions.erase(
         std::remove_if(missing_c_peer_catalog.partitions.begin(),
