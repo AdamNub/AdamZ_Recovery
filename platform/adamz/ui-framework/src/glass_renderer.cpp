@@ -66,19 +66,18 @@ GlassRenderResult GlassComponentRenderer::DrawSurface(
     }
 
     if (style.border_width > 0) {
-        const int bw = static_cast<int>(style.border_width);
         canvas.FillRect({rect.x + static_cast<int>(radius), rect.y,
-                         std::max(0, rect.width - 2 * static_cast<int>(radius)), bw},
+                         std::max(0, rect.width - 2 * static_cast<int>(radius)), border_width},
                         style.border);
-        canvas.FillRect({rect.x + static_cast<int>(radius), rect.y + rect.height - bw,
-                         std::max(0, rect.width - 2 * static_cast<int>(radius)), bw},
+        canvas.FillRect({rect.x + static_cast<int>(radius), rect.y + rect.height - border_width,
+                         std::max(0, rect.width - 2 * static_cast<int>(radius)), border_width},
                         style.border);
     }
 
     // Specular top edge and a faint lower edge provide the glass cue.
     const int highlight_height = std::max(1, std::min(3, rect.height / 16));
     GlassColor highlight = style.highlight;
-    canvas.FillRect({rect.x + static_cast<int>(radius), rect.y + bw,
+    canvas.FillRect({rect.x + static_cast<int>(radius), rect.y + border_width,
                      std::max(0, rect.width - 2 * static_cast<int>(radius)),
                      highlight_height}, highlight);
     if (!style.reduce_motion) {
