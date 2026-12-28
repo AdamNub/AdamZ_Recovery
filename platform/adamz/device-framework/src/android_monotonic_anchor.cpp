@@ -1,16 +1,6 @@
 #include "adamz/device/android_monotonic_anchor.h"
 
-#include <utility>
-
 namespace adamz::device {
-namespace {
-
-core::Error InvalidCounterResult(const char* message) {
-    return {core::ErrorCode::kIntegrityFailure, message,
-            "android-monotonic-anchor", false, false};
-}
-
-}  // namespace
 
 AndroidRecoveryMonotonicAnchor::AndroidRecoveryMonotonicAnchor(
     IAndroidSecureCounterService& service)
