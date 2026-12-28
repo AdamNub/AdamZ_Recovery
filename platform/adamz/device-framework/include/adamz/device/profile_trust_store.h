@@ -11,6 +11,7 @@ namespace adamz::device {
 struct SignedProfileTrustStoreUpdate {
     std::uint64_t sequence{0};
     std::vector<TrustedProfileSigningKey> keys;
+    std::vector<std::string> permanently_revoked_key_ids;
     std::vector<std::uint8_t> root_signature;
 };
 
@@ -18,6 +19,8 @@ struct ProfileTrustStoreState {
     std::uint64_t sequence{0};
     std::vector<TrustedProfileSigningKey> keys;
     std::vector<std::string> permanently_revoked_key_ids;
+    // Signature over sequence, complete key set, and complete revocation history.
+    std::vector<std::uint8_t> root_signature;
 };
 
 class IProfileTrustStorePersistence {
