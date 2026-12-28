@@ -10,6 +10,13 @@ namespace {
 void Check(bool value, const char* message) {
     if (!value) { std::cerr << "FAIL: " << message << '\n'; std::exit(1); }
 }
+class Navigator final : public IWorkflowScreenNavigator {
+public:
+    bool Open(const WorkflowScreenModel& value) override { ++calls; last = value; return accept; }
+    bool accept{true};
+    int calls{0};
+    WorkflowScreenModel last{};
+};
 class Backend final : public IRecoveryWorkflowBackend {
 public:
     bool QueryVerifiedDeviceContext(VerifiedDeviceContext& out) override {
@@ -35,6 +42,8 @@ public:
 }
 int main() {
     WorkflowScreenPresenter presenter;
+    Navigator navigator;
+    CoreWorkflowActionDispatcher dispatcher(presenter, navigator);
     const WorkflowKind kinds[] = {
         WorkflowKind::kInspectPackage, WorkflowKind::kInstallPackage,
         WorkflowKind::kCreateBackup, WorkflowKind::kRestoreBackup,
@@ -55,6 +64,16 @@ int main() {
               screen.requires_scoped_approval == mutating,
               "screen confirmation requirements derive from workflow risk");
     }
+
+    Check(dispatcher.Dispatch({"wipe", "wipe", "partition.wipe", ActionRisk::kCritical}) &&
+          navigator.last.kind == WorkflowKind::kWipePartition,
+          "dashboard dispatch opens the typed Core wipe screen");
+    Check(!dispatcher.Dispatch({"wipe", "wipe", "partition.wipe", ActionRisk::kReadOnly}),
+          "dashboard cannot downgrade a critical workflow risk");
+    Check(!dispatcher.Dispatch({"wipe", "wipe", "storage.read", ActionRisk::kCritical}),
+          "dashboard cannot substitute another capability");
+    Check(!dispatcher.Dispatch({"unknown", "inspect", "package.inspect", ActionRisk::kReadOnly}),
+          "unknown dashboard actions are rejected");
 
     Backend backend;
     RecoveryWorkflowCoordinator coordinator(backend);
