@@ -44,10 +44,10 @@ Exit: simulated install/mount/backup/wipe workflows pass validation without hard
 Exit: privileged requests cannot bypass policy through UI, plugin, remote, or service paths.
 
 ## Gate 4 — Universal UI
-- Design tokens, typography, spacing, icons and motion.
-- Liquid Glass component library.
-- Navigation dock and dashboard.
-- Accessible input/focus/contrast and reduced-motion behavior.
+- [x] Design tokens, typography, spacing and motion validation foundations; icon catalog and Android rendering pending.
+- [ ] Liquid Glass component library and Android renderer.
+- [x] Capability-filtered navigation and dashboard model; floating dock renderer pending.
+- [x] Theme-level contrast and reduced-motion validation; accessible Android input/focus behavior pending.
 - Workflow UI driven only by Core APIs.
 - Mock-data and failure-state tests.
 
