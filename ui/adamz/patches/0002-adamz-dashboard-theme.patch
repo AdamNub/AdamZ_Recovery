@@ -264,7 +264,7 @@ diff --git a/gui/theme/common/portrait.xml b/gui/theme/common/portrait.xml
 +				<actions><action function="set">accent_color=#6040B8</action><action function="set">highlight=#6040B8</action><action function="reload"/></actions>
 +			</button>
 +			<button style="adamz_main_button">
-+				<placement x="%indent%" y="%row13a_y%" w="468" h="144"/><text>Toggle Reduced Motion</text>
++				<placement x="%indent%" y="%row13a_y%" w="468" h="144"/><text>Enable Reduced Motion</text>
 +				<actions>
 +					<action function="set">tw_adamz_reduce_motion=1</action><action function="reload"/>
 +				</actions>
