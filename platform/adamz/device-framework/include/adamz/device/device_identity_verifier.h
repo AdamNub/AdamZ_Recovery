@@ -17,10 +17,29 @@ struct AndroidBootIdentityEvidence {
     std::string evidence_reference;
 };
 
+class IAndroidSystemPropertyReader {
+public:
+    virtual ~IAndroidSystemPropertyReader() = default;
+    virtual core::Result<std::string> ReadProperty(const std::string& name) = 0;
+};
+
 class IAndroidBootIdentitySource {
 public:
     virtual ~IAndroidBootIdentitySource() = default;
     virtual core::Result<AndroidBootIdentityEvidence> ReadBootIdentityEvidence() = 0;
+};
+
+// Reads a fixed allowlist of non-serial Android properties through an injected
+// property reader. The property reader is responsible for obtaining values
+// from the trusted Android property service.
+class AndroidPropertyBootIdentitySource final : public IAndroidBootIdentitySource {
+public:
+    explicit AndroidPropertyBootIdentitySource(IAndroidSystemPropertyReader& reader)
+        : reader_(reader) {}
+    core::Result<AndroidBootIdentityEvidence> ReadBootIdentityEvidence() override;
+
+private:
+    IAndroidSystemPropertyReader& reader_;
 };
 
 // This is a reviewed mapping rule, not runtime evidence. Production rules must
