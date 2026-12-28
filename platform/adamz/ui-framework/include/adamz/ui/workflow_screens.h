@@ -63,6 +63,7 @@ public:
     CoreWorkflowActionDispatcher(WorkflowScreenPresenter& presenter,
                                  IWorkflowScreenNavigator& navigator);
     bool Dispatch(const UiActionRequest& request) override;
+    bool DispatchActionId(const std::string& action_id);
 private:
     WorkflowScreenPresenter& presenter_;
     IWorkflowScreenNavigator& navigator_;
