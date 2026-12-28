@@ -47,9 +47,9 @@ core::Result<VerifiedLogicalMetadata> LogicalMetadataValidator::Validate(
 
     const auto& g = model.geometry;
     if (g.metadata_max_size == 0 || g.metadata_max_size > 16 * 1024 * 1024 ||
-        (g.slot_count != 2 && g.slot_count != 3) ||
-        (g.logical_block_size != 512 && g.logical_block_size != 4096) ||
-        g.primary_copy_offset == g.backup_copy_offset ||
+        (g.slot_count < 1 || g.slot_count > 3) ||
+        (g.logical_block_size < 512 || g.logical_block_size % 512 != 0 ||\n         (g.logical_block_size & (g.logical_block_size - 1)) != 0) ||
+        g.primary_copy_offset != 8192ULL + static_cast<std::uint64_t>(model.metadata_slot) * g.metadata_max_size ||\n        g.backup_copy_offset != 8192ULL + static_cast<std::uint64_t>(g.slot_count) * g.metadata_max_size +\n            static_cast<std::uint64_t>(model.metadata_slot) * g.metadata_max_size ||
         g.primary_copy_offset % g.logical_block_size != 0 ||
         g.backup_copy_offset % g.logical_block_size != 0 ||
         !Fits(g.primary_copy_offset, g.metadata_max_size, g.backup_copy_offset) ||
@@ -72,7 +72,7 @@ core::Result<VerifiedLogicalMetadata> LogicalMetadataValidator::Validate(
     std::set<std::string> device_names;
     for (const auto& device : model.block_devices) {
         if (!ValidName(device.name) || device.size_bytes == 0 ||
-            device.first_logical_sector > device.size_bytes / g.logical_block_size ||
+            device.first_logical_sector > device.size_bytes / 512 ||
             !device_names.insert(device.name).second) {
             return core::Result<VerifiedLogicalMetadata>::Failure(
                 Invalid("Block-device table contains invalid or duplicate entries."));
@@ -111,28 +111,39 @@ core::Result<VerifiedLogicalMetadata> LogicalMetadataValidator::Validate(
 
         std::uint64_t logical_end = 0;
         for (const auto& extent : partition.extents) {
-            const auto device = std::find_if(model.block_devices.begin(), model.block_devices.end(),
-                [&](const LogicalMetadataBlockDevice& item) {
-                    return item.name == extent.block_device_name;
-                });
-            if (device == model.block_devices.end() ||
-                extent.logical_sector != logical_end ||
-                !Fits(extent.physical_sector, extent.sector_count,
-                      device->size_bytes / g.logical_block_size) ||
-                extent.physical_sector < device->first_logical_sector ||
+            if (extent.logical_sector != logical_end || extent.sector_count == 0 ||
                 extent.sector_count > std::numeric_limits<std::uint64_t>::max() - logical_end) {
                 return core::Result<VerifiedLogicalMetadata>::Failure(
-                    Denied("Extent references an unknown device, overlaps/gaps logical space, or exceeds device bounds."));
+                    Denied("Logical extents contain gaps, overlap, or overflow."));
+            }
+            if (extent.target == LogicalExtentTarget::kLinear) {
+                const auto device = std::find_if(model.block_devices.begin(), model.block_devices.end(),
+                    [&](const LogicalMetadataBlockDevice& item) {
+                        return item.name == extent.block_device_name;
+                    });
+                if (device == model.block_devices.end() ||
+                    !Fits(extent.physical_sector, extent.sector_count, device->size_bytes / 512) ||
+                    extent.physical_sector < device->first_logical_sector) {
+                    return core::Result<VerifiedLogicalMetadata>::Failure(
+                        Denied("Linear extent references an unknown device or exceeds device bounds."));
+                }
+            } else if (extent.target == LogicalExtentTarget::kZero) {
+                if (!extent.block_device_name.empty() || extent.physical_sector != 0) {
+                    return core::Result<VerifiedLogicalMetadata>::Failure(
+                        Invalid("Zero extents cannot reference a physical block device."));
+                }
+            } else {
+                return core::Result<VerifiedLogicalMetadata>::Failure(
+                    Invalid("Unknown logical extent target type."));
             }
             logical_end += extent.sector_count;
         }
-        if (logical_end > std::numeric_limits<std::uint64_t>::max() /
-                              g.logical_block_size ||
-            logical_end * g.logical_block_size != catalog_part->size_bytes) {
+        if (logical_end > std::numeric_limits<std::uint64_t>::max() / 512 ||
+            logical_end * 512 != catalog_part->size_bytes) {
             return core::Result<VerifiedLogicalMetadata>::Failure(
                 Denied("Logical extent size does not match the catalog partition size."));
         }
-        const std::uint64_t partition_bytes = logical_end * g.logical_block_size;
+        const std::uint64_t partition_bytes = logical_end * 512;
         auto& used = group_usage[partition.group_name];
         const auto group = std::find_if(model.groups.begin(), model.groups.end(),
             [&](const LogicalMetadataGroup& item) {
