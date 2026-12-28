@@ -114,6 +114,7 @@ core::Result<ParsedBootControlMetadata> ParseBootloaderControlV1(
 core::Result<VerifiedBootControlMetadata> BootControlMetadataDiscovery::Discover(
     const PartitionCatalogSnapshot& catalog,
     const VerifiedSlotTopology& topology,
+    const std::vector<VerifiedPartitionMapping>& mappings,
     IBootControlMetadataSource& source) const {
     if (!catalog.identity.verified || catalog.identity.hardware_id.empty() ||
         catalog.generation == 0 || topology.catalog_generation != catalog.generation ||
@@ -138,7 +139,7 @@ core::Result<VerifiedBootControlMetadata> BootControlMetadataDiscovery::Discover
         return core::Result<VerifiedBootControlMetadata>::Failure(checked_topology.error());
     }
 
-    auto result = source.ReadBootControlMetadata();
+    auto result = source.ReadBootControlMetadata(catalog, mappings);
     if (!result.ok()) {
         return core::Result<VerifiedBootControlMetadata>::Failure(result.error());
     }
