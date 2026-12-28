@@ -7,7 +7,7 @@ This directory contains device-independent contracts and host-testable foundatio
 | Core | `core/` | Capability registry and operation lifecycle implementation |
 | Recovery Bridge | `recovery-bridge/` | Privileged recovery boundary contract |
 | Security | `security/` | Deny-by-default policy baseline |
-| Storage | `storage/` | Opaque storage service contract |
+| Storage | `storage/` | Opaque storage contract and provider registry baseline |
 | Backup | `backup/` | Backup manifest and service contract |
 | Update | `update/` | Verification and approved-install contract |
 | Network | `network/` | Optional transport contract |
