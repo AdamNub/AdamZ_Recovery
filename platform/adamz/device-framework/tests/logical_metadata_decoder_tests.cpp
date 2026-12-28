@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cstdint>
@@ -26,9 +27,9 @@ std::vector<std::uint8_t> Image(){
  P32(b,h+116,124);P32(b,h+120,1);P32(b,h+124,64);
  const std::size_t t=h+128;
  Name(b,t,"system");P32(b,t+36,0);P32(b,t+40,0);P32(b,t+44,1);P32(b,t+48,0);
- P64(b,t+52,8);P32(b,t+60,0);P64(b,t+64,16);P32(b,t+72,0);
+ P64(b,t+52,8);P32(b,t+60,0);P64(b,t+64,32);P32(b,t+72,0);
  Name(b,t+76,"default");P32(b,t+112,0);P64(b,t+116,8192);
- P64(b,t+124,0);P32(b,t+132,512);P32(b,t+136,0);P64(b,t+140,1024*1024);
+ P64(b,t+124,32);P32(b,t+132,512);P32(b,t+136,0);P64(b,t+140,1024*1024);
  Name(b,t+148,"super");P32(b,t+184,0);
  return b;
 }
