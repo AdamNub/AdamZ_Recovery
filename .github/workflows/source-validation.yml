@@ -16,6 +16,10 @@ on:
       - ".github/workflows/**"
   workflow_dispatch:
 
+concurrency:
+  group: adamz-source-validation-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
