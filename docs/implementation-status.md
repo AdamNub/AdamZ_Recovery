@@ -29,7 +29,7 @@ This tracker separates documentation, source implementation, tests, and device v
 
 ## Current milestone
 
-Gate 1: source foundations. Core implementation and initial cross-module contracts have been added on branch `platform/foundation-v0.1`. A smoke-test target includes the contracts and exercises capability lookup, operation lifecycle, policy approval requirements, scoped approval expiry/replay behavior, mock Recovery Bridge coordinator submission, progress validation, verified completion, cancellation lifecycle, and journal append/read/sequence validation, and storage provider registry validation. The source must be fetched, compiled, and tested in a real C++17 environment before it can be marked verified.
+Gate 1: source foundations. Core implementation and initial cross-module contracts are merged into the default `main` branch. A smoke-test target includes the contracts and exercises capability lookup, operation lifecycle, policy approval requirements, scoped approval expiry/replay behavior, mock Recovery Bridge coordinator submission, progress validation, verified completion, cancellation lifecycle, and journal append/read/sequence validation, and storage provider registry validation. The source must be fetched, compiled, and tested in a real C++17 environment before it can be marked verified.
 
 The liblp decoder fuzz harness is an opt-in Clang/libFuzzer target. It uses a deterministic fake digest provider to explore structural parsing and bounds; it is not cryptographic conformance testing. No fuzz run or sanitizer result is claimed.
 
@@ -40,7 +40,7 @@ No device-specific porting is authorized by this tracker. A device port begins o
 
 ## Linux block-mapping probe 0.2 follow-up
 
-The POSIX sysfs probe now handles common Linux partition-link layouts: it follows validated kernel-owned per-disk partition links, requires the opened target to expose the sysfs partition attribute, skips helper directories, and parses major/minor and sector counts using strict decimal-only conversion. The fixture source covers a device-mapper entry, a physical partition symlink and an unrelated helper directory. These changes are committed on platform/foundation-v0.1 and fetched back for verification. Compilation, automated test execution and Android hardware validation remain pending.
+The POSIX sysfs probe now handles common Linux partition-link layouts: it follows validated kernel-owned per-disk partition links, requires the opened target to expose the sysfs partition attribute, skips helper directories, and parses major/minor and sector counts using strict decimal-only conversion. The fixture source covers a device-mapper entry, a physical partition symlink and an unrelated helper directory. These changes are merged into `main` and fetched back for verification. Compilation, automated test execution and Android hardware validation remain pending.
 
 
 ## Verified device discovery pipeline 0.1
