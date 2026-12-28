@@ -25,6 +25,7 @@ add_library(adamz_core
     ../device-framework/src/signed_profile_bundle.cpp
     ../device-framework/src/signed_profile_payload_decoder.cpp
     ../device-framework/src/profile_trust_store.cpp
+    ../device-framework/src/posix_profile_trust_store_persistence.cpp
     ../device-framework/src/partition_mapping.cpp
     ../device-framework/src/partition_safety_guard.cpp
     ../device-framework/src/slot_topology.cpp
@@ -103,6 +104,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_signed_profile_payload_decoder_tests ../device-framework/tests/signed_profile_payload_decoder_tests.cpp)
     target_link_libraries(adamz_signed_profile_payload_decoder_tests PRIVATE adamz_core)
     add_test(NAME adamz_signed_profile_payload_decoder_tests COMMAND adamz_signed_profile_payload_decoder_tests)
+
+    add_executable(adamz_posix_profile_trust_store_persistence_tests ../device-framework/tests/posix_profile_trust_store_persistence_tests.cpp)
+    target_link_libraries(adamz_posix_profile_trust_store_persistence_tests PRIVATE adamz_core)
+    add_test(NAME adamz_posix_profile_trust_store_persistence_tests COMMAND adamz_posix_profile_trust_store_persistence_tests)
 
     add_executable(adamz_profile_trust_store_tests ../device-framework/tests/profile_trust_store_tests.cpp)
     target_link_libraries(adamz_profile_trust_store_tests PRIVATE adamz_core)
