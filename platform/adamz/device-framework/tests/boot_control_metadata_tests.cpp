@@ -32,7 +32,9 @@ std::vector<std::uint8_t> MakeRecord(char active = 'a', std::uint8_t declared_sl
 }
 class FakeSource final : public IBootControlMetadataSource {
 public:
-    core::Result<BootControlMetadataEvidence> ReadBootControlMetadata(\n        const PartitionCatalogSnapshot&,\n        const std::vector<VerifiedPartitionMapping>&) override {
+    core::Result<BootControlMetadataEvidence> ReadBootControlMetadata(
+        const PartitionCatalogSnapshot&,
+        const std::vector<VerifiedPartitionMapping>&) override {
         return core::Result<BootControlMetadataEvidence>::Success(evidence);
     }
     BootControlMetadataEvidence evidence{"hw-1", 5, "misc", 2048, MakeRecord(), "fixture:boot-control"};
