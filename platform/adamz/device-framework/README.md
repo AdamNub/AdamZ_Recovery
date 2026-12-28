@@ -10,6 +10,12 @@ The catalog provides a monotonically increasing in-process generation, snapshot 
 
 This is a host-side metadata catalog, not a hardware discovery backend. It does not scan sysfs, parse fstab, inspect GPT/MBR, resolve by-name symlinks, detect dynamic partition metadata, or verify physical block mappings. Those adapters and their device-specific evidence need separate implementation and validation.
 
+## Provider-backed partition discovery 0.1
+
+`IPartitionDiscoveryProvider` defines the adapter boundary for live device identity and partition evidence. `PartitionDiscoveryService` requests one provider snapshot, submits it to `PartitionCatalog` for structural validation and identity continuity checks, then returns the committed catalog snapshot. A failed probe or rejected snapshot leaves the prior catalog unchanged.
+
+This layer does not implement a sysfs, device-tree, fstab, GPT/MBR, or by-name scanner. A provider must be independently reviewed and must not treat profile data or user input as verified hardware evidence. The service does not authenticate the provider, prove evidence freshness, expose raw block paths, or authorize writes; destructive operations still require fresh mapping verification and scoped approval.
+
 ## Partition mapping verifier 0.1
 
 `PartitionMappingVerifier` checks provider-supplied mapping evidence against one exact partition-catalog snapshot. It requires a verified hardware identity, matching hardware ID, matching catalog generation, exact logical partition membership, exact size agreement, bounded opaque target references and evidence references. It rejects duplicate logical mappings and ambiguous cases where multiple logical partitions resolve to one target reference.
