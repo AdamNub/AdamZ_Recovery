@@ -6,6 +6,15 @@
 
 namespace {
 
+class AcceptFixtureSignature final : public adamz::device::IEd25519SignatureVerifier {
+public:
+    bool Verify(const std::vector<std::uint8_t>&,
+                const std::vector<std::uint8_t>&,
+                const std::vector<std::uint8_t>& signature) const override {
+        return signature == std::vector<std::uint8_t>(64, 0x5a);
+    }
+};
+
 void U16(std::vector<std::uint8_t>* out, std::uint16_t value) {
     out->push_back(static_cast<std::uint8_t>(value >> 8));
     out->push_back(static_cast<std::uint8_t>(value & 0xff));
@@ -26,14 +35,23 @@ std::vector<std::uint8_t> Payload() {
     for (const char* field : fields) Field(&out, field);
     return out;
 }
+adamz::device::VerifiedDeviceProfilePayload Authenticated(
+    const std::vector<std::uint8_t>& bytes) {
+    AcceptFixtureSignature crypto;
+    adamz::device::SignedDeviceProfileBundleVerifier verifier(
+        crypto, {{"fixture-key", std::vector<std::uint8_t>(32, 0x11), false}});
+    auto result = verifier.Verify({"fixture-key", bytes,
+                                  std::vector<std::uint8_t>(64, 0x5a)});
+    assert(result.ok());
+    return std::move(result.value());
+}
 
 }  // namespace
 
 int main() {
     using namespace adamz::device;
     SignedDeviceProfilePayloadDecoder decoder;
-    VerifiedDeviceProfilePayload payload_for_test("test-key", Payload());
-    auto decoded = decoder.Decode(payload_for_test);
+    auto decoded = decoder.Decode(Authenticated(Payload()));
     assert(decoded.ok());
     assert(decoded.value().size() == 1);
     assert(decoded.value()[0].codename == "boardx");
@@ -41,28 +59,23 @@ int main() {
 
     auto truncated_bytes = Payload();
     truncated_bytes.pop_back();
-    VerifiedDeviceProfilePayload truncated("test-key", truncated_bytes);
-    assert(!decoder.Decode(truncated).ok());
+    assert(!decoder.Decode(Authenticated(truncated_bytes)).ok());
 
     auto trailing_bytes = Payload();
     trailing_bytes.push_back(0);
-    VerifiedDeviceProfilePayload trailing("test-key", trailing_bytes);
-    assert(!decoder.Decode(trailing).ok());
+    assert(!decoder.Decode(Authenticated(trailing_bytes)).ok());
 
     auto bad_version_bytes = Payload();
     bad_version_bytes[5] = 2;
-    VerifiedDeviceProfilePayload bad_version("test-key", bad_version_bytes);
-    assert(!decoder.Decode(bad_version).ok());
+    assert(!decoder.Decode(Authenticated(bad_version_bytes)).ok());
 
     auto bad_count_bytes = Payload();
     bad_count_bytes[7] = 0;
-    VerifiedDeviceProfilePayload bad_count("test-key", bad_count_bytes);
-    assert(!decoder.Decode(bad_count).ok());
+    assert(!decoder.Decode(Authenticated(bad_count_bytes)).ok());
 
     auto invalid_field_bytes = Payload();
     invalid_field_bytes[10] = 0;
     invalid_field_bytes[11] = 0;
-    VerifiedDeviceProfilePayload invalid_field("test-key", invalid_field_bytes);
-    assert(!decoder.Decode(invalid_field).ok());
+    assert(!decoder.Decode(Authenticated(invalid_field_bytes)).ok());
     return 0;
 }
