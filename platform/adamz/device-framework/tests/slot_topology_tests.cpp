@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cassert>
 
 #include "adamz/device/slot_topology.h"
@@ -10,6 +11,8 @@ int main() {
     catalog.partitions = {
         {"boot_a", 64, "raw", false, false, "e1"},
         {"boot_b", 64, "raw", false, false, "e2"},
+        {"boot_c", 64, "raw", false, false, "e5"},
+        {"boot_d", 64, "raw", false, false, "e6"},
         {"system", 100, "ext4", true, true, "e3"},
         {"vendor", 50, "ext4", true, true, "e4"}};
 
@@ -45,6 +48,42 @@ int main() {
     auto invalid_non_ab = evidence;
     invalid_non_ab.scheme = device::SlotScheme::kNonA;
     assert(!verifier.Verify(catalog, invalid_non_ab).ok());
+
+    auto three_slot = evidence;
+    three_slot.scheme = device::SlotScheme::kMultiSlot;
+    three_slot.active_slot = "c";
+    three_slot.available_slots = {"a", "b", "c"};
+    auto verified_three = verifier.Verify(catalog, three_slot);
+    assert(verified_three.ok());
+    assert(verified_three.value().available_slots.size() == 3);
+    assert(verified_three.value().active_slot == "c");
+
+    auto four_slot = three_slot;
+    four_slot.active_slot = "d";
+    four_slot.available_slots = {"a", "b", "c", "d"};
+    auto verified_four = verifier.Verify(catalog, four_slot);
+    assert(verified_four.ok());
+    assert(verified_four.value().available_slots.size() == 4);
+
+    auto gap_slots = three_slot;
+    gap_slots.available_slots = {"a", "b", "d"};
+    assert(!verifier.Verify(catalog, gap_slots).ok());
+
+    auto duplicate_slots = three_slot;
+    duplicate_slots.available_slots = {"a", "b", "b"};
+    assert(!verifier.Verify(catalog, duplicate_slots).ok());
+
+    auto missing_c_peer_catalog = catalog;
+    missing_c_peer_catalog.partitions.erase(
+        std::remove_if(missing_c_peer_catalog.partitions.begin(),
+                       missing_c_peer_catalog.partitions.end(),
+                       [](const recovery::PartitionInfo& p) { return p.logical_name == "boot_c"; }),
+        missing_c_peer_catalog.partitions.end());
+    assert(!verifier.Verify(missing_c_peer_catalog, three_slot).ok());
+
+    auto invalid_multi_virtual = three_slot;
+    invalid_multi_virtual.virtual_ab_metadata_present = true;
+    assert(!verifier.Verify(catalog, invalid_multi_virtual).ok());
 
     auto virtual_ab = evidence;
     virtual_ab.scheme = device::SlotScheme::kVirtualAb;
