@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Validate Adamz source manifests and native build-file references."""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+
+
+def fail(message: str) -> None:
+    raise SystemExit(f"ERROR: {message}")
+
+
+def validate_manifest(verify_remote: bool) -> None:
+    manifest_path = ROOT / "manifests/adamz-nashc.xml"
+    lock_path = ROOT / "manifests/source-lock.json"
+    try:
+        manifest = ET.parse(manifest_path).getroot()
+    except (ET.ParseError, OSError) as exc:
+        fail(f"cannot parse {manifest_path.relative_to(ROOT)}: {exc}")
+    try:
+        lock = json.loads(lock_path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError) as exc:
+        fail(f"cannot parse {lock_path.relative_to(ROOT)}: {exc}")
+
+    if manifest.tag != "manifest":
+        fail("local manifest root element must be <manifest>")
+    remotes = {}
+    for node in manifest.findall("remote"):
+        name, fetch = node.get("name"), node.get("fetch")
+        if not name or not fetch or name in remotes:
+            fail("manifest contains a malformed or duplicate remote")
+        remotes[name] = fetch
+
+    entries = {}
+    project_paths = set()
+    for node in list(manifest.findall("project")) + list(manifest.findall("extend-project")):
+        name, revision = node.get("name"), node.get("revision")
+        if not name or not revision or name in entries:
+            fail("manifest contains a malformed or duplicate project/extend-project")
+        if not SHA_RE.fullmatch(revision):
+            fail(f"{name}: revision must be a full 40-character commit SHA")
+        remote = node.get("remote")
+        if remote and remote not in remotes:
+            fail(f"{name}: references undefined remote {remote}")
+        path = node.get("path")
+        if path:
+            normalized = Path(path).as_posix().strip("/")
+            if normalized in project_paths:
+                fail(f"duplicate manifest checkout path: {normalized}")
+            project_paths.add(normalized)
+        entries[name] = (revision, path)
+
+    pinned = lock.get("pinned_projects")
+    if not isinstance(pinned, list) or not pinned:
+        fail("source-lock.json must contain pinned_projects")
+    lock_names = set()
+    lock_paths = set()
+    for item in pinned:
+        name, revision, owner, path = (item.get(k) for k in ("name", "revision", "remote", "path"))
+        if not all(isinstance(v, str) and v for v in (name, revision, owner, path)):
+            fail("source lock contains a project with missing name/revision/remote/path")
+        if name in lock_names:
+            fail(f"duplicate source-lock project: {name}")
+        lock_names.add(name)
+        if not SHA_RE.fullmatch(revision):
+            fail(f"{name}: source-lock revision must be a full commit SHA")
+        normalized = Path(path).as_posix().strip("/")
+        if normalized in lock_paths:
+            fail(f"duplicate source-lock checkout path: {normalized}")
+        lock_paths.add(normalized)
+        if name not in entries:
+            fail(f"{name}: source-lock entry is absent from local manifest")
+        xml_revision, xml_path = entries[name]
+        if xml_revision != revision:
+            fail(f"{name}: manifest revision differs from source-lock.json")
+        if xml_path and Path(xml_path).as_posix().strip("/") != normalized:
+            fail(f"{name}: manifest path differs from source-lock.json")
+
+        if verify_remote:
+            url = f"https://github.com/{owner}/{name}.git"
+            with tempfile.TemporaryDirectory(prefix="adamz-revision-") as temp:
+                subprocess.run(["git", "init", "-q", temp], check=True, timeout=30)
+                try:
+                    subprocess.run(
+                        ["git", "-C", temp, "fetch", "--quiet", "--no-tags",
+                         "--depth=1", url, revision],
+                        check=True, timeout=180,
+                    )
+                    subprocess.run(
+                        ["git", "-C", temp, "cat-file", "-e", "FETCH_HEAD^{commit}"],
+                        check=True, timeout=30,
+                    )
+                except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+                    fail(f"{name}: pinned commit {revision} could not be fetched from {url}: {exc}")
+
+    for name, (revision, _path) in entries.items():
+        if name not in lock_names:
+            fail(f"{name}: manifest project is missing from source-lock.json")
+    if lock.get("release_lock_complete") is not False:
+        fail("nashc bootstrap lock must remain explicitly marked incomplete")
+    print(f"Manifest/lock validation: OK ({len(entries)} manifest entries, {len(pinned)} pinned projects)")
+
+
+def validate_build_files() -> None:
+    errors = []
+    module_names = {}
+    for bp in ROOT.rglob("Android.bp"):
+        if ".git" in bp.parts:
+            continue
+        text = bp.read_text(encoding="utf-8")
+        for name in re.findall(r'\bname\s*:\s*"([^"]+)"', text):
+            module_names.setdefault(name, []).append(bp.relative_to(ROOT).as_posix())
+        for block in re.findall(r"\bsrcs\s*:\s*\[([\s\S]*?)\]", text):
+            for source in re.findall(r'"([^"]+\.(?:cpp|cc|c|S|s))"', block):
+                if source.startswith(":"):
+                    continue
+                candidate = (bp.parent / source).resolve()
+                if not candidate.is_file():
+                    errors.append(f"{bp.relative_to(ROOT)}: missing Soong source {source}")
+
+    for name, locations in module_names.items():
+        if len(locations) > 1:
+            errors.append(f"duplicate Soong module {name}: {', '.join(locations)}")
+
+    cmake = ROOT / "platform/adamz/core/CMakeLists.txt"
+    content = cmake.read_text(encoding="utf-8")
+    for source in re.findall(r'"((?:\.\.?/)?[A-Za-z0-9_./-]+\.(?:cpp|cc|c))"', content):
+        candidate = (cmake.parent / source).resolve()
+        if not candidate.is_file():
+            errors.append(f"CMakeLists.txt: missing source {source}")
+
+    if errors:
+        for error in errors:
+            print(f"ERROR: {error}", file=sys.stderr)
+        raise SystemExit(1)
+    print(f"Build-file validation: OK ({len(module_names)} unique Soong modules; CMake/Soong source paths resolve)")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--verify-remote-revisions", action="store_true")
+    args = parser.parse_args()
+    validate_manifest(args.verify_remote_revisions)
+    validate_build_files()
+
+
+if __name__ == "__main__":
+    main()
