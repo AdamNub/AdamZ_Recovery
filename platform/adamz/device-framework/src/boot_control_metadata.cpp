@@ -58,8 +58,7 @@ core::Result<ParsedBootControlMetadata> ParseBootloaderControlV1(
 
     const std::uint8_t slot_count = bytes[9] & 0x07;
     const std::uint8_t recovery_tries = (bytes[9] >> 3) & 0x07;
-    if (slot_count < 2 || slot_count > 4 || (bytes[9] & 0xc0) != 0 ||
-        bytes[10] != 0 || bytes[11] != 0) {
+    if (slot_count < 2 || slot_count > 4 || bytes[10] != 0 || bytes[11] != 0) {
         return core::Result<ParsedBootControlMetadata>::Failure(
             Invalid("Bootloader control slot count or reserved fields are invalid."));
     }
@@ -105,7 +104,7 @@ core::Result<ParsedBootControlMetadata> ParseBootloaderControlV1(
 
     const auto& active = parsed.slots[active_index];
     if (active.priority == 0 || active.verity_corrupted ||
-        (!active.successful_boot && active.tries_remaining == 0)) {
+        active.tries_remaining == 0) {
         return core::Result<ParsedBootControlMetadata>::Failure(
             Denied("Bootloader control marks the selected active slot unbootable."));
     }
