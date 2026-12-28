@@ -28,7 +28,7 @@ diff --git a/gui/theme/common/portrait.xml b/gui/theme/common/portrait.xml
  
  		<style name="main_button_half_height">
  			<highlight color="%highlight_color%"/>
-@@ -183,72 +183,193 @@
+@@ -183,72 +193,193 @@
  			</action>
  		</page>
  
