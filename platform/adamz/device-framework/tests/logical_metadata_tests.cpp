@@ -20,7 +20,7 @@ int main() {
     model.groups = {{"default", 16384}};
     model.partitions = {
         {"system", "default", 0, {{0, 8, device::LogicalExtentTarget::kLinear, "super", 16}}},
-        {"vendor", "default", 0, {{0, 4, "super", 32}}}};
+        {"vendor", "default", 0, {{0, 4, device::LogicalExtentTarget::kLinear, "super", 32}}}};
     model.source_evidence_reference = "liblp:decoded:1";
 
     device::LogicalMetadataValidator validator;
