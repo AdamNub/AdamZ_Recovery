@@ -44,8 +44,8 @@ Exit: simulated install/mount/backup/wipe workflows pass validation without hard
 Exit: privileged requests cannot bypass policy through UI, plugin, remote, or service paths.
 
 ## Gate 4 — Universal UI
-- [x] Design tokens, typography, spacing and motion validation foundations; TWRP minui rounded glass renderer with shared per-frame software backdrop blur added; GPU refraction/chromatic dispersion and richer icon catalog pending.
-- [ ] Liquid Glass component library and Android renderer.
+- [x] Design tokens, typography, spacing and motion validation foundations; TWRP minui rounded glass renderer with shared per-frame software backdrop blur added; GPU refraction and richer icon catalog pending; software radial chromatic dispersion and Fresnel edge lighting implemented.
+- [x] Software Liquid Glass surface component and TWRP minui renderer (backdrop blur, tint, shadow, Fresnel edge and chromatic dispersion); GPU refraction pending.
 - [x] Capability-filtered navigation and dashboard model; TWRP dashboard, four-item dock and appearance page overlay added; device touch/accessibility validation pending.
 - [x] Theme-level contrast/reduced-motion validation and persisted TWRP appearance presets; full focus/keyboard/accessibility validation pending.
 - [x] Typed workflow screen models for all twenty workflow kinds; submit/progress/cancel delegate to the Core workflow coordinator.
