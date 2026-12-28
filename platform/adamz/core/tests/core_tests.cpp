@@ -184,6 +184,7 @@ int main() {
     assert(mock_bridge.submit_count == submissions_before_denial);
     assert(coordinator_approvals.ConsumeApproval(
         "grant-readiness-denied", protected_scope, 1000).ok());
+    readiness_gate.allowed = true;
 
     // A caller cannot relabel a destructive operation as read-only.
     auto forged_read_only = coordinator_request;
