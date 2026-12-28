@@ -16,11 +16,11 @@ int main() {
     model.catalog_generation = 4;
     model.metadata_slot = 0;
     model.geometry = {4096, 1, 512, 8192, 12288};
-    model.block_devices = {{"super", 1024 * 1024, 0}};
+    model.block_devices = {{"super", 1024 * 1024, 32}};
     model.groups = {{"default", 16384}};
     model.partitions = {
-        {"system", "default", 0, {{0, 8, device::LogicalExtentTarget::kLinear, "super", 16}}},
-        {"vendor", "default", 0, {{0, 4, device::LogicalExtentTarget::kLinear, "super", 32}}}};
+        {"system", "default", 0, {{0, 8, device::LogicalExtentTarget::kLinear, "super", 32}}},
+        {"vendor", "default", 0, {{0, 4, device::LogicalExtentTarget::kLinear, "super", 40}}}};
     model.source_evidence_reference = "liblp:decoded:1";
 
     device::LogicalMetadataValidator validator;
