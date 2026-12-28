@@ -1,5 +1,6 @@
 #include "adamz/network/cloud_transfer_engine.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <iostream>
 
@@ -10,6 +11,7 @@ class Provider final : public network::ICloudStorageProvider {
 public:
     bool fail{false};
     std::uint64_t bytes{4};
+    std::string digest_override;
     network::CloudProviderCapabilities Capabilities() const override { return {true,true,true,false}; }
     core::Result<network::TransferChunkResult> TransferChunk(
         const network::TransferRequest& r, std::uint64_t offset, std::uint64_t max) override {
@@ -18,7 +20,7 @@ public:
         const auto n = std::min<std::uint64_t>(bytes, max);
         const bool done = offset + n == r.total_bytes;
         return core::Result<network::TransferChunkResult>::Success(
-            {n, done, done ? r.expected_sha256 : std::string{}});
+            {n, done, done ? (digest_override.empty() ? r.expected_sha256 : digest_override) : std::string{}});
     }
 };
 network::TransferRequest Request() {
@@ -51,7 +53,7 @@ int main() {
     Check(!engine.Resume(failed.value().transfer_id).ok(),"cancelled cannot resume");
     auto mismatch=Request(); mismatch.expected_sha256=std::string(64,'b');
     auto integrity=engine.Queue(mismatch); Check(integrity.ok(),"queue integrity test");
-    provider.bytes=8;
+    provider.bytes=8; provider.digest_override=std::string(64,'b');
     Check(!engine.Step(integrity.value().transfer_id).ok(),"digest mismatch rejected");
     Check(engine.Inspect(integrity.value().transfer_id).value().state==network::TransferState::kFailed,
           "integrity failure terminal");
