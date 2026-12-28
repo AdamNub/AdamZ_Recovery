@@ -47,6 +47,8 @@ int main(){
  assert(!decoder.Decode(bad_geometry,"hw",9,0,"fixture:super",sha).ok());
  auto bad_header=bytes;bad_header[8192]=0;
  assert(!decoder.Decode(bad_header,"hw",9,0,"fixture:super",sha).ok());
+ auto bad_checksum=bytes;bad_checksum[8192+12]=1;
+ assert(!decoder.Decode(bad_checksum,"hw",9,0,"fixture:super",sha).ok());
  auto truncated=bytes;truncated.resize(9000);
  assert(!decoder.Decode(truncated,"hw",9,0,"fixture:super",sha).ok());
  assert(!decoder.Decode(bytes,"hw",9,1,"fixture:super",sha).ok());
