@@ -1,6 +1,7 @@
 #include "adamz/device/slot_topology.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cctype>
 #include <set>
 #include <utility>
