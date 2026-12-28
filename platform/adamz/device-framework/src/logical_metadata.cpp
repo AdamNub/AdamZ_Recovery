@@ -93,7 +93,8 @@ core::Result<VerifiedLogicalMetadata> LogicalMetadataValidator::Validate(
     }
 
     std::set<std::string> partition_names;
-    std::map<std::string, std::uint64_t> group_usage;\n    std::map<std::string, std::vector<std::pair<std::uint64_t, std::uint64_t>>> physical_ranges;
+    std::map<std::string, std::uint64_t> group_usage;
+    std::map<std::string, std::vector<std::pair<std::uint64_t, std::uint64_t>>> physical_ranges;
     std::set<std::string> catalog_names;
     for (const auto& p : catalog.partitions) catalog_names.insert(p.logical_name);
     for (const auto& partition : model.partitions) {
