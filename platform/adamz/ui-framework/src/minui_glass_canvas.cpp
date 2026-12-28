@@ -7,6 +7,7 @@
 #include <memory>
 #include <vector>
 
+#include <linux/types.h>
 #include <pixelflinger/pixelflinger.h>
 #include "minuitwrp/minui.h"
 
