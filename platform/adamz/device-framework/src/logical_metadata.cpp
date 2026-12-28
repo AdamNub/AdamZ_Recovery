@@ -48,8 +48,11 @@ core::Result<VerifiedLogicalMetadata> LogicalMetadataValidator::Validate(
     const auto& g = model.geometry;
     if (g.metadata_max_size == 0 || g.metadata_max_size > 16 * 1024 * 1024 ||
         (g.slot_count < 1 || g.slot_count > 3) ||
-        (g.logical_block_size < 512 || g.logical_block_size % 512 != 0 ||\n         (g.logical_block_size & (g.logical_block_size - 1)) != 0) ||
-        g.primary_copy_offset != 8192ULL + static_cast<std::uint64_t>(model.metadata_slot) * g.metadata_max_size ||\n        g.backup_copy_offset != 8192ULL + static_cast<std::uint64_t>(g.slot_count) * g.metadata_max_size +\n            static_cast<std::uint64_t>(model.metadata_slot) * g.metadata_max_size ||
+        (g.logical_block_size < 512 || g.logical_block_size % 512 != 0 ||
+         (g.logical_block_size & (g.logical_block_size - 1)) != 0) ||
+        g.primary_copy_offset != 8192ULL + static_cast<std::uint64_t>(model.metadata_slot) * g.metadata_max_size ||
+        g.backup_copy_offset != 8192ULL + static_cast<std::uint64_t>(g.slot_count) * g.metadata_max_size +
+            static_cast<std::uint64_t>(model.metadata_slot) * g.metadata_max_size ||
         g.primary_copy_offset % g.logical_block_size != 0 ||
         g.backup_copy_offset % g.logical_block_size != 0 ||
         !Fits(g.primary_copy_offset, g.metadata_max_size, g.backup_copy_offset) ||
