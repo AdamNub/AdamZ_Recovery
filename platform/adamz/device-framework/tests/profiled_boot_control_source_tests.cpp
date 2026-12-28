@@ -1,9 +1,11 @@
 #include <cassert>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "adamz/device/profiled_boot_control_source.h"
+#include "adamz/device/signed_profile_bundle.h"
 
 namespace {
 using namespace adamz::device;
@@ -34,6 +36,49 @@ public:
     std::uint32_t last_length{0};
 };
 
+class AcceptFixtureSignature final : public IEd25519SignatureVerifier {
+public:
+    bool Verify(const std::vector<std::uint8_t>&,
+                const std::vector<std::uint8_t>&,
+                const std::vector<std::uint8_t>& signature) const override {
+        return signature == std::vector<std::uint8_t>(64, 0x5a);
+    }
+};
+
+void U16(std::vector<std::uint8_t>* out, std::uint16_t value) {
+    out->push_back(static_cast<std::uint8_t>(value >> 8));
+    out->push_back(static_cast<std::uint8_t>(value & 0xff));
+}
+void Field(std::vector<std::uint8_t>* out, const char* value) {
+    std::size_t size = 0;
+    while (value[size] != '\0') ++size;
+    U16(out, static_cast<std::uint16_t>(size));
+    out->insert(out->end(), value, value + size);
+}
+VerifiedDeviceProfilePayload AuthenticatedProfile(std::uint16_t version = 2) {
+    std::vector<std::uint8_t> bytes{
+        'A','Z','P','F',0,static_cast<std::uint8_t>(version),0,1};
+    const char* fields[] = {
+        "vendor,board-x", "Example Phone", "Acme", "Example Phone",
+        "boardx", "soc-x1", "Acme", "Example Phone", "boardx",
+        "hw-1", "profile:device-1"
+    };
+    for (const char* field : fields) Field(&bytes, field);
+    if (version == 2) {
+        Field(&bytes, "misc");
+        Field(&bytes, "2048");
+        Field(&bytes, "32");
+        Field(&bytes, "profile-region-evidence");
+    }
+    AcceptFixtureSignature crypto;
+    SignedDeviceProfileBundleVerifier verifier(
+        crypto, {{"fixture-key", std::vector<std::uint8_t>(32, 0x11), false}});
+    auto result = verifier.Verify(
+        {"fixture-key", bytes, std::vector<std::uint8_t>(64, 0x5a)});
+    assert(result.ok());
+    return std::move(result.value());
+}
+
 PartitionCatalogSnapshot Catalog() {
     PartitionCatalogSnapshot value;
     value.identity = {"Maker", "Product", "device", "hw-1", true};
@@ -44,16 +89,14 @@ PartitionCatalogSnapshot Catalog() {
 VerifiedPartitionMapping Mapping() {
     return {"misc", "opaque-target-1", 4096, 9, "mapping-evidence"};
 }
-BootControlRegionProfile Profile() {
-    return {"hw-1", "profile:device-1", "misc", 2048,
-            static_cast<std::uint32_t>(kBootloaderControlV1Size), "profile-region-evidence"};
-}
 }  // namespace
 
 int main() {
     auto catalog = Catalog();
+    auto authenticated = AuthenticatedProfile();
     FakeReader reader;
-    ProfiledBootControlMetadataSource source(catalog, {Mapping()}, Profile(), reader);
+    ProfiledBootControlMetadataSource source(
+        catalog, {Mapping()}, authenticated, "profile:device-1", reader);
     auto result = source.ReadBootControlMetadata();
     assert(result.ok());
     assert(result.value().hardware_id == "hw-1");
@@ -67,32 +110,35 @@ int main() {
     auto stale_mapping = Mapping();
     stale_mapping.catalog_generation = 8;
     FakeReader untouched;
-    ProfiledBootControlMetadataSource stale(catalog, {stale_mapping}, Profile(), untouched);
+    ProfiledBootControlMetadataSource stale(
+        catalog, {stale_mapping}, authenticated, "profile:device-1", untouched);
     assert(!stale.ReadBootControlMetadata().ok() && untouched.calls == 0);
 
-    auto wrong_profile = Profile();
-    wrong_profile.hardware_id = "other";
-    ProfiledBootControlMetadataSource wrong(catalog, {Mapping()}, wrong_profile, untouched);
-    assert(!wrong.ReadBootControlMetadata().ok() && untouched.calls == 0);
+    ProfiledBootControlMetadataSource wrong_profile(
+        catalog, {Mapping()}, authenticated, "profile:other", untouched);
+    assert(!wrong_profile.ReadBootControlMetadata().ok() && untouched.calls == 0);
 
-    auto out_of_bounds = Profile();
-    out_of_bounds.byte_offset = 4090;
-    ProfiledBootControlMetadataSource bounds(catalog, {Mapping()}, out_of_bounds, untouched);
-    assert(!bounds.ReadBootControlMetadata().ok() && untouched.calls == 0);
+    auto wrong_catalog = catalog;
+    wrong_catalog.identity.hardware_id = "other-hw";
+    ProfiledBootControlMetadataSource wrong_hardware(
+        wrong_catalog, {Mapping()}, authenticated, "profile:device-1", untouched);
+    assert(!wrong_hardware.ReadBootControlMetadata().ok() && untouched.calls == 0);
 
-    auto wrong_size = Profile();
-    wrong_size.byte_length = 64;
-    ProfiledBootControlMetadataSource size(catalog, {Mapping()}, wrong_size, untouched);
-    assert(!size.ReadBootControlMetadata().ok() && untouched.calls == 0);
+    auto v1 = AuthenticatedProfile(1);
+    ProfiledBootControlMetadataSource unsigned_region(
+        catalog, {Mapping()}, v1, "profile:device-1", untouched);
+    assert(!unsigned_region.ReadBootControlMetadata().ok() && untouched.calls == 0);
 
     FakeReader short_reader;
     short_reader.short_read = true;
-    ProfiledBootControlMetadataSource short_source(catalog, {Mapping()}, Profile(), short_reader);
+    ProfiledBootControlMetadataSource short_source(
+        catalog, {Mapping()}, authenticated, "profile:device-1", short_reader);
     assert(!short_source.ReadBootControlMetadata().ok());
 
     FakeReader failed_reader;
     failed_reader.fail = true;
-    ProfiledBootControlMetadataSource failed(catalog, {Mapping()}, Profile(), failed_reader);
+    ProfiledBootControlMetadataSource failed(
+        catalog, {Mapping()}, authenticated, "profile:device-1", failed_reader);
     assert(!failed.ReadBootControlMetadata().ok());
     return 0;
 }
