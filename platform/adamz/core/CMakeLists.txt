@@ -19,6 +19,7 @@ add_library(adamz_core
     ../backup/src/backup_preflight.cpp
     ../install/src/install_preflight.cpp
     ../update/src/update_preflight.cpp
+    ../network/src/network_service.cpp
     ../device-framework/src/partition_catalog.cpp
     ../device-framework/src/partition_discovery.cpp
     ../device-framework/src/verified_device_discovery.cpp
@@ -102,6 +103,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_update_preflight_tests ../update/tests/update_preflight_tests.cpp)
     target_link_libraries(adamz_update_preflight_tests PRIVATE adamz_core)
     add_test(NAME adamz_update_preflight_tests COMMAND adamz_update_preflight_tests)
+
+    add_executable(adamz_network_service_tests ../network/tests/network_service_tests.cpp)
+    target_link_libraries(adamz_network_service_tests PRIVATE adamz_core)
+    add_test(NAME adamz_network_service_tests COMMAND adamz_network_service_tests)
 
     add_executable(adamz_partition_catalog_tests ../device-framework/tests/partition_catalog_tests.cpp)
     target_link_libraries(adamz_partition_catalog_tests PRIVATE adamz_core)
