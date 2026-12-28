@@ -104,6 +104,10 @@ if(ADAMZ_BUILD_TESTS)
     target_link_libraries(adamz_update_preflight_tests PRIVATE adamz_core)
     add_test(NAME adamz_update_preflight_tests COMMAND adamz_update_preflight_tests)
 
+    add_executable(adamz_cloud_transfer_engine_tests ../network/tests/cloud_transfer_engine_tests.cpp)
+    target_link_libraries(adamz_cloud_transfer_engine_tests PRIVATE adamz_core)
+    add_test(NAME adamz_cloud_transfer_engine_tests COMMAND adamz_cloud_transfer_engine_tests)
+
     add_executable(adamz_network_service_tests ../network/tests/network_service_tests.cpp)
     target_link_libraries(adamz_network_service_tests PRIVATE adamz_core)
     add_test(NAME adamz_network_service_tests COMMAND adamz_network_service_tests)
