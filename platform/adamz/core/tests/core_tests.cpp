@@ -3,6 +3,7 @@
 
 #include "adamz/core/capability_registry.h"
 #include "adamz/core/operation_state_machine.h"
+#include "adamz/core/operation_coordinator.h"
 #include "adamz/recovery/bridge.h"
 #include "adamz/security/policy.h"
 #include "adamz/security/authorization.h"
@@ -20,6 +21,34 @@ using adamz::core::CapabilityStatus;
 using adamz::core::ErrorCode;
 using adamz::core::OperationState;
 using adamz::core::OperationStateMachine;
+
+class MockRecoveryBridge final : public adamz::recovery::IRecoveryBridge {
+public:
+    adamz::core::Result<adamz::recovery::DeviceIdentity> QueryIdentity() override {
+        return adamz::core::Result<adamz::recovery::DeviceIdentity>::Success(
+            {"Test", "Fixture", "mock-device", "fixture-hw-01", true});
+    }
+    adamz::core::Result<std::vector<adamz::recovery::PartitionInfo>> QueryPartitions() override {
+        return adamz::core::Result<std::vector<adamz::recovery::PartitionInfo>>::Success({});
+    }
+    adamz::core::Result<adamz::recovery::PreflightEvidence> Preflight(
+        const std::string&, const std::string& target) override {
+        return adamz::core::Result<adamz::recovery::PreflightEvidence>::Success(
+            {true, "identity-evidence", "target:" + target, "capability-evidence", {}, {}});
+    }
+    adamz::core::Result<adamz::recovery::BridgeResult> SubmitApprovedOperation(
+        const std::string&, const std::string&, const std::string&,
+        const std::string&) override {
+        return adamz::core::Result<adamz::recovery::BridgeResult>::Success(
+            {true, submitted_id, "mock-diagnostic"});
+    }
+    adamz::core::Result<adamz::recovery::OperationProgress> QueryProgress(
+        const adamz::core::OperationId& id) override {
+        return adamz::core::Result<adamz::recovery::OperationProgress>::Success(
+            {id, 0, 1, "mock"});
+    }
+    std::string submitted_id{"op-coordinator"};
+};
 
 int main() {
     CapabilityRegistry capabilities;
@@ -81,6 +110,32 @@ int main() {
     assert(!expired.ok());
     assert(expired.error().code == ErrorCode::kAuthorizationExpired);
 
-    std::cout << "Adamz Core and authorization tests passed.\\n";
+    // Host-only coordinator integration test. The mock bridge performs no I/O.
+    CapabilityRegistry coordinator_capabilities;
+    assert(coordinator_capabilities.Register(Capability{
+        "partition.metadata.read", CapabilityStatus::kSupportedTested,
+        "mock-bridge", "fixture-capability", "", 1}).ok());
+    OperationStateMachine coordinator_states;
+    adamz::security::PolicyEngine coordinator_policy;
+    adamz::security::AuthorizationRegistry coordinator_approvals;
+    MockRecoveryBridge mock_bridge;
+    adamz::core::OperationCoordinator coordinator(
+        coordinator_capabilities, coordinator_states, coordinator_policy,
+        coordinator_approvals, mock_bridge);
+
+    adamz::core::OperationRequest coordinator_request{};
+    coordinator_request.operation_id = "op-coordinator";
+    coordinator_request.caller_id = "ui.inspect";
+    coordinator_request.required_capability = "partition.metadata.read";
+    coordinator_request.operation_type = "inspect";
+    coordinator_request.logical_target = "logical:cache";
+    coordinator_request.parameters_fingerprint = "sha256:inspect-params";
+    coordinator_request.risk = adamz::security::RiskLevel::kReadOnly;
+    auto coordinated = coordinator.Submit(coordinator_request);
+    assert(coordinated.ok());
+    assert(coordinated.value().snapshot.state == OperationState::kRunning);
+    assert(coordinated.value().bridge_result.accepted);
+
+    std::cout << "Adamz Core, authorization and coordinator tests passed.\\n";
     return 0;
 }
