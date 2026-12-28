@@ -48,13 +48,3 @@ The host CMake test suite continues to use an injected fake digest provider and 
 
 AOSP format reference: fs_mgr/liblp/include/liblp/metadata_format.h.
 AOSP reader reference: fs_mgr/liblp/reader.cpp.
-
-## Android liblp binary metadata decoder 0.1
-
-`LogicalMetadataDecoder` reads an in-memory super-partition image and decodes the Android logical-partition metadata geometry copies, selected primary metadata slot, versioned header, table descriptors, block-device table, group table, partition table and linear/zero extents. It validates the geometry and metadata SHA-256 checksums through an injected `ISha256Provider`, rejects unsupported major/minor versions and unknown extent targets, checks table bounds/coverage, enforces unique names and extent ownership, rejects physical extent overlap, checks physical device bounds, and applies slot suffix flags to partition/group/block-device names.
-
-The decoder only operates on a supplied byte vector; it does not open block devices, discover a real super partition, choose the active boot slot, or write metadata. The SHA-256 provider is an explicit dependency and must be bound to the platform's vetted crypto implementation; test fixtures use a deterministic fake provider and do **not** test cryptographic correctness. The decoded model must still pass `LogicalMetadataValidator` against the current verified partition catalog before it is used.
-
-This is an initial bounded format implementation for liblp major version 10, minor versions 0 through 2. It does not yet implement every liblp compatibility behavior, backup metadata recovery/selection, metadata-copy reconciliation, retrofit layout discovery, or production device probing. Independent comparison against AOSP liblp fixtures and fuzzing are required before treating it as production-ready.
-
-Format reference: AOSP `fs_mgr/liblp/include/liblp/metadata_format.h` — https://android.googlesource.com/platform/system/core/+/refs/heads/main/fs_mgr/liblp/include/liblp/metadata_format.h
