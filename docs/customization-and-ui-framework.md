@@ -4,10 +4,9 @@
 The customization module provides Adamz Midnight and Adamz Daylight presets, opaque ARGB
 tokens, bounded spacing/typography/radius/motion metrics, WCAG contrast checks (4.5:1 normal
 text, 7:1 high-contrast text, 3:1 accent/background), and reduced-motion validation requiring
-zero motion scale. An injected atomic profile-store contract supports validated save/restore. `PosixThemeProfileStore` provides versioned, bounded, mode-0600 storage with no-follow reads and atomic replacement; product-level settings-path selection and persistence across encrypted/unmounted data remain integration work. Invalid profiles never replace the active theme.
+zero motion scale. An injected atomic profile-store contract supports validated save/restore. `PosixThemeProfileStore` provides versioned, bounded, mode-0600 storage with no-follow reads and atomic replacement. The pinned TWRP appearance page separately persists its active palette tokens and reduced-motion preference through TWRP DataManager variables; the POSIX store is not yet wired to a product-selected settings path. Invalid profiles never replace the active theme.
 
-Theme persistence, import/export, live preview, Android rendering and per-component Liquid Glass
-effects are not included in this foundation.
+Theme import/export, live preview and per-component GPU blur/refraction are not included yet. The pinned TWRP minui renderer supports rounded translucent surfaces, layered shadows, borders and specular highlights.
 
 ## UI framework and dashboard
 The UI model provides a configurable three-to-five-item floating-dock model, validated navigation IDs, a bounded destination count, capability-filtered
