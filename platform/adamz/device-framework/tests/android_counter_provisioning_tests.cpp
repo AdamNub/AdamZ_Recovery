@@ -22,28 +22,28 @@ public:
 
 class FakeProvisioningService final : public IAndroidSecureCounterProvisioningService {
 public:
-    core::Result<SecureCounterProvisioningRecord> Inspect() override {
-        if (inspect_error) return core::Result<SecureCounterProvisioningRecord>::Failure(
-            {core::ErrorCode::kIoFailure, "inspect failed", "fake", false, false});
-        return core::Result<SecureCounterProvisioningRecord>::Success(record);
+    adamz::core::Result<SecureCounterProvisioningRecord> Inspect() override {
+        if (inspect_error) return adamz::core::Result<SecureCounterProvisioningRecord>::Failure(
+            {adamz::core::ErrorCode::kIoFailure, "inspect failed", "fake", false, false});
+        return adamz::core::Result<SecureCounterProvisioningRecord>::Success(record);
     }
 
-    core::Result<bool> ProvisionOnce(const std::string& id,
+    adamz::core::Result<bool> ProvisionOnce(const std::string& id,
         const std::string& version, const std::string& domain,
         std::uint64_t expected, std::uint64_t initial) override {
         ++calls;
         if (record.state != SecureCounterProvisioningState::kUnprovisioned ||
             record.counter != expected || initial <= expected) {
-            return core::Result<bool>::Success(false);
+            return adamz::core::Result<bool>::Success(false);
         }
         record.state = SecureCounterProvisioningState::kProvisioned;
         record.provider_id = id;
         record.provider_version = version;
         record.security_domain = domain;
         record.counter = initial;
-        if (lose_reply) return core::Result<bool>::Failure(
-            {core::ErrorCode::kIoFailure, "reply lost after commit", "fake", false, false});
-        return core::Result<bool>::Success(true);
+        if (lose_reply) return adamz::core::Result<bool>::Failure(
+            {adamz::core::ErrorCode::kIoFailure, "reply lost after commit", "fake", false, false});
+        return adamz::core::Result<bool>::Success(true);
     }
 
     SecureCounterProvisioningRecord record{
