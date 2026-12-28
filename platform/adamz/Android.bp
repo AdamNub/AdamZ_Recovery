@@ -65,7 +65,7 @@ cc_library_static {
     export_include_dirs: [
         "core/include", "recovery-bridge/include", "security/include",
         "storage/include", "backup/include", "update/include",
-        "network/include", "plugin-runtime/include", "remote/include",
+        "network/include", "plugin-runtime/include", "developer-studio/include", "remote/include",
         "device-framework/include",
     ],
     shared_libs: ["libcrypto"],
