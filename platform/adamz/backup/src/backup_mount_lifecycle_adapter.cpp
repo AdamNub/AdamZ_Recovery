@@ -31,7 +31,7 @@ bool ValidOpaqueDestination(const std::string& value) {
 }
 }  // namespace
 
-ConfiguredBackupMountDestinationResolver::ConfiguredBackupMountDestinationResolver(
+adamz::backup::ConfiguredBackupMountDestinationResolver::ConfiguredBackupMountDestinationResolver(
     const std::vector<Binding>& bindings) {
     for (const auto& binding : bindings) {
         if (!ValidMountPoint(binding.first) ||
@@ -45,7 +45,7 @@ ConfiguredBackupMountDestinationResolver::ConfiguredBackupMountDestinationResolv
     if (bindings.empty()) valid_ = false;
 }
 
-bool ConfiguredBackupMountDestinationResolver::ResolveOpaqueDestination(
+bool adamz::backup::ConfiguredBackupMountDestinationResolver::ResolveOpaqueDestination(
     const std::string& mount_point, std::string* destination_reference) const {
     if (!valid_ || destination_reference == nullptr) return false;
     const auto found = destinations_.find(mount_point);
