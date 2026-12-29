@@ -44,6 +44,7 @@ cc_library_static {
         "backup/src/backup_mount_lifecycle.cpp",
         "backup/src/backup_mount_lifecycle_adapter.cpp",
         "backup/src/backup_mount_lifecycle_startup_coordinator.cpp",
+        "backup/src/backup_runtime.cpp",
         "backup/src/boringssl_backup_archive_token_provider.cpp",
         "backup/src/boringssl_backup_digest_provider.cpp",
         "install/src/install_preflight.cpp",
@@ -649,6 +650,17 @@ cc_test {
 cc_test {
     name: "adamz_backup_mount_lifecycle_startup_coordinator_tests",
     srcs: ["backup/tests/backup_mount_lifecycle_startup_coordinator_tests.cpp"],
+    local_include_dirs: ["core/include", "backup/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_backup_runtime_tests",
+    srcs: ["backup/tests/backup_runtime_tests.cpp"],
     local_include_dirs: ["core/include", "backup/include"],
     static_libs: ["libadamz_core"],
     recovery: true,
