@@ -95,7 +95,7 @@ core::Result<PackageSignatureEvidence> PinnedPackageSignatureVerifier::Verify(
             return core::Result<PackageSignatureEvidence>::Failure(chunk.error());
         }
         if (chunk.value().bytes.size() > kPackageChunkBytes ||
-            chunk.value().bytes.empty() && !chunk.value().end_of_file ||
+            (chunk.value().bytes.empty() && !chunk.value().end_of_file) ||
             offset > kMaximumPackageBytes ||
             chunk.value().bytes.size() > kMaximumPackageBytes - offset) {
             return core::Result<PackageSignatureEvidence>::Failure(
