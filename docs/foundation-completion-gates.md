@@ -13,7 +13,7 @@ A foundation workstream is complete only when its source, declared build integra
 - Modular Adamz source tree with public headers and implementation units for core coordination, security, workflows, UI, storage, backup, install/update, networking, remote sessions, customization, plugins, developer tooling, and device-framework abstractions.
 - Canonical `libadamz_core` Soong module and CMake host build source parity.
 - Validator checks module uniqueness, source existence, CMake/Soong source parity, and required Soong test declarations.
-- Host CI has passed **61 tests** in the latest completed validation run (run `52520936061`), including the backup mount lifecycle bridge and adapter tests.
+- Host CI has passed **61 tests** in run `52527194359`, including the backup mount lifecycle bridge and adapter tests. The startup coordinator source and a dedicated test are now added to CMake and Soong; their first CI run is pending.
 
 ### Remaining foundation work
 - Run a real Android Soong compile against the pinned Android/TWRP workspace; declaration validation is not compilation.
@@ -69,10 +69,10 @@ A foundation workstream is complete only when its source, declared build integra
 - Wire production storage-location, CSPRNG, clock, device-catalog, block-reader and approval adapters into a recovery runtime.
 - Add concrete filesystem adapters only after filesystem-specific safety review and tests.
 - The pinned TWRP patch now emits mount-success and unmount-start events from the relevant `TWPartition::Mount` and `TWPartition::UnMount` paths. A small C ABI bridge and `BackupMountLifecycleAdapter` connect those events to `StartupGatedBackupArchiveStore`; host tests cover registration, opaque destination resolution, recovery after mount, invalidation/abort before unmount, and fail-closed recovery errors.
-- Implement the production allowlist resolver and register the adapter in the recovery runtime with safe initialization/lifetime ordering. Ensure destinations already mounted before registration are recovered before backup actions become available.
+- The immutable configured allowlist and `BackupMountLifecycleStartupCoordinator` are implemented. The coordinator registers callbacks, reconciles a supplied snapshot of already-mounted allowlisted destinations, rolls back readiness on partial failure, and invalidates reconciled destinations on stop. Still wire TWRP's mounted-partition enumeration and construct/start this coordinator in the production recovery runtime with real device-specific archive/location providers; validate the complete startup path in an Android build.
 - Keep restore, partition writes, erase, formatting and encrypted backup disabled until their separate transactional, authorization, cryptographic and hardware gates pass.
 
-**Status:** device-independent backup/storage contracts, TWRP lifecycle hooks, adapter and host validation are implemented; production destination resolver, runtime registration/composition and concrete filesystem integration remain open.
+**Status:** device-independent backup/storage contracts, TWRP lifecycle hooks, allowlist resolver, adapter and startup coordinator are implemented; coordinator CI validation is pending, and production TWRP enumeration/runtime composition plus concrete filesystem integration remain open.
 
 ## Later product gates — not part of foundation completion
 
