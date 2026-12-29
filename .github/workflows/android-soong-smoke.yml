@@ -97,10 +97,11 @@ jobs:
             echo "::error::No Adamz Android test modules were declared."
             exit 1
           fi
-          printf 'Building core, TWRP UI and %s Android test modules.\n' "${#test_modules[@]}"
-          m -j2 libadamz_core libadamz_twrp_ui "${test_modules[@]}" 2>&1 | tee "$RUNNER_TEMP/adamz-soong-build.log"
+          printf 'Building core, TWRP UI, patched TWRP GUI and %s Android test modules.\n' "${#test_modules[@]}"
+          m -j2 libadamz_core libadamz_twrp_ui libguitwrp "${test_modules[@]}" 2>&1 | tee "$RUNNER_TEMP/adamz-soong-build.log"
           find out/soong/.intermediates -type f -name 'libadamz_core.a' -print -quit | grep -q .
           find out/soong/.intermediates -type f -name 'libadamz_twrp_ui.a' -print -quit | grep -q .
+          find out/soong/.intermediates -type f -name 'libguitwrp.a' -print -quit | grep -q .
           find out/soong/.intermediates -type f -name 'adamz_*_tests' -print -quit | grep -q .
 
       - name: Upload Soong build evidence
