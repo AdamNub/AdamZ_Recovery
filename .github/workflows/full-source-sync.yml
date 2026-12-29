@@ -1,6 +1,9 @@
 name: Adamz full Android/TWRP source sync
 
 on:
+  push:
+    paths:
+      - "scripts/run-universal-lock-sync"
   workflow_dispatch:
     inputs:
       runner_label:
@@ -16,7 +19,7 @@ on:
         options: ["2", "4", "6", "8"]
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: adamz-full-source-sync
@@ -25,7 +28,7 @@ concurrency:
 jobs:
   sync-full-source:
     name: Sync complete TWRP workspace and capture provenance
-    runs-on: ${{ inputs.runner_label }}
+    runs-on: ${{ inputs.runner_label || 'ubuntu-24.04' }}
     timeout-minutes: 360
     steps:
       - name: Check out Adamz Recovery bootstrap
@@ -54,7 +57,7 @@ jobs:
 
       - name: Synchronize full pinned Android/TWRP source
         env:
-          REPO_JOBS: ${{ inputs.repo_jobs }}
+          REPO_JOBS: ${{ inputs.repo_jobs || '4' }}
         run: |
           set -euo pipefail
           workspace="$RUNNER_TEMP/AdamzRecovery-source"
@@ -74,6 +77,28 @@ jobs:
             python3 -m json.tool "$workspace/.repo/adamz-source-lock.json" >/dev/null
           else
             echo "Source workspace was not created or synchronization stopped before repo init."
+          fi
+
+      - name: Export and validate the universal platform lock
+        run: |
+          set -euo pipefail
+          workspace="$RUNNER_TEMP/AdamzRecovery-source"
+          python3 scripts/export-universal-platform-lock.py "$workspace" manifests/platform-source-lock.json
+          python3 scripts/test-platform-manifest.py
+          python3 scripts/generate-platform-lock-manifest.py manifests/platform-source-lock.json "$RUNNER_TEMP/adamz-platform-revisions.xml"
+          python3 -m json.tool manifests/platform-source-lock.json >/dev/null
+
+      - name: Commit resolved universal source lock
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifests/platform-source-lock.json
+          if git diff --cached --quiet; then
+            echo "Universal platform lock is already current."
+          else
+            git commit -m "Pin resolved universal Android/TWRP source revisions"
+            git push origin "HEAD:${GITHUB_REF_NAME:-main}"
           fi
 
       - name: Upload source-sync evidence and logs
