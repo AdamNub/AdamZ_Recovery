@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "platform/adamz/**"
+      - "devices/**"
       - "manifests/**"
       - "scripts/**"
       - "ui/adamz/**"
@@ -13,6 +14,7 @@ on:
   pull_request:
     paths:
       - "platform/adamz/**"
+      - "devices/**"
       - "manifests/**"
       - "scripts/**"
       - ".github/workflows/**"
