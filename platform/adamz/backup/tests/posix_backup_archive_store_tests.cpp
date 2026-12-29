@@ -137,6 +137,32 @@ int main() {
     struct stat info {};
     assert(fstatat(root_fd, ".adamz-tmp-token-003", &info, AT_SYMLINK_NOFOLLOW) != 0);
     assert(fstatat(root_fd, ".adamz-tmp-token-004", &info, AT_SYMLINK_NOFOLLOW) != 0);
+
+    assert(mkdirat(root_fd, ".adamz-tmp-stale123", 0700) == 0);
+    const int stale_fd = openat(root_fd, ".adamz-tmp-stale123",
+        O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    assert(stale_fd >= 0);
+    const int orphan_fd = openat(stale_fd, "orphan",
+        O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
+    assert(orphan_fd >= 0);
+    const char orphan_bytes[] = "partial";
+    assert(write(orphan_fd, orphan_bytes, sizeof(orphan_bytes)) ==
+           static_cast<ssize_t>(sizeof(orphan_bytes)));
+    close(orphan_fd);
+    assert(symlinkat("/etc/passwd", stale_fd, "orphan-link") == 0);
+    close(stale_fd);
+    auto recovered = archive.RecoverStaleTransactions("destination-1");
+    assert(recovered.ok() && recovered.value() == 1);
+    assert(fstatat(root_fd, ".adamz-tmp-stale123", &info, AT_SYMLINK_NOFOLLOW) != 0);
+
+    auto active_transaction = archive.Begin("destination-1", "realme-rmx3085", 42);
+    assert(active_transaction.ok());
+    auto skipped_active = archive.RecoverStaleTransactions("destination-1");
+    assert(skipped_active.ok() && skipped_active.value() == 0);
+    auto active_aborted = archive.Abort(active_transaction.value());
+    assert(active_aborted.ok() && active_aborted.value());
+    assert(fstatat(root_fd, ".adamz-tmp-token-005", &info, AT_SYMLINK_NOFOLLOW) != 0);
+
     close(root_fd);
     std::filesystem::remove_all(root);
     return 0;
