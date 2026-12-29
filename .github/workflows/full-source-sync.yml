@@ -1,0 +1,88 @@
+name: Adamz full Android/TWRP source sync
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner_label:
+        description: "GitHub runner label. Use ubuntu-24.04 only if it has enough free disk; larger configured runners may be required."
+        required: true
+        default: "ubuntu-24.04"
+        type: string
+      repo_jobs:
+        description: "Concurrent repo sync jobs (keep conservative on hosted runners)."
+        required: true
+        default: "4"
+        type: choice
+        options: ["2", "4", "6", "8"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: adamz-full-source-sync
+  cancel-in-progress: false
+
+jobs:
+  sync-full-source:
+    name: Sync complete TWRP workspace and capture provenance
+    runs-on: ${{ inputs.runner_label }}
+    timeout-minutes: 360
+    steps:
+      - name: Check out Adamz Recovery bootstrap
+        uses: actions/checkout@v4
+
+      - name: Install Android Repo launcher and prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git python3 repo ca-certificates
+
+      - name: Report runner capacity
+        run: |
+          set -euo pipefail
+          echo "Runner: $RUNNER_NAME"
+          echo "OS: $(. /etc/os-release && echo "$PRETTY_NAME")"
+          echo "CPU threads: $(nproc)"
+          free -h
+          df -hT "$GITHUB_WORKSPACE"
+          available_kib=$(df -Pk "$GITHUB_WORKSPACE" | awk 'NR==2 {print $4}')
+          available_gib=$((available_kib / 1024 / 1024))
+          echo "Available workspace disk: ${available_gib} GiB"
+          if (( available_gib < 60 )); then
+            echo "::error::This runner has only ${available_gib} GiB free. Full Android/TWRP synchronization needs a larger-disk runner. Choose a configured larger GitHub runner label; do not reduce this safety threshold just to force a partial checkout."
+            exit 1
+          fi
+
+      - name: Synchronize full pinned Android/TWRP source
+        env:
+          REPO_JOBS: ${{ inputs.repo_jobs }}
+        run: |
+          set -euo pipefail
+          workspace="$RUNNER_TEMP/AdamzRecovery-source"
+          bash scripts/init-nashc-source.sh "$workspace"
+          echo "ADAMZ_SOURCE_WORKSPACE=$workspace" >> "$GITHUB_ENV"
+
+      - name: Verify captured source lock and report checkout size
+        if: always()
+        run: |
+          set -euo pipefail
+          workspace="$RUNNER_TEMP/AdamzRecovery-source"
+          if [[ -d "$workspace/.repo" ]]; then
+            du -sh "$workspace" || true
+            test -s "$workspace/.repo/adamz-resolved-manifest.xml"
+            test -s "$workspace/.repo/adamz-source-lock.json"
+            python3 -m json.tool "$workspace/.repo/adamz-source-lock.json" >/dev/null
+          else
+            echo "Source workspace was not created or synchronization stopped before repo init."
+          fi
+
+      - name: Upload source-sync evidence and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: adamz-full-source-sync-evidence
+          if-no-files-found: warn
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/AdamzRecovery-source/.repo/adamz-resolved-manifest.xml
+            ${{ runner.temp }}/AdamzRecovery-source/.repo/adamz-source-lock.json
+            ${{ runner.temp }}/AdamzRecovery-source/.repo/local_manifests/adamz-nashc.xml
