@@ -56,7 +56,7 @@ public:
         const bool valid = allow && !evidence_reference.empty() &&
             evidence_reference == expected_evidence &&
             scope.operation_type == expected_operation &&
-            now_unix_seconds < scope.expires_at_monotonic_seconds;
+            now_monotonic_seconds < scope.expires_at_monotonic_seconds;
         return valid
             ? adamz::core::Result<bool>::Success(true)
             : adamz::core::Result<bool>::Failure(
