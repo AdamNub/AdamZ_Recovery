@@ -41,6 +41,9 @@ jobs:
         run: |
           set -euo pipefail
           git -C bootable/recovery diff --check
+          grep -q "adamz_backup_notify_mount_succeeded" bootable/recovery/partition.cpp
+          grep -q "adamz_backup_notify_unmount_started" bootable/recovery/partition.cpp
+          grep -q "libadamz_backup_mount_lifecycle" bootable/recovery/Android.mk
           python3 - <<'PY'
           import subprocess
           import xml.etree.ElementTree as ET
