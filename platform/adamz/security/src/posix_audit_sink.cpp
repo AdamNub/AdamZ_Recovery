@@ -127,11 +127,26 @@ bool PosixAuditSink::Initialize() {
     Fd directory(directories_.OpenAuditDirectory());
     if(directory.value<0)return false;
     struct stat ds{};if(fstat(directory.value,&ds)!=0||!S_ISDIR(ds.st_mode))return false;
-    int raw=openat(directory.value,kFileName,O_RDWR|O_APPEND|O_CREAT|O_CLOEXEC|O_NOFOLLOW,0600);
-    if(raw<0)return false;Fd file(raw);
+    int raw=openat(directory.value,kFileName,
+                   O_RDWR|O_APPEND|O_CREAT|O_EXCL|O_CLOEXEC|O_NOFOLLOW,0600);
+    const bool created=raw>=0;
+    if(raw<0&&errno==EEXIST) {
+        raw=openat(directory.value,kFileName,
+                   O_RDWR|O_APPEND|O_CLOEXEC|O_NOFOLLOW);
+    }
+    if(raw<0)return false;
+    Fd file(raw);
+    // Persist the directory entry when this process creates the log. A
+    // successful file fdatasync alone does not guarantee the name survives
+    // a sudden power loss.
+    if(created&&fsync(directory.value)!=0)return false;
+    if(flock(file.value,LOCK_EX)!=0)return false;
     struct stat fs{};
-    if(fstat(file.value,&fs)!=0||!S_ISREG(fs.st_mode)||(fs.st_mode&0077)!=0||
-       fs.st_size<0||flock(file.value,LOCK_EX)!=0)return false;
+    if(fstat(file.value,&fs)!=0||!S_ISREG(fs.st_mode)||
+       (fs.st_mode&0077)!=0||fs.st_size<0) {
+        (void)flock(file.value,LOCK_UN);
+        return false;
+    }
     std::uint64_t next=1;
     const bool valid=Scan(file.value,static_cast<std::uint64_t>(fs.st_size),next);
     (void)flock(file.value,LOCK_UN);
