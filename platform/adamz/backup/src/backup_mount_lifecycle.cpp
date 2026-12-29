@@ -33,9 +33,9 @@ bool ValidMountPoint(const char* value) {
 }
 
 int Notify(const char* mount_point, bool is_mount) {
-    if (!ValidMountPoint(mount_point)) return ADAMZ_BACKUP_MOUNT_FAILED;
     std::lock_guard<std::mutex> lock(g_callbacks_mutex);
     if (!g_registered) return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
+    if (!ValidMountPoint(mount_point)) return ADAMZ_BACKUP_MOUNT_FAILED;
     const AdamzBackupMountCallback callback = is_mount
         ? g_callbacks.on_mount_succeeded : g_callbacks.on_unmount_started;
     if (callback == nullptr) return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
