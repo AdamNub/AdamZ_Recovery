@@ -75,7 +75,7 @@ jobs:
         working-directory: ${{ runner.temp }}/AdamzRecovery-nashc
         shell: bash
         run: |
-          set -euo pipefail
+          set -eo pipefail
           source build/envsetup.sh
           lunch twrp_nashc-eng
 
@@ -83,7 +83,7 @@ jobs:
         working-directory: ${{ runner.temp }}/AdamzRecovery-nashc
         shell: bash
         run: |
-          set -euo pipefail
+          set -eo pipefail
           source build/envsetup.sh
           lunch twrp_nashc-eng
           m -j2 recoveryimage 2>&1 | tee "$RUNNER_TEMP/adamz-nashc-recovery-build.log"
