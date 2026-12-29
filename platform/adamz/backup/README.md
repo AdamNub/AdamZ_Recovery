@@ -39,8 +39,9 @@ This is the device-independent bridge to the read-only block adapter, not proof 
 - Serializes a bounded binary manifest, fsyncs it, and atomically publishes the staging directory with same-directory rename and directory fsync.
 - Reads manifests and partition chunks through no-follow file descriptors with strict size/range checks.
 - Aborts staged transactions without following symlinks; uncertain cleanup is reported as recovery-required.
+- Exposes stale-transaction recovery that removes only orphaned .adamz-tmp-* directories, skips active transactions, and refuses nested or unsafe entries.
 
-The location provider must only return trusted directory descriptors and must resolve opaque backup references without accepting user-controlled paths. The token provider must use a cryptographically secure random generator. Those production adapters are not yet wired to TWRP's mounted-storage lifecycle. Stale staging-directory recovery after a process or device crash also remains to be implemented.
+The Android build includes a BoringSSL RAND_bytes token provider. The location provider must still return trusted directory descriptors and resolve opaque backup references without accepting user-controlled paths. A production location provider and a startup hook that invokes stale-transaction recovery are not yet wired to TWRP's mounted-storage lifecycle.
 
 ## Explicit limitations
 
