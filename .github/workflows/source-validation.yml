@@ -45,6 +45,8 @@ jobs:
         run: python3 scripts/validate-adamz-tree.py --verify-remote-revisions
       - name: Test Android workspace platform staging
         run: bash scripts/test-stage-adamz-platform.sh
+      - name: Test universal platform source workspace verifier
+        run: bash scripts/test-verify-platform-source.sh
       - name: Test nashc device and kernel staging
         run: bash scripts/test-stage-nashc-device-tree.sh
       - name: Test complete recovery source workspace verification
