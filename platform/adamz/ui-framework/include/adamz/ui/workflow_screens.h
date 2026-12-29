@@ -116,6 +116,7 @@ public:
     DashboardPresenter& dashboard() { return dashboard_; }
     IUiActionDispatcher& action_dispatcher() { return dispatcher_; }
     WorkflowScreenPresenter& presenter() { return presenter_; }
+    WorkflowSubmissionAdapter& submission_adapter() { return submission_; }
 
 private:
     WorkflowScreenPresenter presenter_;
