@@ -9,6 +9,32 @@
 
 namespace {
 
+class FakeBlockNodeInspector final
+    : public adamz::device::IBlockDeviceNodeInspector {
+public:
+    adamz::core::Result<adamz::device::BlockDeviceNodeIdentity> Inspect(
+        const std::string& path) override {
+        ++calls;
+        if (path.size() >= 4 && path.compare(path.size() - 4, 4, "dm-0") == 0) {
+            return adamz::core::Result<adamz::device::BlockDeviceNodeIdentity>::Success(
+                {is_block_device, dm_major, dm_minor});
+        }
+        if (path.size() >= 4 && path.compare(path.size() - 4, 4, "sda1") == 0) {
+            return adamz::core::Result<adamz::device::BlockDeviceNodeIdentity>::Success(
+                {is_block_device, sda_major, sda_minor});
+        }
+        return adamz::core::Result<adamz::device::BlockDeviceNodeIdentity>::Failure(
+            {adamz::core::ErrorCode::kIoFailure, "unexpected test node",
+             "fake-node-inspector", false, false});
+    }
+    bool is_block_device{true};
+    std::uint32_t dm_major{253};
+    std::uint32_t dm_minor{0};
+    std::uint32_t sda_major{8};
+    std::uint32_t sda_minor{1};
+    int calls{0};
+};
+
 void MakeDirectory(const std::string& path) {
     assert(mkdir(path.c_str(), 0700) == 0);
 }
@@ -66,7 +92,9 @@ int main() {
     auto snapshot = catalog.Snapshot();
     assert(snapshot.ok());
 
-    adamz::device::PosixLinuxBlockMappingProbe probe(root);
+    FakeBlockNodeInspector node_inspector;
+    adamz::device::PosixLinuxBlockMappingProbe probe(
+        root, "/fixture/dev/block", &node_inspector);
     auto raw = probe.ReadMappings(snapshot.value());
     assert(raw.ok() && raw.value().size() == 2);
 
@@ -92,6 +120,21 @@ int main() {
         }
     }
     assert(found_dm && found_partition);
+    assert(node_inspector.calls == 2);
+
+    // A node with the right pathname but wrong kernel device number is denied.
+    node_inspector.sda_minor = 9;
+    const auto vendor_mapping = std::find_if(
+        verified.value().begin(), verified.value().end(),
+        [](const auto& item) { return item.logical_name == "vendor_a"; });
+    assert(vendor_mapping != verified.value().end());
+    assert(!probe.ResolveVerifiedMapping(*vendor_mapping).ok());
+    node_inspector.sda_minor = 1;
+
+    // A regular file or symlink target is never accepted as a block device.
+    node_inspector.is_block_device = false;
+    assert(!probe.ResolveVerifiedMapping(*vendor_mapping).ok());
+    node_inspector.is_block_device = true;
 
     const auto system_mapping = std::find_if(
         verified.value().begin(), verified.value().end(),
