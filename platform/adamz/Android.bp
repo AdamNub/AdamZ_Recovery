@@ -29,6 +29,7 @@ cc_library_static {
         "backup/src/streaming_backup_service.cpp",
         "backup/src/boringssl_backup_digest_provider.cpp",
         "install/src/install_preflight.cpp",
+        "install/src/package_signature_verifier.cpp",
         "update/src/update_preflight.cpp",
         "network/src/network_service.cpp",
         "network/src/cloud_transfer_engine.cpp",
@@ -515,6 +516,20 @@ cc_test {
     local_include_dirs: [
         "core/include", "recovery-bridge/include", "backup/include",
         "device-framework/include",
+    ],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_package_signature_verifier_tests",
+    srcs: ["install/tests/package_signature_verifier_tests.cpp"],
+    local_include_dirs: [
+        "core/include", "recovery-bridge/include", "backup/include",
+        "device-framework/include", "install/include",
     ],
     static_libs: ["libadamz_core"],
     recovery: true,
