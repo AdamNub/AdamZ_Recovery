@@ -85,8 +85,16 @@ jobs:
           set -eo pipefail
           source build/envsetup.sh
           lunch aosp_x86_64-eng
-          m -j2 libadamz_core 2>&1 | tee "$RUNNER_TEMP/adamz-soong-build.log"
+          mapfile -t test_modules < <(sed -n 's/^[[:space:]]*name: "\(adamz_[^"]*_tests\)",/\1/p' platform/adamz/Android.bp)
+          if (( ${#test_modules[@]} == 0 )); then
+            echo "::error::No Adamz Android test modules were declared."
+            exit 1
+          fi
+          printf 'Building core, TWRP UI and %s Android test modules.\n' "${#test_modules[@]}"
+          m -j2 libadamz_core libadamz_twrp_ui "${test_modules[@]}" 2>&1 | tee "$RUNNER_TEMP/adamz-soong-build.log"
           find out/soong/.intermediates -type f -name 'libadamz_core.a' -print -quit | grep -q .
+          find out/soong/.intermediates -type f -name 'libadamz_twrp_ui.a' -print -quit | grep -q .
+          find out/soong/.intermediates -type f -name 'adamz_*_tests' -print -quit | grep -q .
 
       - name: Upload Soong build evidence
         if: always()
