@@ -32,11 +32,12 @@ OperationCoordinator::OperationCoordinator(
     CapabilityRegistry& capabilities, OperationStateMachine& states,
     security::PolicyEngine& policy,
     security::AuthorizationRegistry& authorizations,
+    security::SecurityAuditLog& audit_log,
     IOperationReadinessGate& readiness_gate,
     recovery::IRecoveryBridge& bridge)
     : capabilities_(capabilities), states_(states), policy_(policy),
-      authorizations_(authorizations), readiness_gate_(readiness_gate),
-      bridge_(bridge) {}
+      authorizations_(authorizations), audit_log_(audit_log),
+      readiness_gate_(readiness_gate), bridge_(bridge) {}
 
 Result<OperationSubmission> OperationCoordinator::Submit(
     const OperationRequest& request) {
@@ -52,6 +53,18 @@ Result<OperationSubmission> OperationCoordinator::Submit(
                                   request.logical_target);
     if (!created.ok()) {
         return Result<OperationSubmission>::Failure(created.error());
+    }
+
+    // Audit is mandatory: if the sink cannot persist the request record, no
+    // device operation may proceed.
+    if (!audit_log_.Record(request.caller_id, "operation.request",
+                           request.logical_target, "pending",
+                           "request_received")) {
+        states_.Transition(request.operation_id, OperationState::kFailed,
+                           "Security audit sink rejected the request record.");
+        return Result<OperationSubmission>::Failure(
+            MakeError(ErrorCode::kIoFailure,
+                      "Security audit is unavailable; operation was not submitted."));
     }
 
     auto capability = capabilities_.Query(request.required_capability);
@@ -148,6 +161,18 @@ Result<OperationSubmission> OperationCoordinator::Submit(
                            decision.reason);
         return Result<OperationSubmission>::Failure(
             MakeError(ErrorCode::kPolicyDenied, decision.reason));
+    }
+
+    // Persist the allow decision before crossing the recovery boundary. Audit
+    // failure is fail-closed and guarantees the bridge is not invoked.
+    if (!audit_log_.Record(request.caller_id, "operation.submit",
+                           request.logical_target, "allow",
+                           "policy_and_approval_passed")) {
+        states_.Transition(request.operation_id, OperationState::kFailed,
+                           "Security audit sink rejected the authorization decision.");
+        return Result<OperationSubmission>::Failure(
+            MakeError(ErrorCode::kIoFailure,
+                      "Security audit could not record authorization; operation was not submitted."));
     }
 
     auto running = states_.Transition(request.operation_id,
