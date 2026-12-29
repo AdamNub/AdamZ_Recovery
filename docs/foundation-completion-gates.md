@@ -45,10 +45,11 @@ A foundation workstream is complete only when its source, declared build integra
 - Adamz glass renderer, minui canvas adapter, panel factory, dashboard, navigation/workflow presentation and theme foundations exist in the platform tree.
 - TWRP integration patches are pinned to the selected upstream base and have passed patch-application and XML validation.
 - The Soong UI adapter declaration is consolidated; source validation checks its sources, include paths, core/minui dependencies, and patched GUI linkage.
+- `CoreWorkflowSubmissionDispatcher` now connects validated native-form action requests to `WorkflowSubmissionAdapter` and `RecoveryWorkflowCoordinator`; host tests cover capability and risk downgrade rejection.
 - Host UI renderer/workflow tests are part of the passing host suite.
 
 ### Remaining foundation work
-- Complete the production workflow-submission adapter and runtime composition that connects dashboard actions to the recovery workflow coordinator.
+- Wire concrete TWRP form-input, scoped-approval and submission-observer providers into the native runtime, then connect the production Core Recovery Bridge backend and validate it with fresh device evidence.
 - Prove navigation/action dispatch against the patched TWRP GUI in an Android Soong build.
 - Validate rendering, touch, scaling, and lifecycle on a real recovery display; visual host tests cannot establish hardware behavior.
 
