@@ -1,15 +1,4 @@
 // Canonical Android recovery build target for the Adamz platform foundation.
-// Small ABI bridge linked directly into the TWRP recovery executable.
-cc_library_static {
-    name: "libadamz_backup_mount_lifecycle",
-    srcs: ["backup/src/backup_mount_lifecycle.cpp"],
-    local_include_dirs: ["backup/include"],
-    export_include_dirs: ["backup/include"],
-    recovery_available: true,
-    cflags: ["-Wall", "-Wextra", "-Werror"],
-    cpp_std: "c++17",
-}
-
 // Keep this source list aligned with platform/adamz/core/CMakeLists.txt.
 cc_library_static {
     name: "libadamz_core",
