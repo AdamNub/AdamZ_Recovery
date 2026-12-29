@@ -68,7 +68,7 @@ jobs:
         working-directory: ${{ runner.temp }}/AdamzRecovery-source
         shell: bash
         run: |
-          set -euo pipefail
+          set -eo pipefail
           source build/envsetup.sh
           lunch aosp_x86_64-eng
 
@@ -76,7 +76,7 @@ jobs:
         working-directory: ${{ runner.temp }}/AdamzRecovery-source
         shell: bash
         run: |
-          set -euo pipefail
+          set -eo pipefail
           source build/envsetup.sh
           lunch aosp_x86_64-eng
           m -j2 libadamz_core 2>&1 | tee "$RUNNER_TEMP/adamz-soong-build.log"
