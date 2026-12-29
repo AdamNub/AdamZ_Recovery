@@ -45,6 +45,10 @@ echo "Staging the universal Adamz platform into the Android source tree..."
 bash "${SCRIPT_DIR}/stage-adamz-platform.sh" "${WORKSPACE}"
 
 echo
-echo "Source synchronization and Adamz platform staging completed."
+echo "Verifying the synchronized universal recovery source workspace..."
+bash "${SCRIPT_DIR}/verify-recovery-source.sh" "${WORKSPACE}"
+
+echo
+echo "Source synchronization, platform staging, and workspace verification completed."
 echo "Workspace: ${WORKSPACE}"
-echo "NOTE: This is still a bootstrap/reference workspace, not a build-ready Adamz device tree."
+echo "NOTE: Device integration, Android compilation, image packaging, and hardware validation remain separate gates."
