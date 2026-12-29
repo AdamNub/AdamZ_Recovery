@@ -16,19 +16,21 @@ namespace {
 class DirectoryProvider final : public IStorageDirectoryProvider {
 public:
     explicit DirectoryProvider(std::string root) : root_(std::move(root)) {}
-    adamz::core::Result<int> OpenLocationDirectory(
+    adamz::core::Result<StorageDirectoryHandle> OpenLocationDirectory(
         const StorageLocation& location) override {
         if (location.opaque_location_id != "location:one") {
-            return adamz::core::Result<int>::Failure(
+            return adamz::core::Result<StorageDirectoryHandle>::Failure(
                 {adamz::core::ErrorCode::kTargetNotFound, "unknown location", {}, false, false});
         }
         const int fd = open(root_.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-        if (fd < 0) return adamz::core::Result<int>::Failure(
+        if (fd < 0) return adamz::core::Result<StorageDirectoryHandle>::Failure(
             {adamz::core::ErrorCode::kIoFailure, "open failed", {}, true, false});
-        return adamz::core::Result<int>::Success(fd);
+        return adamz::core::Result<StorageDirectoryHandle>::Success({fd, generation_});
     }
+    void ChangeGeneration() { ++generation_; }
 private:
     std::string root_;
+    std::uint64_t generation_{1};
 };
 class Tokens final : public IStorageOpaqueTokenProvider {
 public:
@@ -86,6 +88,16 @@ int main() {
     auto cross_page = provider.List(
         {"posix-ro", "location:other"}, first.value().next_page_token);
     Check(!cross_page.ok(), "page tokens cannot cross storage locations");
+
+    directories.ChangeGeneration();
+    auto stale_entry = provider.Stat(
+        location, first.value().entries.front().opaque_entry_id);
+    auto stale_page = provider.List(location, first.value().next_page_token);
+    Check(!stale_entry.ok() && !stale_page.ok(),
+          "entry and page tokens are invalidated when the mount generation changes");
+    auto refreshed = provider.List(location);
+    Check(refreshed.ok() && refreshed.value().entries.size() == 1,
+          "a fresh mount generation can be enumerated with new opaque references");
 
     auto copy = provider.Copy(location, first.value().entries.front().opaque_entry_id,
                               location, "copy.txt", "approval:1");
