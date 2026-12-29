@@ -11,7 +11,7 @@ The selected upstream base is the public TWRP AOSP manifest at:
 - Pinned manifest commit: `6dc117d9cbd08430daa16db2013560e1c4017fa8`
 - AOSP platform tag in its default manifest: `android-12.1.0_r4`
 
-The local overlay is [adamz-nashc.xml](adamz-nashc.xml). It pins the TWRP recovery engine and TWRP vendor project to reviewed commit IDs, and imports the existing AERA device tree and RR kernel only under `reference/`.
+The local overlay is [adamz-nashc.xml](adamz-nashc.xml). It pins the TWRP recovery engine and TWRP vendor project to reviewed commit IDs, and imports the existing AERA device tree and RR kernel only under `reference/`. The bootstrap performs an unrestricted manifest sync (it does not apply a reduced repo group selection), stages Adamz platform sources, then runs `scripts/verify-recovery-source.sh` to check required Android/TWRP projects and repo registration.
 
 ## Initialize a clean workspace
 
@@ -49,7 +49,7 @@ The reference projects are intentionally not placed at `device/realme/nashc` or 
 - A complete immutable lock of every upstream TeamWin and LineageOS project.
 - A clean `repo sync` result and successful nashc recovery build.
 
-The upstream manifest still contains some branch-based TeamWin/LineageOS project revisions. The two core TeamWin projects above and the Adamz reference projects are pinned, but this is not yet a fully reproducible release lock.
+The upstream manifest still contains branch-based TeamWin/LineageOS project revisions. The two core TeamWin projects above and the Adamz reference projects are pinned, but this is not yet a fully reproducible release lock. Workspace verification confirms that the required projects exist and are registered; it does not turn moving upstream references into immutable release pins.
 
 ## Compatibility warning
 
@@ -63,4 +63,7 @@ Do not flash an image produced from this bootstrap workspace. It is a source syn
 2. Port only the required recovery configuration from the AERA reference.
 3. Select the exact kernel strategy and required vendor blobs.
 4. Pin all remaining upstream project revisions in a release manifest.
-5. Run a clean sync, build, image inspection, and controlled boot validation.
+5. Run a clean sync and pass the source-workspace verifier.
+6. Pin every required upstream project revision in a release manifest.
+7. Integrate the Adamz library and native adapters into the recovery executable, then run a real Android Soong build.
+8. Complete target product/lunch integration, image packaging, image inspection, and controlled boot validation.
