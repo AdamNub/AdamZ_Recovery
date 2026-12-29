@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <manifest>
-    <!-- Universal Adamz platform overlay: no device tree or device kernel. -->
-    <extend-project name="android_bootable_recovery"
-                    revision="5c3d206a5eeb3d446bcda8248a405a4b278bab5c" />
-    <extend-project name="android_vendor_twrp"
-                    revision="664ac3aa7a569d28d902734c741a629a59bab32d" />
+    <!--
+      Universal platform overlay marker.
+      scripts/generate-platform-lock-manifest.py expands the immutable project
+      revisions in platform-source-lock.json into a second local manifest.
+      Device-specific trees and kernels are intentionally excluded.
+    -->
 </manifest>
