@@ -1,24 +1,21 @@
 diff --git a/Android.mk b/Android.mk
 --- a/Android.mk
 +++ b/Android.mk
-@@ -88,6 +88,7 @@
+@@ -82,2 +82,3 @@
  LOCAL_STATIC_LIBRARIES += libavb libtwrpinstall libminadbd_services libinit libsnapshot_nobinder update_metadata-protos librecovery_utils libhealthhalutils
 +LOCAL_STATIC_LIBRARIES += libadamz_backup_mount_lifecycle
  LOCAL_SHARED_LIBRARIES += libfs_mgr libhardware android.hardware.boot@1.0 android.hardware.boot@1.1 android.hardware.boot@1.2 libprotobuf-cpp-lite liblp libutils libhidlbase android.hardware.health@2.0
-@@ -125,6 +126,7 @@
+@@ -131,1 +132,2 @@
      $(LOCAL_PATH)/twinstall/include
 +LOCAL_C_INCLUDES += platform/adamz/backup/include
 
 diff --git a/partition.cpp b/partition.cpp
 --- a/partition.cpp
 +++ b/partition.cpp
-@@ -57,6 +57,7 @@
+@@ -76,1 +76,2 @@
  #include "progresstracking.hpp"
 +#include "adamz/backup/backup_mount_lifecycle.h"
- 
- #define CRYPT_FOOTER_OFFSET 0x4000
- 
-@@ -60,6 +61,20 @@
+@@ -80,3 +81,18 @@
  using namespace std;
  
 +namespace {
@@ -38,29 +35,30 @@ diff --git a/partition.cpp b/partition.cpp
 +}  // namespace
 +
  static int auto_index = 0; // v2 fstab allows you to specify a mount point of "auto" with no /. These items are given a mount point of /auto* where * == auto_index
-@@ -1220,7 +1235,8 @@
+@@ -1590,4 +1605,5 @@
  	if (Is_Mounted()) {
 -		return true;
 +		AdamzBackupMountSucceeded(Mount_Point);
 +		return true;
  	} else if (!Can_Be_Mounted) {
-@@ -1267,7 +1283,8 @@
+@@ -1633,3 +1649,4 @@
  		if (TWFunc::Exec_Cmd(cmd) == 0) {
 -			return true;
 +			AdamzBackupMountSucceeded(Mount_Point);
 +			return true;
  		} else {
-@@ -1307,7 +1324,8 @@
+@@ -1658,4 +1675,5 @@
  			} else {
- 				LOGINFO("Mounted '%s' (MTD) as RO\n", Mount_Point.c_str());
+ 				LOGINFO("Mounted '%s' (MTD) as RO\\n", Mount_Point.c_str());
 +				AdamzBackupMountSucceeded(Mount_Point);
  				return true;
-@@ -1330,7 +1348,8 @@
+ 			}
+@@ -1682,3 +1700,4 @@
  			}
 +			AdamzBackupMountSucceeded(Mount_Point);
  			return true;
  		}
-@@ -1376,7 +1395,8 @@
+@@ -1721,5 +1740,6 @@
  	if (!Symlink_Mount_Point.empty()) {
  		if (!Bind_Mount(false))
  			return false;
@@ -68,10 +66,9 @@ diff --git a/partition.cpp b/partition.cpp
 +	AdamzBackupMountSucceeded(Mount_Point);
  	return true;
  }
-@@ -1385,6 +1405,7 @@
+@@ -1741,3 +1761,4 @@
  		if (never_unmount_system == 1 && Mount_Point == PartitionManager.Get_Android_Root_Path())
  			return true; // Never unmount system if you're not supposed to unmount it
  
 +		AdamzBackupUnmountStarted(Mount_Point);
  		if (Is_Storage && MTP_Storage_ID > 0)
- 			PartitionManager.Remove_MTP_Storage(MTP_Storage_ID);
