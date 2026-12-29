@@ -17,6 +17,21 @@ public:
     int calls{0};
     WorkflowScreenModel last{};
 };
+class SubmissionInput final : public IWorkflowSubmissionInput {
+public:
+    bool BuildRequest(WorkflowKind kind, WorkflowRequest& out) override {
+        if (!build_ok) return false;
+        out = kind == WorkflowKind::kInspectPackage
+            ? WorkflowRequest{kind, "", "storage:package", "", ""}
+            : WorkflowRequest{kind, "partition:data", "", "", ""};
+        return true;
+    }
+    bool LocalConfirmationGranted(WorkflowKind) override { return confirmed; }
+    std::string ScopedApprovalReference(WorkflowKind) override { return approval; }
+    bool build_ok{true};
+    bool confirmed{false};
+    std::string approval;
+};
 class Backend final : public IRecoveryWorkflowBackend {
 public:
     bool QueryVerifiedDeviceContext(VerifiedDeviceContext& out) override {
@@ -143,6 +158,24 @@ int main() {
           "critical screen requires local confirmation");
     Check(presenter.Start(wipe_screen, wipe, true, "approval:2", coordinator, started),
           "confirmed critical screen delegates scoped approval to Core backend");
+
+    SubmissionInput submission_input;
+    WorkflowSubmissionAdapter submission_adapter(presenter, coordinator, submission_input);
+    Check(submission_adapter.SubmitActionId("inspect", started),
+          "native adapter forwards typed read-only request to coordinator");
+    Check(!submission_adapter.SubmitActionId("unknown", started),
+          "native adapter rejects unknown action IDs");
+    Check(!submission_adapter.SubmitActionId("wipe", started),
+          "native adapter denies critical action without local confirmation");
+    submission_input.confirmed = true;
+    Check(!submission_adapter.SubmitActionId("wipe", started),
+          "native adapter still requires independent scoped approval");
+    submission_input.approval = "approval:adapter";
+    Check(submission_adapter.SubmitActionId("wipe", started),
+          "native adapter submits after confirmation and scoped approval");
+    submission_input.build_ok = false;
+    Check(!submission_adapter.SubmitActionId("inspect", started),
+          "native adapter fails closed when UI input cannot be built");
 
     WorkflowProgress progress{"ui-operation-1", 25, 100, "copying",
                               WorkflowOutcome::kInProgress, "Processing"};
