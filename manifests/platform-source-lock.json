@@ -1,8 +1,8 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "project": "Adamz Recovery",
-  "profile": "universal-platform-bootstrap",
-  "status": "bootstrap-not-release-locked",
+  "profile": "universal-platform",
+  "status": "resolved-source-lock-bootstrap",
   "release_lock_complete": false,
   "upstream_manifest": {
     "repository": "https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git",
@@ -11,32 +11,36 @@
     "default_xml_blob": "683a9d54de7dab1096e581f3a24967e650492518",
     "aosp_revision": "refs/tags/android-12.1.0_r4"
   },
-  "pinned_projects": [
+  "source_snapshot_project_count": 0,
+  "project_count": 2,
+  "projects": [
     {
       "name": "android_bootable_recovery",
-      "remote": "TeamWin",
       "path": "bootable/recovery",
+      "remote": "TeamWin",
       "revision": "5c3d206a5eeb3d446bcda8248a405a4b278bab5c",
       "role": "twrp-recovery-engine"
     },
     {
       "name": "android_vendor_twrp",
-      "remote": "TeamWin",
       "path": "vendor/twrp",
-      "revision": "664ac3aa7a569d28d902734c741a629a59bab32d",
+      "remote": "TeamWin",
+      "revision": "664ac3aa7a569d28d902734c741a62959bab32d",
       "role": "twrp-build-configuration"
     }
   ],
-  "known_unlocked_upstream_refs": [
-    "TeamWin projects inherited from twrp-default.xml other than the two explicitly extended above",
-    "LineageOS projects inherited from twrp-default.xml",
-    "phhusson/vendor_lptools master"
+  "excluded_reference_paths": [
+    "reference/device/realme/nashc-aera",
+    "reference/kernel/realme/nashc-rr17"
   ],
   "validation": {
     "xml_syntax_checked": true,
     "repo_init_tested": false,
     "repo_sync_tested": false,
-    "android_soong_build_tested": false
+    "every_project_revision_is_immutable_sha": true,
+    "every_checkout_head_matches_manifest": false,
+    "android_soong_build": false,
+    "recovery_image_build": false
   },
-  "safety": "Universal platform bootstrap only; not a release lock or flashable recovery build."
+  "notice": "Bootstrap seed only. The full universal project lock is generated from a successful resolved source workspace. This file is not release approval."
 }
