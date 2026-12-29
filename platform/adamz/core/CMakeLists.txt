@@ -119,7 +119,7 @@ if(ADAMZ_BUILD_TESTS)
     target_link_libraries(adamz_plugin_runtime_tests PRIVATE adamz_core)
     add_test(NAME adamz_plugin_runtime_tests COMMAND adamz_plugin_runtime_tests)
 
-    add_executable(adamz_security_audit_tests ../security/tests/audit_log_tests.cpp)
+    add_executable(adamz_posix_audit_sink_tests ../security/tests/posix_audit_sink_tests.cpp)\n    target_link_libraries(adamz_posix_audit_sink_tests PRIVATE adamz_core)\n    add_test(NAME adamz_posix_audit_sink_tests COMMAND adamz_posix_audit_sink_tests)\n\n    add_executable(adamz_security_audit_tests ../security/tests/audit_log_tests.cpp)
     target_link_libraries(adamz_security_audit_tests PRIVATE adamz_core)
     add_test(NAME adamz_security_audit_tests COMMAND adamz_security_audit_tests)
 
