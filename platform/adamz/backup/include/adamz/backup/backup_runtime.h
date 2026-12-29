@@ -1,0 +1,52 @@
+#pragma once
+
+#include <vector>
+
+#include "adamz/backup/backup_mount_lifecycle_startup_coordinator.h"
+#include "adamz/backup/boringssl_backup_digest_provider.h"
+#include "adamz/backup/posix_backup_archive_store.h"
+#include "adamz/backup/streaming_backup_service.h"
+
+namespace adamz::backup {
+
+// Owns the universal backup object graph. Device-specific code supplies only
+// trusted location, partition, approval and clock adapters plus an explicit
+// mount-point allowlist. All adapters must outlive this runtime.
+class BackupRuntime final {
+public:
+    BackupRuntime(IBackupArchiveLocationProvider& locations,
+                  IBackupArchiveTokenProvider& tokens,
+                  IBackupPartitionSource& partitions,
+                  IBackupDigestProvider& digests,
+                  IBackupApprovalGate& approvals,
+                  const IBackupClock& clock,
+                  const std::vector<ConfiguredBackupMountDestinationResolver::Binding>&
+                      destination_bindings);
+    ~BackupRuntime();
+
+    BackupRuntime(const BackupRuntime&) = delete;
+    BackupRuntime& operator=(const BackupRuntime&) = delete;
+
+    // Call before TWRP Setup_Fstab_Partitions. The TWRP startup patch then
+    // reconciles the actual mounted-partition snapshot before GUI readiness.
+    bool Initialize();
+    void Stop();
+    bool initialized() const { return initialized_; }
+    bool ready() const { return initialized_ && coordinator_.ready(); }
+
+    StreamingBackupService& service() { return service_; }
+    const ConfiguredBackupMountDestinationResolver& destination_resolver() const {
+        return resolver_;
+    }
+
+private:
+    PosixBackupArchiveStore archive_;
+    BackupArchiveStartupRecovery recovery_;
+    StartupGatedBackupArchiveStore gated_archive_;
+    ConfiguredBackupMountDestinationResolver resolver_;
+    BackupMountLifecycleStartupCoordinator coordinator_;
+    StreamingBackupService service_;
+    bool initialized_{false};
+};
+
+}  // namespace adamz::backup
