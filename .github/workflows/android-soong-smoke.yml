@@ -1,0 +1,88 @@
+name: Adamz Android Soong module smoke build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: adamz-android-soong-smoke
+  cancel-in-progress: false
+
+jobs:
+  android-soong-smoke:
+    name: Compile libadamz_core in the pinned Android workspace
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Check out Adamz bootstrap
+        uses: actions/checkout@v4
+
+      - name: Install Android Repo launcher and prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git python3 repo ca-certificates
+
+      - name: Check runner capacity
+        run: |
+          set -euo pipefail
+          df -hT "$GITHUB_WORKSPACE"
+          available_kib=$(df -Pk "$GITHUB_WORKSPACE" | awk 'NR==2 {print $4}')
+          available_gib=$((available_kib / 1024 / 1024))
+          echo "Available workspace disk: ${available_gib} GiB"
+          if (( available_gib < 60 )); then
+            echo "::error::At least 60 GiB free is required before syncing. Do not lower this safety threshold."
+            exit 1
+          fi
+
+      - name: Synchronize and stage the exact pinned Android/TWRP source
+        env:
+          REPO_JOBS: "4"
+        run: |
+          set -euo pipefail
+          workspace="$RUNNER_TEMP/AdamzRecovery-source"
+          bash scripts/init-nashc-source.sh "$workspace" 2>&1 | tee "$RUNNER_TEMP/adamz-source-sync.log"
+          echo "ADAMZ_SOURCE_WORKSPACE=$workspace" >> "$GITHUB_ENV"
+
+      - name: Verify remaining build capacity
+        run: |
+          set -euo pipefail
+          df -hT "$ADAMZ_SOURCE_WORKSPACE"
+          available_kib=$(df -Pk "$ADAMZ_SOURCE_WORKSPACE" | awk 'NR==2 {print $4}')
+          available_gib=$((available_kib / 1024 / 1024))
+          echo "Free disk after source sync: ${available_gib} GiB"
+          if (( available_gib < 20 )); then
+            echo "::error::Less than 20 GiB remains after sync; refusing to start Soong to avoid a partial or corrupted build."
+            exit 1
+          fi
+          test -s "$ADAMZ_SOURCE_WORKSPACE/.repo/adamz-source-lock.json"
+
+      - name: Configure Android 12.1 build environment
+        working-directory: ${{ runner.temp }}/AdamzRecovery-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          source build/envsetup.sh
+          lunch aosp_x86_64-eng
+
+      - name: Compile Adamz Android Soong module
+        working-directory: ${{ runner.temp }}/AdamzRecovery-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          source build/envsetup.sh
+          lunch aosp_x86_64-eng
+          m -j2 libadamz_core 2>&1 | tee "$RUNNER_TEMP/adamz-soong-build.log"
+          find out/soong/.intermediates -type f -name 'libadamz_core.a' -print -quit | grep -q .
+
+      - name: Upload Soong build evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: adamz-android-soong-smoke-evidence
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            ${{ runner.temp }}/adamz-source-sync.log
+            ${{ runner.temp }}/adamz-soong-build.log
