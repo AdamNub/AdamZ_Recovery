@@ -87,7 +87,7 @@ jobs:
           set -eo pipefail
           source build/envsetup.sh
           lunch twrp_nashc-eng
-          m -j2 libadamz_core libadamz_twrp_ui adamz_streaming_backup_service_tests adamz_boringssl_backup_digest_provider_tests adamz_verified_catalog_backup_partition_source_tests adamz_package_signature_verifier_tests adamz_posix_backup_archive_store_tests 2>&1 | tee "$RUNNER_TEMP/adamz-nashc-soong-build.log"
+          m -j2 libadamz_core libadamz_twrp_ui adamz_streaming_backup_service_tests adamz_boringssl_backup_digest_provider_tests adamz_verified_catalog_backup_partition_source_tests adamz_package_signature_verifier_tests adamz_posix_backup_archive_store_tests adamz_boringssl_backup_archive_token_provider_tests 2>&1 | tee "$RUNNER_TEMP/adamz-nashc-soong-build.log"
 
       - name: Build recovery image and kernel
         working-directory: ${{ runner.temp }}/AdamzRecovery-nashc
