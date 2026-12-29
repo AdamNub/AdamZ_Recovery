@@ -24,6 +24,8 @@ bool SamePartitions(const std::vector<recovery::PartitionInfo>& a,
             });
         if (actual == b.end() || actual->size_bytes != expected.size_bytes ||
             actual->filesystem != expected.filesystem ||
+            actual->mountable != expected.mountable ||
+            actual->writable != expected.writable ||
             actual->evidence_reference != expected.evidence_reference) return false;
     }
     return true;
