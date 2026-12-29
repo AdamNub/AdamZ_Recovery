@@ -52,6 +52,7 @@ int main() {
     assert(preflight.ok() && preflight.value().passed);
     assert(!bridge.Preflight("wipe", "boot").ok());
     assert(!bridge.Preflight("inspect", "../boot").ok());
+    assert(!bridge.Preflight("inspect", "vendor_boot").ok());
 
     auto read = bridge.SubmitApprovedOperation("inspect", "boot", "fp-1", "");
     assert(read.ok() && read.value().accepted);
@@ -59,6 +60,7 @@ int main() {
 
     assert(!bridge.SubmitApprovedOperation("wipe", "boot", "fp-2", "grant").ok());
     assert(!bridge.SubmitApprovedOperation("flash", "boot", "fp-3", "grant").ok());
+    assert(!bridge.SubmitApprovedOperation("inspect", "vendor_boot", "fp-4", "").ok());
     assert(platform.submissions == 1);
     return 0;
 }
