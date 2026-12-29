@@ -72,6 +72,32 @@ int main() {
     Archive archive;
     StartupGatedBackupArchiveStore gated(archive, gate);
     Resolver resolver;
+    ConfiguredBackupMountDestinationResolver configured({
+        {"/data/media", "backup:internal"},
+        {"/storage/usb1", "backup:usb1"},
+    });
+    std::string configured_destination;
+    Check(configured.valid() &&
+          configured.ResolveOpaqueDestination("/storage/usb1", &configured_destination) &&
+          configured_destination == "backup:usb1",
+          "configured resolver maps exact allowlisted mount to opaque ID");
+    Check(!configured.ResolveOpaqueDestination("/storage/usb2", &configured_destination),
+          "configured resolver rejects unlisted mount points");
+    ConfiguredBackupMountDestinationResolver duplicate({
+        {"/storage/usb1", "backup:usb1"},
+        {"/storage/usb1", "backup:usb2"},
+    });
+    Check(!duplicate.valid() &&
+          !duplicate.ResolveOpaqueDestination("/storage/usb1", &configured_destination),
+          "duplicate mount bindings invalidate the entire allowlist");
+    ConfiguredBackupMountDestinationResolver unsafe({
+        {"/storage/../data", "backup:internal"},
+    });
+    Check(!unsafe.valid(), "unsafe mount paths invalidate the allowlist");
+    ConfiguredBackupMountDestinationResolver unsafe_reference({
+        {"/storage/usb1", "../backup"},
+    });
+    Check(!unsafe_reference.valid(), "path-like destination IDs are rejected");
     {
         BackupMountLifecycleAdapter adapter(gated, resolver);
         Check(adapter.Register(), "runtime adapter registers");
