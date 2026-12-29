@@ -13,9 +13,21 @@ bool ValidMountPoint(const char* value) {
     if (value == nullptr || value[0] != '/') return false;
     const size_t length = ::strnlen(value, 513);
     if (length == 0 || length > 512) return false;
+    if (length > 1 && value[length - 1] == '/') return false;
     for (size_t i = 0; i < length; ++i) {
         const unsigned char ch = static_cast<unsigned char>(value[i]);
         if (ch < 0x20 || ch == 0x7f) return false;
+    }
+    for (size_t start = 1; start < length;) {
+        size_t end = start;
+        while (end < length && value[end] != '/') ++end;
+        const size_t segment_length = end - start;
+        if (segment_length == 0 ||
+            (segment_length == 1 && value[start] == '.') ||
+            (segment_length == 2 && value[start] == '.' && value[start + 1] == '.')) {
+            return false;
+        }
+        start = end + 1;
     }
     return true;
 }
