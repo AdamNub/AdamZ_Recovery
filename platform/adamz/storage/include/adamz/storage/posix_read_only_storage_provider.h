@@ -56,7 +56,7 @@ public:
                                  PosixReadOnlyStorageLimits limits = {});
 
     core::Result<StoragePage> List(
-        const StorageLocation& location, const std::string& page_token) override;
+        const StorageLocation& location, const std::string& page_token = {}) override;
     core::Result<StorageEntry> Stat(
         const StorageLocation& location, const std::string& opaque_entry_id) override;
     core::Result<bool> Copy(
