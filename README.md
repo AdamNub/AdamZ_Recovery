@@ -8,7 +8,7 @@ Adamz Recovery combines a purpose-built recovery platform, a premium Liquid Glas
 
 **Universal source foundation milestone achieved (2026-12-29):** GitHub Actions completed a full 251-project Android/TWRP source synchronization, verified every checkout against the resolved manifest, and committed a 249-project universal platform lock with immutable 40-character SHAs. The two nashc-only repositories remain isolated under `reference/`. The lock is reproducible source provenance, not release approval.
 
-The current CI baseline validates the manifests, Soong/CMake declarations and source parity, and runs 58 host tests. The TWRP UI patch workflow also validates patch application against the pinned upstream revision and checks the XML resources.
+The current CI baseline validates the manifests, Soong/CMake declarations and source parity, and runs 59 host tests. The TWRP UI patch workflow also validates patch application against the pinned upstream revision and checks the XML resources.
 
 **Not yet a bootable or release-ready recovery:** no successful full Android Soong build, production recovery runtime composition, recovery image, nashc hardware boot, or destructive-operation validation is claimed. The nashc AERA tree and RR kernel remain reference material, not active universal platform projects.
 
