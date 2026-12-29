@@ -22,7 +22,6 @@ struct PartitionSafetyRequest {
     std::string parameters_fingerprint;
     std::string approval_reference;
     std::uint64_t requested_bytes{0};
-    std::uint64_t now_unix_seconds{0};
 };
 
 struct PartitionSafetyPermit {
