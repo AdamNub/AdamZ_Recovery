@@ -134,6 +134,12 @@ core::Result<StoragePage> PosixReadOnlyStorageProvider::List(
     if (!ValidLocation(location) || page_token.size() > 128) {
         return core::Result<StoragePage>::Failure(Invalid("Storage location or page token is invalid."));
     }
+    if (limits_.page_entries == 0 || limits_.page_entries > 1024 ||
+        limits_.max_directory_entries == 0 || limits_.max_directory_entries > 65536 ||
+        limits_.max_cached_references == 0 || limits_.max_cached_references > 65536) {
+        return core::Result<StoragePage>::Failure(
+            Invalid("Storage provider limits are outside the supported bounds."));
+    }
     std::string after_name;
     if (!page_token.empty()) {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -206,9 +212,6 @@ core::Result<StoragePage> PosixReadOnlyStorageProvider::List(
     const auto available = static_cast<std::size_t>(
         std::distance(begin, entries.end()));
     const auto count = std::min(available, limits_.page_entries);
-    if (limits_.page_entries == 0 || limits_.max_cached_references == 0) {
-        return core::Result<StoragePage>::Failure(Invalid("Storage provider limits are invalid."));
-    }
 
     StoragePage page;
     page.entries.reserve(count);
