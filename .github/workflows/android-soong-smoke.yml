@@ -57,6 +57,9 @@ jobs:
           bash scripts/init-nashc-source.sh "$workspace" 2>&1 | tee "$RUNNER_TEMP/adamz-source-sync.log"
           echo "ADAMZ_SOURCE_WORKSPACE=$workspace" >> "$GITHUB_ENV"
 
+      - name: Apply pinned TWRP integration patches
+        run: bash tools/apply-adamz-twrp-ui.sh "$ADAMZ_SOURCE_WORKSPACE"
+
       - name: Verify remaining build capacity
         run: |
           set -euo pipefail
