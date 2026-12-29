@@ -62,16 +62,16 @@ int main() {
 
     security::AuthorizationRegistry stale_approvals(verifier);
     assert(stale_approvals.RegisterApproval("grant-4", scope, "presence-4", 100).ok());
-    auto stale_mapping = mapping;
+    auto stale_mapping = mapping;\n    auto stale_request = request;\n    stale_request.approval_reference = "grant-4";
     stale_mapping.catalog_generation--;
-    assert(!guard.Authorize(catalog, current, stale_mapping, request,
+    assert(!guard.Authorize(catalog, current, stale_mapping, stale_request,
                             stale_approvals).ok());
 
     security::AuthorizationRegistry identity_approvals(verifier);
     assert(identity_approvals.RegisterApproval("grant-5", scope, "presence-5", 100).ok());
-    auto other_device = current;
+    auto other_device = current;\n    auto identity_request = request;\n    identity_request.approval_reference = "grant-5";
     other_device.hardware_id = "hw-other";
-    assert(!guard.Authorize(catalog, other_device, mapping, request,
+    assert(!guard.Authorize(catalog, other_device, mapping, identity_request,
                             identity_approvals).ok());
 
     security::AuthorizationRegistry readonly_approvals(verifier);
