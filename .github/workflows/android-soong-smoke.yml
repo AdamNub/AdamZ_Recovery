@@ -10,9 +10,8 @@ on:
       - "tools/apply-adamz-twrp-ui.sh"
       - "manifests/adamz-nashc.xml"
       - "manifests/source-lock.json"
-      - "scripts/init-nashc-source.sh"
+      - "scripts/init-platform-source.sh"
       - "scripts/stage-adamz-platform.sh"
-      - "scripts/stage-nashc-device-tree.sh"
   workflow_dispatch:
 
 permissions:
@@ -24,7 +23,7 @@ concurrency:
 
 jobs:
   android-soong-smoke:
-    name: Compile Core, TWRP UI and Android tests in the pinned workspace
+    name: Compile universal Core, TWRP UI and Android tests in the pinned workspace
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -48,13 +47,13 @@ jobs:
             exit 1
           fi
 
-      - name: Synchronize and stage the exact pinned Android/TWRP source
+      - name: Synchronize and stage the exact pinned universal Android/TWRP source
         env:
           REPO_JOBS: "4"
         run: |
           set -euo pipefail
           workspace="$RUNNER_TEMP/AdamzRecovery-source"
-          bash scripts/init-nashc-source.sh "$workspace" 2>&1 | tee "$RUNNER_TEMP/adamz-source-sync.log"
+          bash scripts/init-platform-source.sh "$workspace" 2>&1 | tee "$RUNNER_TEMP/adamz-source-sync.log"
           echo "ADAMZ_SOURCE_WORKSPACE=$workspace" >> "$GITHUB_ENV"
 
       - name: Apply pinned TWRP integration patches
