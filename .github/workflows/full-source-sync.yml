@@ -58,7 +58,8 @@ jobs:
         run: |
           set -euo pipefail
           workspace="$RUNNER_TEMP/AdamzRecovery-source"
-          bash scripts/init-nashc-source.sh "$workspace"
+          log="$RUNNER_TEMP/adamz-source-sync.log"
+          bash scripts/init-nashc-source.sh "$workspace" 2>&1 | tee "$log"
           echo "ADAMZ_SOURCE_WORKSPACE=$workspace" >> "$GITHUB_ENV"
 
       - name: Verify captured source lock and report checkout size
@@ -86,3 +87,4 @@ jobs:
             ${{ runner.temp }}/AdamzRecovery-source/.repo/adamz-resolved-manifest.xml
             ${{ runner.temp }}/AdamzRecovery-source/.repo/adamz-source-lock.json
             ${{ runner.temp }}/AdamzRecovery-source/.repo/local_manifests/adamz-nashc.xml
+            ${{ runner.temp }}/adamz-source-sync.log
