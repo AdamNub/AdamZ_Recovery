@@ -98,6 +98,31 @@ void ConfigureTwrpWorkflowSubmission(
     g_submission_adapter.store(adapter, std::memory_order_release);
 }
 
+bool BindTwrpWorkflowSubmission(
+    adamz::ui::WorkflowSubmissionAdapter* adapter) {
+    if (adapter == nullptr) return false;
+    adamz::ui::WorkflowSubmissionAdapter* expected = nullptr;
+    return g_submission_adapter.compare_exchange_strong(
+        expected, adapter, std::memory_order_acq_rel);
+}
+
+void UnbindTwrpWorkflowSubmission(
+    adamz::ui::WorkflowSubmissionAdapter* adapter) {
+    if (adapter == nullptr) return;
+    auto* expected = adapter;
+    g_submission_adapter.compare_exchange_strong(
+        expected, nullptr, std::memory_order_acq_rel);
+}
+
+TwrpWorkflowRuntimeBinding::TwrpWorkflowRuntimeBinding(
+    adamz::ui::CoreWorkflowRuntime& runtime)
+    : adapter_(&runtime.submission_adapter()),
+      valid_(BindTwrpWorkflowSubmission(adapter_)) {}
+
+TwrpWorkflowRuntimeBinding::~TwrpWorkflowRuntimeBinding() {
+    if (valid_) UnbindTwrpWorkflowSubmission(adapter_);
+}
+
 bool SubmitTwrpWorkflow(
     const std::string& action_id,
     adamz::workflows::WorkflowStartResult* result) {
