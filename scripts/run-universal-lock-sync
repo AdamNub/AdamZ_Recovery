@@ -1,1 +1,1 @@
-Trigger the full Android/TWRP source sync so the verified 251-project snapshot can be converted into the pinned 249-project universal platform lock.
+Trigger the full Android/TWRP source sync and commit the complete immutable universal project lock. This marker is intentionally small; the Android Repo checkout is built on GitHub Actions.
