@@ -145,7 +145,7 @@ Result<OperationSubmission> OperationCoordinator::Submit(
             request.caller_id, request.operation_type, request.logical_target,
             request.parameters_fingerprint, 0};
         auto approved = authorizations_.ConsumeApproval(
-            request.approval_reference, scope, request.now_unix_seconds);
+            request.approval_reference, scope);
         if (!approved.ok()) {
             states_.Transition(request.operation_id, OperationState::kFailed,
                                "Required approval was absent, expired, or out of scope.");
