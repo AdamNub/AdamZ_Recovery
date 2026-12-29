@@ -14,6 +14,7 @@ cc_library_static {
         "ui-framework/src/dashboard.cpp",
         "security/src/authorization.cpp",
         "security/src/audit_log.cpp",
+        "security/src/posix_audit_sink.cpp",
         "plugin-runtime/src/plugin_runtime.cpp",
         "developer-studio/src/studio.cpp",
         "core/src/operation_state_machine.cpp",
@@ -559,6 +560,17 @@ cc_test {
     local_include_dirs: [
         "core/include", "recovery-bridge/include", "backup/include",
     ],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_posix_audit_sink_tests",
+    srcs: ["security/tests/posix_audit_sink_tests.cpp"],
+    local_include_dirs: ["security/include"],
     static_libs: ["libadamz_core"],
     recovery: true,
     test_suites: ["device-tests"],
