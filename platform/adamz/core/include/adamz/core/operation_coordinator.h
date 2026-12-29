@@ -23,7 +23,6 @@ struct OperationRequest {
     // effective risk from its own operation/capability allowlist.
     security::RiskLevel risk{security::RiskLevel::kCritical};
     std::string approval_reference;
-    std::uint64_t now_unix_seconds{0};
 };
 
 struct OperationReadiness {
