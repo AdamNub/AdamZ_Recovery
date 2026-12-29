@@ -109,12 +109,12 @@ int main() {
         assert(target.ok());
         if (mapping.logical_name == "system_a") {
             found_dm = true;
-            assert(target.value().canonical_device_node == "/dev/block/dm-0");
+            assert(target.value().canonical_device_node == "/fixture/dev/block/dm-0");
             assert(target.value().expected_major == 253);
             assert(target.value().expected_minor == 0);
         } else if (mapping.logical_name == "vendor_a") {
             found_partition = true;
-            assert(target.value().canonical_device_node == "/dev/block/sda1");
+            assert(target.value().canonical_device_node == "/fixture/dev/block/sda1");
             assert(target.value().expected_major == 8);
             assert(target.value().expected_minor == 1);
         }
