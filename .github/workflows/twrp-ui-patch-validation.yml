@@ -43,7 +43,9 @@ jobs:
           git -C bootable/recovery diff --check
           grep -q "adamz_backup_notify_mount_succeeded" bootable/recovery/partition.cpp
           grep -q "adamz_backup_notify_unmount_started" bootable/recovery/partition.cpp
-          grep -q "libadamz_backup_mount_lifecycle" bootable/recovery/Android.mk
+          grep -q '"libadamz_twrp_ui"' bootable/recovery/gui/Android.bp
+          grep -q '"libadamz_core"' platform/adamz/Android.bp
+          grep -q '"backup/src/backup_mount_lifecycle.cpp"' platform/adamz/Android.bp
           grep -q "adamz_backup_initialize_runtime" bootable/recovery/twrp.cpp
           grep -q "adamz_backup_notify_recovery_startup" bootable/recovery/twrp.cpp
           grep -q 'Get_Partition_List("mount"' bootable/recovery/twrp.cpp
