@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <mutex>
 #include <set>
 #include <string>
@@ -53,6 +54,13 @@ public:
                                    const BackupArchiveStartupRecovery& recovery)
         : archive_(archive), recovery_(recovery) {}
 
+    // Mount lifecycle must use these methods rather than calling the readiness
+    // gate directly. Unmount invalidates readiness and aborts active transactions.
+    core::Result<std::uint32_t> RecoverDestination(
+        const std::string& destination_reference);
+    core::Result<std::uint32_t> InvalidateDestination(
+        const std::string& destination_reference);
+
     core::Result<std::string> Begin(const std::string& destination_reference,
                                     const std::string& hardware_id,
                                     std::uint64_t catalog_generation) override;
@@ -73,6 +81,8 @@ public:
 private:
     IBackupArchiveStore& archive_;
     const BackupArchiveStartupRecovery& recovery_;
+    std::mutex mutex_;
+    std::map<std::string, std::string> active_transactions_;
 };
 
 }  // namespace adamz::backup
