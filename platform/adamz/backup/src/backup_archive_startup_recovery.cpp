@@ -12,9 +12,13 @@ core::Error NotReady() {
             "backup-startup-recovery", false, false};
 }
 bool ValidReference(const std::string& value) {
-    if (value.empty() || value.size() > 512) return false;
+    if (value.empty() || value.size() > 512 || value == "." || value == "..")
+        return false;
     for (unsigned char ch : value) {
-        if (ch < 0x20 || ch == 0x7f) return false;
+        const bool allowed = (ch >= 'a' && ch <= 'z') ||
+            (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') ||
+            ch == ':' || ch == '.' || ch == '_' || ch == '-';
+        if (!allowed) return false;
     }
     return true;
 }
