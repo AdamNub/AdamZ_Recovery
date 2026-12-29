@@ -218,3 +218,10 @@ Added a pure assessment layer over one VerifiedDeviceDiscovery snapshot. It repo
 The stack deliberately requires an independently verified identity source and a separately reviewed slot-topology evidence source. It does not infer identity from block names, infer A/B from missing suffixes, or treat profile declarations as runtime observations. An optional authenticated boot-control metadata source can be supplied. The same mapping probe is exposed for a `CurrentCatalogBlockDeviceResolver`, which must still resolve only against the current catalog. The inventory and mapping adapters are read-only and do not open or write block devices.
 
 This is a concrete runtime composition layer, not proof of successful hardware operation. The Android recovery build and a physical-device run are still required to validate sysfs behavior, the platform identity source, slot evidence source, mapper relationships and device-specific profile data.
+
+
+### Live /dev block-node identity verification 0.2
+
+`PosixLinuxBlockMappingProbe` no longer treats a matching sysfs `DEVNAME` as sufficient to return a canonical device-node path. After rescanning `/sys/block` and confirming the same catalog generation, logical name, major/minor, node name and capacity, it asks an injected `IBlockDeviceNodeInspector` to inspect the exact `/dev/block/DEVNAME` path. The production POSIX inspector uses `stat(2)` (following the kernel-managed `/dev/block` symlink) and requires a block-special file whose `st_rdev` major/minor exactly match the live sysfs record. It does not open the node; the downstream read-only region reader still independently opens and verifies the descriptor and capacity.
+
+The inspector is injectable for host tests. Tests cover matching nodes, a path resolving to a non-block file, and a block node with mismatched major/minor. This closes a path-identity gap between sysfs mapping evidence and the node handed to the read-only reader. It does not authenticate sysfs or `/dev`, prove resistance to a privileged attacker changing nodes concurrently, or enable writes. Android Soong and physical-device validation remain outstanding.
