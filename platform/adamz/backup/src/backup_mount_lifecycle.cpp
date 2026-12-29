@@ -11,6 +11,9 @@ bool g_registered = false;
 std::mutex g_startup_mutex;
 void* g_startup_context = nullptr;
 AdamzBackupRecoveryStartupCallback g_startup_callback = nullptr;
+std::mutex g_runtime_initializer_mutex;
+void* g_runtime_initializer_context = nullptr;
+AdamzBackupRuntimeInitializeCallback g_runtime_initializer = nullptr;
 
 bool ValidMountPoint(const char* value) {
     if (value == nullptr || value[0] != '/') return false;
@@ -115,6 +118,37 @@ extern "C" int adamz_backup_notify_recovery_startup(
     }
     try {
         return g_startup_callback(g_startup_context, mounted_mount_points, count);
+    } catch (...) {
+        return ADAMZ_BACKUP_MOUNT_FAILED;
+    }
+}
+
+extern "C" int adamz_backup_register_runtime_initializer(
+    void* context, AdamzBackupRuntimeInitializeCallback callback) {
+    if (context == nullptr || callback == nullptr) return 0;
+    std::lock_guard<std::mutex> lock(g_runtime_initializer_mutex);
+    if (g_runtime_initializer != nullptr) return 0;
+    g_runtime_initializer_context = context;
+    g_runtime_initializer = callback;
+    return 1;
+}
+
+extern "C" void adamz_backup_unregister_runtime_initializer(void* context) {
+    std::lock_guard<std::mutex> lock(g_runtime_initializer_mutex);
+    if (g_runtime_initializer_context == context) {
+        g_runtime_initializer_context = nullptr;
+        g_runtime_initializer = nullptr;
+    }
+}
+
+extern "C" int adamz_backup_initialize_runtime() {
+    std::lock_guard<std::mutex> lock(g_runtime_initializer_mutex);
+    if (g_runtime_initializer == nullptr) return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
+    try {
+        const int result = g_runtime_initializer(g_runtime_initializer_context);
+        if (result > 0) return ADAMZ_BACKUP_MOUNT_READY;
+        if (result == 0) return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
+        return ADAMZ_BACKUP_MOUNT_FAILED;
     } catch (...) {
         return ADAMZ_BACKUP_MOUNT_FAILED;
     }
