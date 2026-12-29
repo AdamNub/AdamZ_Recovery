@@ -161,34 +161,50 @@ core::Result<StoragePage> PosixReadOnlyStorageProvider::List(
         return core::Result<StoragePage>::Failure(Io("Could not enumerate storage directory."));
     }
 
-    std::vector<std::string> names;
-    errno = 0;
-    while (const auto* item = readdir(directory)) {
+    struct ListedEntry {
+        std::string name;
+        struct stat info {};
+    };
+    std::vector<ListedEntry> entries;
+    int scan_error = 0;
+    while (true) {
+        errno = 0;
+        const auto* item = readdir(directory);
+        if (item == nullptr) {
+            scan_error = errno;
+            break;
+        }
         const std::string name(item->d_name);
         if (name == "." || name == ".." || !ValidName(name)) continue;
         struct stat info {};
-        if (fstatat(root_fd, name.c_str(), &info, AT_SYMLINK_NOFOLLOW) != 0)
-            continue;
-        if (!IsSupportedNode(info)) continue;
-        names.push_back(name);
-        if (names.size() > limits_.max_directory_entries) {
+        if (fstatat(root_fd, name.c_str(), &info, AT_SYMLINK_NOFOLLOW) != 0 ||
+            !IsSupportedNode(info)) continue;
+        entries.push_back({name, info});
+        if (entries.size() > limits_.max_directory_entries) {
             closedir(directory);
             close(root_fd);
             return core::Result<StoragePage>::Failure(
                 Busy("Storage directory exceeds the configured enumeration limit."));
         }
-        errno = 0;
     }
-    const int scan_error = errno;
     closedir(directory);
-    if (close(root_fd) != 0 || scan_error != 0) {
-        return core::Result<StoragePage>::Failure(Io("Storage directory enumeration was incomplete."));
+    if (scan_error != 0 || close(root_fd) != 0) {
+        return core::Result<StoragePage>::Failure(
+            Io("Storage directory enumeration was incomplete."));
     }
 
-    std::sort(names.begin(), names.end());
+    std::sort(entries.begin(), entries.end(),
+        [](const ListedEntry& left, const ListedEntry& right) {
+            return left.name < right.name;
+        });
     auto begin = after_name.empty()
-        ? names.begin() : std::upper_bound(names.begin(), names.end(), after_name);
-    const auto available = static_cast<std::size_t>(std::distance(begin, names.end()));
+        ? entries.begin()
+        : std::upper_bound(entries.begin(), entries.end(), after_name,
+            [](const std::string& name, const ListedEntry& entry) {
+                return name < entry.name;
+            });
+    const auto available = static_cast<std::size_t>(
+        std::distance(begin, entries.end()));
     const auto count = std::min(available, limits_.page_entries);
     if (limits_.page_entries == 0 || limits_.max_cached_references == 0) {
         return core::Result<StoragePage>::Failure(Invalid("Storage provider limits are invalid."));
@@ -199,18 +215,12 @@ core::Result<StoragePage> PosixReadOnlyStorageProvider::List(
     std::vector<std::pair<std::string, EntryReference>> new_entries;
     new_entries.reserve(count);
     for (std::size_t i = 0; i < count; ++i) {
-        const auto& name = *(begin + static_cast<std::ptrdiff_t>(i));
+        const auto& entry = *(begin + static_cast<std::ptrdiff_t>(i));
         auto token = NewToken();
         if (!token.ok()) return core::Result<StoragePage>::Failure(token.error());
-        struct stat info {};
-        auto current = OpenDirectory(location);
-        if (!current.ok()) return core::Result<StoragePage>::Failure(current.error());
-        const int current_fd = current.value();
-        const int stat_result = fstatat(current_fd, name.c_str(), &info, AT_SYMLINK_NOFOLLOW);
-        close(current_fd);
-        if (stat_result != 0 || !IsSupportedNode(info)) continue;
-        page.entries.push_back(MakeEntry(token.value(), name, info));
-        new_entries.push_back({token.value(), {location.opaque_location_id, name}});
+        page.entries.push_back(MakeEntry(token.value(), entry.name, entry.info));
+        new_entries.push_back(
+            {token.value(), {location.opaque_location_id, entry.name}});
     }
 
     const bool has_more = available > count;
@@ -233,15 +243,27 @@ core::Result<StoragePage> PosixReadOnlyStorageProvider::List(
                 return core::Result<StoragePage>::Failure(
                     Busy("Opaque token collision detected; retry listing."));
         }
-        if (!next_token.empty() && entry_references_.count(next_token) != 0)
+        std::map<std::string, bool> batch_tokens;
+        for (const auto& item : new_entries) {
+            if (!batch_tokens.emplace(item.first, true).second)
+                return core::Result<StoragePage>::Failure(
+                    Busy("Opaque token collision detected within a listing page."));
+        }
+        if (!next_token.empty() &&
+            (entry_references_.count(next_token) != 0 ||
+             batch_tokens.count(next_token) != 0 ||
+             page_references_.count(next_token) != 0)) {
             return core::Result<StoragePage>::Failure(
-                Busy("Opaque token collision detected; retry listing."));
+                Busy("Opaque page token collision detected; retry listing."));
+        }
+        for (const auto& item : new_entries) {
+            if (page_references_.count(item.first) != 0)
+                return core::Result<StoragePage>::Failure(
+                    Busy("Opaque token collides with an existing page token."));
+        }
         for (auto& item : new_entries)
             entry_references_.emplace(std::move(item.first), std::move(item.second));
         if (!next_token.empty()) {
-            if (page_references_.find(next_token) != page_references_.end())
-                return core::Result<StoragePage>::Failure(
-                    Busy("Page token collision detected; retry listing."));
             page_references_.emplace(next_token,
                 PageReference{location.opaque_location_id, page.entries.back().display_name});
         }
