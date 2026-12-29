@@ -35,6 +35,7 @@ add_library(adamz_core
     ../backup/src/backup_mount_lifecycle.cpp
     ../backup/src/backup_mount_lifecycle_adapter.cpp
     ../backup/src/backup_mount_lifecycle_startup_coordinator.cpp
+    ../backup/src/backup_runtime.cpp
     ../install/src/install_preflight.cpp
     ../install/src/package_signature_verifier.cpp
     ../update/src/update_preflight.cpp
@@ -183,6 +184,9 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_backup_mount_lifecycle_startup_coordinator_tests ../backup/tests/backup_mount_lifecycle_startup_coordinator_tests.cpp)
     target_link_libraries(adamz_backup_mount_lifecycle_startup_coordinator_tests PRIVATE adamz_core)
     add_test(NAME adamz_backup_mount_lifecycle_startup_coordinator_tests COMMAND adamz_backup_mount_lifecycle_startup_coordinator_tests)
+    add_executable(adamz_backup_runtime_tests ../backup/tests/backup_runtime_tests.cpp)
+    target_link_libraries(adamz_backup_runtime_tests PRIVATE adamz_core)
+    add_test(NAME adamz_backup_runtime_tests COMMAND adamz_backup_runtime_tests)
 
     add_executable(adamz_backup_mount_lifecycle_adapter_tests ../backup/tests/backup_mount_lifecycle_adapter_tests.cpp)
     target_link_libraries(adamz_backup_mount_lifecycle_adapter_tests PRIVATE adamz_core)
