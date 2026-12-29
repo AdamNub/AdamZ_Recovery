@@ -15,13 +15,11 @@ mkdir -p "${WORKSPACE}/.repo" "${WORKSPACE}/build/make/core" "${WORKSPACE}/build
 : > "${WORKSPACE}/build/soong/Android.bp"
 : > "${WORKSPACE}/bootable/recovery/Android.bp"
 : > "${WORKSPACE}/vendor/twrp/Android.mk"
-printf '%s\n' 'build/make : build/make' 'build/soong : build/soong' 'bootable/recovery : bootable/recovery' 'vendor/twrp : vendor/twrp' > "${TEMP_ROOT}/repo-list"
+printf '%s\n' 'build/make : platform/build' 'build/soong : platform/build/soong' 'bootable/recovery : TeamWin/android_bootable_recovery' 'vendor/twrp : TeamWin/android_vendor_twrp' > "${TEMP_ROOT}/repo-list"
 mkdir -p "${TEMP_ROOT}/bin"
 cat > "${TEMP_ROOT}/bin/repo" <<'REPO'
 #!/usr/bin/env bash
 set -euo pipefail
-[[ "$1" == "-C" ]] || exit 2
-shift 2
 [[ "$1" == "list" ]] || exit 2
 cat "${ADAMZ_TEST_REPO_LIST}"
 REPO
