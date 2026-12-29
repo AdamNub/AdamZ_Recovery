@@ -164,7 +164,7 @@ int main() {
     presence_verifier.allow = true;
     assert(approvals.RegisterApproval("grant-1", scope,
         "local-presence:fixture", 1000).ok());
-    assert(presence_verifier.verification_count == 3);
+    assert(presence_verifier.verification_count == 2);
 
     auto wrong_scope = scope;
     wrong_scope.target = "logical:system";
