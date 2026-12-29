@@ -98,8 +98,6 @@ def main() -> None:
         path = item.get("path", "")
         if not path.startswith("reference/"):
             fail(f"excluded project is not reference-only: {path}")
-    if any(not path.startswith("reference/") for path in excluded_paths):
-        fail("excluded_reference_paths contains a non-reference path")
 
     generator = ROOT / "scripts/generate-platform-lock-manifest.py"
     with tempfile.TemporaryDirectory(prefix="adamz-platform-lock-") as temp:
