@@ -64,9 +64,15 @@ The build system should place outputs in a predictable per-target directory, sep
 
 ## 8. Current implementation status
 
-Implemented and CI-verified: host CMake build and CTest suite (53/53 tests in [run 52466195931](https://github.com/AdamNub/AdamZ_Recovery/actions/runs/52466195931)), canonical Android Soong source/test declarations, manifest/source validation, and GitHub Actions host validation. The bootstrap now stages the universal platform/adamz tree at the Android workspace's platform/adamz path, records its source revision, and captures a resolved manifest plus a per-project SHA-locked checkout snapshot under `.repo/`. The snapshot verifies every checked-out project HEAD against the resolved manifest and is explicitly not release-approved.
+Implemented and CI-verified:
+- Host CMake build and CTest suite: 56/56 tests passed in [run 52485216018](https://github.com/AdamNub/AdamZ_Recovery/actions/runs/52485216018), including the streaming backup engine, verified catalog-backed partition reader, and pinned package-signature verifier.
+- nashc device/kernel staging tests and host suite: passed in [run 52486636899](https://github.com/AdamNub/AdamZ_Recovery/actions/runs/52486636899).
+- Full pinned Android/TWRP source synchronization: [run 52472546647](https://github.com/AdamNub/AdamZ_Recovery/actions/runs/52472546647) completed successfully, resolving 251 projects and a 47 GiB workspace.
+- The bootstrap stages the universal platform/adamz tree, the conservative nashc TWRP device configuration, and the pinned nashc kernel source. It records source revisions and captures a resolved manifest plus a per-project SHA-locked checkout snapshot.
 
-Still pending: review and approve the captured full-source revision set, actual Android Soong compilation in the synchronized workspace, linking the Adamz library and native adapters into the TWRP recovery executable, complete target lunch/device integration, packaging rules, successful image build, and hardware validation. Staging and host CI are not evidence of an Android build or a bootable image.
+The nashc image workflow now synchronizes the source, compiles the Adamz Soong modules, builds the kernel/recovery image, checks the 128 MiB recovery partition limit, and archives logs and checksums. Its first attempt exposed a shell nounset incompatibility when sourcing Android envsetup; the workflow has been corrected to avoid nounset in Android build shells. A corrected run is queued.
+
+Still pending: successful Android Soong compilation, successful nashc recovery image build, linking the Adamz UI/library into the actual TWRP recovery executable, production archive and install adapters, trusted production authorization, and physical RMX3085 boot/hardware validation. Host tests and source staging are not evidence of a bootable image or safe device operations.
 
 ## 9. GitHub-hosted full-source synchronization
 
@@ -75,3 +81,9 @@ The manual workflow `.github/workflows/full-source-sync.yml` runs the existing s
 Run it from **Actions → Adamz full Android/TWRP source sync → Run workflow**. The `runner_label` input defaults to `ubuntu-24.04`; it may be changed only to a runner label actually configured and available to the repository. The workflow enforces a 60 GiB free-space floor before starting. This is a preflight minimum, not a guarantee that the full checkout will fit: Android/TWRP working trees can exceed standard hosted-runner storage. If the default runner fails the capacity gate, a larger GitHub-hosted runner (where available and billable) or another cloud runner is required. Do not weaken the check to make a partial sync appear successful.
 
 The source tree stays on the ephemeral runner and is not uploaded as a GitHub artifact. Only the small resolved manifest, lock file, local manifest and sync log are retained for seven days. This avoids artifact-size limits and prevents accidentally publishing the entire Android source checkout. A successful sync job proves source synchronization and workspace verification only; it does not prove Soong compilation, recovery image creation, or device boot.
+
+## 10. Cloud nashc recovery build
+
+The workflow .github/workflows/nashc-recovery-build.yml runs on relevant nashc device/configuration changes and can also be started manually. It uses the same pinned source bootstrap, stages the device tree and kernel, compiles libadamz_core and libadamz_twrp_ui, then runs the TWRP recoveryimage target. It enforces at least 60 GiB free before synchronization and at least 20 GiB after staging, checks that the resulting image does not exceed 128 MiB, and retains the image, revision stamp, logs and SHA-256 checksum for 14 days.
+
+The initial device fstab is intentionally read-only and omits userdata, raw firmware/control partitions and unverified block aliases. The workflow does not flash the device. Even a successful image build remains a test artifact until its boot image structure and actual RMX3085 hardware behaviour are validated.
