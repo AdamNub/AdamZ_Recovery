@@ -313,6 +313,44 @@ def validate_build_files() -> None:
     if tests_missing_in_soong:
         errors.append("CMake tests without Soong test modules: " + ", ".join(sorted(tests_missing_in_soong)))
 
+    # The TWRP GUI patch links a dedicated minui adapter into libguitwrp.
+    ui_module_match = re.search(
+        r'cc_library_static\\s*\\{(?=[\\s\\S]*?name\\s*:\\s*"libadamz_twrp_ui")[\\s\\S]*?\\n\\}',
+        root_text,
+    )
+    if not ui_module_match:
+        errors.append("platform/adamz/Android.bp: libadamz_twrp_ui module is missing")
+    else:
+        ui_block = ui_module_match.group(0)
+        for required in (
+            "ui-framework/src/minui_glass_canvas.cpp",
+            "ui-framework/src/twrp_glass_panel_factory.cpp",
+        ):
+            if f'"{required}"' not in ui_block:
+                errors.append(f"libadamz_twrp_ui omits required adapter source: {required}")
+        if '"libadamz_core"' not in re.search(
+            r'static_libs\\s*:\\s*\\[([\\s\\S]*?)\\]', ui_block
+        ).group(1):
+            errors.append("libadamz_twrp_ui must link libadamz_core")
+        if '"libminuitwrp"' not in re.search(
+            r'shared_libs\\s*:\\s*\\[([\\s\\S]*?)\\]', ui_block
+        ).group(1):
+            errors.append("libadamz_twrp_ui must link libminuitwrp")
+
+    twrp_gui_bp = ROOT / "bootable/recovery/gui/Android.bp"
+    if twrp_gui_bp.exists():
+        gui_build = twrp_gui_bp.read_text(encoding="utf-8")
+        if '"libadamz_twrp_ui"' not in gui_build:
+            errors.append("pinned TWRP libguitwrp does not link libadamz_twrp_ui")
+    else:
+        # The TWRP tree is not part of the durable repository; verify the
+        # integration reference in the maintained patch instead.
+        gui_patch = (ROOT / "ui/adamz/patches/0001-twrp-glass-panel.patch").read_text(
+            encoding="utf-8"
+        )
+        if '"libadamz_twrp_ui"' not in gui_patch:
+            errors.append("Adamz TWRP GUI patch does not link libadamz_twrp_ui")
+
     if errors:
         for error in errors:
             print(f"ERROR: {error}", file=sys.stderr)
