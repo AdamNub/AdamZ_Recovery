@@ -1,18 +1,34 @@
 # Adamz Backup
 
-Backup contracts and preflight validation for the universal recovery platform.
+Backup contracts, preflight validation and a streaming backup engine for the universal recovery platform.
 
-## Backup and restore preflight 0.1
+## Streaming backup engine 0.2
 
-`BackupPreflightValidator` validates metadata before a future backup or restore implementation is allowed to proceed:
+`StreamingBackupService` now implements bounded-memory backup creation and content verification over injected runtime adapters:
 
-- Requires a verified device identity and nonzero partition-catalog generation.
-- Validates a bounded opaque destination reference and unique known partition selections.
-- Calculates expected partition bytes with overflow checks.
-- Requires manifest format version 1, matching hardware identity, UTC timestamp shape, unique partition entries, nonzero item sizes and 64-character hexadecimal SHA-256 digest fields.
-- Restore preflight requires an integrity-verification success input and exact target partition-size matches.
-- The initial restore path is same-device only; cross-device restore is deliberately not admitted.
+- Reads verified logical partitions in chunks no larger than 1 MiB.
+- Requires a verified device identity and current partition-catalog generation before starting.
+- Consumes a one-time approval bound by the adapter to the device, catalog generation, selected partition set and destination.
+- Sends each chunk through an archive transaction and a SHA-256 digest session.
+- Rechecks device identity and catalog generation before atomic archive commit.
+- Aborts the archive transaction on read, digest, write, or stale-catalog failure.
+- Verifies stored content by streaming it back and comparing SHA-256 digests.
+- Rejects malformed manifests, duplicate partition entries, wrong-device archives, and partition-size mismatches.
+- Keeps restore fail-closed until an atomic, generation-checked partition writer exists.
 
-This module does not read partition data, create archives, compute or verify digests, consume authorization, or write/restore partitions. The integrity boolean is an interface precondition, not proof; a future trusted backup verifier must supply it. Encrypted backup/restore is denied until the Adamz Vault cryptographic format, KDF, key wrapping and recovery-key design are independently reviewed and implemented.
+The runtime interfaces are deliberately injected: `IBackupPartitionSource`, `IBackupArchiveStore`, `IBackupDigestProvider`, `IBackupApprovalGate`, and `IBackupClock`. Their contracts require the device adapter to revalidate the exact block mapping for every read, the archive adapter to publish data and manifest atomically, the digest provider to supply a real SHA-256 implementation, and the approval adapter to consume trusted one-time evidence. Host tests use fake adapters and a deterministic test digest; that test digest is not cryptographic and is never a production provider.
 
-Host tests are registered with CMake/CTest; a recovery Soong test target is also declared. Neither declaration by itself proves an Android Soong build or device test.
+## Explicit limitations
+
+- No production nashc partition-source adapter is wired to this engine yet.
+- No production archive-store implementation or crash-safe archive format is wired yet.
+- No production approval-gate composition is wired yet.
+- Encrypted backup remains disabled pending a reviewed Vault format, KDF, key wrapping and recovery-key design.
+- Restore, partition writes and erase operations remain disabled pending a transactional, generation-checked writer and hardware validation.
+- A passing host test does not prove recovery Soong compilation or device operation.
+
+## Preflight
+
+`BackupPreflightValidator` requires a verified identity and nonzero catalog generation, validates bounded opaque destinations and unique known partition selections, and calculates expected bytes with overflow checks. Restore preflight requires matching device identity, exact target sizes and a successful integrity-verification precondition. Cross-device restore is not admitted.
+
+Host tests are registered with CMake/CTest and Android recovery Soong. Build declarations are not evidence of a successful build until CI reports a passing result.
