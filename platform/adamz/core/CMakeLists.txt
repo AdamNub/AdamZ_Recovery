@@ -32,6 +32,7 @@ add_library(adamz_core
     ../backup/src/streaming_backup_service.cpp
     ../backup/src/posix_backup_archive_store.cpp
     ../backup/src/backup_archive_startup_recovery.cpp
+    ../backup/src/backup_mount_lifecycle.cpp
     ../install/src/install_preflight.cpp
     ../install/src/package_signature_verifier.cpp
     ../update/src/update_preflight.cpp
@@ -176,6 +177,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_posix_backup_archive_store_tests ../backup/tests/posix_backup_archive_store_tests.cpp)
     target_link_libraries(adamz_posix_backup_archive_store_tests PRIVATE adamz_core)
     add_test(NAME adamz_posix_backup_archive_store_tests COMMAND adamz_posix_backup_archive_store_tests)
+
+    add_executable(adamz_backup_mount_lifecycle_tests ../backup/tests/backup_mount_lifecycle_tests.cpp)
+    target_link_libraries(adamz_backup_mount_lifecycle_tests PRIVATE adamz_core)
+    add_test(NAME adamz_backup_mount_lifecycle_tests COMMAND adamz_backup_mount_lifecycle_tests)
 
     add_executable(adamz_backup_archive_startup_recovery_tests ../backup/tests/backup_archive_startup_recovery_tests.cpp)
     target_link_libraries(adamz_backup_archive_startup_recovery_tests PRIVATE adamz_core)
