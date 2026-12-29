@@ -60,6 +60,11 @@ int main() {
     if (mkdir((path + "/folder").c_str(), 0700) != 0) return 2;
     if (symlink("alpha.txt", (path + "/link").c_str()) != 0) return 3;
 
+    PosixStorageOpaqueTokenProvider system_tokens;
+    auto random_token = system_tokens.GenerateToken();
+    Check(random_token.ok() && random_token.value().size() == 32,
+          "POSIX token provider returns a 128-bit CSPRNG token");
+
     DirectoryProvider directories(path);
     Tokens tokens;
     PosixReadOnlyStorageProvider provider(
@@ -98,6 +103,10 @@ int main() {
     auto refreshed = provider.List(location);
     Check(refreshed.ok() && refreshed.value().entries.size() == 1,
           "a fresh mount generation can be enumerated with new opaque references");
+    auto old_entry_after_refresh = provider.Stat(
+        location, first.value().entries.front().opaque_entry_id);
+    Check(!old_entry_after_refresh.ok(),
+          "starting a fresh listing invalidates previous opaque entry references");
 
     auto copy = provider.Copy(location, first.value().entries.front().opaque_entry_id,
                               location, "copy.txt", "approval:1");
