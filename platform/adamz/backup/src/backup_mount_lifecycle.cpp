@@ -8,6 +8,9 @@ namespace {
 std::mutex g_callbacks_mutex;
 AdamzBackupMountLifecycleCallbacks g_callbacks{};
 bool g_registered = false;
+std::mutex g_startup_mutex;
+void* g_startup_context = nullptr;
+AdamzBackupRecoveryStartupCallback g_startup_callback = nullptr;
 
 bool ValidMountPoint(const char* value) {
     if (value == nullptr || value[0] != '/') return false;
@@ -80,4 +83,39 @@ extern "C" int adamz_backup_notify_mount_succeeded(const char* mount_point) {
 
 extern "C" int adamz_backup_notify_unmount_started(const char* mount_point) {
     return Notify(mount_point, false);
+}
+
+extern "C" int adamz_backup_register_recovery_startup(
+    void* context, AdamzBackupRecoveryStartupCallback callback) {
+    if (context == nullptr || callback == nullptr) return 0;
+    std::lock_guard<std::mutex> lock(g_startup_mutex);
+    if (g_startup_callback != nullptr) return 0;
+    g_startup_context = context;
+    g_startup_callback = callback;
+    return 1;
+}
+
+extern "C" void adamz_backup_unregister_recovery_startup(void* context) {
+    std::lock_guard<std::mutex> lock(g_startup_mutex);
+    if (g_startup_context == context) {
+        g_startup_context = nullptr;
+        g_startup_callback = nullptr;
+    }
+}
+
+extern "C" int adamz_backup_notify_recovery_startup(
+    const char* const* mounted_mount_points, size_t count) {
+    if ((mounted_mount_points == nullptr && count != 0) || count > 128)
+        return ADAMZ_BACKUP_MOUNT_FAILED;
+    std::lock_guard<std::mutex> lock(g_startup_mutex);
+    if (g_startup_callback == nullptr) return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
+    for (size_t i = 0; i < count; ++i) {
+        if (!ValidMountPoint(mounted_mount_points[i]))
+            return ADAMZ_BACKUP_MOUNT_FAILED;
+    }
+    try {
+        return g_startup_callback(g_startup_context, mounted_mount_points, count);
+    } catch (...) {
+        return ADAMZ_BACKUP_MOUNT_FAILED;
+    }
 }
