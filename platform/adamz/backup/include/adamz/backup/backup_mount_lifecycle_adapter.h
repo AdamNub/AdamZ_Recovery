@@ -1,6 +1,9 @@
 #pragma once
 
+#include <map>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "adamz/backup/backup_archive_startup_recovery.h"
 
@@ -13,6 +16,21 @@ public:
     virtual ~IBackupMountDestinationResolver() = default;
     virtual bool ResolveOpaqueDestination(const std::string& mount_point,
                                           std::string* destination_reference) const = 0;
+};
+
+// Immutable exact-match allowlist for mount-to-destination mapping.
+// Invalid or duplicate entries invalidate the entire configuration.
+class ConfiguredBackupMountDestinationResolver final
+    : public IBackupMountDestinationResolver {
+public:
+    using Binding = std::pair<std::string, std::string>;
+    explicit ConfiguredBackupMountDestinationResolver(const std::vector<Binding>& bindings);
+    bool ResolveOpaqueDestination(const std::string& mount_point,
+                                  std::string* destination_reference) const override;
+    bool valid() const { return valid_; }
+private:
+    std::map<std::string, std::string> destinations_;
+    bool valid_{true};
 };
 
 // Connects TWRP's C ABI mount notifications to the startup-gated archive store.
