@@ -17,8 +17,11 @@ cd "${WORKSPACE}"
 repo init -u "${MANIFEST_URL}" -b "${MANIFEST_COMMIT}"
 mkdir -p .repo/local_manifests
 install -m 0644 "${LOCAL_MANIFEST}" .repo/local_manifests/adamz-platform.xml
+python3 "${SCRIPT_DIR}/generate-platform-lock-manifest.py" \
+  "${PROJECT_ROOT}/manifests/platform-source-lock.json" \
+  .repo/local_manifests/adamz-platform-revisions.xml
 
-echo "Syncing universal Android/TWRP source (no device projects)..."
+echo "Syncing universal Android/TWRP source with immutable project revisions..."
 repo sync -c --no-clone-bundle --no-tags --optimized-fetch --prune -j"${REPO_JOBS:-4}"
 
 echo "Staging Adamz platform sources..."
