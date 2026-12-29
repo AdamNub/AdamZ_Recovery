@@ -29,7 +29,7 @@ diff --git a/gui/objects.hpp b/gui/objects.hpp
 -	int page(std::string arg);
 +	int page(std::string arg);
 +	int adamzworkflow(std::string arg);
-+ 	int adamzsubmit(std::string arg);
++	int adamzsubmit(std::string arg);
  	int reload(std::string arg);
  	int savesettings(std::string arg);
 diff --git a/gui/pages.cpp b/gui/pages.cpp
@@ -98,7 +98,7 @@ diff --git a/gui/action.cpp b/gui/action.cpp
  		ADD_ACTION(refreshsizes);
  		ADD_ACTION(nandroid);
  		ADD_ACTION(fixcontexts);
-@@ -579,10 +580,15 @@
+@@ -579,10 +580,27 @@
  }
  
 -int GUIAction::page(std::string arg)
