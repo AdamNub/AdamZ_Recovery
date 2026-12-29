@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <map>
 #include <mutex>
 #include <string>
@@ -12,10 +13,17 @@ namespace adamz::storage {
 // Opens a fresh, trusted directory descriptor for an opaque storage location.
 // The returned descriptor is owned by the caller. Implementations must bind
 // the descriptor to current mount identity/state and must not accept raw paths.
+struct StorageDirectoryHandle {
+    int fd{-1};
+    std::uint64_t mount_generation{0};
+};
+
 class IStorageDirectoryProvider {
 public:
     virtual ~IStorageDirectoryProvider() = default;
-    virtual core::Result<int> OpenLocationDirectory(
+    // Returns a fresh descriptor and a nonzero generation that changes on
+    // every mount/unmount lifecycle. The descriptor is owned by the caller.
+    virtual core::Result<StorageDirectoryHandle> OpenLocationDirectory(
         const StorageLocation& location) = 0;
 };
 
@@ -62,17 +70,19 @@ public:
 private:
     struct EntryReference {
         std::string location_id;
+        std::uint64_t mount_generation{0};
         std::string name;
     };
     struct PageReference {
         std::string location_id;
+        std::uint64_t mount_generation{0};
         std::string after_name;
     };
 
     bool ValidLocation(const StorageLocation& location) const;
     static bool ValidName(const std::string& name);
     static bool ValidToken(const std::string& token);
-    core::Result<int> OpenDirectory(const StorageLocation& location) const;
+    core::Result<StorageDirectoryHandle> OpenDirectory(const StorageLocation& location) const;
     core::Result<std::string> NewToken() const;
 
     std::string provider_id_;
