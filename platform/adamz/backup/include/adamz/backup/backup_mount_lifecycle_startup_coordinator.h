@@ -31,6 +31,7 @@ public:
 private:
     const ConfiguredBackupMountDestinationResolver& resolver_;
     BackupMountLifecycleAdapter adapter_;
+    std::vector<std::string> reconciled_mount_points_;
     bool ready_{false};
 };
 
