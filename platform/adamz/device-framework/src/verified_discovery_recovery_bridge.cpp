@@ -38,7 +38,8 @@ VerifiedDiscoveryRecoveryBridge::FreshDiscovery() {
     if (!snapshot.catalog.identity.verified || snapshot.catalog.generation == 0 ||
         snapshot.catalog.identity.hardware_id.empty() ||
         snapshot.topology.catalog_generation != snapshot.catalog.generation ||
-        snapshot.mappings.size() != snapshot.catalog.partitions.size()) {
+        snapshot.mappings.empty() ||
+        snapshot.mappings.size() > snapshot.catalog.partitions.size()) {
         return core::Result<VerifiedDeviceDiscovery>::Failure(
             Denied("Fresh discovery returned incomplete or generation-mismatched evidence."));
     }
