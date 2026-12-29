@@ -1,5 +1,21 @@
 #include <cassert>
 
+#include "adamz/core/types.h"
+#include "adamz/security/authorization.h"
+
+namespace {
+class AcceptingPresenceVerifier final
+    : public adamz::security::ITrustedUserPresenceVerifier {
+public:
+    adamz::core::Result<bool> VerifyAndConsume(
+        const adamz::security::ApprovalScope&,
+        const std::string& evidence_reference,
+        std::uint64_t) override {
+        return adamz::core::Result<bool>::Success(!evidence_reference.empty());
+    }
+};
+}  // namespace
+
 #include "adamz/device/partition_safety_guard.h"
 
 int main() {
@@ -13,9 +29,9 @@ int main() {
     device::VerifiedPartitionMapping mapping{
         "system", "target:system", 4096, 7, "mapping:evidence"};
 
-    security::AuthorizationRegistry approvals;
+    AcceptingPresenceVerifier verifier;\n    security::AuthorizationRegistry approvals(verifier);
     security::ApprovalScope scope{"ui", "flash", "system", "fp-123", 1000};
-    assert(approvals.RegisterApproval("grant-1", scope, true).ok());
+    assert(approvals.RegisterApproval("grant-1", scope, "presence-1", 100).ok());
 
     device::PartitionSafetyGuard guard;
     device::PartitionSafetyRequest request{
@@ -28,38 +44,38 @@ int main() {
     // The one-time approval cannot be replayed.
     assert(!guard.Authorize(catalog, current, mapping, request, approvals).ok());
 
-    security::AuthorizationRegistry wrong_scope_approvals;
+    security::AuthorizationRegistry wrong_scope_approvals(verifier);
     security::ApprovalScope wrong_scope{"ui", "wipe", "system", "fp-123", 1000};
-    assert(wrong_scope_approvals.RegisterApproval("grant-2", wrong_scope, true).ok());
+    assert(wrong_scope_approvals.RegisterApproval("grant-2", wrong_scope, "presence-2", 100).ok());
     auto wrong_operation = request;
     wrong_operation.approval_reference = "grant-2";
     assert(!guard.Authorize(catalog, current, mapping, wrong_operation,
                             wrong_scope_approvals).ok());
 
-    security::AuthorizationRegistry size_approvals;
-    assert(size_approvals.RegisterApproval("grant-3", scope, true).ok());
+    security::AuthorizationRegistry size_approvals(verifier);
+    assert(size_approvals.RegisterApproval("grant-3", scope, "presence-3", 100).ok());
     auto oversized = request;
     oversized.approval_reference = "grant-3";
     oversized.requested_bytes = 4097;
     assert(!guard.Authorize(catalog, current, mapping, oversized,
                             size_approvals).ok());
 
-    security::AuthorizationRegistry stale_approvals;
-    assert(stale_approvals.RegisterApproval("grant-4", scope, true).ok());
+    security::AuthorizationRegistry stale_approvals(verifier);
+    assert(stale_approvals.RegisterApproval("grant-4", scope, "presence-4", 100).ok());
     auto stale_mapping = mapping;
     stale_mapping.catalog_generation--;
     assert(!guard.Authorize(catalog, current, stale_mapping, request,
                             stale_approvals).ok());
 
-    security::AuthorizationRegistry identity_approvals;
-    assert(identity_approvals.RegisterApproval("grant-5", scope, true).ok());
+    security::AuthorizationRegistry identity_approvals(verifier);
+    assert(identity_approvals.RegisterApproval("grant-5", scope, "presence-5", 100).ok());
     auto other_device = current;
     other_device.hardware_id = "hw-other";
     assert(!guard.Authorize(catalog, other_device, mapping, request,
                             identity_approvals).ok());
 
-    security::AuthorizationRegistry readonly_approvals;
-    assert(readonly_approvals.RegisterApproval("grant-6", scope, true).ok());
+    security::AuthorizationRegistry readonly_approvals(verifier);
+    assert(readonly_approvals.RegisterApproval("grant-6", scope, "presence-6", 100).ok());
     auto readonly_catalog = catalog;
     readonly_catalog.partitions[0].writable = false;
     auto readonly_request = request;
@@ -67,9 +83,9 @@ int main() {
     assert(!guard.Authorize(readonly_catalog, current, mapping, readonly_request,
                             readonly_approvals).ok());
 
-    security::AuthorizationRegistry format_approvals;
+    security::AuthorizationRegistry format_approvals(verifier);
     security::ApprovalScope format_scope{"ui", "format", "system", "fp-format", 1000};
-    assert(format_approvals.RegisterApproval("grant-7", format_scope, true).ok());
+    assert(format_approvals.RegisterApproval("grant-7", format_scope, "presence-7", 100).ok());
     auto format_request = request;
     format_request.operation = device::PartitionOperation::kFormat;
     format_request.parameters_fingerprint = "fp-format";
