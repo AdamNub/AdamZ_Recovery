@@ -22,7 +22,11 @@ python3 "${SCRIPT_DIR}/generate-platform-lock-manifest.py" \
   .repo/local_manifests/adamz-platform-revisions.xml
 
 echo "Syncing universal Android/TWRP source with immutable project revisions..."
-repo sync -c --no-clone-bundle --no-tags --optimized-fetch --prune -j"${REPO_JOBS:-4}"
+# Soong parses Android.bp files from every synchronized project, not only the
+# selected build target. Include the platform/VTS/CTS source groups required by
+# the pinned recovery tree so defaults such as vts_proto_fuzzer_default and
+# cts_defaults are present during global module-graph generation.
+repo sync -c --groups=default,pdk,pdk-cw-fs,pdk-fs,vts --no-clone-bundle --no-tags --optimized-fetch --prune -j"${REPO_JOBS:-4}"
 
 echo "Staging Adamz platform sources..."
 bash "${SCRIPT_DIR}/stage-adamz-platform.sh" "${WORKSPACE}"
