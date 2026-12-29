@@ -98,7 +98,7 @@ diff --git a/gui/action.cpp b/gui/action.cpp
  		ADD_ACTION(refreshsizes);
  		ADD_ACTION(nandroid);
  		ADD_ACTION(fixcontexts);
-@@ -579,10 +580,27 @@
+@@ -579,9 +580,26 @@
  }
  
 -int GUIAction::page(std::string arg)
@@ -131,4 +131,3 @@ diff --git a/gui/action.cpp b/gui/action.cpp
 +	return 0;
 +}
  
- int GUIAction::reload(std::string arg __unused)
