@@ -25,7 +25,7 @@
       "name": "android_vendor_twrp",
       "path": "vendor/twrp",
       "remote": "TeamWin",
-      "revision": "664ac3aa7a569d28d902734c741a62959bab32d",
+      "revision": "664ac3aa7a569d28d902734c741a629a59bab32d",
       "role": "twrp-build-configuration"
     }
   ],
