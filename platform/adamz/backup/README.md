@@ -4,7 +4,7 @@ Backup contracts, preflight validation and a streaming backup engine for the uni
 
 ## Streaming backup engine 0.2
 
-`StreamingBackupService` now implements bounded-memory backup creation and content verification over injected runtime adapters:
+`StreamingBackupService` implements bounded-memory backup creation and content verification over injected runtime adapters:
 
 - Reads verified logical partitions in chunks no larger than 1 MiB.
 - Requires a verified device identity and current partition-catalog generation before starting.
@@ -16,13 +16,23 @@ Backup contracts, preflight validation and a streaming backup engine for the uni
 - Rejects malformed manifests, duplicate partition entries, wrong-device archives, and partition-size mismatches.
 - Keeps restore fail-closed until an atomic, generation-checked partition writer exists.
 
-The runtime interfaces are deliberately injected: `IBackupPartitionSource`, `IBackupArchiveStore`, `IBackupDigestProvider`, `IBackupApprovalGate`, and `IBackupClock`. Their contracts require the device adapter to revalidate the exact block mapping for every read, the archive adapter to publish data and manifest atomically, the digest provider to supply a real SHA-256 implementation, and the approval adapter to consume trusted one-time evidence. Host tests use fake adapters and a deterministic test digest; that test digest is not cryptographic and is never a production provider.
+The production Android build includes `BoringSslBackupDigestProvider`, which uses BoringSSL EVP for streaming SHA-256. Android recovery tests check standard SHA-256 known vectors. Host tests inject a deterministic fake digest; that fake is not cryptographic and is never used as a production provider.
+
+## Verified device read adapter
+
+`VerifiedCatalogBackupPartitionSource` connects the backup engine to the current `PartitionCatalog`, fresh mapping evidence, `PartitionMappingVerifier`, and an injected read-only region reader:
+
+- Each snapshot is built only from mappings verified against the current hardware identity and catalog generation.
+- Every read re-fetches the catalog and mapping evidence and rejects stale generations.
+- Reads are split into at most 4 KiB regions to match the existing POSIX read-only block reader.
+- The underlying region reader must re-open and verify the exact block-special device node and capacity; this adapter does not expose raw paths.
+
+This is the device-independent bridge to the read-only block adapter, not proof that the nashc runtime has supplied trustworthy mapping evidence or that the full service is composed in recovery.
 
 ## Explicit limitations
 
-- No production nashc partition-source adapter is wired to this engine yet.
-- No production archive-store implementation or crash-safe archive format is wired yet.
-- No production approval-gate composition is wired yet.
+- A production nashc runtime composition for the catalog, mapping evidence, block reader, archive store, approval gate and clock is not yet wired.
+- No crash-safe archive-store implementation is included yet; the injected store must atomically publish data and manifest.
 - Encrypted backup remains disabled pending a reviewed Vault format, KDF, key wrapping and recovery-key design.
 - Restore, partition writes and erase operations remain disabled pending a transactional, generation-checked writer and hardware validation.
 - A passing host test does not prove recovery Soong compilation or device operation.
