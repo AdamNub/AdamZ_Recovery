@@ -314,14 +314,17 @@ def validate_build_files() -> None:
         errors.append("CMake tests without Soong test modules: " + ", ".join(sorted(tests_missing_in_soong)))
 
     # The TWRP GUI patch links a dedicated minui adapter into libguitwrp.
-    ui_module_match = re.search(
-        r'cc_library_static\\s*\\{(?=[\\s\\S]*?name\\s*:\\s*"libadamz_twrp_ui")[\\s\\S]*?\\n\\}',
-        root_text,
+    ui_module_blocks = re.findall(
+        r'cc_library_static\s*\{([\s\S]*?)\n\}', root_text
     )
-    if not ui_module_match:
+    ui_block = next(
+        (block for block in ui_module_blocks
+         if re.search(r'name\s*:\s*"libadamz_twrp_ui"', block)),
+        None,
+    )
+    if ui_block is None:
         errors.append("platform/adamz/Android.bp: libadamz_twrp_ui module is missing")
     else:
-        ui_block = ui_module_match.group(0)
         for required in (
             "ui-framework/src/minui_glass_canvas.cpp",
             "ui-framework/src/twrp_glass_panel_factory.cpp",
