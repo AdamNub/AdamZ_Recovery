@@ -1,5 +1,15 @@
 name: Adamz universal platform source sync
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/universal-platform-source-sync.yml"
+      - "manifests/adamz-platform.xml"
+      - "manifests/platform-source-lock.json"
+      - "scripts/init-platform-source.sh"
+      - "scripts/stage-adamz-platform.sh"
+      - "scripts/capture-resolved-source.py"
+      - "scripts/verify-platform-source.sh"
   workflow_dispatch:
     inputs:
       runner_label:
