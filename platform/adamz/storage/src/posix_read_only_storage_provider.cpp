@@ -1,0 +1,299 @@
+#include "adamz/storage/posix_read_only_storage_provider.h"
+
+#include <dirent.h>
+#include <fcntl.h>
+#include <sys/random.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <array>
+#include <cerrno>
+#include <cstdint>
+#include <cstdio>
+#include <utility>
+#include <vector>
+
+namespace adamz::storage {
+namespace {
+core::Error Invalid(const std::string& message) {
+    return {core::ErrorCode::kInvalidArgument, message, {}, false, false};
+}
+core::Error Denied(const std::string& message) {
+    return {core::ErrorCode::kPolicyDenied, message, {}, false, false};
+}
+core::Error Missing(const std::string& message) {
+    return {core::ErrorCode::kTargetNotFound, message, {}, false, false};
+}
+core::Error Io(const std::string& message) {
+    return {core::ErrorCode::kIoFailure, message, {}, true, false};
+}
+core::Error Busy(const std::string& message) {
+    return {core::ErrorCode::kResourceBusy, message, {}, true, false};
+}
+bool IsSupportedNode(const struct stat& info) {
+    return S_ISREG(info.st_mode) || S_ISDIR(info.st_mode);
+}
+StorageEntry MakeEntry(const std::string& id, const std::string& name,
+                       const struct stat& info) {
+    StorageEntry entry;
+    entry.opaque_entry_id = id;
+    entry.display_name = name;
+    entry.size_bytes = S_ISREG(info.st_mode) && info.st_size > 0
+        ? static_cast<std::uint64_t>(info.st_size) : 0;
+    entry.directory = S_ISDIR(info.st_mode);
+    entry.readable = true;
+    entry.writable = false;
+    return entry;
+}
+}  // namespace
+
+core::Result<std::string> PosixStorageOpaqueTokenProvider::GenerateToken() {
+    std::array<unsigned char, 16> bytes{};
+    std::size_t offset = 0;
+    while (offset < bytes.size()) {
+        const auto count = getrandom(bytes.data() + offset, bytes.size() - offset, 0);
+        if (count < 0 && errno == EINTR) continue;
+        if (count <= 0) {
+            return core::Result<std::string>::Failure(
+                Io("The operating-system CSPRNG could not provide an opaque storage token."));
+        }
+        offset += static_cast<std::size_t>(count);
+    }
+    static constexpr char kHex[] = "0123456789abcdef";
+    std::string token;
+    token.reserve(bytes.size() * 2);
+    for (const auto byte : bytes) {
+        token.push_back(kHex[(byte >> 4) & 0x0f]);
+        token.push_back(kHex[byte & 0x0f]);
+    }
+    return core::Result<std::string>::Success(std::move(token));
+}
+
+PosixReadOnlyStorageProvider::PosixReadOnlyStorageProvider(
+    std::string provider_id, IStorageDirectoryProvider& directories,
+    IStorageOpaqueTokenProvider& tokens, PosixReadOnlyStorageLimits limits)
+    : provider_id_(std::move(provider_id)), directories_(directories),
+      tokens_(tokens), limits_(limits) {}
+
+bool PosixReadOnlyStorageProvider::ValidLocation(
+    const StorageLocation& location) const {
+    return !provider_id_.empty() && location.provider_id == provider_id_ &&
+           !location.opaque_location_id.empty() &&
+           location.opaque_location_id.size() <= 512;
+}
+
+bool PosixReadOnlyStorageProvider::ValidName(const std::string& name) {
+    if (name.empty() || name.size() > 255 || name == "." || name == "..")
+        return false;
+    for (const unsigned char ch : name) {
+        if (ch == '/' || ch == 0 || ch < 0x20 || ch == 0x7f) return false;
+    }
+    return true;
+}
+
+bool PosixReadOnlyStorageProvider::ValidToken(const std::string& token) {
+    if (token.empty() || token.size() > 128) return false;
+    for (const unsigned char ch : token) {
+        if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+              (ch >= '0' && ch <= '9') || ch == '_' || ch == '-'))
+            return false;
+    }
+    return true;
+}
+
+core::Result<int> PosixReadOnlyStorageProvider::OpenDirectory(
+    const StorageLocation& location) const {
+    if (!ValidLocation(location)) {
+        return core::Result<int>::Failure(Invalid("Storage location is invalid."));
+    }
+    auto opened = directories_.OpenLocationDirectory(location);
+    if (!opened.ok()) return opened;
+    const int fd = opened.value();
+    struct stat info {};
+    if (fd < 0 || fstat(fd, &info) != 0 || !S_ISDIR(info.st_mode)) {
+        if (fd >= 0) close(fd);
+        return core::Result<int>::Failure(
+            Denied("Storage location did not resolve to an opened directory."));
+    }
+    return core::Result<int>::Success(fd);
+}
+
+core::Result<std::string> PosixReadOnlyStorageProvider::NewToken() const {
+    auto generated = tokens_.GenerateToken();
+    if (!generated.ok()) return generated;
+    if (!ValidToken(generated.value())) {
+        return core::Result<std::string>::Failure(
+            Invalid("Opaque token provider returned a malformed token."));
+    }
+    return generated;
+}
+
+core::Result<StoragePage> PosixReadOnlyStorageProvider::List(
+    const StorageLocation& location, const std::string& page_token) {
+    if (!ValidLocation(location) || page_token.size() > 128) {
+        return core::Result<StoragePage>::Failure(Invalid("Storage location or page token is invalid."));
+    }
+    std::string after_name;
+    if (!page_token.empty()) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const auto found = page_references_.find(page_token);
+        if (found == page_references_.end() ||
+            found->second.location_id != location.opaque_location_id) {
+            return core::Result<StoragePage>::Failure(
+                Invalid("Page token is unknown or belongs to another storage location."));
+        }
+        after_name = found->second.after_name;
+    }
+
+    auto opened = OpenDirectory(location);
+    if (!opened.ok()) return core::Result<StoragePage>::Failure(opened.error());
+    const int root_fd = opened.value();
+    const int scan_fd = dup(root_fd);
+    if (scan_fd < 0) {
+        close(root_fd);
+        return core::Result<StoragePage>::Failure(Io("Could not duplicate storage directory descriptor."));
+    }
+    DIR* directory = fdopendir(scan_fd);
+    if (directory == nullptr) {
+        close(scan_fd);
+        close(root_fd);
+        return core::Result<StoragePage>::Failure(Io("Could not enumerate storage directory."));
+    }
+
+    std::vector<std::string> names;
+    errno = 0;
+    while (const auto* item = readdir(directory)) {
+        const std::string name(item->d_name);
+        if (name == "." || name == ".." || !ValidName(name)) continue;
+        struct stat info {};
+        if (fstatat(root_fd, name.c_str(), &info, AT_SYMLINK_NOFOLLOW) != 0)
+            continue;
+        if (!IsSupportedNode(info)) continue;
+        names.push_back(name);
+        if (names.size() > limits_.max_directory_entries) {
+            closedir(directory);
+            close(root_fd);
+            return core::Result<StoragePage>::Failure(
+                Busy("Storage directory exceeds the configured enumeration limit."));
+        }
+        errno = 0;
+    }
+    const int scan_error = errno;
+    closedir(directory);
+    if (close(root_fd) != 0 || scan_error != 0) {
+        return core::Result<StoragePage>::Failure(Io("Storage directory enumeration was incomplete."));
+    }
+
+    std::sort(names.begin(), names.end());
+    auto begin = after_name.empty()
+        ? names.begin() : std::upper_bound(names.begin(), names.end(), after_name);
+    const auto available = static_cast<std::size_t>(std::distance(begin, names.end()));
+    const auto count = std::min(available, limits_.page_entries);
+    if (limits_.page_entries == 0 || limits_.max_cached_references == 0) {
+        return core::Result<StoragePage>::Failure(Invalid("Storage provider limits are invalid."));
+    }
+
+    StoragePage page;
+    page.entries.reserve(count);
+    std::vector<std::pair<std::string, EntryReference>> new_entries;
+    new_entries.reserve(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        const auto& name = *(begin + static_cast<std::ptrdiff_t>(i));
+        auto token = NewToken();
+        if (!token.ok()) return core::Result<StoragePage>::Failure(token.error());
+        struct stat info {};
+        auto current = OpenDirectory(location);
+        if (!current.ok()) return core::Result<StoragePage>::Failure(current.error());
+        const int current_fd = current.value();
+        const int stat_result = fstatat(current_fd, name.c_str(), &info, AT_SYMLINK_NOFOLLOW);
+        close(current_fd);
+        if (stat_result != 0 || !IsSupportedNode(info)) continue;
+        page.entries.push_back(MakeEntry(token.value(), name, info));
+        new_entries.push_back({token.value(), {location.opaque_location_id, name}});
+    }
+
+    const bool has_more = available > count;
+    std::string next_token;
+    if (has_more && !page.entries.empty()) {
+        auto generated = NewToken();
+        if (!generated.ok()) return core::Result<StoragePage>::Failure(generated.error());
+        next_token = generated.value();
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (entry_references_.size() + new_entries.size() > limits_.max_cached_references ||
+            (!next_token.empty() && page_references_.size() >= limits_.max_cached_references)) {
+            return core::Result<StoragePage>::Failure(
+                Busy("Storage opaque-reference cache is full; refresh the provider session."));
+        }
+        for (const auto& item : new_entries) {
+            if (entry_references_.find(item.first) != entry_references_.end())
+                return core::Result<StoragePage>::Failure(
+                    Busy("Opaque token collision detected; retry listing."));
+        }
+        if (!next_token.empty() && entry_references_.count(next_token) != 0)
+            return core::Result<StoragePage>::Failure(
+                Busy("Opaque token collision detected; retry listing."));
+        for (auto& item : new_entries)
+            entry_references_.emplace(std::move(item.first), std::move(item.second));
+        if (!next_token.empty()) {
+            if (page_references_.find(next_token) != page_references_.end())
+                return core::Result<StoragePage>::Failure(
+                    Busy("Page token collision detected; retry listing."));
+            page_references_.emplace(next_token,
+                PageReference{location.opaque_location_id, page.entries.back().display_name});
+        }
+    }
+    page.next_page_token = std::move(next_token);
+    return core::Result<StoragePage>::Success(std::move(page));
+}
+
+core::Result<StorageEntry> PosixReadOnlyStorageProvider::Stat(
+    const StorageLocation& location, const std::string& opaque_entry_id) {
+    if (!ValidLocation(location) || !ValidToken(opaque_entry_id)) {
+        return core::Result<StorageEntry>::Failure(Invalid("Storage entry reference is invalid."));
+    }
+    EntryReference reference;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const auto found = entry_references_.find(opaque_entry_id);
+        if (found == entry_references_.end() ||
+            found->second.location_id != location.opaque_location_id) {
+            return core::Result<StorageEntry>::Failure(
+                Missing("Storage entry reference is unknown for this location."));
+        }
+        reference = found->second;
+    }
+    if (!ValidName(reference.name)) {
+        return core::Result<StorageEntry>::Failure(Invalid("Resolved storage entry name is invalid."));
+    }
+    auto opened = OpenDirectory(location);
+    if (!opened.ok()) return core::Result<StorageEntry>::Failure(opened.error());
+    struct stat info {};
+    const int result = fstatat(opened.value(), reference.name.c_str(),
+                               &info, AT_SYMLINK_NOFOLLOW);
+    close(opened.value());
+    if (result != 0 || !IsSupportedNode(info)) {
+        return core::Result<StorageEntry>::Failure(
+            Missing("Storage entry no longer exists or is not a supported file type."));
+    }
+    return core::Result<StorageEntry>::Success(
+        MakeEntry(opaque_entry_id, reference.name, info));
+}
+
+core::Result<bool> PosixReadOnlyStorageProvider::Copy(
+    const StorageLocation&, const std::string&, const StorageLocation&,
+    const std::string&, const std::string&) {
+    return core::Result<bool>::Failure(
+        Denied("Copy is disabled by the read-only POSIX storage provider."));
+}
+
+core::Result<bool> PosixReadOnlyStorageProvider::Delete(
+    const StorageLocation&, const std::string&, const std::string&) {
+    return core::Result<bool>::Failure(
+        Denied("Delete is disabled by the read-only POSIX storage provider."));
+}
+
+}  // namespace adamz::storage
