@@ -1,6 +1,7 @@
 #include "adamz/recovery/guarded_bridge.h"
 
 #include <algorithm>
+#include <set>
 
 namespace adamz::recovery {
 namespace {
@@ -37,10 +38,12 @@ core::Result<DeviceIdentity> GuardedRecoveryBridge::QueryIdentity() {
 core::Result<std::vector<PartitionInfo>> GuardedRecoveryBridge::QueryPartitions() {
     auto result = platform_.QueryPartitions();
     if (!result.ok()) return result;
+    std::set<std::string> names;
     for (const auto& partition : result.value()) {
         if (!SafeToken(partition.logical_name, 128) ||
             partition.size_bytes == 0 ||
-            !SafeToken(partition.evidence_reference, 192)) {
+            !SafeToken(partition.evidence_reference, 192) ||
+            !names.insert(partition.logical_name).second) {
             return core::Result<std::vector<PartitionInfo>>::Failure(
                 {core::ErrorCode::kIntegrityFailure,
                  "Partition catalog contains invalid logical metadata.", "", false, false});
@@ -54,6 +57,14 @@ core::Result<PreflightEvidence> GuardedRecoveryBridge::Preflight(
     if (!ReadOnlyOperation(operation_type) || !SafeToken(logical_target, 128)) {
         return core::Result<PreflightEvidence>::Failure(
             Denied("Guarded bridge permits only reviewed read-only preflight."));
+    }
+    auto catalog = QueryPartitions();
+    if (!catalog.ok()) return core::Result<PreflightEvidence>::Failure(catalog.error());
+    const auto target = std::find_if(catalog.value().begin(), catalog.value().end(),
+        [&](const PartitionInfo& partition) { return partition.logical_name == logical_target; });
+    if (target == catalog.value().end()) {
+        return core::Result<PreflightEvidence>::Failure(
+            Denied("Preflight target is not present in the verified partition catalog."));
     }
     auto result = platform_.Preflight(operation_type, logical_target);
     if (!result.ok()) return result;
