@@ -11,7 +11,7 @@ WORKSPACE="${TEMP_ROOT}/android workspace"
 mkdir -p "${WORKSPACE}/build/make/core"
 : > "${WORKSPACE}/build/make/core/envsetup.mk"
 
-"${STAGER}" "${WORKSPACE}"
+bash "${STAGER}" "${WORKSPACE}"
 
 if ! diff -qr "${PROJECT_ROOT}/platform/adamz" "${WORKSPACE}/platform/adamz"; then
     echo "ERROR: staged Adamz platform differs from repository source." >&2
@@ -25,7 +25,7 @@ if [[ "${ACTUAL_REVISION}" != "${EXPECTED_REVISION}" ]]; then
     exit 1
 fi
 
-if "${STAGER}" "${WORKSPACE}" >/dev/null 2>&1; then
+if bash "${STAGER}" "${WORKSPACE}" >/dev/null 2>&1; then
     echo "ERROR: staging unexpectedly overwrote an existing platform tree." >&2
     exit 1
 fi
@@ -37,7 +37,7 @@ fi
 
 INVALID_WORKSPACE="${TEMP_ROOT}/not-android"
 mkdir -p "${INVALID_WORKSPACE}"
-if "${STAGER}" "${INVALID_WORKSPACE}" >/dev/null 2>&1; then
+if bash "${STAGER}" "${INVALID_WORKSPACE}" >/dev/null 2>&1; then
     echo "ERROR: staging accepted a directory without Android build sources." >&2
     exit 1
 fi
