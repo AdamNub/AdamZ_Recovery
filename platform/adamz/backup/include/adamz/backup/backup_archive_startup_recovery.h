@@ -32,6 +32,12 @@ public:
     bool IsReady(const std::string& destination_reference) const;
     bool Invalidate(const std::string& destination_reference);
 
+    // Serializes the readiness check with mount invalidation so a new archive
+    // cannot begin in the gap between checking and delegating to the store.
+    core::Result<std::string> BeginIfReady(
+        IBackupArchiveStore& archive, const std::string& destination_reference,
+        const std::string& hardware_id, std::uint64_t catalog_generation) const;
+
 private:
     IBackupArchiveStartupRecovery& recovery_;
     mutable std::mutex mutex_;
