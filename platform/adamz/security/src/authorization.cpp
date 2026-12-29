@@ -7,6 +7,9 @@ core::Error MakeError(core::ErrorCode code, const char* message) {
 }
 }  // namespace
 
+AuthorizationRegistry::AuthorizationRegistry(ITrustedUserPresenceVerifier& verifier)
+    : verifier_(verifier) {}
+
 bool AuthorizationRegistry::SameScope(
     const ApprovalScope& a, const ApprovalScope& b) {
     return a.caller_id == b.caller_id &&
@@ -18,18 +21,27 @@ bool AuthorizationRegistry::SameScope(
 core::Result<bool> AuthorizationRegistry::RegisterApproval(
     const std::string& reference,
     const ApprovalScope& scope,
-    bool trusted_user_presence_verified) {
-    if (reference.empty() || scope.caller_id.empty() ||
-        scope.operation_type.empty() || scope.target.empty() ||
-        scope.parameters_fingerprint.empty() || scope.expires_at_unix_seconds == 0) {
+    const std::string& evidence_reference,
+    std::uint64_t now_unix_seconds) {
+    if (reference.empty() || reference.size() > 128 ||
+        scope.caller_id.empty() || scope.operation_type.empty() ||
+        scope.target.empty() || scope.parameters_fingerprint.empty() ||
+        scope.expires_at_unix_seconds == 0 || now_unix_seconds == 0 ||
+        now_unix_seconds >= scope.expires_at_unix_seconds ||
+        evidence_reference.empty() || evidence_reference.size() > 192) {
         return core::Result<bool>::Failure(
             MakeError(core::ErrorCode::kInvalidArgument,
-                      "Approval reference and complete scope are required."));
+                      "Approval reference, live expiry, scope and trusted evidence are required."));
     }
-    if (!trusted_user_presence_verified) {
+
+    // Verify outside the registry lock: platform authentication may block.
+    // The verifier contract requires evidence to be one-time and scope-bound.
+    auto verified = verifier_.VerifyAndConsume(scope, evidence_reference,
+                                                now_unix_seconds);
+    if (!verified.ok() || !verified.value()) {
         return core::Result<bool>::Failure(
             MakeError(core::ErrorCode::kPolicyDenied,
-                      "Trusted local user-presence evidence is required."));
+                      "Trusted local user-presence verification failed."));
     }
 
     std::lock_guard<std::mutex> lock(mutex_);
@@ -46,10 +58,10 @@ core::Result<bool> AuthorizationRegistry::ConsumeApproval(
     const std::string& reference,
     const ApprovalScope& requested_scope,
     std::uint64_t now_unix_seconds) {
-    if (reference.empty()) {
+    if (reference.empty() || now_unix_seconds == 0) {
         return core::Result<bool>::Failure(
             MakeError(core::ErrorCode::kAuthorizationRequired,
-                      "Approval reference is required."));
+                      "Approval reference and trusted current time are required."));
     }
 
     std::lock_guard<std::mutex> lock(mutex_);
