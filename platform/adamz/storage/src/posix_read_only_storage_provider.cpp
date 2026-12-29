@@ -11,6 +11,7 @@
 #include <cerrno>
 #include <cstdint>
 #include <cstdio>
+#include <iterator>
 #include <utility>
 #include <vector>
 
@@ -78,7 +79,8 @@ PosixReadOnlyStorageProvider::PosixReadOnlyStorageProvider(
 
 bool PosixReadOnlyStorageProvider::ValidLocation(
     const StorageLocation& location) const {
-    return !provider_id_.empty() && location.provider_id == provider_id_ &&
+    return !provider_id_.empty() && provider_id_.size() <= 128 &&
+           location.provider_id == provider_id_ &&
            !location.opaque_location_id.empty() &&
            location.opaque_location_id.size() <= 512;
 }
