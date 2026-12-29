@@ -266,6 +266,14 @@ bool CoreWorkflowSubmissionDispatcher::Dispatch(const UiActionRequest& request) 
     return true;
 }
 
+CoreWorkflowRuntime::CoreWorkflowRuntime(
+    workflows::RecoveryWorkflowCoordinator& coordinator,
+    IWorkflowSubmissionInput& input,
+    IWorkflowSubmissionObserver& observer)
+    : submission_(presenter_, coordinator, input),
+      dispatcher_(presenter_, submission_, observer),
+      dashboard_(dispatcher_) {}
+
 CoreWorkflowActionDispatcher::CoreWorkflowActionDispatcher(
     WorkflowScreenPresenter& presenter, IWorkflowScreenNavigator& navigator)
     : presenter_(presenter), navigator_(navigator) {}
