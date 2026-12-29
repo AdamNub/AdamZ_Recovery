@@ -24,17 +24,19 @@ def main():
         fail("Adamz platform revision is not a full commit SHA")
     resolved = repo_dir / "adamz-resolved-manifest.xml"
     lock_path = repo_dir / "adamz-source-lock.json"
-    if resolved.exists() or lock_path.exists():
-        fail("resolved source snapshot already exists; refusing to overwrite")
+    resolved_tmp = repo_dir / "adamz-resolved-manifest.xml.tmp"
+    lock_tmp = repo_dir / "adamz-source-lock.json.tmp"
+    if any(path.exists() for path in (resolved, lock_path, resolved_tmp, lock_tmp)):
+        fail("resolved source snapshot or interrupted temporary output already exists; refusing to overwrite")
     result = subprocess.run(
-        ["repo", "manifest", "-r", "-o", str(resolved)], cwd=workspace,
+        ["repo", "manifest", "-r", "-o", str(resolved_tmp)], cwd=workspace,
         text=True, capture_output=True, check=False, timeout=180)
     if result.returncode:
         fail("repo manifest -r failed: " + (result.stderr.strip() or result.stdout.strip()))
-    if not resolved.is_file():
+    if not resolved_tmp.is_file():
         fail("repo manifest did not create the resolved manifest")
     try:
-        root = ET.parse(resolved).getroot()
+        root = ET.parse(resolved_tmp).getroot()
     except (ET.ParseError, OSError) as exc:
         fail("cannot parse resolved manifest: " + str(exc))
     if root.tag != "manifest":
