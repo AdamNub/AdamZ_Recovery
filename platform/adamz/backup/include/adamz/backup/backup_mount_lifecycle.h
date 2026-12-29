@@ -15,6 +15,8 @@ enum {
 };
 
 typedef int (*AdamzBackupMountCallback)(void* context, const char* mount_point);
+typedef int (*AdamzBackupRecoveryStartupCallback)(
+    void* context, const char* const* mounted_mount_points, size_t count);
 
 typedef struct AdamzBackupMountLifecycleCallbacks {
     uint32_t abi_version;
@@ -31,6 +33,14 @@ typedef struct AdamzBackupMountLifecycleCallbacks {
 int adamz_backup_register_mount_lifecycle(
     const AdamzBackupMountLifecycleCallbacks* callbacks);
 void adamz_backup_unregister_mount_lifecycle(void* context);
+
+// Optional startup hook installed by the production recovery runtime. TWRP calls
+// notify once after fstab partitions are initialized and before exposing actions.
+int adamz_backup_register_recovery_startup(
+    void* context, AdamzBackupRecoveryStartupCallback callback);
+void adamz_backup_unregister_recovery_startup(void* context);
+int adamz_backup_notify_recovery_startup(
+    const char* const* mounted_mount_points, size_t count);
 
 // Safe to call when no runtime is registered; returns NOT_HANDLED.
 int adamz_backup_notify_mount_succeeded(const char* mount_point);
