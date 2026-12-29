@@ -25,7 +25,7 @@ fi
 
 MANIFEST_PROJECTS="$(cd "${WORKSPACE}" && repo list 2>/dev/null)" || fail "repo list failed; source sync is incomplete"
 for project in build/make build/soong bootable/recovery vendor/twrp; do
-    grep -Eq "^\${project} : " <<< "${MANIFEST_PROJECTS}" || fail "required project is not registered by repo: ${project}"
+    grep -Eq "^${project} : " <<< "${MANIFEST_PROJECTS}" || fail "required project is not registered by repo: ${project}"
 done
 
 echo "Adamz recovery source workspace: PASS"
