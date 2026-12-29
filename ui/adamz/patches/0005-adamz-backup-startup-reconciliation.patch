@@ -1,0 +1,31 @@
+diff --git a/twrp.cpp b/twrp.cpp
+--- a/twrp.cpp
++++ b/twrp.cpp
+@@ -57,1 +57,2 @@
+ #include "startupArgs.hpp"
++#include "adamz/backup/backup_mount_lifecycle.h"
+ #include "twrpAdbBuFifo.hpp"
+@@ -411,5 +412,21 @@
+ 	printf("Starting the UI...\n");
+ 	gui_init();
+ 
+-	if (!startup.Get_Fastboot_Mode()) PartitionManager.Setup_Fstab_Partitions(true);
++	if (!startup.Get_Fastboot_Mode()) {
++		PartitionManager.Setup_Fstab_Partitions(true);
++		// Reconcile already-mounted backup destinations before the GUI can expose
++		// backup actions. The runtime callback applies its explicit mount allowlist.
++		std::vector<PartitionList> mounted_partitions;
++		PartitionManager.Get_Partition_List("mount", &mounted_partitions);
++		std::vector<const char*> mounted_mount_points;
++		for (const auto& partition : mounted_partitions) {
++			if (partition.selected)
++				mounted_mount_points.push_back(partition.Mount_Point.c_str());
++		}
++		const int backup_startup = adamz_backup_notify_recovery_startup(
++			mounted_mount_points.data(), mounted_mount_points.size());
++		if (backup_startup == ADAMZ_BACKUP_MOUNT_FAILED)
++			LOGERR("Adamz backup startup reconciliation failed; backup actions must remain disabled.\n");
++	}
+ 
+ 	// Load up all the resources
+ 	gui_loadResources();
