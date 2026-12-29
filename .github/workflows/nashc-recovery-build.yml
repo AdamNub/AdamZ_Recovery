@@ -1,0 +1,118 @@
+name: Adamz nashc recovery image build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/nashc-recovery-build.yml"
+      - "devices/realme/nashc/twrp/**"
+      - "manifests/adamz-nashc.xml"
+      - "scripts/init-nashc-source.sh"
+      - "scripts/stage-nashc-device-tree.sh"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Share the Android build slot with the Soong smoke job: both require a 47 GiB
+# source checkout and must not compete for the same ephemeral runner disk.
+concurrency:
+  group: adamz-android-soong-smoke
+  cancel-in-progress: false
+
+jobs:
+  build-nashc-recovery:
+    name: Build TWRP recovery image for Realme 8 (nashc)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Check out Adamz Recovery bootstrap
+        uses: actions/checkout@v4
+
+      - name: Install Android Repo launcher and prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git python3 repo ca-certificates
+
+      - name: Check runner capacity before full source sync
+        run: |
+          set -euo pipefail
+          df -hT "$GITHUB_WORKSPACE"
+          available_kib=$(df -Pk "$GITHUB_WORKSPACE" | awk 'NR==2 {print $4}')
+          available_gib=$((available_kib / 1024 / 1024))
+          echo "Available workspace disk: $available_gib GiB"
+          if (( available_gib < 60 )); then
+            echo "::error::At least 60 GiB free is required. Refusing to start a partial Android checkout."
+            exit 1
+          fi
+
+      - name: Synchronize and stage pinned TWRP, Adamz and nashc sources
+        env:
+          REPO_JOBS: "4"
+        run: |
+          set -euo pipefail
+          workspace="$RUNNER_TEMP/AdamzRecovery-nashc"
+          bash scripts/init-nashc-source.sh "$workspace" 2>&1 | tee "$RUNNER_TEMP/adamz-nashc-source-sync.log"
+          echo "ADAMZ_SOURCE_WORKSPACE=$workspace" >> "$GITHUB_ENV"
+
+      - name: Verify source lock and build disk headroom
+        run: |
+          set -euo pipefail
+          test -s "$ADAMZ_SOURCE_WORKSPACE/.repo/adamz-source-lock.json"
+          test -s "$ADAMZ_SOURCE_WORKSPACE/.adamz-nashc-device-source-revision"
+          test -s "$ADAMZ_SOURCE_WORKSPACE/device/realme/nashc/BoardConfig.mk"
+          test -s "$ADAMZ_SOURCE_WORKSPACE/kernel/realme/nashc/arch/arm64/configs/nashc_defconfig"
+          df -hT "$ADAMZ_SOURCE_WORKSPACE"
+          available_kib=$(df -Pk "$ADAMZ_SOURCE_WORKSPACE" | awk 'NR==2 {print $4}')
+          available_gib=$((available_kib / 1024 / 1024))
+          echo "Free disk after source staging: $available_gib GiB"
+          if (( available_gib < 20 )); then
+            echo "::error::Less than 20 GiB remains. Refusing to start a recovery build that may corrupt its output."
+            exit 1
+          fi
+
+      - name: Configure the nashc TWRP build
+        working-directory: ${{ runner.temp }}/AdamzRecovery-nashc
+        shell: bash
+        run: |
+          set -euo pipefail
+          source build/envsetup.sh
+          lunch twrp_nashc-eng
+
+      - name: Build recovery image and kernel
+        working-directory: ${{ runner.temp }}/AdamzRecovery-nashc
+        shell: bash
+        run: |
+          set -euo pipefail
+          source build/envsetup.sh
+          lunch twrp_nashc-eng
+          m -j2 recoveryimage 2>&1 | tee "$RUNNER_TEMP/adamz-nashc-recovery-build.log"
+
+      - name: Verify recovery image size and calculate checksum
+        if: success()
+        working-directory: ${{ runner.temp }}/AdamzRecovery-nashc
+        run: |
+          set -euo pipefail
+          image="out/target/product/nashc/recovery.img"
+          test -s "$image"
+          size=$(stat -c '%s' "$image")
+          echo "Recovery image size: $size bytes"
+          if (( size > 134217728 )); then
+            echo "::error::Recovery image exceeds the audited 128 MiB recovery partition capacity."
+            exit 1
+          fi
+          sha256sum "$image" | tee "$RUNNER_TEMP/adamz-nashc-recovery-sha256.txt"
+
+      - name: Upload recovery image and build evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: adamz-nashc-recovery-build
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            ${{ runner.temp }}/AdamzRecovery-nashc/out/target/product/nashc/recovery.img
+            ${{ runner.temp }}/AdamzRecovery-nashc/.adamz-nashc-device-source-revision
+            ${{ runner.temp }}/adamz-nashc-source-sync.log
+            ${{ runner.temp }}/adamz-nashc-recovery-build.log
+            ${{ runner.temp }}/adamz-nashc-recovery-sha256.txt
