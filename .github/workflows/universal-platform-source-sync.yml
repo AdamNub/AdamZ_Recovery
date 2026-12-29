@@ -31,7 +31,7 @@ concurrency:
 jobs:
   sync-platform:
     name: Sync universal Android/TWRP source without device overlays
-    runs-on: ${{ inputs.runner_label }}
+    runs-on: ${{ inputs.runner_label || 'ubuntu-24.04' }}
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
