@@ -59,7 +59,7 @@ def main() -> None:
         fail(f"unexpectedly small source snapshot: {len(projects)} total, {len(universal)} universal")
     required = {
         "android_bootable_recovery": "5c3d206a5eeb3d446bcda8248a405a4b278bab5c",
-        "android_vendor_twrp": "664ac3aa7a569d28d902734c741a62959bab32d",
+        "android_vendor_twrp": "664ac3aa7a569d28d902734c741a629a59bab32d",
     }
     actual = {item["name"]: item["revision"] for item in universal}
     for name, revision in required.items():
