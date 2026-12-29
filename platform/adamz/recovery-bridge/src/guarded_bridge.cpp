@@ -20,6 +20,13 @@ bool ReadOnlyOperation(const std::string& operation) {
            operation == "list_files" || operation == "read_file" ||
            operation == "download_log";
 }
+bool ContainsTarget(const std::vector<PartitionInfo>& partitions,
+                    const std::string& logical_target) {
+    return std::any_of(partitions.begin(), partitions.end(),
+        [&](const PartitionInfo& partition) {
+            return partition.logical_name == logical_target;
+        });
+}
 }  // namespace
 
 core::Result<DeviceIdentity> GuardedRecoveryBridge::QueryIdentity() {
@@ -60,9 +67,7 @@ core::Result<PreflightEvidence> GuardedRecoveryBridge::Preflight(
     }
     auto catalog = QueryPartitions();
     if (!catalog.ok()) return core::Result<PreflightEvidence>::Failure(catalog.error());
-    const auto target = std::find_if(catalog.value().begin(), catalog.value().end(),
-        [&](const PartitionInfo& partition) { return partition.logical_name == logical_target; });
-    if (target == catalog.value().end()) {
+    if (!ContainsTarget(catalog.value(), logical_target)) {
         return core::Result<PreflightEvidence>::Failure(
             Denied("Preflight target is not present in the verified partition catalog."));
     }
@@ -89,6 +94,14 @@ core::Result<BridgeResult> GuardedRecoveryBridge::SubmitApprovedOperation(
         (!authorization_reference.empty() && !SafeToken(authorization_reference, 128))) {
         return core::Result<BridgeResult>::Failure(
             Denied("Guarded bridge rejected a mutating or malformed operation."));
+    }
+    // Submission must independently re-check target membership. A successful
+    // earlier preflight is not a reusable authorization for a changed catalog.
+    auto catalog = QueryPartitions();
+    if (!catalog.ok()) return core::Result<BridgeResult>::Failure(catalog.error());
+    if (!ContainsTarget(catalog.value(), logical_target)) {
+        return core::Result<BridgeResult>::Failure(
+            Denied("Submission target is not present in the current verified partition catalog."));
     }
     return platform_.SubmitApprovedOperation(operation_type, logical_target,
                                              parameters_fingerprint,
