@@ -30,6 +30,7 @@ cc_library_static {
         "backup/src/streaming_backup_service.cpp",
         "backup/src/posix_backup_archive_store.cpp",
         "backup/src/backup_archive_startup_recovery.cpp",
+        "backup/src/backup_mount_lifecycle.cpp",
         "backup/src/boringssl_backup_archive_token_provider.cpp",
         "backup/src/boringssl_backup_digest_provider.cpp",
         "install/src/install_preflight.cpp",
@@ -597,6 +598,17 @@ cc_test {
     cpp_std: "c++17",
 }
 
+
+cc_test {
+    name: "adamz_backup_mount_lifecycle_tests",
+    srcs: ["backup/tests/backup_mount_lifecycle_tests.cpp"],
+    local_include_dirs: ["backup/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
 
 cc_test {
     name: "adamz_backup_archive_startup_recovery_tests",
