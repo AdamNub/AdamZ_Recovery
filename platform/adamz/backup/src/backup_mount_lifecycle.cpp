@@ -1,0 +1,68 @@
+#include "adamz/backup/backup_mount_lifecycle.h"
+
+#include <cstddef>
+#include <cstring>
+#include <mutex>
+
+namespace {
+std::mutex g_callbacks_mutex;
+AdamzBackupMountLifecycleCallbacks g_callbacks{};
+bool g_registered = false;
+
+bool ValidMountPoint(const char* value) {
+    if (value == nullptr || value[0] != '/') return false;
+    const size_t length = std::strnlen(value, 513);
+    if (length == 0 || length > 512) return false;
+    for (size_t i = 0; i < length; ++i) {
+        const unsigned char ch = static_cast<unsigned char>(value[i]);
+        if (ch < 0x20 || ch == 0x7f) return false;
+    }
+    return true;
+}
+
+int Notify(const char* mount_point, AdamzBackupMountCallback callback) {
+    if (!ValidMountPoint(mount_point)) return ADAMZ_BACKUP_MOUNT_FAILED;
+    std::lock_guard<std::mutex> lock(g_callbacks_mutex);
+    if (!g_registered || callback == nullptr) return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
+    try {
+        const int result = callback(g_callbacks.context, mount_point);
+        if (result > 0) return ADAMZ_BACKUP_MOUNT_READY;
+        if (result == 0) return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
+        return ADAMZ_BACKUP_MOUNT_FAILED;
+    } catch (...) {
+        return ADAMZ_BACKUP_MOUNT_FAILED;
+    }
+}
+}  // namespace
+
+extern "C" int adamz_backup_register_mount_lifecycle(
+    const AdamzBackupMountLifecycleCallbacks* callbacks) {
+    if (callbacks == nullptr ||
+        callbacks->abi_version != ADAMZ_BACKUP_MOUNT_LIFECYCLE_ABI ||
+        callbacks->context == nullptr ||
+        callbacks->on_mount_succeeded == nullptr ||
+        callbacks->on_unmount_started == nullptr) {
+        return 0;
+    }
+    std::lock_guard<std::mutex> lock(g_callbacks_mutex);
+    if (g_registered) return 0;
+    g_callbacks = *callbacks;
+    g_registered = true;
+    return 1;
+}
+
+extern "C" void adamz_backup_unregister_mount_lifecycle(void* context) {
+    std::lock_guard<std::mutex> lock(g_callbacks_mutex);
+    if (g_registered && g_callbacks.context == context) {
+        g_callbacks = {};
+        g_registered = false;
+    }
+}
+
+extern "C" int adamz_backup_notify_mount_succeeded(const char* mount_point) {
+    return Notify(mount_point, g_callbacks.on_mount_succeeded);
+}
+
+extern "C" int adamz_backup_notify_unmount_started(const char* mount_point) {
+    return Notify(mount_point, g_callbacks.on_unmount_started);
+}
