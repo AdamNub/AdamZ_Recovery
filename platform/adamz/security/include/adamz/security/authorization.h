@@ -14,7 +14,7 @@ struct ApprovalScope {
     std::string operation_type;
     std::string target;
     std::string parameters_fingerprint;
-    std::uint64_t expires_at_unix_seconds{0};
+    std::uint64_t expires_at_monotonic_seconds{0};
 };
 
 struct ApprovalGrant {
@@ -32,32 +32,38 @@ public:
     virtual core::Result<bool> VerifyAndConsume(
         const ApprovalScope& scope,
         const std::string& evidence_reference,
-        std::uint64_t now_unix_seconds) = 0;
+        std::uint64_t now_monotonic_seconds) = 0;
+};
+
+class ITrustedMonotonicClock {
+public:
+    virtual ~ITrustedMonotonicClock() = default;
+    virtual std::uint64_t NowSeconds() const = 0;
 };
 
 class AuthorizationRegistry {
 public:
-    explicit AuthorizationRegistry(ITrustedUserPresenceVerifier& verifier);
+    AuthorizationRegistry(ITrustedUserPresenceVerifier& verifier,
+                          const ITrustedMonotonicClock& clock);
 
     // Approval can only be registered after the trusted verifier accepts
     // a scope-bound, one-time local user-presence evidence reference.
     core::Result<bool> RegisterApproval(
         const std::string& reference,
         const ApprovalScope& scope,
-        const std::string& evidence_reference,
-        std::uint64_t now_unix_seconds);
+        const std::string& evidence_reference);
 
     // Matching grants are single-use and bound to the exact operation scope.
     core::Result<bool> ConsumeApproval(
         const std::string& reference,
-        const ApprovalScope& requested_scope,
-        std::uint64_t now_unix_seconds);
+        const ApprovalScope& requested_scope);
 
     bool Revoke(const std::string& reference);
 
 private:
     static bool SameScope(const ApprovalScope& a, const ApprovalScope& b);
     ITrustedUserPresenceVerifier& verifier_;
+    const ITrustedMonotonicClock& clock_;
     mutable std::mutex mutex_;
     std::map<std::string, ApprovalGrant> grants_;
 };
