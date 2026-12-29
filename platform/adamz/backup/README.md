@@ -46,7 +46,7 @@ The Android build includes a BoringSSL RAND_bytes token provider. The location p
 ## Explicit limitations
 
 - A production nashc runtime composition for the catalog, mapping evidence, block reader, archive location provider, CSPRNG token provider, approval gate and clock is not yet wired.
-- The TWRP mount/unmount lifecycle still must call `StartupGatedBackupArchiveStore::RecoverDestination` after mount and `InvalidateDestination` before unmount; the device-specific callback wiring is not yet present.
+- The pinned TWRP patch now emits mount-success and unmount-start events from `TWPartition::Mount` and `TWPartition::UnMount`, including the early-success filesystem paths. It links a small C ABI callback bridge into the recovery executable. The runtime must still register callbacks that map only explicitly configured TWRP mount points to opaque destination references and call `StartupGatedBackupArchiveStore::RecoverDestination` / `InvalidateDestination`; that production composition is not yet wired. Until registration succeeds, the hooks are deliberately no-ops and backup creation remains unavailable.
 - Encrypted backup remains disabled pending a reviewed Vault format, KDF, key wrapping and recovery-key design.
 - Restore, partition writes and erase operations remain disabled pending a transactional, generation-checked writer and hardware validation.
 - A passing host test does not prove recovery Soong compilation or device operation.
