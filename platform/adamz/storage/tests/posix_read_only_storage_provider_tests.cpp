@@ -40,7 +40,7 @@ private:
 };
 void Check(bool value, const char* message) {
     if (!value) {
-        std::cerr << "FAIL: " << message << '\\n';
+        std::cerr << "FAIL: " << message << std::endl;
         std::abort();
     }
 }
