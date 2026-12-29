@@ -209,3 +209,12 @@ Tests were updated for integrated success, missing source, source failure, CRC/a
 ### Device Compatibility Assessment 0.1
 
 Added a pure assessment layer over one VerifiedDeviceDiscovery snapshot. It reports read-only readiness for verified identity, partition inventory, complete generation-bound mappings, slot topology and boot-control metadata. It marks incomplete mappings as unknown, missing boot-control metadata on A/B-like devices as blocked, and dynamic-partition inspection as unknown until validated liblp results are explicitly attached to discovery. Mount, write, flash and format are always blocked in this version because discovery is not a production operation adapter or authorization grant. The report always sets destructive_operations_permitted to false. Assessment is informational and must never be used as a substitute for operation preflight, scoped approval or the partition safety guard.
+
+
+## Live Linux recovery discovery composition 0.1
+
+`LiveLinuxDeviceDiscovery` is the recovery-side composition root for live kernel partition discovery. It owns a fresh POSIX `/sys/block` inventory reader, the Linux partition provider, the partition catalog, the current Linux block-mapping probe, and the verified discovery service. Every call to `Discover()` refreshes the catalog and re-reads mapping evidence; the verified service binds the result to one catalog generation and rejects changes during the scan.
+
+The stack deliberately requires an independently verified identity source and a separately reviewed slot-topology evidence source. It does not infer identity from block names, infer A/B from missing suffixes, or treat profile declarations as runtime observations. An optional authenticated boot-control metadata source can be supplied. The same mapping probe is exposed for a `CurrentCatalogBlockDeviceResolver`, which must still resolve only against the current catalog. The inventory and mapping adapters are read-only and do not open or write block devices.
+
+This is a concrete runtime composition layer, not proof of successful hardware operation. The Android recovery build and a physical-device run are still required to validate sysfs behavior, the platform identity source, slot evidence source, mapper relationships and device-specific profile data.
