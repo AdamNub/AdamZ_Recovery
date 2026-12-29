@@ -68,27 +68,93 @@ bool BackupArchiveStartupRecovery::Invalidate(
     return ready_destinations_.erase(destination_reference) == 1;
 }
 
+core::Result<std::uint32_t> StartupGatedBackupArchiveStore::RecoverDestination(
+    const std::string& destination_reference) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    for (auto it = active_transactions_.begin(); it != active_transactions_.end();) {
+        if (it->second != destination_reference) {
+            ++it;
+            continue;
+        }
+        auto aborted = archive_.Abort(it->first);
+        if (!aborted.ok() || !aborted.value()) {
+            return core::Result<std::uint32_t>::Failure(
+                {core::ErrorCode::kIoFailure,
+                 "An active backup transaction could not be settled before destination recovery.",
+                 "backup-startup-recovery", false, true});
+        }
+        it = active_transactions_.erase(it);
+    }
+    return recovery_.RecoverDestination(destination_reference);
+}
+
+core::Result<std::uint32_t> StartupGatedBackupArchiveStore::InvalidateDestination(
+    const std::string& destination_reference) {
+    if (!ValidReference(destination_reference)) {
+        return core::Result<std::uint32_t>::Failure(
+            Invalid("A bounded opaque backup destination reference is required."));
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    recovery_.Invalidate(destination_reference);
+    std::uint32_t aborted_count = 0;
+    for (auto it = active_transactions_.begin(); it != active_transactions_.end();) {
+        if (it->second != destination_reference) {
+            ++it;
+            continue;
+        }
+        auto aborted = archive_.Abort(it->first);
+        if (!aborted.ok() || !aborted.value()) {
+            return core::Result<std::uint32_t>::Failure(
+                {core::ErrorCode::kIoFailure,
+                 "An active backup transaction could not be aborted during destination unmount.",
+                 "backup-startup-recovery", false, true});
+        }
+        ++aborted_count;
+        it = active_transactions_.erase(it);
+    }
+    return core::Result<std::uint32_t>::Success(aborted_count);
+}
+
 core::Result<std::string> StartupGatedBackupArchiveStore::Begin(
     const std::string& destination_reference, const std::string& hardware_id,
     std::uint64_t catalog_generation) {
-    return recovery_.BeginIfReady(
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto begun = recovery_.BeginIfReady(
         archive_, destination_reference, hardware_id, catalog_generation);
+    if (!begun.ok()) return begun;
+    active_transactions_[begun.value()] = destination_reference;
+    return begun;
 }
 
 core::Result<bool> StartupGatedBackupArchiveStore::WriteChunk(
     const std::string& transaction_reference, const std::string& logical_partition,
     std::uint64_t offset, const std::vector<std::uint8_t>& bytes) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto it = active_transactions_.find(transaction_reference);
+    if (it == active_transactions_.end() || !recovery_.IsReady(it->second)) {
+        return core::Result<bool>::Failure(NotReady());
+    }
     return archive_.WriteChunk(transaction_reference, logical_partition, offset, bytes);
 }
 
 core::Result<std::string> StartupGatedBackupArchiveStore::Commit(
     const std::string& transaction_reference, const BackupManifest& manifest) {
-    return archive_.Commit(transaction_reference, manifest);
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto it = active_transactions_.find(transaction_reference);
+    if (it == active_transactions_.end() || !recovery_.IsReady(it->second)) {
+        return core::Result<std::string>::Failure(NotReady());
+    }
+    auto committed = archive_.Commit(transaction_reference, manifest);
+    if (committed.ok()) active_transactions_.erase(it);
+    return committed;
 }
 
 core::Result<bool> StartupGatedBackupArchiveStore::Abort(
     const std::string& transaction_reference) {
-    return archive_.Abort(transaction_reference);
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto aborted = archive_.Abort(transaction_reference);
+    if (aborted.ok() && aborted.value()) active_transactions_.erase(transaction_reference);
+    return aborted;
 }
 
 core::Result<BackupManifest> StartupGatedBackupArchiveStore::LoadManifest(
