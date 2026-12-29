@@ -13,7 +13,7 @@ diff --git a/twrp.cpp b/twrp.cpp
 +	if (!startup.Get_Fastboot_Mode()) {
 +		// Initialize device-supplied providers before fstab mount notifications.
 +		const int backup_runtime = adamz_backup_initialize_runtime();
-+		if (backup_runtime == ADAMZ_BACKUP_MOUNT_FAILED)
++		if (backup_runtime != ADAMZ_BACKUP_MOUNT_READY)
 +			LOGERR("Adamz backup runtime initialization failed; backup remains disabled.\n");
 +		PartitionManager.Setup_Fstab_Partitions(true);
 +		// Reconcile already-mounted backup destinations before the GUI can expose
@@ -27,7 +27,7 @@ diff --git a/twrp.cpp b/twrp.cpp
 +		}
 +		const int backup_startup = adamz_backup_notify_recovery_startup(
 +			mounted_mount_points.data(), mounted_mount_points.size());
-+		if (backup_startup == ADAMZ_BACKUP_MOUNT_FAILED)
++		if (backup_startup != ADAMZ_BACKUP_MOUNT_READY)
 +			LOGERR("Adamz backup startup reconciliation failed; backup actions must remain disabled.\n");
 +	}
  
