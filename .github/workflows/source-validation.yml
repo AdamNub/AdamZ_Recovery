@@ -43,6 +43,8 @@ jobs:
         run: bash scripts/test-stage-adamz-platform.sh
       - name: Test complete recovery source workspace verification
         run: bash scripts/test-verify-recovery-source.sh
+      - name: Test resolved source snapshot capture
+        run: bash scripts/test-capture-resolved-source.sh
       - name: Configure host CMake build
         run: cmake -S platform/adamz/core -B build/adamz-host -DADAMZ_BUILD_TESTS=ON -DADAMZ_BUILD_FUZZERS=OFF -DCMAKE_BUILD_TYPE=Debug
       - name: Build all host targets
