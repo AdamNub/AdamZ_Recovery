@@ -18,6 +18,8 @@ struct OperationRequest {
     std::string operation_type;
     std::string logical_target;
     std::string parameters_fingerprint;
+    // UI-supplied risk is retained for compatibility only. Core derives
+    // effective risk from its own operation/capability allowlist.
     security::RiskLevel risk{security::RiskLevel::kCritical};
     std::string approval_reference;
     std::uint64_t now_unix_seconds{0};
