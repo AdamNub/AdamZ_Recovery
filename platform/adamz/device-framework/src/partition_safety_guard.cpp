@@ -27,7 +27,7 @@ core::Result<PartitionSafetyPermit> PartitionSafetyGuard::Authorize(
     security::AuthorizationRegistry& authorizations) const {
     if (request.caller_id.empty() || request.logical_name.empty() ||
         request.parameters_fingerprint.empty() || request.approval_reference.empty() ||
-        request.requested_bytes == 0 || request.now_unix_seconds == 0) {
+        request.requested_bytes == 0) {
         return core::Result<PartitionSafetyPermit>::Failure(
             Invalid("Caller, target, parameters, approval and bounded operation size are required."));
     }
@@ -88,7 +88,7 @@ core::Result<PartitionSafetyPermit> PartitionSafetyGuard::Authorize(
         request.caller_id, operation_name, request.logical_name,
         request.parameters_fingerprint, 0};
     auto approval = authorizations.ConsumeApproval(
-        request.approval_reference, scope, request.now_unix_seconds);
+        request.approval_reference, scope);
     if (!approval.ok()) {
         return core::Result<PartitionSafetyPermit>::Failure(approval.error());
     }
