@@ -44,6 +44,9 @@ repo sync -c --no-clone-bundle --no-tags --optimized-fetch --prune -j"${REPO_JOB
 echo "Staging the universal Adamz platform into the Android source tree..."
 bash "${SCRIPT_DIR}/stage-adamz-platform.sh" "${WORKSPACE}"
 
+echo "Capturing immutable revisions for every synchronized project..."
+python3 "${SCRIPT_DIR}/capture-resolved-source.py" "${WORKSPACE}"
+
 echo
 echo "Verifying the synchronized universal recovery source workspace..."
 bash "${SCRIPT_DIR}/verify-recovery-source.sh" "${WORKSPACE}"
