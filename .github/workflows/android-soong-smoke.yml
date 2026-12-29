@@ -1,12 +1,6 @@
 name: Adamz Android Soong module smoke build
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/android-soong-smoke.yml"
-      - "platform/adamz/**"
-      - "scripts/init-nashc-source.sh"
   workflow_dispatch:
 
 permissions:
