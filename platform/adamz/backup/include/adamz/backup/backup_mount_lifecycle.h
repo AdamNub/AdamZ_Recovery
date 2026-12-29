@@ -1,0 +1,41 @@
+#pragma once
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define ADAMZ_BACKUP_MOUNT_LIFECYCLE_ABI 1u
+
+enum {
+    ADAMZ_BACKUP_MOUNT_NOT_HANDLED = 0,
+    ADAMZ_BACKUP_MOUNT_READY = 1,
+    ADAMZ_BACKUP_MOUNT_FAILED = -1,
+};
+
+typedef int (*AdamzBackupMountCallback)(void* context, const char* mount_point);
+
+typedef struct AdamzBackupMountLifecycleCallbacks {
+    uint32_t abi_version;
+    void* context;
+    AdamzBackupMountCallback on_mount_succeeded;
+    AdamzBackupMountCallback on_unmount_started;
+} AdamzBackupMountLifecycleCallbacks;
+
+// Exactly one runtime may register. Callbacks receive TWRP mount points only;
+// they must map configured destinations to opaque references before touching
+// the archive store. Return NOT_HANDLED for unrelated mount points, READY when
+// the lifecycle action completed, and FAILED to keep backup access disabled.
+// Registration/unregistration must not be called recursively from a callback.
+int adamz_backup_register_mount_lifecycle(
+    const AdamzBackupMountLifecycleCallbacks* callbacks);
+void adamz_backup_unregister_mount_lifecycle(void* context);
+
+// Safe to call when no runtime is registered; returns NOT_HANDLED.
+int adamz_backup_notify_mount_succeeded(const char* mount_point);
+int adamz_backup_notify_unmount_started(const char* mount_point);
+
+#ifdef __cplusplus
+}
+#endif
