@@ -42,3 +42,16 @@ No ext4, F2FS, FAT/exFAT or other concrete filesystem adapter is included yet. T
 `FilesystemManagementService` composes the mount-state monitor and filesystem-provider registry. It exposes a sanitized mount report with filesystem/provider metadata and capacity while omitting opaque storage-location identifiers. Read operations (list, metadata and file read) are admitted only when the provider matches the observed filesystem type and the mount snapshot reports read-only state. Write, delete and format requests are denied at this facade.
 
 This remains a validation facade, not a mount manager or filesystem implementation. It performs no mount/umount syscalls, kernel mount-table reads, filesystem probing or file I/O. The monitor is a provider-reported, time-bounded cache; a production adapter must obtain fresh mount identity/state and revalidate immediately before access. The host fixture tests provider mismatch, read-only admission, read-write/unmounted rejection and mutation denial.
+
+
+## POSIX read-only directory provider 0.1
+
+`PosixReadOnlyStorageProvider` implements the browse/metadata portion of `IStorageService` over a trusted directory-descriptor provider:
+
+- The injected `IStorageDirectoryProvider` returns an already-open directory descriptor and a nonzero mount generation for an opaque storage-location ID. It must revalidate the current mount identity/state on every open; no raw path is accepted by the storage API.
+- Directory enumeration is bounded, sorted and paginated. Only regular files and directories are exposed; symlinks and special files are excluded using `fstatat(..., AT_SYMLINK_NOFOLLOW)`.
+- Entry and page IDs are process-local CSPRNG-backed opaque tokens. They are bound to the location and mount generation, rejected after a generation change, and rotated when a fresh listing starts.
+- Metadata is read-only. The provider always denies copy and delete. It does not read file contents, write files, mount/unmount filesystems or format volumes.
+- A trusted directory provider must return a fresh descriptor with a generation that changes across mount/unmount. Host tests cover pagination, symlink exclusion, location isolation, stale-generation rejection, token rotation and mutation denial.
+
+This is a concrete read-only directory adapter, not a complete filesystem implementation. Content reads, writes, copy/move/delete, filesystem-specific semantics and device mount-provider integration remain separate reviewed capabilities.
