@@ -28,6 +28,8 @@ public:
 
     // Call before TWRP Setup_Fstab_Partitions. The TWRP startup patch then
     // reconciles the actual mounted-partition snapshot before GUI readiness.
+    bool RegisterTwrpRuntimeInitializer();
+    void UnregisterTwrpRuntimeInitializer();
     bool Initialize();
     void Stop();
     bool initialized() const { return initialized_; }
@@ -46,6 +48,8 @@ private:
     BackupMountLifecycleStartupCoordinator coordinator_;
     StreamingBackupService service_;
     bool initialized_{false};
+    bool runtime_initializer_registered_{false};
+    static int InitializeThunk(void* context);
 };
 
 }  // namespace adamz::backup
