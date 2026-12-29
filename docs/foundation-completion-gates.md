@@ -13,7 +13,7 @@ A foundation workstream is complete only when its source, declared build integra
 - Modular Adamz source tree with public headers and implementation units for core coordination, security, workflows, UI, storage, backup, install/update, networking, remote sessions, customization, plugins, developer tooling, and device-framework abstractions.
 - Canonical `libadamz_core` Soong module and CMake host build source parity.
 - Validator checks module uniqueness, source existence, CMake/Soong source parity, and required Soong test declarations.
-- Host CI passed **64 tests** in run `52539595266`, including the startup coordinator, dependency-injected backup runtime, runtime-initializer registry, and read-only POSIX storage provider. The latest host validation including the TWRP runtime bootstrap and UI runtime binding passed under run `52540204299`.
+- Host CI passed **64 tests** in run `52539595266`, including the startup coordinator, dependency-injected backup runtime, runtime-initializer registry, and read-only POSIX storage provider. The latest host validation including the TWRP runtime bootstrap and UI runtime binding passed under run `52541047647`.
 
 ### Remaining foundation work
 - Run a real Android Soong compile against the pinned Android/TWRP workspace; declaration validation is not compilation.
@@ -34,7 +34,7 @@ A foundation workstream is complete only when its source, declared build integra
 
 ### Remaining foundation work
 - The generated `extend-project` overlay has been parsed by the actual Repo manifest parser; CI verifies all 249 project paths and revisions resolve to the immutable lock.
-- A clean universal-only workspace sync using `scripts/init-platform-source.sh` is running under workflow run `52537165254`; its final provenance artifact must be checked against the current platform revision.
+- A clean universal-only workspace sync using `scripts/init-platform-source.sh` is running under workflow run `52541047621`; its final provenance artifact must be checked against the current platform revision.
 - Keep licensing/provenance review separate from source synchronization.
 
 **Status:** full 251-project source sync, 249-project immutable lock, lock generation, and Repo-parser equivalence are complete and CI-verified. A separate clean universal-only reconstruction remains open. The lock intentionally remains `release_lock_complete: false`.
