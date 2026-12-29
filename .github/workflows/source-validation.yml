@@ -41,6 +41,12 @@ jobs:
           python-version: "3.x"
       - name: Validate universal platform manifest boundaries
         run: python3 scripts/test-platform-manifest.py
+      - name: Install Repo for manifest parser verification
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git python3 repo ca-certificates
+      - name: Verify Repo resolves every universal project to its locked SHA
+        run: bash scripts/test-platform-repo-overlay.sh
       - name: Validate nashc bootstrap manifest, source lock, remote revisions and build references
         run: python3 scripts/validate-adamz-tree.py --verify-remote-revisions
       - name: Test Android workspace platform staging
