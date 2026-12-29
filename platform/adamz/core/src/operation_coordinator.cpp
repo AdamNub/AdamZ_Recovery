@@ -6,6 +6,26 @@ Error MakeError(ErrorCode code, const std::string& message,
                 bool partial = false) {
     return Error{code, message, "", false, partial};
 }
+
+security::RiskLevel DeriveRiskLevel(const OperationRequest& request) {
+    const bool known_read_only_operation =
+        request.operation_type == "inspect" ||
+        request.operation_type == "get_status" ||
+        request.operation_type == "list_files" ||
+        request.operation_type == "read_file" ||
+        request.operation_type == "download_log";
+    const bool known_read_only_capability =
+        request.required_capability == "partition.metadata.read" ||
+        request.required_capability == "device.inspect" ||
+        request.required_capability == "storage.read" ||
+        request.required_capability == "logs.read";
+    // Read-only requires both independently allowlisted dimensions. Every
+    // other operation is conservatively critical until a reviewed policy
+    // explicitly assigns a narrower risk.
+    return known_read_only_operation && known_read_only_capability
+        ? security::RiskLevel::kReadOnly
+        : security::RiskLevel::kCritical;
+}
 }  // namespace
 
 OperationCoordinator::OperationCoordinator(
@@ -96,12 +116,13 @@ Result<OperationSubmission> OperationCoordinator::Submit(
     policy_request.operation_type = request.operation_type;
     policy_request.target = request.logical_target;
     policy_request.parameters_fingerprint = request.parameters_fingerprint;
-    policy_request.risk = request.risk;
+    const auto effective_risk = DeriveRiskLevel(request);
+    policy_request.risk = effective_risk;
     policy_request.device_identity_verified = true;
     policy_request.preflight_passed = true;
 
-    if (request.risk == security::RiskLevel::kHigh ||
-        request.risk == security::RiskLevel::kCritical) {
+    if (effective_risk == security::RiskLevel::kHigh ||
+        effective_risk == security::RiskLevel::kCritical) {
         auto waiting = states_.Transition(request.operation_id,
                                           OperationState::kAwaitingApproval);
         if (!waiting.ok()) {
