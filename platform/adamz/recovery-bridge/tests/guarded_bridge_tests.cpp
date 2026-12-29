@@ -7,13 +7,13 @@ using namespace adamz;
 class FakeBridge final : public recovery::IRecoveryBridge {
 public:
     int submissions{0};
+    std::vector<recovery::PartitionInfo> partitions{{"boot", 64 * 1024 * 1024, "raw", false, false, "catalog-boot"}};
     core::Result<recovery::DeviceIdentity> QueryIdentity() override {
         return core::Result<recovery::DeviceIdentity>::Success(
             {"Realme", "RMX3085", "nashc", "RMX3085", true});
     }
     core::Result<std::vector<recovery::PartitionInfo>> QueryPartitions() override {
-        return core::Result<std::vector<recovery::PartitionInfo>>::Success(
-            {{"boot", 64 * 1024 * 1024, "raw", false, false, "catalog-boot"}});
+        return core::Result<std::vector<recovery::PartitionInfo>>::Success(partitions);
     }
     core::Result<recovery::PreflightEvidence> Preflight(
         const std::string&, const std::string&) override {
@@ -54,6 +54,7 @@ int main() {
     assert(!bridge.Preflight("inspect", "../boot").ok());
     assert(!bridge.Preflight("inspect", "vendor_boot").ok());
 
+    // An earlier successful preflight does not make an absent target valid at submit time.
     auto read = bridge.SubmitApprovedOperation("inspect", "boot", "fp-1", "");
     assert(read.ok() && read.value().accepted);
     assert(platform.submissions == 1);
@@ -61,6 +62,11 @@ int main() {
     assert(!bridge.SubmitApprovedOperation("wipe", "boot", "fp-2", "grant").ok());
     assert(!bridge.SubmitApprovedOperation("flash", "boot", "fp-3", "grant").ok());
     assert(!bridge.SubmitApprovedOperation("inspect", "vendor_boot", "fp-4", "").ok());
+    assert(platform.submissions == 1);
+
+    // A catalog change between preflight and submission is rechecked at submit.
+    platform.partitions = {{"system", 4096, "ext4", false, false, "catalog-system"}};
+    assert(!bridge.SubmitApprovedOperation("inspect", "boot", "fp-5", "").ok());
     assert(platform.submissions == 1);
     return 0;
 }
