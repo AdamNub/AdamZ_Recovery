@@ -167,6 +167,21 @@ core::Result<StoragePage> PosixReadOnlyStorageProvider::List(
             {core::ErrorCode::kPreconditionFailed,
              "Storage page token belongs to a previous mount generation.", {}, false, false});
     }
+    if (page_token.empty()) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        for (auto it = entry_references_.begin(); it != entry_references_.end();) {
+            if (it->second.location_id == location.opaque_location_id)
+                it = entry_references_.erase(it);
+            else
+                ++it;
+        }
+        for (auto it = page_references_.begin(); it != page_references_.end();) {
+            if (it->second.location_id == location.opaque_location_id)
+                it = page_references_.erase(it);
+            else
+                ++it;
+        }
+    }
     const int scan_fd = dup(root_fd);
     if (scan_fd < 0) {
         close(root_fd);
