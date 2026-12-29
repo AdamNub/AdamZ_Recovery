@@ -1,4 +1,6 @@
+#include <algorithm>
 #include <cassert>
+#include <cstddef>
 #include <cstdint>
 #include <iomanip>
 #include <memory>
@@ -77,7 +79,7 @@ public:
 class FakeSignatureVerifier final : public device::IEd25519SignatureVerifier {
 public:
     bool valid{true};
-    std::vector<std::uint8_t> last_message;
+    mutable std::vector<std::uint8_t> last_message;
     bool Verify(const std::vector<std::uint8_t>&,
                 const std::vector<std::uint8_t>& message,
                 const std::vector<std::uint8_t>& signature) const override {
