@@ -6,7 +6,7 @@
 
 namespace {
 void Check(bool value, const char* message) {
-    if (!value) { std::cerr << "FAIL: " << message << '\\n'; std::exit(1); }
+    if (!value) { std::cerr << "FAIL: " << message << '\n'; std::exit(1); }
 }
 struct Fixture {
     int mounts{0};
@@ -63,6 +63,6 @@ int main() {
     Check(adamz_backup_notify_mount_succeeded("/storage/usb") ==
           ADAMZ_BACKUP_MOUNT_NOT_HANDLED,
           "unregister disables callbacks");
-    std::cout << "Backup mount lifecycle bridge tests passed\\n";
+    std::cout << "Backup mount lifecycle bridge tests passed\n";
     return 0;
 }
