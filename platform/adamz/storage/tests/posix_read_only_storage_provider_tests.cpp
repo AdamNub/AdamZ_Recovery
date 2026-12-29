@@ -1,0 +1,97 @@
+#include "adamz/storage/posix_read_only_storage_provider.h"
+
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <cstdlib>
+#include <fstream>
+#include <string>
+
+using namespace adamz::storage;
+
+namespace {
+class DirectoryProvider final : public IStorageDirectoryProvider {
+public:
+    explicit DirectoryProvider(std::string root) : root_(std::move(root)) {}
+    adamz::core::Result<int> OpenLocationDirectory(
+        const StorageLocation& location) override {
+        if (location.opaque_location_id != "location:one") {
+            return adamz::core::Result<int>::Failure(
+                {adamz::core::ErrorCode::kTargetNotFound, "unknown location", {}, false, false});
+        }
+        const int fd = open(root_.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        if (fd < 0) return adamz::core::Result<int>::Failure(
+            {adamz::core::ErrorCode::kIoFailure, "open failed", {}, true, false});
+        return adamz::core::Result<int>::Success(fd);
+    }
+private:
+    std::string root_;
+};
+class Tokens final : public IStorageOpaqueTokenProvider {
+public:
+    adamz::core::Result<std::string> GenerateToken() override {
+        return adamz::core::Result<std::string>::Success("token-" + std::to_string(++next_));
+    }
+private:
+    int next_{0};
+};
+void Check(bool value, const char* message) {
+    if (!value) std::abort();
+}
+}  // namespace
+
+int main() {
+    char root[] = "/tmp/adamz-storage-provider-XXXXXX";
+    char* created = mkdtemp(root);
+    if (created == nullptr) return 1;
+    const std::string path(created);
+    {
+        std::ofstream file(path + "/alpha.txt");
+        file << "read-only";
+    }
+    if (mkdir((path + "/folder").c_str(), 0700) != 0) return 2;
+    if (symlink("alpha.txt", (path + "/link").c_str()) != 0) return 3;
+
+    DirectoryProvider directories(path);
+    Tokens tokens;
+    PosixReadOnlyStorageProvider provider(
+        "posix-ro", directories, tokens, {1, 64, 32});
+    const StorageLocation location{"posix-ro", "location:one"};
+    auto first = provider.List(location);
+    Check(first.ok() && first.value().entries.size() == 1 &&
+          !first.value().next_page_token.empty(),
+          "first bounded page is returned with continuation token");
+    auto first_stat = provider.Stat(location, first.value().entries.front().opaque_entry_id);
+    Check(first_stat.ok() && !first_stat.value().writable &&
+          first_stat.value().readable,
+          "opaque entry token resolves to read-only metadata");
+
+    auto second = provider.List(location, first.value().next_page_token);
+    Check(second.ok() && second.value().entries.size() == 1 &&
+          second.value().next_page_token.empty(),
+          "second page completes the sorted directory listing");
+    Check(first.value().entries.front().display_name !=
+          second.value().entries.front().display_name,
+          "pagination does not repeat entries");
+
+    auto cross_location = provider.Stat(
+        {"posix-ro", "location:other"}, first.value().entries.front().opaque_entry_id);
+    Check(!cross_location.ok(), "entry tokens cannot cross storage locations");
+    auto cross_page = provider.List(
+        {"posix-ro", "location:other"}, first.value().next_page_token);
+    Check(!cross_page.ok(), "page tokens cannot cross storage locations");
+
+    auto copy = provider.Copy(location, first.value().entries.front().opaque_entry_id,
+                              location, "copy.txt", "approval:1");
+    auto remove = provider.Delete(location, first.value().entries.front().opaque_entry_id,
+                                  "approval:2");
+    Check(!copy.ok() && !remove.ok(),
+          "copy and delete remain denied by the read-only provider");
+
+    Check(unlink((path + "/link").c_str()) == 0, "remove test symlink");
+    Check(unlink((path + "/alpha.txt").c_str()) == 0, "remove test file");
+    Check(rmdir((path + "/folder").c_str()) == 0, "remove test directory");
+    Check(rmdir(path.c_str()) == 0, "remove test root");
+    return 0;
+}
