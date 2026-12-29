@@ -68,10 +68,21 @@ bool IsHexDigest(const std::string& value) {
         });
 }
 
+
+bool ValidUtc(const std::string& value) {
+    if (value.size() != 20 || value[4] != '-' || value[7] != '-' ||
+        value[10] != 'T' || value[13] != ':' || value[16] != ':' || value[19] != 'Z') return false;
+    for (std::size_t i = 0; i < value.size(); ++i) {
+        if (i == 4 || i == 7 || i == 10 || i == 13 || i == 16 || i == 19) continue;
+        if (value[i] < '0' || value[i] > '9') return false;
+    }
+    return true;
+}
+
 bool ValidManifest(const BackupManifest& manifest) {
     if (manifest.format_version != 1 || manifest.device_identity.empty() ||
         manifest.device_identity.size() > 256 ||
-        manifest.created_at_utc.size() != 20 || manifest.encrypted ||
+        !ValidUtc(manifest.created_at_utc) || manifest.encrypted ||
         !manifest.crypto_profile.empty() || manifest.items.empty() ||
         manifest.items.size() > kMaximumManifestItems) return false;
     std::set<std::string> names;
@@ -315,7 +326,9 @@ core::Result<bool> PosixBackupArchiveStore::WriteChunk(
     const std::string& transaction_reference, const std::string& logical_partition,
     std::uint64_t offset, const std::vector<std::uint8_t>& bytes) {
     if (!IsSafePartitionName(logical_partition) || bytes.empty() ||
-        bytes.size() > kMaximumChunkBytes) {
+        bytes.size() > kMaximumChunkBytes ||
+        offset > static_cast<std::uint64_t>(std::numeric_limits<off_t>::max()) ||
+        bytes.size() > static_cast<std::uint64_t>(std::numeric_limits<off_t>::max()) - offset) {
         return core::Result<bool>::Failure(
             Invalid("Backup partition name or chunk size is invalid."));
     }
