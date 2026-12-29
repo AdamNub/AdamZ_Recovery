@@ -23,6 +23,29 @@ using adamz::core::ErrorCode;
 using adamz::core::OperationState;
 using adamz::core::OperationStateMachine;
 
+class MockUserPresenceVerifier final : public adamz::security::ITrustedUserPresenceVerifier {
+public:
+    adamz::core::Result<bool> VerifyAndConsume(
+        const adamz::security::ApprovalScope& scope,
+        const std::string& evidence_reference,
+        std::uint64_t now_unix_seconds) override {
+        ++verification_count;
+        const bool valid = allow && !evidence_reference.empty() &&
+            evidence_reference == expected_evidence &&
+            scope.operation_type == expected_operation &&
+            now_unix_seconds < scope.expires_at_unix_seconds;
+        return valid
+            ? adamz::core::Result<bool>::Success(true)
+            : adamz::core::Result<bool>::Failure(
+                adamz::core::Error{adamz::core::ErrorCode::kPolicyDenied,
+                    "mock trusted-presence evidence rejected", "", false, false});
+    }
+    std::string expected_evidence{"local-presence:fixture"};
+    std::string expected_operation{"wipe"};
+    bool allow{true};
+    int verification_count{0};
+};
+
 class MockReadinessGate final : public adamz::core::IOperationReadinessGate {
 public:
     adamz::core::OperationReadiness Check(
@@ -131,11 +154,17 @@ int main() {
     assert(policy.Evaluate(forged_policy_request).decision ==
            adamz::security::Decision::kRequireApproval);
 
-    adamz::security::AuthorizationRegistry approvals;
+    MockUserPresenceVerifier presence_verifier;
+    adamz::security::AuthorizationRegistry approvals(presence_verifier);
     adamz::security::ApprovalScope scope{
         "ui.wipe", "wipe", "logical:cache", "sha256:params-a", 5000};
-    assert(!approvals.RegisterApproval("grant-1", scope, false).ok());
-    assert(approvals.RegisterApproval("grant-1", scope, true).ok());
+    assert(!approvals.RegisterApproval("grant-1", scope, "", 1000).ok());
+    presence_verifier.allow = false;
+    assert(!approvals.RegisterApproval("grant-1", scope, "local-presence:fixture", 1000).ok());
+    presence_verifier.allow = true;
+    assert(approvals.RegisterApproval("grant-1", scope,
+        "local-presence:fixture", 1000).ok());
+    assert(presence_verifier.verification_count == 3);
 
     auto wrong_scope = scope;
     wrong_scope.target = "logical:system";
@@ -147,7 +176,8 @@ int main() {
     auto replay = approvals.ConsumeApproval("grant-1", scope, 1001);
     assert(!replay.ok());
 
-    assert(approvals.RegisterApproval("grant-expired", scope, true).ok());
+    assert(approvals.RegisterApproval("grant-expired", scope,
+        "local-presence:fixture", 1000).ok());
     auto expired = approvals.ConsumeApproval("grant-expired", scope, 5000);
     assert(!expired.ok());
     assert(expired.error().code == ErrorCode::kAuthorizationExpired);
@@ -159,7 +189,8 @@ int main() {
         "mock-bridge", "fixture-capability", "", 1}).ok());
     OperationStateMachine coordinator_states;
     adamz::security::PolicyEngine coordinator_policy;
-    adamz::security::AuthorizationRegistry coordinator_approvals;
+    MockUserPresenceVerifier coordinator_presence_verifier;
+    adamz::security::AuthorizationRegistry coordinator_approvals(coordinator_presence_verifier);
     MockRecoveryBridge mock_bridge;
     MockReadinessGate readiness_gate;
     adamz::core::OperationCoordinator coordinator(
@@ -179,7 +210,7 @@ int main() {
     adamz::security::ApprovalScope protected_scope{
         "ui.inspect", "wipe", "logical:cache", "sha256:protected", 9000};
     assert(coordinator_approvals.RegisterApproval(
-        "grant-readiness-denied", protected_scope, true).ok());
+        "grant-readiness-denied", protected_scope, "local-presence:fixture", 1000).ok());
     auto protected_request = coordinator_request;
     protected_request.operation_id = "op-readiness-denied";
     protected_request.operation_type = "wipe";
