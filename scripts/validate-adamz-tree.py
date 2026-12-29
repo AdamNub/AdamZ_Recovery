@@ -331,13 +331,11 @@ def validate_build_files() -> None:
         ):
             if f'"{required}"' not in ui_block:
                 errors.append(f"libadamz_twrp_ui omits required adapter source: {required}")
-        if '"libadamz_core"' not in re.search(
-            r'static_libs\\s*:\\s*\\[([\\s\\S]*?)\\]', ui_block
-        ).group(1):
+        static_match = re.search(r'static_libs\s*:\s*\[([\s\S]*?)\]', ui_block)
+        shared_match = re.search(r'shared_libs\s*:\s*\[([\s\S]*?)\]', ui_block)
+        if not static_match or '"libadamz_core"' not in static_match.group(1):
             errors.append("libadamz_twrp_ui must link libadamz_core")
-        if '"libminuitwrp"' not in re.search(
-            r'shared_libs\\s*:\\s*\\[([\\s\\S]*?)\\]', ui_block
-        ).group(1):
+        if not shared_match or '"libminuitwrp"' not in shared_match.group(1):
             errors.append("libadamz_twrp_ui must link libminuitwrp")
 
     twrp_gui_bp = ROOT / "bootable/recovery/gui/Android.bp"
