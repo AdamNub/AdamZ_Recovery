@@ -32,6 +32,16 @@ public:
     bool confirmed{false};
     std::string approval;
 };
+class SubmissionObserver final : public IWorkflowSubmissionObserver {
+public:
+    void OnSubmitted(const WorkflowScreenModel& value,
+                     const WorkflowStartResult& result) override {
+        ++calls; last_screen = value; last_result = result;
+    }
+    int calls{0};
+    WorkflowScreenModel last_screen{};
+    WorkflowStartResult last_result{};
+};
 class Backend final : public IRecoveryWorkflowBackend {
 public:
     bool QueryVerifiedDeviceContext(VerifiedDeviceContext& out) override {
@@ -176,6 +186,24 @@ int main() {
     submission_input.build_ok = false;
     Check(!submission_adapter.SubmitActionId("inspect", started),
           "native adapter fails closed when UI input cannot be built");
+
+    submission_input.build_ok = true;
+    SubmissionObserver observer;
+    CoreWorkflowSubmissionDispatcher submit_dispatcher(
+        presenter, submission_adapter, observer);
+    Check(submit_dispatcher.Dispatch(
+        {"inspect", "inspect", "package.inspect", ActionRisk::kReadOnly}) &&
+        observer.calls == 1 &&
+        observer.last_screen.kind == WorkflowKind::kInspectPackage,
+        "native dashboard submission dispatches completed form through Core coordinator");
+    Check(!submit_dispatcher.Dispatch(
+        {"wipe", "wipe", "storage.read", ActionRisk::kCritical}) &&
+        observer.calls == 1,
+        "submission dispatcher rejects capability substitution before submission");
+    Check(!submit_dispatcher.Dispatch(
+        {"wipe", "wipe", "partition.wipe", ActionRisk::kReadOnly}) &&
+        observer.calls == 1,
+        "submission dispatcher rejects risk downgrade before submission");
 
     WorkflowProgress progress{"ui-operation-1", 25, 100, "copying",
                               WorkflowOutcome::kInProgress, "Processing"};
