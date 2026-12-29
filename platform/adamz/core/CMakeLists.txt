@@ -36,6 +36,7 @@ add_library(adamz_core
     ../device-framework/src/partition_catalog.cpp
     ../device-framework/src/partition_discovery.cpp
     ../device-framework/src/verified_device_discovery.cpp
+    ../device-framework/src/verified_discovery_recovery_bridge.cpp
     ../device-framework/src/device_inspection.cpp
     ../device-framework/src/partition_slot_manager.cpp
     ../device-framework/src/compatibility_assessment.cpp
