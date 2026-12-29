@@ -27,6 +27,7 @@ cc_library_static {
         "storage/src/filesystem_management_service.cpp",
         "backup/src/backup_preflight.cpp",
         "backup/src/streaming_backup_service.cpp",
+        "backup/src/posix_backup_archive_store.cpp",
         "backup/src/boringssl_backup_digest_provider.cpp",
         "install/src/install_preflight.cpp",
         "install/src/package_signature_verifier.cpp",
@@ -530,6 +531,19 @@ cc_test {
     local_include_dirs: [
         "core/include", "recovery-bridge/include", "backup/include",
         "device-framework/include", "install/include",
+    ],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_posix_backup_archive_store_tests",
+    srcs: ["backup/tests/posix_backup_archive_store_tests.cpp"],
+    local_include_dirs: [
+        "core/include", "recovery-bridge/include", "backup/include",
     ],
     static_libs: ["libadamz_core"],
     recovery: true,
