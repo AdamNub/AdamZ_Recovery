@@ -60,7 +60,7 @@ A foundation workstream is complete only when its source, declared build integra
 ### Implemented evidence
 - Streaming backup service uses bounded chunks, verified device/catalog generation, scoped one-time approval, archive transactions, SHA-256 digest sessions, revalidation before commit, and read-back verification.
 - POSIX archive store uses opaque references, descriptor-relative no-follow access, bounded manifests, staged writes, fsync and atomic publication, plus guarded stale-transaction cleanup.
-- `BackupArchiveStartupRecovery` and `StartupGatedBackupArchiveStore` gate new archive creation until stale staging cleanup succeeds for the current mounted destination; readiness invalidation is serialized with archive begin.
+- `BackupArchiveStartupRecovery` and `StartupGatedBackupArchiveStore` gate archive creation until stale staging cleanup succeeds for the current mount. The gated store now tracks active transactions, serializes begin/write/commit with mount invalidation, aborts active transactions on unmount, and rejects writes/commits after readiness is revoked.
 - Verified catalog backup source rechecks catalog/mapping evidence and limits reads to bounded regions.
 - Storage foundation includes provider registries, opaque-ID file facade, paginated listing/metadata, mount-state monitor, filesystem-provider compatibility checks, and a read-only management facade.
 - Host tests cover backup preflight, streaming service, archive store, digest/token providers, startup recovery gating, storage registry, file facade, mount monitor and filesystem management.
@@ -68,7 +68,7 @@ A foundation workstream is complete only when its source, declared build integra
 ### Remaining foundation work
 - Wire production storage-location, CSPRNG, clock, device-catalog, block-reader and approval adapters into a recovery runtime.
 - Add concrete filesystem adapters only after filesystem-specific safety review and tests.
-- Wire the startup recovery gate into TWRP mount/unmount lifecycle callbacks and settle active transactions on unmount.
+- Wire `StartupGatedBackupArchiveStore::RecoverDestination` and `InvalidateDestination` into TWRP mount/unmount lifecycle callbacks; the generic transaction-settlement behavior is implemented, but native callbacks are not yet connected.
 - Keep restore, partition writes, erase, formatting and encrypted backup disabled until their separate transactional, authorization, cryptographic and hardware gates pass.
 
 **Status:** device-independent backup/storage contracts and host-tested implementations exist; production runtime composition and concrete filesystem integration remain open.
