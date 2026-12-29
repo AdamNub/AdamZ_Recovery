@@ -5,7 +5,7 @@ The authorization registry stores approval grants in memory and enforces:
 - a mandatory injected `ITrustedUserPresenceVerifier`;
 - one-time, scope-bound local evidence verification before grant creation;
 - caller, operation type, target and parameter-fingerprint binding;
-- expiry checked at grant creation and consumption;
+- expiry checked at grant creation and consumption using a mandatory injected trusted monotonic clock; callers cannot supply or roll back the time used for validation;
 - one-time grant consumption;
 - explicit revocation;
 - deny-on-mismatch behavior.
@@ -18,7 +18,7 @@ The verifier is an interface only. There is not yet a production TWRP confirmati
 
 ## Remaining production requirements
 
-This is not yet a production authorization system. Approval references are still supplied by the caller and grants remain in memory. Before production, add cryptographically strong opaque reference generation, trusted monotonic/rollback-aware time, a reviewed TWRP local-confirmation provider, durable protected grant/audit storage where appropriate, process isolation, and adversarial/replay/concurrency tests. Never accept approval evidence from plugins, remote clients, or untrusted UI messages.
+This is not yet a production authorization system. Approval references are still supplied by the caller and grants remain in memory. Before production, add cryptographically strong opaque reference generation, a production-qualified monotonic clock/rollback policy, a reviewed TWRP local-confirmation provider, durable protected grant/audit storage where appropriate, process isolation, and adversarial/replay/concurrency tests. The current clock is an injected interface and is only as trustworthy as its platform implementation. Never accept approval evidence from plugins, remote clients, or untrusted UI messages.
 
 ## Structured audit log 0.1
 
