@@ -32,4 +32,4 @@ for PATCH in "${PATCHES[@]}"; do
     git -C "$RECOVERY" apply --ignore-whitespace --unidiff-zero "$PATCH"
     echo "Applied: $(basename "$PATCH")"
 done
-echo "Applied Adamz TWRP UI integration and responsive dashboard themes."
+echo "Applied Adamz TWRP UI, responsive dashboard, and backup mount lifecycle patches."
