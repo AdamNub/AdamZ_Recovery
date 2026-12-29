@@ -29,6 +29,18 @@ bool IsSafeLogicalName(const std::string& value) {
 }  // namespace
 
 core::Result<PartitionDiscoveryEvidence> LinuxPartitionDiscoveryProvider::Discover() {
+    // Establish that a live kernel inventory is available before consulting
+    // the independent identity source. Missing sysfs must fail closed without
+    // triggering identity/profile work or allowing cached identity to stand in.
+    auto inventory = inventory_.ReadPartitionInventory();
+    if (!inventory.ok()) {
+        return core::Result<PartitionDiscoveryEvidence>::Failure(inventory.error());
+    }
+    if (inventory.value().snapshot_evidence_reference.empty()) {
+        return core::Result<PartitionDiscoveryEvidence>::Failure(
+            InvalidInventory("Linux inventory is missing snapshot evidence"));
+    }
+
     auto identity = identity_.QueryVerifiedIdentity();
     if (!identity.ok()) {
         return core::Result<PartitionDiscoveryEvidence>::Failure(identity.error());
@@ -40,15 +52,6 @@ core::Result<PartitionDiscoveryEvidence> LinuxPartitionDiscoveryProvider::Discov
             {core::ErrorCode::kDeviceIdentityMismatch,
              "Independent identity source did not return a complete verified identity",
              "linux-sysfs-identity", false, false});
-    }
-
-    auto inventory = inventory_.ReadPartitionInventory();
-    if (!inventory.ok()) {
-        return core::Result<PartitionDiscoveryEvidence>::Failure(inventory.error());
-    }
-    if (inventory.value().snapshot_evidence_reference.empty()) {
-        return core::Result<PartitionDiscoveryEvidence>::Failure(
-            InvalidInventory("Linux inventory is missing snapshot evidence"));
     }
 
     PartitionDiscoveryEvidence result;
