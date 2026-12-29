@@ -12,7 +12,7 @@
 using namespace adamz::security;
 namespace {
 void Check(bool value,const char* message){
-    if(!value){std::cerr<<"FAIL: "<<message<<'\\n';std::exit(1);}
+    if(!value){std::cerr<<"FAIL: "<<message<<'\n';std::exit(1);}
 }
 class Directory final:public IAuditDirectoryProvider{
 public:
@@ -120,6 +120,6 @@ int main(){
     TestCorruptChecksumRejected();
     TestUnsafePermissionsRejected();
     TestSymlinkRejected();
-    std::cout<<"All POSIX audit sink tests passed\\n";
+    std::cout<<"All POSIX audit sink tests passed\n";
     return 0;
 }
