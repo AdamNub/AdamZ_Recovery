@@ -28,6 +28,7 @@ add_library(adamz_core
     ../storage/src/filesystem_provider.cpp
     ../storage/src/filesystem_management_service.cpp
     ../backup/src/backup_preflight.cpp
+    ../backup/src/streaming_backup_service.cpp
     ../install/src/install_preflight.cpp
     ../update/src/update_preflight.cpp
     ../network/src/network_service.cpp
@@ -154,6 +155,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_backup_preflight_tests ../backup/tests/backup_preflight_tests.cpp)
     target_link_libraries(adamz_backup_preflight_tests PRIVATE adamz_core)
     add_test(NAME adamz_backup_preflight_tests COMMAND adamz_backup_preflight_tests)
+
+    add_executable(adamz_streaming_backup_service_tests ../backup/tests/streaming_backup_service_tests.cpp)
+    target_link_libraries(adamz_streaming_backup_service_tests PRIVATE adamz_core)
+    add_test(NAME adamz_streaming_backup_service_tests COMMAND adamz_streaming_backup_service_tests)
 
     add_executable(adamz_install_preflight_tests ../install/tests/install_preflight_tests.cpp)
     target_link_libraries(adamz_install_preflight_tests PRIVATE adamz_core)
