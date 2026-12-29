@@ -24,6 +24,8 @@ public:
 
     ~BackupMountLifecycleStartupCoordinator() { Stop(); }
 
+    bool RegisterTwrpStartupHook();
+    void UnregisterTwrpStartupHook();
     bool Start(const std::vector<std::string>& currently_mounted_mount_points);
     void Stop();
     bool ready() const { return ready_; }
@@ -33,6 +35,8 @@ private:
     BackupMountLifecycleAdapter adapter_;
     std::vector<std::string> reconciled_mount_points_;
     bool ready_{false};
+    bool startup_hook_registered_{false};
+    static int StartupThunk(void* context, const char* const* mount_points, size_t count);
 };
 
 }  // namespace adamz::backup
