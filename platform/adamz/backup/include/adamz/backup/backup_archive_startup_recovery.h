@@ -51,7 +51,7 @@ private:
 class StartupGatedBackupArchiveStore final : public IBackupArchiveStore {
 public:
     StartupGatedBackupArchiveStore(IBackupArchiveStore& archive,
-                                   const BackupArchiveStartupRecovery& recovery)
+                                   BackupArchiveStartupRecovery& recovery)
         : archive_(archive), recovery_(recovery) {}
 
     // Mount lifecycle must use these methods rather than calling the readiness
@@ -80,7 +80,7 @@ public:
 
 private:
     IBackupArchiveStore& archive_;
-    const BackupArchiveStartupRecovery& recovery_;
+    BackupArchiveStartupRecovery& recovery_;
     std::mutex mutex_;
     std::map<std::string, std::string> active_transactions_;
 };
