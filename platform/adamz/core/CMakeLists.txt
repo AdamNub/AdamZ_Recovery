@@ -37,6 +37,7 @@ add_library(adamz_core
     ../device-framework/src/partition_catalog.cpp
     ../device-framework/src/partition_discovery.cpp
     ../device-framework/src/verified_device_discovery.cpp
+    ../device-framework/src/verified_catalog_backup_partition_source.cpp
     ../device-framework/src/verified_discovery_recovery_bridge.cpp
     ../device-framework/src/device_inspection.cpp
     ../device-framework/src/partition_slot_manager.cpp
@@ -155,6 +156,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_backup_preflight_tests ../backup/tests/backup_preflight_tests.cpp)
     target_link_libraries(adamz_backup_preflight_tests PRIVATE adamz_core)
     add_test(NAME adamz_backup_preflight_tests COMMAND adamz_backup_preflight_tests)
+
+    add_executable(adamz_verified_catalog_backup_partition_source_tests ../device-framework/tests/verified_catalog_backup_partition_source_tests.cpp)
+    target_link_libraries(adamz_verified_catalog_backup_partition_source_tests PRIVATE adamz_core)
+    add_test(NAME adamz_verified_catalog_backup_partition_source_tests COMMAND adamz_verified_catalog_backup_partition_source_tests)
 
     add_executable(adamz_streaming_backup_service_tests ../backup/tests/streaming_backup_service_tests.cpp)
     target_link_libraries(adamz_streaming_backup_service_tests PRIVATE adamz_core)
