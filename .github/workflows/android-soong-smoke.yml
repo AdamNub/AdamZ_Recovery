@@ -5,9 +5,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/android-soong-smoke.yml"
-      - "platform/adamz/Android.bp"
-      - "platform/adamz/backup/**"
-      - "platform/adamz/device-framework/**"
+      - "platform/adamz/**"
       - "scripts/init-nashc-source.sh"
   workflow_dispatch:
 
