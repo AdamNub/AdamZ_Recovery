@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/nashc-recovery-build.yml"
       - "devices/realme/nashc/twrp/**"
+      - "platform/adamz/**"
       - "manifests/adamz-nashc.xml"
       - "scripts/init-nashc-source.sh"
       - "scripts/stage-nashc-device-tree.sh"
