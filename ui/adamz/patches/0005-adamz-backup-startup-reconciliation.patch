@@ -5,7 +5,7 @@ diff --git a/twrp.cpp b/twrp.cpp
  #include "startupArgs.hpp"
 +#include "adamz/backup/backup_mount_lifecycle.h"
  #include "twrpAdbBuFifo.hpp"
-@@ -411,7 +412,25 @@
+@@ -411,7 +412,26 @@
  	printf("Starting the UI...\n");
  	gui_init();
  
@@ -14,7 +14,7 @@ diff --git a/twrp.cpp b/twrp.cpp
 +		// Initialize device-supplied providers before fstab mount notifications.
 +		const int backup_runtime = adamz_backup_initialize_runtime();
 +		if (backup_runtime == ADAMZ_BACKUP_MOUNT_FAILED)
-+			LOGERR("Adamz backup runtime initialization failed; backup remains disabled.\\n");
++			LOGERR("Adamz backup runtime initialization failed; backup remains disabled.\n");
 +		PartitionManager.Setup_Fstab_Partitions(true);
 +		// Reconcile already-mounted backup destinations before the GUI can expose
 +		// backup actions. The runtime callback applies its explicit mount allowlist.
