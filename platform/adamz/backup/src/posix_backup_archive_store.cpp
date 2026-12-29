@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <dirent.h>
@@ -41,6 +42,12 @@ struct ScopedFd {
     ScopedFd& operator=(const ScopedFd&) = delete;
     int fd{-1};
 };
+
+
+bool IsDirectoryFd(int fd) {
+    struct stat info {};
+    return fd >= 0 && fstat(fd, &info) == 0 && S_ISDIR(info.st_mode);
+}
 
 bool IsSafeToken(const std::string& value) {
     if (value.empty() || value.size() > 64) return false;
@@ -343,6 +350,9 @@ core::Result<bool> PosixBackupArchiveStore::WriteChunk(
         transaction->second.destination_reference);
     if (!root_result.ok()) return core::Result<bool>::Failure(root_result.error());
     ScopedFd root(root_result.value());
+    if (!IsDirectoryFd(root.fd)) {
+        return core::Result<bool>::Failure(Invalid("Destination provider returned a non-directory descriptor."));
+    }
     const int raw_directory = openat(root.fd, transaction->second.staging_directory.c_str(),
         O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     if (raw_directory < 0) {
@@ -405,6 +415,9 @@ core::Result<std::string> PosixBackupArchiveStore::Commit(
         transaction->second.destination_reference);
     if (!root_result.ok()) return core::Result<std::string>::Failure(root_result.error());
     ScopedFd root(root_result.value());
+    if (!IsDirectoryFd(root.fd)) {
+        return core::Result<std::string>::Failure(Invalid("Destination provider returned a non-directory descriptor."));
+    }
     const int raw_directory = openat(root.fd, transaction->second.staging_directory.c_str(),
         O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     if (raw_directory < 0) {
@@ -523,6 +536,9 @@ core::Result<BackupManifest> PosixBackupArchiveStore::LoadManifest(
     auto directory_result = locations_.OpenBackupDirectory(backup_reference);
     if (!directory_result.ok()) return core::Result<BackupManifest>::Failure(directory_result.error());
     ScopedFd directory(directory_result.value());
+    if (!IsDirectoryFd(directory.fd)) {
+        return core::Result<BackupManifest>::Failure(Invalid("Backup provider returned a non-directory descriptor."));
+    }
     const int raw_manifest = openat(directory.fd, "manifest.bin",
         O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     if (raw_manifest < 0) {
@@ -556,6 +572,9 @@ core::Result<std::vector<std::uint8_t>> PosixBackupArchiveStore::ReadChunk(
         return core::Result<std::vector<std::uint8_t>>::Failure(directory_result.error());
     }
     ScopedFd directory(directory_result.value());
+    if (!IsDirectoryFd(directory.fd)) {
+        return core::Result<std::vector<std::uint8_t>>::Failure(Invalid("Backup provider returned a non-directory descriptor."));
+    }
     const int raw_file = openat(directory.fd, logical_partition.c_str(),
         O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     if (raw_file < 0) {
