@@ -58,6 +58,31 @@ public:
     WorkflowProgressView Project(const workflows::WorkflowProgress& progress) const;
 };
 
+// Supplies opaque logical references collected by the native UI.
+class IWorkflowSubmissionInput {
+public:
+    virtual ~IWorkflowSubmissionInput() = default;
+    virtual bool BuildRequest(workflows::WorkflowKind kind,
+                              workflows::WorkflowRequest& request) = 0;
+    virtual bool LocalConfirmationGranted(workflows::WorkflowKind kind) = 0;
+    virtual std::string ScopedApprovalReference(workflows::WorkflowKind kind) = 0;
+};
+
+// Native submission boundary. Core still performs identity, preflight,
+// capability, policy and one-time approval validation.
+class WorkflowSubmissionAdapter {
+public:
+    WorkflowSubmissionAdapter(WorkflowScreenPresenter& presenter,
+                              workflows::RecoveryWorkflowCoordinator& coordinator,
+                              IWorkflowSubmissionInput& input);
+    bool SubmitActionId(const std::string& action_id,
+                        workflows::WorkflowStartResult& result);
+private:
+    WorkflowScreenPresenter& presenter_;
+    workflows::RecoveryWorkflowCoordinator& coordinator_;
+    IWorkflowSubmissionInput& input_;
+};
+
 class CoreWorkflowActionDispatcher final : public IUiActionDispatcher {
 public:
     CoreWorkflowActionDispatcher(WorkflowScreenPresenter& presenter,
