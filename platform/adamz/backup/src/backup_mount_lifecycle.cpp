@@ -11,7 +11,7 @@ bool g_registered = false;
 
 bool ValidMountPoint(const char* value) {
     if (value == nullptr || value[0] != '/') return false;
-    const size_t length = std::strnlen(value, 513);
+    const size_t length = ::strnlen(value, 513);
     if (length == 0 || length > 512) return false;
     for (size_t i = 0; i < length; ++i) {
         const unsigned char ch = static_cast<unsigned char>(value[i]);
@@ -20,10 +20,13 @@ bool ValidMountPoint(const char* value) {
     return true;
 }
 
-int Notify(const char* mount_point, AdamzBackupMountCallback callback) {
+int Notify(const char* mount_point, bool is_mount) {
     if (!ValidMountPoint(mount_point)) return ADAMZ_BACKUP_MOUNT_FAILED;
     std::lock_guard<std::mutex> lock(g_callbacks_mutex);
-    if (!g_registered || callback == nullptr) return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
+    if (!g_registered) return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
+    const AdamzBackupMountCallback callback = is_mount
+        ? g_callbacks.on_mount_succeeded : g_callbacks.on_unmount_started;
+    if (callback == nullptr) return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
     try {
         const int result = callback(g_callbacks.context, mount_point);
         if (result > 0) return ADAMZ_BACKUP_MOUNT_READY;
@@ -60,9 +63,9 @@ extern "C" void adamz_backup_unregister_mount_lifecycle(void* context) {
 }
 
 extern "C" int adamz_backup_notify_mount_succeeded(const char* mount_point) {
-    return Notify(mount_point, g_callbacks.on_mount_succeeded);
+    return Notify(mount_point, true);
 }
 
 extern "C" int adamz_backup_notify_unmount_started(const char* mount_point) {
-    return Notify(mount_point, g_callbacks.on_unmount_started);
+    return Notify(mount_point, false);
 }
