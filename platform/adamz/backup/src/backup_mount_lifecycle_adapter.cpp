@@ -2,6 +2,58 @@
 
 #include "adamz/backup/backup_mount_lifecycle.h"
 
+namespace {
+bool ValidMountPoint(const std::string& value) {
+    if (value.empty() || value.size() > 512 || value.front() != '/' ||
+        (value.size() > 1 && value.back() == '/')) return false;
+    std::size_t start = 1;
+    for (std::size_t i = 1; i <= value.size(); ++i) {
+        if (i < value.size() && value[i] != '/') {
+            const unsigned char ch = static_cast<unsigned char>(value[i]);
+            if (ch < 0x20 || ch == 0x7f) return false;
+            continue;
+        }
+        const std::string segment = value.substr(start, i - start);
+        if (segment.empty() || segment == "." || segment == "..") return false;
+        start = i + 1;
+    }
+    return value == "/" || start == value.size() + 1;
+}
+bool ValidOpaqueDestination(const std::string& value) {
+    if (value.empty() || value.size() > 512 || value == "." || value == "..")
+        return false;
+    for (unsigned char ch : value) {
+        if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+              (ch >= '0' && ch <= '9') || ch == ':' || ch == '.' ||
+              ch == '_' || ch == '-')) return false;
+    }
+    return true;
+}
+}  // namespace
+
+ConfiguredBackupMountDestinationResolver::ConfiguredBackupMountDestinationResolver(
+    const std::vector<Binding>& bindings) {
+    for (const auto& binding : bindings) {
+        if (!ValidMountPoint(binding.first) ||
+            !ValidOpaqueDestination(binding.second) ||
+            !destinations_.emplace(binding.first, binding.second).second) {
+            destinations_.clear();
+            valid_ = false;
+            return;
+        }
+    }
+    if (bindings.empty()) valid_ = false;
+}
+
+bool ConfiguredBackupMountDestinationResolver::ResolveOpaqueDestination(
+    const std::string& mount_point, std::string* destination_reference) const {
+    if (!valid_ || destination_reference == nullptr) return false;
+    const auto found = destinations_.find(mount_point);
+    if (found == destinations_.end()) return false;
+    *destination_reference = found->second;
+    return true;
+}
+
 namespace adamz::backup {
 
 BackupMountLifecycleAdapter::~BackupMountLifecycleAdapter() {
