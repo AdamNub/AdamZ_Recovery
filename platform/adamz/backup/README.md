@@ -46,6 +46,7 @@ The Android build includes a BoringSSL RAND_bytes token provider. The location p
 ## Explicit limitations
 
 - A production nashc runtime composition for the catalog, mapping evidence, block reader, archive location provider, CSPRNG token provider, approval gate and clock is not yet wired.
+- The TWRP mount/unmount lifecycle must invoke `RecoverDestination` and `Invalidate`, and coordinate active backup cancellation before a destination disappears.
 - Encrypted backup remains disabled pending a reviewed Vault format, KDF, key wrapping and recovery-key design.
 - Restore, partition writes and erase operations remain disabled pending a transactional, generation-checked writer and hardware validation.
 - A passing host test does not prove recovery Soong compilation or device operation.
