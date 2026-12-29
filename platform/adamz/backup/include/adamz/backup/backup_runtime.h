@@ -3,7 +3,6 @@
 #include <vector>
 
 #include "adamz/backup/backup_mount_lifecycle_startup_coordinator.h"
-#include "adamz/backup/boringssl_backup_digest_provider.h"
 #include "adamz/backup/posix_backup_archive_store.h"
 #include "adamz/backup/streaming_backup_service.h"
 
