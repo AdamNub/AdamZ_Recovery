@@ -35,7 +35,8 @@ core::Error Integrity(const std::string& message) {
 
 struct ScopedFd {
     explicit ScopedFd(int descriptor = -1) : fd(descriptor) {}
-    ~ScopedFd() { if (fd >= 0) close(fd); }
+    ~ScopedFd() { Close(); }
+    void Close() { if (fd >= 0) { close(fd); fd = -1; } }
     ScopedFd(const ScopedFd&) = delete;
     ScopedFd& operator=(const ScopedFd&) = delete;
     int fd{-1};
@@ -412,8 +413,7 @@ core::Result<std::string> PosixBackupArchiveStore::Commit(
         fsync(manifest_file.fd) != 0) {
         return core::Result<std::string>::Failure(IoError("write backup manifest"));
     }
-    manifest_file.~ScopedFd();
-    new (&manifest_file) ScopedFd();
+    manifest_file.Close();
 
     if (renameat(directory.fd, "manifest.tmp", directory.fd, "manifest.bin") != 0 ||
         fsync(directory.fd) != 0) {
@@ -493,8 +493,7 @@ core::Result<bool> PosixBackupArchiveStore::Abort(
              "posix-backup-archive", false, true});
     }
 
-    directory.~ScopedFd();
-    new (&directory) ScopedFd();
+    directory.Close();
     if (unlinkat(root.fd, transaction->second.staging_directory.c_str(), AT_REMOVEDIR) != 0 ||
         fsync(root.fd) != 0) {
         return core::Result<bool>::Failure(IoError("remove backup staging directory"));
