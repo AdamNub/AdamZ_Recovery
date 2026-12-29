@@ -1,11 +1,11 @@
 diff --git a/twrp.cpp b/twrp.cpp
 --- a/twrp.cpp
 +++ b/twrp.cpp
-@@ -57,1 +57,2 @@
+@@ -57,2 +57,3 @@
  #include "startupArgs.hpp"
 +#include "adamz/backup/backup_mount_lifecycle.h"
  #include "twrpAdbBuFifo.hpp"
-@@ -411,5 +412,21 @@
+@@ -411,7 +412,22 @@
  	printf("Starting the UI...\n");
  	gui_init();
  
