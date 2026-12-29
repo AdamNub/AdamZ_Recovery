@@ -29,10 +29,22 @@ The production Android build includes `BoringSslBackupDigestProvider`, which use
 
 This is the device-independent bridge to the read-only block adapter, not proof that the nashc runtime has supplied trustworthy mapping evidence or that the full service is composed in recovery.
 
+## POSIX archive store
+
+`PosixBackupArchiveStore` now provides a directory-backed archive implementation:
+
+- Uses opaque destination/backup references resolved by an injected location provider to open directory file descriptors.
+- Uses `openat`, `O_NOFOLLOW`, regular-file checks and bounded partition names; raw paths never enter the backup API.
+- Writes partition chunks sequentially, checks exact offsets and sizes, and fsyncs file data.
+- Serializes a bounded binary manifest, fsyncs it, and atomically publishes the staging directory with same-directory rename and directory fsync.
+- Reads manifests and partition chunks through no-follow file descriptors with strict size/range checks.
+- Aborts staged transactions without following symlinks; uncertain cleanup is reported as recovery-required.
+
+The location provider must only return trusted directory descriptors and must resolve opaque backup references without accepting user-controlled paths. The token provider must use a cryptographically secure random generator. Those production adapters are not yet wired to TWRP's mounted-storage lifecycle. Stale staging-directory recovery after a process or device crash also remains to be implemented.
+
 ## Explicit limitations
 
-- A production nashc runtime composition for the catalog, mapping evidence, block reader, archive store, approval gate and clock is not yet wired.
-- No crash-safe archive-store implementation is included yet; the injected store must atomically publish data and manifest.
+- A production nashc runtime composition for the catalog, mapping evidence, block reader, archive location provider, CSPRNG token provider, approval gate and clock is not yet wired.
 - Encrypted backup remains disabled pending a reviewed Vault format, KDF, key wrapping and recovery-key design.
 - Restore, partition writes and erase operations remain disabled pending a transactional, generation-checked writer and hardware validation.
 - A passing host test does not prove recovery Soong compilation or device operation.
