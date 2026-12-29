@@ -1,7 +1,7 @@
 #include "adamz/backup/backup_mount_lifecycle.h"
 
 #include <cstddef>
-#include <cstring>
+#include <string.h>
 #include <mutex>
 
 namespace {
