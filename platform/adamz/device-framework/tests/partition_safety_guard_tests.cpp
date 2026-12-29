@@ -29,7 +29,8 @@ int main() {
     device::VerifiedPartitionMapping mapping{
         "system", "target:system", 4096, 7, "mapping:evidence"};
 
-    AcceptingPresenceVerifier verifier;\n    security::AuthorizationRegistry approvals(verifier);
+    AcceptingPresenceVerifier verifier;
+    security::AuthorizationRegistry approvals(verifier);
     security::ApprovalScope scope{"ui", "flash", "system", "fp-123", 1000};
     assert(approvals.RegisterApproval("grant-1", scope, "presence-1", 100).ok());
 
@@ -62,14 +63,18 @@ int main() {
 
     security::AuthorizationRegistry stale_approvals(verifier);
     assert(stale_approvals.RegisterApproval("grant-4", scope, "presence-4", 100).ok());
-    auto stale_mapping = mapping;\n    auto stale_request = request;\n    stale_request.approval_reference = "grant-4";
+    auto stale_mapping = mapping;
+    auto stale_request = request;
+    stale_request.approval_reference = "grant-4";
     stale_mapping.catalog_generation--;
     assert(!guard.Authorize(catalog, current, stale_mapping, stale_request,
                             stale_approvals).ok());
 
     security::AuthorizationRegistry identity_approvals(verifier);
     assert(identity_approvals.RegisterApproval("grant-5", scope, "presence-5", 100).ok());
-    auto other_device = current;\n    auto identity_request = request;\n    identity_request.approval_reference = "grant-5";
+    auto other_device = current;
+    auto identity_request = request;
+    identity_request.approval_reference = "grant-5";
     other_device.hardware_id = "hw-other";
     assert(!guard.Authorize(catalog, other_device, mapping, identity_request,
                             identity_approvals).ok());
