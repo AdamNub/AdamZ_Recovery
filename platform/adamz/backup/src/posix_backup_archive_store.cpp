@@ -1,0 +1,567 @@
+#include "adamz/backup/posix_backup_archive_store.h"
+
+#include <algorithm>
+#include <cerrno>
+#include <cstdint>
+#include <cstring>
+#include <dirent.h>
+#include <fcntl.h>
+#include <limits>
+#include <set>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <utility>
+
+namespace adamz::backup {
+namespace {
+constexpr std::uint32_t kMaximumChunkBytes = 1024U * 1024U;
+constexpr std::size_t kMaximumManifestBytes = 128U * 1024U;
+constexpr std::uint32_t kMaximumManifestItems = 256;
+constexpr char kManifestMagic[] = "ADAMZBK1";
+
+core::Error IoError(const std::string& action) {
+    return {core::ErrorCode::kIoFailure,
+            action + ": " + std::strerror(errno),
+            "posix-backup-archive", true, false};
+}
+core::Error Invalid(const std::string& message) {
+    return {core::ErrorCode::kInvalidArgument, message,
+            "posix-backup-archive", false, false};
+}
+core::Error Integrity(const std::string& message) {
+    return {core::ErrorCode::kIntegrityFailure, message,
+            "posix-backup-archive", false, false};
+}
+
+struct ScopedFd {
+    explicit ScopedFd(int descriptor = -1) : fd(descriptor) {}
+    ~ScopedFd() { if (fd >= 0) close(fd); }
+    ScopedFd(const ScopedFd&) = delete;
+    ScopedFd& operator=(const ScopedFd&) = delete;
+    int fd{-1};
+};
+
+bool IsSafeToken(const std::string& value) {
+    if (value.empty() || value.size() > 64) return false;
+    return std::all_of(value.begin(), value.end(), [](unsigned char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+               (c >= '0' && c <= '9') || c == '-' || c == '_';
+    });
+}
+
+bool IsSafePartitionName(const std::string& value) {
+    if (value.empty() || value.size() > 128 || value == "." || value == ".." ||
+        value == "manifest.bin" || value == "manifest.tmp") return false;
+    return std::all_of(value.begin(), value.end(), [](unsigned char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+               (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.';
+    });
+}
+
+bool IsHexDigest(const std::string& value) {
+    return value.size() == 64 &&
+        std::all_of(value.begin(), value.end(), [](unsigned char c) {
+            return (c >= '0' && c <= '9') ||
+                   (c >= 'a' && c <= 'f') ||
+                   (c >= 'A' && c <= 'F');
+        });
+}
+
+bool ValidManifest(const BackupManifest& manifest) {
+    if (manifest.format_version != 1 || manifest.device_identity.empty() ||
+        manifest.device_identity.size() > 256 ||
+        manifest.created_at_utc.size() != 20 || manifest.encrypted ||
+        !manifest.crypto_profile.empty() || manifest.items.empty() ||
+        manifest.items.size() > kMaximumManifestItems) return false;
+    std::set<std::string> names;
+    for (const auto& item : manifest.items) {
+        if (!IsSafePartitionName(item.logical_partition) ||
+            item.size_bytes == 0 || !IsHexDigest(item.content_digest) ||
+            !names.insert(item.logical_partition).second) return false;
+    }
+    return true;
+}
+
+bool WriteAll(int fd, const std::uint8_t* data, std::size_t length) {
+    std::size_t offset = 0;
+    while (offset < length) {
+        const auto written = write(fd, data + offset, length - offset);
+        if (written < 0) {
+            if (errno == EINTR) continue;
+            return false;
+        }
+        if (written == 0) {
+            errno = EIO;
+            return false;
+        }
+        offset += static_cast<std::size_t>(written);
+    }
+    return true;
+}
+
+bool PreadAll(int fd, std::uint8_t* data, std::size_t length,
+              std::uint64_t file_offset) {
+    std::size_t done = 0;
+    while (done < length) {
+        const auto amount = pread(fd, data + done, length - done,
+                                  static_cast<off_t>(file_offset + done));
+        if (amount < 0) {
+            if (errno == EINTR) continue;
+            return false;
+        }
+        if (amount == 0) {
+            errno = EIO;
+            return false;
+        }
+        done += static_cast<std::size_t>(amount);
+    }
+    return true;
+}
+
+void AppendU32(std::vector<std::uint8_t>& out, std::uint32_t value) {
+    for (unsigned int i = 0; i < 4; ++i)
+        out.push_back(static_cast<std::uint8_t>((value >> (i * 8)) & 0xff));
+}
+void AppendU64(std::vector<std::uint8_t>& out, std::uint64_t value) {
+    for (unsigned int i = 0; i < 8; ++i)
+        out.push_back(static_cast<std::uint8_t>((value >> (i * 8)) & 0xff));
+}
+void AppendString(std::vector<std::uint8_t>& out, const std::string& value) {
+    AppendU32(out, static_cast<std::uint32_t>(value.size()));
+    out.insert(out.end(), value.begin(), value.end());
+}
+
+bool ReadU32(const std::vector<std::uint8_t>& bytes, std::size_t& offset,
+             std::uint32_t& value) {
+    if (offset > bytes.size() || bytes.size() - offset < 4) return false;
+    value = 0;
+    for (unsigned int i = 0; i < 4; ++i)
+        value |= static_cast<std::uint32_t>(bytes[offset++]) << (i * 8);
+    return true;
+}
+bool ReadU64(const std::vector<std::uint8_t>& bytes, std::size_t& offset,
+             std::uint64_t& value) {
+    if (offset > bytes.size() || bytes.size() - offset < 8) return false;
+    value = 0;
+    for (unsigned int i = 0; i < 8; ++i)
+        value |= static_cast<std::uint64_t>(bytes[offset++]) << (i * 8);
+    return true;
+}
+bool ReadString(const std::vector<std::uint8_t>& bytes, std::size_t& offset,
+                std::size_t maximum, std::string& value) {
+    std::uint32_t length = 0;
+    if (!ReadU32(bytes, offset, length) || length > maximum ||
+        offset > bytes.size() || bytes.size() - offset < length) return false;
+    value.assign(bytes.begin() + static_cast<std::ptrdiff_t>(offset),
+                 bytes.begin() + static_cast<std::ptrdiff_t>(offset + length));
+    offset += length;
+    return true;
+}
+
+core::Result<std::vector<std::uint8_t>> SerializeManifest(
+    const BackupManifest& manifest) {
+    if (!ValidManifest(manifest)) {
+        return core::Result<std::vector<std::uint8_t>>::Failure(
+            Invalid("Backup manifest is malformed or requests unsupported encryption."));
+    }
+    std::vector<std::uint8_t> out;
+    out.insert(out.end(), kManifestMagic, kManifestMagic + 8);
+    AppendU32(out, manifest.format_version);
+    AppendString(out, manifest.device_identity);
+    AppendString(out, manifest.created_at_utc);
+    out.push_back(manifest.encrypted ? 1 : 0);
+    AppendString(out, manifest.crypto_profile);
+    AppendU32(out, static_cast<std::uint32_t>(manifest.items.size()));
+    for (const auto& item : manifest.items) {
+        AppendString(out, item.logical_partition);
+        AppendU64(out, item.size_bytes);
+        AppendString(out, item.content_digest);
+    }
+    if (out.size() > kMaximumManifestBytes) {
+        return core::Result<std::vector<std::uint8_t>>::Failure(
+            Invalid("Serialized backup manifest exceeds the size limit."));
+    }
+    return core::Result<std::vector<std::uint8_t>>::Success(std::move(out));
+}
+
+core::Result<BackupManifest> DeserializeManifest(
+    const std::vector<std::uint8_t>& bytes) {
+    if (bytes.size() < 8 || bytes.size() > kMaximumManifestBytes ||
+        !std::equal(bytes.begin(), bytes.begin() + 8, kManifestMagic)) {
+        return core::Result<BackupManifest>::Failure(
+            Integrity("Backup manifest magic or size is invalid."));
+    }
+    std::size_t offset = 8;
+    BackupManifest manifest;
+    std::uint32_t count = 0;
+    if (!ReadU32(bytes, offset, manifest.format_version) ||
+        !ReadString(bytes, offset, 256, manifest.device_identity) ||
+        !ReadString(bytes, offset, 20, manifest.created_at_utc) ||
+        offset >= bytes.size() || bytes[offset] > 1) {
+        return core::Result<BackupManifest>::Failure(
+            Integrity("Backup manifest header is malformed."));
+    }
+    manifest.encrypted = bytes[offset++] != 0;
+    if (!ReadString(bytes, offset, 128, manifest.crypto_profile) ||
+        !ReadU32(bytes, offset, count) || count == 0 ||
+        count > kMaximumManifestItems) {
+        return core::Result<BackupManifest>::Failure(
+            Integrity("Backup manifest item table is malformed."));
+    }
+    for (std::uint32_t i = 0; i < count; ++i) {
+        BackupItem item;
+        if (!ReadString(bytes, offset, 128, item.logical_partition) ||
+            !ReadU64(bytes, offset, item.size_bytes) ||
+            !ReadString(bytes, offset, 64, item.content_digest)) {
+            return core::Result<BackupManifest>::Failure(
+                Integrity("Backup manifest item is truncated."));
+        }
+        manifest.items.push_back(std::move(item));
+    }
+    if (offset != bytes.size() || !ValidManifest(manifest)) {
+        return core::Result<BackupManifest>::Failure(
+            Integrity("Backup manifest contains invalid fields or trailing data."));
+    }
+    return core::Result<BackupManifest>::Success(std::move(manifest));
+}
+
+bool ValidateStagedFiles(int directory_fd, const BackupManifest& manifest) {
+    std::set<std::string> expected;
+    for (const auto& item : manifest.items) {
+        expected.insert(item.logical_partition);
+        const int raw = openat(directory_fd, item.logical_partition.c_str(),
+                               O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+        if (raw < 0) return false;
+        ScopedFd file(raw);
+        struct stat info {};
+        if (fstat(file.fd, &info) != 0 || !S_ISREG(info.st_mode) ||
+            info.st_size < 0 ||
+            static_cast<std::uint64_t>(info.st_size) != item.size_bytes) {
+            errno = EIO;
+            return false;
+        }
+    }
+
+    const int duplicate = dup(directory_fd);
+    if (duplicate < 0) return false;
+    DIR* directory = fdopendir(duplicate);
+    if (directory == nullptr) {
+        close(duplicate);
+        return false;
+    }
+    bool valid = true;
+    errno = 0;
+    while (auto* entry = readdir(directory)) {
+        const std::string name(entry->d_name);
+        if (name == "." || name == "..") continue;
+        if (!expected.count(name)) {
+            valid = false;
+            errno = EINVAL;
+            break;
+        }
+    }
+    if (errno != 0) valid = false;
+    closedir(directory);
+    return valid;
+}
+}  // namespace
+
+core::Result<std::string> PosixBackupArchiveStore::Begin(
+    const std::string& destination_reference, const std::string& hardware_id,
+    std::uint64_t catalog_generation) {
+    if (destination_reference.empty() || destination_reference.size() > 512 ||
+        hardware_id.empty() || hardware_id.size() > 256 || catalog_generation == 0) {
+        return core::Result<std::string>::Failure(
+            Invalid("Backup destination, device identity, or catalog generation is invalid."));
+    }
+    auto token = tokens_.GenerateToken();
+    if (!token.ok()) return core::Result<std::string>::Failure(token.error());
+    if (!IsSafeToken(token.value())) {
+        return core::Result<std::string>::Failure(
+            Invalid("Token provider returned a malformed transaction token."));
+    }
+    auto root_result = locations_.OpenDestinationDirectory(destination_reference);
+    if (!root_result.ok()) return core::Result<std::string>::Failure(root_result.error());
+    ScopedFd root(root_result.value());
+    struct stat root_info {};
+    if (root.fd < 0 || fstat(root.fd, &root_info) != 0 || !S_ISDIR(root_info.st_mode)) {
+        return core::Result<std::string>::Failure(
+            Invalid("Destination provider did not return an open directory."));
+    }
+
+    const std::string staging = ".adamz-tmp-" + token.value();
+    const std::string transaction = "txn-" + token.value();
+    if (mkdirat(root.fd, staging.c_str(), 0700) != 0) {
+        return core::Result<std::string>::Failure(IoError("create backup staging directory"));
+    }
+    if (fsync(root.fd) != 0) {
+        (void)unlinkat(root.fd, staging.c_str(), AT_REMOVEDIR);
+        return core::Result<std::string>::Failure(IoError("sync backup destination directory"));
+    }
+
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (transactions_.count(transaction)) {
+        (void)unlinkat(root.fd, staging.c_str(), AT_REMOVEDIR);
+        return core::Result<std::string>::Failure(
+            Invalid("Transaction token collision; no transaction was started."));
+    }
+    transactions_.emplace(transaction, Transaction{
+        destination_reference, staging, hardware_id, catalog_generation});
+    return core::Result<std::string>::Success(transaction);
+}
+
+core::Result<bool> PosixBackupArchiveStore::WriteChunk(
+    const std::string& transaction_reference, const std::string& logical_partition,
+    std::uint64_t offset, const std::vector<std::uint8_t>& bytes) {
+    if (!IsSafePartitionName(logical_partition) || bytes.empty() ||
+        bytes.size() > kMaximumChunkBytes) {
+        return core::Result<bool>::Failure(
+            Invalid("Backup partition name or chunk size is invalid."));
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto transaction = transactions_.find(transaction_reference);
+    if (transaction == transactions_.end()) {
+        return core::Result<bool>::Failure(
+            Invalid("Backup transaction reference is unknown."));
+    }
+
+    auto root_result = locations_.OpenDestinationDirectory(
+        transaction->second.destination_reference);
+    if (!root_result.ok()) return core::Result<bool>::Failure(root_result.error());
+    ScopedFd root(root_result.value());
+    const int raw_directory = openat(root.fd, transaction->second.staging_directory.c_str(),
+        O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    if (raw_directory < 0) {
+        return core::Result<bool>::Failure(IoError("open backup staging directory"));
+    }
+    ScopedFd directory(raw_directory);
+
+    int flags = O_WRONLY | O_CLOEXEC | O_NOFOLLOW;
+    if (offset == 0) flags |= O_CREAT | O_EXCL;
+    const int raw_file = openat(directory.fd, logical_partition.c_str(), flags, 0600);
+    if (raw_file < 0) {
+        return core::Result<bool>::Failure(IoError("open backup partition file"));
+    }
+    ScopedFd file(raw_file);
+    struct stat info {};
+    if (fstat(file.fd, &info) != 0 || !S_ISREG(info.st_mode) ||
+        info.st_size < 0 || static_cast<std::uint64_t>(info.st_size) != offset) {
+        return core::Result<bool>::Failure(
+            Invalid("Backup chunk offset does not match the existing regular file size."));
+    }
+
+    std::size_t written = 0;
+    while (written < bytes.size()) {
+        const auto result = pwrite(file.fd, bytes.data() + written,
+                                   bytes.size() - written,
+                                   static_cast<off_t>(offset + written));
+        if (result < 0) {
+            if (errno == EINTR) continue;
+            return core::Result<bool>::Failure(IoError("write backup partition chunk"));
+        }
+        if (result == 0) {
+            errno = EIO;
+            return core::Result<bool>::Failure(IoError("write backup partition chunk"));
+        }
+        written += static_cast<std::size_t>(result);
+    }
+    if (fsync(file.fd) != 0 || fsync(directory.fd) != 0) {
+        return core::Result<bool>::Failure(IoError("sync backup partition chunk"));
+    }
+    return core::Result<bool>::Success(true);
+}
+
+core::Result<std::string> PosixBackupArchiveStore::Commit(
+    const std::string& transaction_reference, const BackupManifest& manifest) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto transaction = transactions_.find(transaction_reference);
+    if (transaction == transactions_.end()) {
+        return core::Result<std::string>::Failure(
+            Invalid("Backup transaction reference is unknown."));
+    }
+    if (!ValidManifest(manifest) ||
+        manifest.device_identity != transaction->second.hardware_id) {
+        return core::Result<std::string>::Failure(
+            Invalid("Backup manifest does not match the verified transaction identity."));
+    }
+    auto serialized = SerializeManifest(manifest);
+    if (!serialized.ok()) return core::Result<std::string>::Failure(serialized.error());
+
+    auto root_result = locations_.OpenDestinationDirectory(
+        transaction->second.destination_reference);
+    if (!root_result.ok()) return core::Result<std::string>::Failure(root_result.error());
+    ScopedFd root(root_result.value());
+    const int raw_directory = openat(root.fd, transaction->second.staging_directory.c_str(),
+        O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    if (raw_directory < 0) {
+        return core::Result<std::string>::Failure(IoError("open backup staging directory for commit"));
+    }
+    ScopedFd directory(raw_directory);
+    if (!ValidateStagedFiles(directory.fd, manifest)) {
+        return core::Result<std::string>::Failure(
+            Integrity("Staged backup files do not exactly match the manifest."));
+    }
+
+    const int raw_manifest = openat(directory.fd, "manifest.tmp",
+        O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (raw_manifest < 0) {
+        return core::Result<std::string>::Failure(IoError("create backup manifest"));
+    }
+    ScopedFd manifest_file(raw_manifest);
+    if (!WriteAll(manifest_file.fd, serialized.value().data(), serialized.value().size()) ||
+        fsync(manifest_file.fd) != 0) {
+        return core::Result<std::string>::Failure(IoError("write backup manifest"));
+    }
+    manifest_file.~ScopedFd();
+    new (&manifest_file) ScopedFd();
+
+    if (renameat(directory.fd, "manifest.tmp", directory.fd, "manifest.bin") != 0 ||
+        fsync(directory.fd) != 0) {
+        return core::Result<std::string>::Failure(IoError("publish backup manifest"));
+    }
+
+    auto token = tokens_.GenerateToken();
+    if (!token.ok()) return core::Result<std::string>::Failure(token.error());
+    if (!IsSafeToken(token.value())) {
+        return core::Result<std::string>::Failure(
+            Invalid("Token provider returned a malformed archive token."));
+    }
+    const std::string final_directory = "backup-" + token.value();
+    if (renameat(root.fd, transaction->second.staging_directory.c_str(),
+                 root.fd, final_directory.c_str()) != 0 ||
+        fsync(root.fd) != 0) {
+        return core::Result<std::string>::Failure(IoError("atomically publish backup archive"));
+    }
+
+    const std::string destination_reference = transaction->second.destination_reference;
+    transactions_.erase(transaction);
+    auto reference = locations_.MakeBackupReference(destination_reference, final_directory);
+    if (!reference.ok() || reference.value().empty() || reference.value().size() > 512) {
+        return core::Result<std::string>::Failure(
+            {core::ErrorCode::kRecoveryRequired,
+             "Backup archive committed, but an opaque backup reference could not be created.",
+             "posix-backup-archive", false, true});
+    }
+    return reference;
+}
+
+core::Result<bool> PosixBackupArchiveStore::Abort(
+    const std::string& transaction_reference) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto transaction = transactions_.find(transaction_reference);
+    if (transaction == transactions_.end()) {
+        return core::Result<bool>::Success(false);
+    }
+    auto root_result = locations_.OpenDestinationDirectory(
+        transaction->second.destination_reference);
+    if (!root_result.ok()) return core::Result<bool>::Failure(root_result.error());
+    ScopedFd root(root_result.value());
+    const int raw_directory = openat(root.fd, transaction->second.staging_directory.c_str(),
+        O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    if (raw_directory < 0) return core::Result<bool>::Failure(IoError("open backup staging directory"));
+    ScopedFd directory(raw_directory);
+
+    const int duplicate = dup(directory.fd);
+    if (duplicate < 0) return core::Result<bool>::Failure(IoError("duplicate backup staging descriptor"));
+    DIR* entries = fdopendir(duplicate);
+    if (entries == nullptr) {
+        close(duplicate);
+        return core::Result<bool>::Failure(IoError("enumerate backup staging directory"));
+    }
+    bool removed = true;
+    errno = 0;
+    while (auto* entry = readdir(entries)) {
+        const std::string name(entry->d_name);
+        if (name == "." || name == "..") continue;
+        struct stat info {};
+        if (fstatat(directory.fd, name.c_str(), &info, AT_SYMLINK_NOFOLLOW) != 0) {
+            removed = false;
+            break;
+        }
+        if (S_ISDIR(info.st_mode) || unlinkat(directory.fd, name.c_str(), 0) != 0) {
+            removed = false;
+            if (errno == 0) errno = EISDIR;
+            break;
+        }
+    }
+    if (errno != 0) removed = false;
+    closedir(entries);
+    if (!removed) {
+        return core::Result<bool>::Failure(
+            {core::ErrorCode::kRecoveryRequired,
+             "Backup staging cleanup could not be completed safely.",
+             "posix-backup-archive", false, true});
+    }
+
+    directory.~ScopedFd();
+    new (&directory) ScopedFd();
+    if (unlinkat(root.fd, transaction->second.staging_directory.c_str(), AT_REMOVEDIR) != 0 ||
+        fsync(root.fd) != 0) {
+        return core::Result<bool>::Failure(IoError("remove backup staging directory"));
+    }
+    transactions_.erase(transaction);
+    return core::Result<bool>::Success(true);
+}
+
+core::Result<BackupManifest> PosixBackupArchiveStore::LoadManifest(
+    const std::string& backup_reference) {
+    if (backup_reference.empty() || backup_reference.size() > 512) {
+        return core::Result<BackupManifest>::Failure(Invalid("Backup reference is invalid."));
+    }
+    auto directory_result = locations_.OpenBackupDirectory(backup_reference);
+    if (!directory_result.ok()) return core::Result<BackupManifest>::Failure(directory_result.error());
+    ScopedFd directory(directory_result.value());
+    const int raw_manifest = openat(directory.fd, "manifest.bin",
+        O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (raw_manifest < 0) {
+        return core::Result<BackupManifest>::Failure(IoError("open backup manifest"));
+    }
+    ScopedFd file(raw_manifest);
+    struct stat info {};
+    if (fstat(file.fd, &info) != 0 || !S_ISREG(info.st_mode) ||
+        info.st_size <= 0 || static_cast<std::uint64_t>(info.st_size) > kMaximumManifestBytes) {
+        return core::Result<BackupManifest>::Failure(
+            Integrity("Backup manifest file type or size is invalid."));
+    }
+    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(info.st_size));
+    if (!PreadAll(file.fd, bytes.data(), bytes.size(), 0)) {
+        return core::Result<BackupManifest>::Failure(IoError("read backup manifest"));
+    }
+    return DeserializeManifest(bytes);
+}
+
+core::Result<std::vector<std::uint8_t>> PosixBackupArchiveStore::ReadChunk(
+    const std::string& backup_reference, const std::string& logical_partition,
+    std::uint64_t offset, std::uint32_t length) {
+    if (backup_reference.empty() || backup_reference.size() > 512 ||
+        !IsSafePartitionName(logical_partition) || length == 0 ||
+        length > kMaximumChunkBytes) {
+        return core::Result<std::vector<std::uint8_t>>::Failure(
+            Invalid("Backup reference, partition name, or read length is invalid."));
+    }
+    auto directory_result = locations_.OpenBackupDirectory(backup_reference);
+    if (!directory_result.ok()) {
+        return core::Result<std::vector<std::uint8_t>>::Failure(directory_result.error());
+    }
+    ScopedFd directory(directory_result.value());
+    const int raw_file = openat(directory.fd, logical_partition.c_str(),
+        O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (raw_file < 0) {
+        return core::Result<std::vector<std::uint8_t>>::Failure(IoError("open backup partition"));
+    }
+    ScopedFd file(raw_file);
+    struct stat info {};
+    if (fstat(file.fd, &info) != 0 || !S_ISREG(info.st_mode) ||
+        info.st_size < 0 || offset > static_cast<std::uint64_t>(info.st_size) ||
+        length > static_cast<std::uint64_t>(info.st_size) - offset) {
+        return core::Result<std::vector<std::uint8_t>>::Failure(
+            Integrity("Backup partition file type or requested range is invalid."));
+    }
+    std::vector<std::uint8_t> bytes(length);
+    if (!PreadAll(file.fd, bytes.data(), bytes.size(), offset)) {
+        return core::Result<std::vector<std::uint8_t>>::Failure(IoError("read backup partition"));
+    }
+    return core::Result<std::vector<std::uint8_t>>::Success(std::move(bytes));
+}
+
+}  // namespace adamz::backup
