@@ -3,7 +3,7 @@ set -euo pipefail
 WORKSPACE="${1:-${HOME}/AdamzRecovery-platform}"
 fail() { echo "ERROR: $*" >&2; exit 1; }
 [[ -d "${WORKSPACE}/.repo" ]] || fail "missing Repo metadata"
-for f in .repo/manifest.xml build/make/core/envsetup.mk build/soong/Android.bp bootable/recovery/Android.bp vendor/twrp/Android.mk platform/adamz/Android.bp platform/adamz/core/CMakeLists.txt .adamz-platform-source-revision .repo/adamz-resolved-manifest.xml .repo/adamz-source-lock.json; do
+for f in .repo/manifest.xml build/make/core/envsetup.mk build/soong/Android.bp bootable/recovery/Android.bp vendor/twrp/config/common.mk platform/adamz/Android.bp platform/adamz/core/CMakeLists.txt .adamz-platform-source-revision .repo/adamz-resolved-manifest.xml .repo/adamz-source-lock.json; do
   [[ -f "${WORKSPACE}/${f}" ]] || fail "missing required universal source file: ${f}"
 done
 REVISION="$(cat "${WORKSPACE}/.adamz-platform-source-revision")"
