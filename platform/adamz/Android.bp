@@ -443,6 +443,17 @@ cc_test {
     cpp_std: "c++17",
 }
 
+cc_test {
+    name: "adamz_verified_discovery_recovery_bridge_tests",
+    srcs: ["device-framework/tests/verified_discovery_recovery_bridge_tests.cpp"],
+    local_include_dirs: ["core/include", "recovery-bridge/include", "device-framework/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
 cc_library_static {
     name: "libadamz_twrp_ui",
     defaults: ["twrp_defaults"],
