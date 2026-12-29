@@ -1,4 +1,6 @@
+#include <algorithm>
 #include <cassert>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -33,9 +35,10 @@ public:
             return core::Result<std::vector<std::uint8_t>>::Failure(
                 {core::ErrorCode::kIoFailure, "bad test read", "", false, false});
         }
-        return core::Result<std::vector<std::uint8_t>>::Success({
-            bytes.begin() + static_cast<std::ptrdiff_t>(offset),
-            bytes.begin() + static_cast<std::ptrdiff_t>(offset + length)});
+        return core::Result<std::vector<std::uint8_t>>::Success(
+            std::vector<std::uint8_t>(
+                bytes.begin() + static_cast<std::ptrdiff_t>(offset),
+                bytes.begin() + static_cast<std::ptrdiff_t>(offset + length)));
     }
 };
 
