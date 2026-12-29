@@ -23,7 +23,7 @@ permissions:
 
 concurrency:
   group: adamz-full-source-sync
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   sync-full-source:
