@@ -102,21 +102,22 @@ bool PosixReadOnlyStorageProvider::ValidToken(const std::string& token) {
     return true;
 }
 
-core::Result<int> PosixReadOnlyStorageProvider::OpenDirectory(
+core::Result<StorageDirectoryHandle> PosixReadOnlyStorageProvider::OpenDirectory(
     const StorageLocation& location) const {
     if (!ValidLocation(location)) {
-        return core::Result<int>::Failure(Invalid("Storage location is invalid."));
+        return core::Result<StorageDirectoryHandle>::Failure(Invalid("Storage location is invalid."));
     }
     auto opened = directories_.OpenLocationDirectory(location);
     if (!opened.ok()) return opened;
-    const int fd = opened.value();
+    const auto handle = opened.value();
     struct stat info {};
-    if (fd < 0 || fstat(fd, &info) != 0 || !S_ISDIR(info.st_mode)) {
-        if (fd >= 0) close(fd);
-        return core::Result<int>::Failure(
-            Denied("Storage location did not resolve to an opened directory."));
+    if (handle.fd < 0 || handle.mount_generation == 0 ||
+        fstat(handle.fd, &info) != 0 || !S_ISDIR(info.st_mode)) {
+        if (handle.fd >= 0) close(handle.fd);
+        return core::Result<StorageDirectoryHandle>::Failure(
+            Denied("Storage location did not resolve to a generation-bound opened directory."));
     }
-    return core::Result<int>::Success(fd);
+    return core::Result<StorageDirectoryHandle>::Success(handle);
 }
 
 core::Result<std::string> PosixReadOnlyStorageProvider::NewToken() const {
@@ -141,6 +142,7 @@ core::Result<StoragePage> PosixReadOnlyStorageProvider::List(
             Invalid("Storage provider limits are outside the supported bounds."));
     }
     std::string after_name;
+    std::uint64_t page_generation = 0;
     if (!page_token.empty()) {
         std::lock_guard<std::mutex> lock(mutex_);
         const auto found = page_references_.find(page_token);
@@ -150,11 +152,19 @@ core::Result<StoragePage> PosixReadOnlyStorageProvider::List(
                 Invalid("Page token is unknown or belongs to another storage location."));
         }
         after_name = found->second.after_name;
+        page_generation = found->second.mount_generation;
     }
 
     auto opened = OpenDirectory(location);
     if (!opened.ok()) return core::Result<StoragePage>::Failure(opened.error());
-    const int root_fd = opened.value();
+    const auto handle = opened.value();
+    const int root_fd = handle.fd;
+    if (!page_token.empty() && page_generation != handle.mount_generation) {
+        close(root_fd);
+        return core::Result<StoragePage>::Failure(
+            {core::ErrorCode::kPreconditionFailed,
+             "Storage page token belongs to a previous mount generation.", {}, false, false});
+    }
     const int scan_fd = dup(root_fd);
     if (scan_fd < 0) {
         close(root_fd);
@@ -223,7 +233,7 @@ core::Result<StoragePage> PosixReadOnlyStorageProvider::List(
         if (!token.ok()) return core::Result<StoragePage>::Failure(token.error());
         page.entries.push_back(MakeEntry(token.value(), entry.name, entry.info));
         new_entries.push_back(
-            {token.value(), {location.opaque_location_id, entry.name}});
+            {token.value(), {location.opaque_location_id, handle.mount_generation, entry.name}});
     }
 
     const bool has_more = available > count;
@@ -268,7 +278,8 @@ core::Result<StoragePage> PosixReadOnlyStorageProvider::List(
             entry_references_.emplace(std::move(item.first), std::move(item.second));
         if (!next_token.empty()) {
             page_references_.emplace(next_token,
-                PageReference{location.opaque_location_id, page.entries.back().display_name});
+                PageReference{location.opaque_location_id, handle.mount_generation,
+                              page.entries.back().display_name});
         }
     }
     page.next_page_token = std::move(next_token);
@@ -296,10 +307,17 @@ core::Result<StorageEntry> PosixReadOnlyStorageProvider::Stat(
     }
     auto opened = OpenDirectory(location);
     if (!opened.ok()) return core::Result<StorageEntry>::Failure(opened.error());
+    const auto handle = opened.value();
+    if (handle.mount_generation != reference.mount_generation) {
+        close(handle.fd);
+        return core::Result<StorageEntry>::Failure(
+            {core::ErrorCode::kPreconditionFailed,
+             "Storage entry reference belongs to a previous mount generation.", {}, false, false});
+    }
     struct stat info {};
-    const int result = fstatat(opened.value(), reference.name.c_str(),
+    const int result = fstatat(handle.fd, reference.name.c_str(),
                                &info, AT_SYMLINK_NOFOLLOW);
-    close(opened.value());
+    close(handle.fd);
     if (result != 0 || !IsSupportedNode(info)) {
         return core::Result<StorageEntry>::Failure(
             Missing("Storage entry no longer exists or is not a supported file type."));
