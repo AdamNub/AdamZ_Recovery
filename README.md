@@ -39,12 +39,16 @@ The architecture baseline is documented and the project has entered source-found
 - [Adamz nashc local manifest](manifests/adamz-nashc.xml)
 - [Source revision record](manifests/source-lock.json)
 - [Workspace initialization script](scripts/init-nashc-source.sh)
+- [Resolved source snapshot capture](scripts/capture-resolved-source.py)
+- [Workspace verification](scripts/verify-recovery-source.sh)
 
-Initialize a clean workspace by running:
+Initialize a clean workspace on the Linux build host by running:
 
 ```bash
-./scripts/init-nashc-source.sh
+./scripts/init-nashc-source.sh "$HOME/AdamzRecovery-source"
 ```
+
+The script performs the full Repo synchronization, stages Adamz platform sources, captures the exact commit SHA of every synchronized project, and verifies the required Android/TWRP source projects. The resulting `.repo/adamz-resolved-manifest.xml` and `.repo/adamz-source-lock.json` are workspace provenance artifacts. They are not release approval and do not replace Soong compilation, image packaging, or device validation.
 
 See the manifest documentation for prerequisites, pinned revisions, and current limitations.
 
