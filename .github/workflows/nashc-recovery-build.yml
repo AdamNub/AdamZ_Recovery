@@ -79,6 +79,15 @@ jobs:
           source build/envsetup.sh
           lunch twrp_nashc-eng
 
+      - name: Compile Adamz Android recovery modules
+        working-directory: ${{ runner.temp }}/AdamzRecovery-nashc
+        shell: bash
+        run: |
+          set -eo pipefail
+          source build/envsetup.sh
+          lunch twrp_nashc-eng
+          m -j2 libadamz_core libadamz_twrp_ui 2>&1 | tee "$RUNNER_TEMP/adamz-nashc-soong-build.log"
+
       - name: Build recovery image and kernel
         working-directory: ${{ runner.temp }}/AdamzRecovery-nashc
         shell: bash
@@ -114,5 +123,6 @@ jobs:
             ${{ runner.temp }}/AdamzRecovery-nashc/out/target/product/nashc/recovery.img
             ${{ runner.temp }}/AdamzRecovery-nashc/.adamz-nashc-device-source-revision
             ${{ runner.temp }}/adamz-nashc-source-sync.log
+            ${{ runner.temp }}/adamz-nashc-soong-build.log
             ${{ runner.temp }}/adamz-nashc-recovery-build.log
             ${{ runner.temp }}/adamz-nashc-recovery-sha256.txt
