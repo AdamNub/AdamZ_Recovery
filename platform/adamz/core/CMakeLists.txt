@@ -28,6 +28,7 @@ add_library(adamz_core
     ../storage/src/mount_monitor.cpp
     ../storage/src/filesystem_provider.cpp
     ../storage/src/filesystem_management_service.cpp
+    ../storage/src/posix_read_only_storage_provider.cpp
     ../backup/src/backup_preflight.cpp
     ../backup/src/streaming_backup_service.cpp
     ../backup/src/posix_backup_archive_store.cpp
@@ -164,6 +165,9 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_filesystem_management_service_tests ../storage/tests/filesystem_management_service_tests.cpp)
     target_link_libraries(adamz_filesystem_management_service_tests PRIVATE adamz_core)
     add_test(NAME adamz_filesystem_management_service_tests COMMAND adamz_filesystem_management_service_tests)
+    add_executable(adamz_posix_read_only_storage_provider_tests ../storage/tests/posix_read_only_storage_provider_tests.cpp)
+    target_link_libraries(adamz_posix_read_only_storage_provider_tests PRIVATE adamz_core)
+    add_test(NAME adamz_posix_read_only_storage_provider_tests COMMAND adamz_posix_read_only_storage_provider_tests)
 
     add_executable(adamz_backup_preflight_tests ../backup/tests/backup_preflight_tests.cpp)
     target_link_libraries(adamz_backup_preflight_tests PRIVATE adamz_core)
