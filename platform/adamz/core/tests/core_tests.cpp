@@ -1,5 +1,6 @@
 #include <cassert>
 #include <iostream>
+#include <vector>
 
 #include "adamz/core/capability_registry.h"
 #include "adamz/core/operation_state_machine.h"
@@ -22,6 +23,22 @@ using adamz::core::CapabilityStatus;
 using adamz::core::ErrorCode;
 using adamz::core::OperationState;
 using adamz::core::OperationStateMachine;
+
+class MemoryAuditSink final : public adamz::security::IAuditSink {
+public:
+    bool Append(const adamz::security::AuditEvent& event) override {
+        if (event.action == fail_action) return false;
+        events.push_back(event);
+        return true;
+    }
+    std::string fail_action;
+    std::vector<adamz::security::AuditEvent> events;
+};
+
+class FixedAuditClock final : public adamz::security::IAuditClock {
+public:
+    std::uint64_t NowSeconds() const override { return 1234; }
+};
 
 class MockUserPresenceVerifier final : public adamz::security::ITrustedUserPresenceVerifier {
 public:
@@ -193,9 +210,12 @@ int main() {
     adamz::security::AuthorizationRegistry coordinator_approvals(coordinator_presence_verifier);
     MockRecoveryBridge mock_bridge;
     MockReadinessGate readiness_gate;
+    MemoryAuditSink audit_sink;
+    FixedAuditClock audit_clock;
+    adamz::security::SecurityAuditLog audit_log(audit_sink, audit_clock);
     adamz::core::OperationCoordinator coordinator(
         coordinator_capabilities, coordinator_states, coordinator_policy,
-        coordinator_approvals, readiness_gate, mock_bridge);
+        coordinator_approvals, audit_log, readiness_gate, mock_bridge);
 
     adamz::core::OperationRequest coordinator_request{};
     coordinator_request.operation_id = "op-coordinator";
@@ -253,6 +273,25 @@ int main() {
     assert(coordinated.ok());
     assert(coordinated.value().snapshot.state == OperationState::kRunning);
     assert(coordinated.value().bridge_result.accepted);
+    assert(audit_sink.events.size() == 2);
+    assert(audit_sink.events[0].action == "operation.request");
+    assert(audit_sink.events[0].decision == "pending");
+    assert(audit_sink.events[1].action == "operation.submit");
+    assert(audit_sink.events[1].decision == "allow");
+
+    // If the authorization decision cannot be durably recorded, the
+    // coordinator must fail closed before invoking the recovery bridge.
+    audit_sink.fail_action = "operation.submit";
+    auto audit_denied_request = coordinator_request;
+    audit_denied_request.operation_id = "op-audit-failure";
+    const int submissions_before_audit_failure = mock_bridge.submit_count;
+    auto audit_denied = coordinator.Submit(audit_denied_request);
+    assert(!audit_denied.ok());
+    assert(audit_denied.error().code == ErrorCode::kIoFailure);
+    assert(mock_bridge.submit_count == submissions_before_audit_failure);
+    assert(coordinator_states.Get("op-audit-failure").value().state ==
+           OperationState::kFailed);
+    audit_sink.fail_action.clear();
 
     adamz::core::OperationMonitor monitor(coordinator_states, mock_bridge);
     auto in_progress = monitor.Poll("op-coordinator");
