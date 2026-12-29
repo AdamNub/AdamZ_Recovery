@@ -16,6 +16,7 @@ add_library(adamz_core
     ../ui-framework/src/dashboard.cpp
     ../security/src/authorization.cpp
     ../security/src/audit_log.cpp
+    ../security/src/posix_audit_sink.cpp
     ../plugin-runtime/src/plugin_runtime.cpp
     ../developer-studio/src/studio.cpp
     src/operation_state_machine.cpp
