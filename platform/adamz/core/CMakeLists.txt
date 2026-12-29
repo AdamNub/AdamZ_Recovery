@@ -30,6 +30,7 @@ add_library(adamz_core
     ../backup/src/backup_preflight.cpp
     ../backup/src/streaming_backup_service.cpp
     ../install/src/install_preflight.cpp
+    ../install/src/package_signature_verifier.cpp
     ../update/src/update_preflight.cpp
     ../network/src/network_service.cpp
     ../network/src/cloud_transfer_engine.cpp
@@ -168,6 +169,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_install_preflight_tests ../install/tests/install_preflight_tests.cpp)
     target_link_libraries(adamz_install_preflight_tests PRIVATE adamz_core)
     add_test(NAME adamz_install_preflight_tests COMMAND adamz_install_preflight_tests)
+
+    add_executable(adamz_package_signature_verifier_tests ../install/tests/package_signature_verifier_tests.cpp)
+    target_link_libraries(adamz_package_signature_verifier_tests PRIVATE adamz_core)
+    add_test(NAME adamz_package_signature_verifier_tests COMMAND adamz_package_signature_verifier_tests)
 
     add_executable(adamz_update_preflight_tests ../update/tests/update_preflight_tests.cpp)
     target_link_libraries(adamz_update_preflight_tests PRIVATE adamz_core)
