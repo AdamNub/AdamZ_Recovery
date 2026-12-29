@@ -7,6 +7,8 @@
 #include <cstdlib>
 #include <fstream>
 #include <string>
+#include <iostream>
+#include <utility>
 
 using namespace adamz::storage;
 
@@ -37,7 +39,10 @@ private:
     int next_{0};
 };
 void Check(bool value, const char* message) {
-    if (!value) std::abort();
+    if (!value) {
+        std::cerr << "FAIL: " << message << '\\n';
+        std::abort();
+    }
 }
 }  // namespace
 
