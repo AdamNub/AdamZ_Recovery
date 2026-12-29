@@ -35,9 +35,10 @@ int main() {
         "system", "target:system", 4096, 7, "mapping:evidence"};
 
     AcceptingPresenceVerifier verifier;
-    security::AuthorizationRegistry approvals(verifier);
+    FixedMonotonicClock clock;
+    security::AuthorizationRegistry approvals(verifier, clock);
     security::ApprovalScope scope{"ui", "flash", "system", "fp-123", 1000};
-    assert(approvals.RegisterApproval("grant-1", scope, "presence-1).ok());
+    assert(approvals.RegisterApproval("grant-1", scope, "presence-1").ok());
 
     device::PartitionSafetyGuard guard;
     device::PartitionSafetyRequest request{
