@@ -149,11 +149,15 @@ bool PosixAuditSink::Append(const AuditEvent& event) {
     if(raw<0)return false;Fd file(raw);
     struct stat fs{};
     if(fstat(file.value,&fs)!=0||!S_ISREG(fs.st_mode)||(fs.st_mode&0077)!=0||
-       fs.st_size<0||static_cast<std::uint64_t>(fs.st_size)>kMaxLogBytes-frame.size()||
-       flock(file.value,LOCK_EX)!=0)return false;
+       fs.st_size<0||flock(file.value,LOCK_EX)!=0)return false;
+    // Re-stat after the inter-process lock: another process may have appended
+    // between open/fstat and lock acquisition.
+    bool ok=fstat(file.value,&fs)==0&&S_ISREG(fs.st_mode)&&
+            (fs.st_mode&0077)==0&&fs.st_size>=0&&
+            static_cast<std::uint64_t>(fs.st_size)<=kMaxLogBytes-frame.size();
     std::uint64_t disk_next=1;
-    bool ok=Scan(file.value,static_cast<std::uint64_t>(fs.st_size),disk_next)&&
-            disk_next==event.sequence;
+    if(ok)ok=Scan(file.value,static_cast<std::uint64_t>(fs.st_size),disk_next)&&
+             disk_next==event.sequence;
     if(ok)ok=WriteAll(file.value,frame.data(),frame.size())&&fdatasync(file.value)==0;
     (void)flock(file.value,LOCK_UN);
     if(!ok){initialized_=false;return false;}
