@@ -85,8 +85,20 @@ core::Result<std::string> StreamingBackupService::Create(
         preflight.value().hardware_id, preflight.value().catalog_generation);
     if (!transaction.ok()) return core::Result<std::string>::Failure(transaction.error());
 
+    if (transaction.value().empty() || transaction.value().size() > 512) {
+        return core::Result<std::string>::Failure(
+            Failure(core::ErrorCode::kRecoveryRequired,
+                    "Archive store returned an invalid transaction reference."));
+    }
+
     const auto abort_with = [&](const core::Error& error) {
-        (void)archive_.Abort(transaction.value());
+        auto aborted = archive_.Abort(transaction.value());
+        if (!aborted.ok() || !aborted.value()) {
+            return core::Result<std::string>::Failure(
+                {core::ErrorCode::kRecoveryRequired,
+                 "Backup failed and archive rollback could not be confirmed.",
+                 "streaming-backup", false, true});
+        }
         return core::Result<std::string>::Failure(error);
     };
 
@@ -94,8 +106,7 @@ core::Result<std::string> StreamingBackupService::Create(
     manifest.device_identity = preflight.value().hardware_id;
     manifest.created_at_utc = clock_.NowUtc();
     manifest.encrypted = false;
-    if (manifest.created_at_utc.size() != 20 ||
-        manifest.created_at_utc[19] != 'Z') {
+    if (!ValidUtc(manifest.created_at_utc)) {
         return abort_with(Failure(core::ErrorCode::kPreconditionFailed,
                                   "Trusted clock did not provide a UTC timestamp."));
     }
@@ -165,8 +176,9 @@ core::Result<std::string> StreamingBackupService::Create(
     if (!committed.ok()) return abort_with(committed.error());
     if (committed.value().empty() || committed.value().size() > 512) {
         return core::Result<std::string>::Failure(
-            Failure(core::ErrorCode::kIntegrityFailure,
-                    "Archive store returned an invalid committed backup reference."));
+            {core::ErrorCode::kRecoveryRequired,
+             "Archive data may have committed, but its returned reference is invalid.",
+             "streaming-backup", false, true});
     }
     return committed;
 }
