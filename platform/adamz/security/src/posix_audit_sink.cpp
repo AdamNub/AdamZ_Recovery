@@ -124,6 +124,8 @@ bool Scan(int fd,std::uint64_t size,std::uint64_t& next) {
 
 bool PosixAuditSink::Initialize() {
     std::lock_guard<std::mutex> guard(mutex_);
+    initialized_=false;
+    next_sequence_=1;
     Fd directory(directories_.OpenAuditDirectory());
     if(directory.value<0)return false;
     struct stat ds{};if(fstat(directory.value,&ds)!=0||!S_ISDIR(ds.st_mode))return false;
