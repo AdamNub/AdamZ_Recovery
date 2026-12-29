@@ -1,15 +1,8 @@
 name: Adamz nashc recovery image build
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/nashc-recovery-build.yml"
-      - "devices/realme/nashc/twrp/**"
-      - "platform/adamz/**"
-      - "manifests/adamz-nashc.xml"
-      - "scripts/init-nashc-source.sh"
-      - "scripts/stage-nashc-device-tree.sh"
+  # Device image builds are deliberately manual until the universal platform
+  # release-candidate gate is accepted.
   workflow_dispatch:
 
 permissions:
