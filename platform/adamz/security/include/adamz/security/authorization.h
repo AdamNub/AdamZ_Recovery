@@ -23,15 +23,29 @@ struct ApprovalGrant {
     bool consumed{false};
 };
 
+// Implemented by the trusted recovery UI boundary. Evidence must be
+// one-time, locally generated, bound to the displayed operation scope,
+// and invalidated after verification. A UI boolean is never evidence.
+class ITrustedUserPresenceVerifier {
+public:
+    virtual ~ITrustedUserPresenceVerifier() = default;
+    virtual core::Result<bool> VerifyAndConsume(
+        const ApprovalScope& scope,
+        const std::string& evidence_reference,
+        std::uint64_t now_unix_seconds) = 0;
+};
+
 class AuthorizationRegistry {
 public:
-    // The caller must obtain user-presence evidence from a trusted local UI
-    // path. This class records that assertion; it does not authenticate a
-    // human or generate cryptographic tokens.
+    explicit AuthorizationRegistry(ITrustedUserPresenceVerifier& verifier);
+
+    // Approval can only be registered after the trusted verifier accepts
+    // a scope-bound, one-time local user-presence evidence reference.
     core::Result<bool> RegisterApproval(
         const std::string& reference,
         const ApprovalScope& scope,
-        bool trusted_user_presence_verified);
+        const std::string& evidence_reference,
+        std::uint64_t now_unix_seconds);
 
     // Matching grants are single-use and bound to the exact operation scope.
     core::Result<bool> ConsumeApproval(
@@ -43,6 +57,7 @@ public:
 
 private:
     static bool SameScope(const ApprovalScope& a, const ApprovalScope& b);
+    ITrustedUserPresenceVerifier& verifier_;
     mutable std::mutex mutex_;
     std::map<std::string, ApprovalGrant> grants_;
 };
