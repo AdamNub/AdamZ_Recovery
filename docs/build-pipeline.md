@@ -2,7 +2,7 @@
 
 ## 1. Purpose and status
 
-This document defines the intended build process. It is a design specification, not an executable build system. No claim is made that the current repository can produce a recovery image.
+This document defines the intended build process. The repository now includes an executable source-bootstrap and platform-staging path, but it is not yet a complete Android recovery build system and does not currently claim to produce a bootable image.
 
 A build is accepted only when its source revisions, configuration, environment, outputs, and validation results can be reconstructed.
 
@@ -12,7 +12,7 @@ A build is accepted only when its source revisions, configuration, environment, 
 2. **Validate source inputs** — verify remotes, revisions, project paths, licenses, and required source availability.
 3. **Prepare the host** — check the supported Linux distribution, required packages, disk space, memory, filesystem capacity, and build tools.
 4. **Configure the target** — select an explicitly supported device profile and build variant. Unknown device identity or missing critical configuration is a hard stop.
-5. **Build the recovery components** — compile the recovery foundation, Adamz integration, device adapters, and only the optional modules selected for that build.
+5. **Stage and build the recovery components** — bootstrap the pinned TWRP source, stage platform/adamz into the Android source tree, then compile the recovery foundation, Adamz integration, and selected device adapters.
 6. **Package the image** — assemble the ramdisk, recovery binary, device-specific kernel/DTB components, and required metadata using the target's verified boot-image format.
 7. **Inspect the artifact** — validate image structure, expected contents, partition-size limits, and cryptographic checksum.
 8. **Run validation gates** — execute static, packaging, boot, and device tests appropriate to the claimed support level.
@@ -24,6 +24,7 @@ Every candidate build must record:
 - Manifest repository, branch or tag, and exact commit.
 - Every synchronized project's exact commit SHA.
 - TWRP upstream base revision and Adamz patch revisions.
+- Adamz platform source commit (recorded by the staging script).
 - Device profile ID and revision.
 - Kernel source revision, configuration, and build output identity.
 - Host OS, architecture, relevant package versions, compiler/toolchain versions, and build command.
@@ -54,15 +55,15 @@ Do not derive destructive-operation targets from guessed partition names, stale 
 
 ## 7. Output layout
 
-The eventual build system should place outputs in a predictable per-target directory, separating:
+The build system should place outputs in a predictable per-target directory, separating:
 - Final flashable or bootable image artifacts.
 - Intermediate images and ramdisk contents.
 - Build logs.
 - Machine-readable build provenance.
 - Validation reports.
 
-The exact directory names are implementation decisions and must be consistent across local and CI builds.
-
 ## 8. Current implementation status
 
-Implemented and CI-verified: a host CMake build/test target (32/32 CTest tests passed), canonical Android Soong library declaration and complete CMake-to-Soong source/test coverage, source/manifest validator with remote commit verification, and GitHub Actions host-validation workflow ([run 52308641232](https://github.com/AdamNub/AdamZ_Recovery/actions/runs/52308641232)). Still pending: a complete release-ready manifest, tested host dependency/toolchain matrix, target lunch/configuration integration, Android recovery packaging rules, successful Android Soong/device build, and a bootable Adamz Recovery image.
+Implemented and CI-verified: host CMake build and CTest suite (53/53 tests in [run 52466195931](https://github.com/AdamNub/AdamZ_Recovery/actions/runs/52466195931)), canonical Android Soong source/test declarations, manifest/source validation, and GitHub Actions host validation. The bootstrap now stages the universal platform/adamz tree at the Android workspace's platform/adamz path and records its source revision.
+
+Still pending: actual Android Soong compilation in the synchronized workspace, linking the Adamz library and native adapters into the TWRP recovery executable, complete target lunch/device integration, packaging rules, successful image build, and hardware validation. Staging and host CI are not evidence of an Android build or a bootable image.
