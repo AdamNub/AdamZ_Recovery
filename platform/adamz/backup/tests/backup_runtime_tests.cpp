@@ -85,9 +85,15 @@ int main() {
     Clock clock;
     BackupRuntime runtime(locations, tokens, partitions, digests, approvals, clock,
                           {{"/data", "backup:data"}});
-    if (!runtime.Initialize() || !runtime.initialized() || runtime.ready()) {
+    if (!runtime.RegisterTwrpRuntimeInitializer() || runtime.initialized()) {
         rmdir(created);
         return 2;
+    }
+    if (adamz_backup_initialize_runtime() != ADAMZ_BACKUP_MOUNT_READY ||
+        !runtime.initialized() || runtime.ready()) {
+        runtime.Stop();
+        rmdir(created);
+        return 3;
     }
 
     const char* mounted[] = {"/data", "/system"};
@@ -95,15 +101,16 @@ int main() {
     if (startup != ADAMZ_BACKUP_MOUNT_READY || !runtime.ready()) {
         runtime.Stop();
         rmdir(created);
-        return 3;
+        return 4;
     }
 
     runtime.Stop();
     if (runtime.initialized() || runtime.ready() ||
         adamz_backup_notify_recovery_startup(mounted, 2) !=
-            ADAMZ_BACKUP_MOUNT_NOT_HANDLED) {
+            ADAMZ_BACKUP_MOUNT_NOT_HANDLED ||
+        adamz_backup_initialize_runtime() != ADAMZ_BACKUP_MOUNT_NOT_HANDLED) {
         rmdir(created);
-        return 4;
+        return 5;
     }
     rmdir(created);
     return 0;
