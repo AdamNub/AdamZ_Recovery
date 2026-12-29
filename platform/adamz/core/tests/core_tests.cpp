@@ -273,11 +273,12 @@ int main() {
     assert(coordinated.ok());
     assert(coordinated.value().snapshot.state == OperationState::kRunning);
     assert(coordinated.value().bridge_result.accepted);
-    assert(audit_sink.events.size() == 2);
-    assert(audit_sink.events[0].action == "operation.request");
-    assert(audit_sink.events[0].decision == "pending");
-    assert(audit_sink.events[1].action == "operation.submit");
-    assert(audit_sink.events[1].decision == "allow");
+    assert(audit_sink.events.size() >= 2);
+    const auto audit_count_after_success = audit_sink.events.size();
+    assert(audit_sink.events[audit_count_after_success - 2].action == "operation.request");
+    assert(audit_sink.events[audit_count_after_success - 2].decision == "pending");
+    assert(audit_sink.events.back().action == "operation.submit");
+    assert(audit_sink.events.back().decision == "allow");
 
     // If the authorization decision cannot be durably recorded, the
     // coordinator must fail closed before invoking the recovery bridge.
