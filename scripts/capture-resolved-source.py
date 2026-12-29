@@ -78,7 +78,7 @@ def main():
                        "device_boot": False},
         "notice": "Reproducible checkout snapshot only; not a reviewed release lock or support declaration."
     }
-    lock_path.write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8")
+    lock_tmp.write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8")
     print("Resolved source snapshot: PASS (" + str(len(projects)) + " projects)")
     print("Manifest: " + str(resolved))
     print("Lock: " + str(lock_path))
