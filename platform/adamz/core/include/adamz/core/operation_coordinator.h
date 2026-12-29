@@ -7,6 +7,7 @@
 #include "adamz/core/operation_state_machine.h"
 #include "adamz/recovery/bridge.h"
 #include "adamz/security/authorization.h"
+#include "adamz/security/audit_log.h"
 #include "adamz/security/policy.h"
 
 namespace adamz::core {
@@ -51,6 +52,7 @@ public:
                          OperationStateMachine& states,
                          security::PolicyEngine& policy,
                          security::AuthorizationRegistry& authorizations,
+                         security::SecurityAuditLog& audit_log,
                          IOperationReadinessGate& readiness_gate,
                          recovery::IRecoveryBridge& bridge);
 
@@ -64,6 +66,7 @@ private:
     OperationStateMachine& states_;
     security::PolicyEngine& policy_;
     security::AuthorizationRegistry& authorizations_;
+    security::SecurityAuditLog& audit_log_;
     IOperationReadinessGate& readiness_gate_;
     recovery::IRecoveryBridge& bridge_;
 };
