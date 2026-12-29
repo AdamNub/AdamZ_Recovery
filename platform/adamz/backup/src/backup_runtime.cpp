@@ -1,5 +1,7 @@
 #include "adamz/backup/backup_runtime.h"
 
+#include "adamz/backup/backup_mount_lifecycle.h"
+
 namespace adamz::backup {
 
 BackupRuntime::BackupRuntime(
@@ -22,6 +24,25 @@ BackupRuntime::~BackupRuntime() {
     Stop();
 }
 
+bool BackupRuntime::RegisterTwrpRuntimeInitializer() {
+    if (runtime_initializer_registered_) return true;
+    runtime_initializer_registered_ = adamz_backup_register_runtime_initializer(
+        this, &BackupRuntime::InitializeThunk) == 1;
+    return runtime_initializer_registered_;
+}
+
+void BackupRuntime::UnregisterTwrpRuntimeInitializer() {
+    if (!runtime_initializer_registered_) return;
+    adamz_backup_unregister_runtime_initializer(this);
+    runtime_initializer_registered_ = false;
+}
+
+int BackupRuntime::InitializeThunk(void* context) {
+    if (context == nullptr) return ADAMZ_BACKUP_MOUNT_FAILED;
+    return static_cast<BackupRuntime*>(context)->Initialize()
+        ? ADAMZ_BACKUP_MOUNT_READY : ADAMZ_BACKUP_MOUNT_FAILED;
+}
+
 bool BackupRuntime::Initialize() {
     if (initialized_) return true;
     if (!resolver_.valid() || !coordinator_.RegisterTwrpStartupHook())
@@ -31,6 +52,7 @@ bool BackupRuntime::Initialize() {
 }
 
 void BackupRuntime::Stop() {
+    UnregisterTwrpRuntimeInitializer();
     coordinator_.Stop();
     initialized_ = false;
 }
