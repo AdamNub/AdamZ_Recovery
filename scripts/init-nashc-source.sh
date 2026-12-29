@@ -42,7 +42,7 @@ echo "Synchronizing TWRP source and pinned Adamz reference projects..."
 repo sync -c --no-clone-bundle --no-tags --optimized-fetch --prune -j"${REPO_JOBS:-4}"
 
 echo "Staging the universal Adamz platform into the Android source tree..."
-"${SCRIPT_DIR}/stage-adamz-platform.sh" "${WORKSPACE}"
+bash "${SCRIPT_DIR}/stage-adamz-platform.sh" "${WORKSPACE}"
 
 echo
 echo "Source synchronization and Adamz platform staging completed."
