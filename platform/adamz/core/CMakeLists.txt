@@ -60,7 +60,8 @@ add_library(adamz_core
     ../device-framework/src/profiled_boot_control_source.cpp
     ../device-framework/src/linux_read_only_partition_reader.cpp
     ../device-framework/src/current_catalog_block_device_resolver.cpp
-    ../device-framework/src/linux_block_mapping_probe.cpp
+    ../device-framework/src/linux_block_mapping_probe.cpp,
+    ../device-framework/src/live_linux_device_discovery.cpp
     ../device-framework/src/logical_metadata.cpp
     ../device-framework/src/logical_metadata_decoder.cpp
 )
