@@ -40,17 +40,23 @@ public:
     std::uint64_t NowSeconds() const override { return 1234; }
 };
 
+class FixedMonotonicClock final : public adamz::security::ITrustedMonotonicClock {
+public:
+    std::uint64_t NowSeconds() const override { return now; }
+    std::uint64_t now{1000};
+};
+
 class MockUserPresenceVerifier final : public adamz::security::ITrustedUserPresenceVerifier {
 public:
     adamz::core::Result<bool> VerifyAndConsume(
         const adamz::security::ApprovalScope& scope,
         const std::string& evidence_reference,
-        std::uint64_t now_unix_seconds) override {
+        std::uint64_t now_monotonic_seconds) override {
         ++verification_count;
         const bool valid = allow && !evidence_reference.empty() &&
             evidence_reference == expected_evidence &&
             scope.operation_type == expected_operation &&
-            now_unix_seconds < scope.expires_at_unix_seconds;
+            now_unix_seconds < scope.expires_at_monotonic_seconds;
         return valid
             ? adamz::core::Result<bool>::Success(true)
             : adamz::core::Result<bool>::Failure(
@@ -172,30 +178,36 @@ int main() {
            adamz::security::Decision::kRequireApproval);
 
     MockUserPresenceVerifier presence_verifier;
-    adamz::security::AuthorizationRegistry approvals(presence_verifier);
+    FixedMonotonicClock authorization_clock;
+    adamz::security::AuthorizationRegistry approvals(
+        presence_verifier, authorization_clock);
     adamz::security::ApprovalScope scope{
         "ui.wipe", "wipe", "logical:cache", "sha256:params-a", 5000};
-    assert(!approvals.RegisterApproval("grant-1", scope, "", 1000).ok());
+    assert(!approvals.RegisterApproval("grant-1", scope, "").ok());
     presence_verifier.allow = false;
-    assert(!approvals.RegisterApproval("grant-1", scope, "local-presence:fixture", 1000).ok());
+    assert(!approvals.RegisterApproval("grant-1", scope, "local-presence:fixture").ok());
     presence_verifier.allow = true;
     assert(approvals.RegisterApproval("grant-1", scope,
-        "local-presence:fixture", 1000).ok());
+        "local-presence:fixture").ok());
     assert(presence_verifier.verification_count == 2);
 
     auto wrong_scope = scope;
     wrong_scope.target = "logical:system";
-    auto mismatch = approvals.ConsumeApproval("grant-1", wrong_scope, 1000);
+    auto mismatch = approvals.ConsumeApproval("grant-1", wrong_scope);
     assert(!mismatch.ok());
     assert(mismatch.error().code == ErrorCode::kPolicyDenied);
 
-    assert(approvals.ConsumeApproval("grant-1", scope, 1000).ok());
-    auto replay = approvals.ConsumeApproval("grant-1", scope, 1001);
+    assert(approvals.ConsumeApproval("grant-1", scope).ok());
+    auto replay = approvals.ConsumeApproval("grant-1", scope);
     assert(!replay.ok());
 
-    assert(approvals.RegisterApproval("grant-expired", scope,
-        "local-presence:fixture", 1000).ok());
-    auto expired = approvals.ConsumeApproval("grant-expired", scope, 5000);
+    auto expiring_scope = scope;
+    expiring_scope.expires_at_monotonic_seconds = 6000;
+    assert(approvals.RegisterApproval("grant-expired", expiring_scope,
+        "local-presence:fixture").ok());
+    authorization_clock.now = 6000;
+    auto expired = approvals.ConsumeApproval("grant-expired", expiring_scope);
+    authorization_clock.now = 1000;
     assert(!expired.ok());
     assert(expired.error().code == ErrorCode::kAuthorizationExpired);
 
@@ -207,7 +219,9 @@ int main() {
     OperationStateMachine coordinator_states;
     adamz::security::PolicyEngine coordinator_policy;
     MockUserPresenceVerifier coordinator_presence_verifier;
-    adamz::security::AuthorizationRegistry coordinator_approvals(coordinator_presence_verifier);
+    FixedMonotonicClock coordinator_authorization_clock;
+    adamz::security::AuthorizationRegistry coordinator_approvals(
+        coordinator_presence_verifier, coordinator_authorization_clock);
     MockRecoveryBridge mock_bridge;
     MockReadinessGate readiness_gate;
     MemoryAuditSink audit_sink;
@@ -230,7 +244,7 @@ int main() {
     adamz::security::ApprovalScope protected_scope{
         "ui.inspect", "wipe", "logical:cache", "sha256:protected", 9000};
     assert(coordinator_approvals.RegisterApproval(
-        "grant-readiness-denied", protected_scope, "local-presence:fixture", 1000).ok());
+        "grant-readiness-denied", protected_scope, "local-presence:fixture").ok());
     auto protected_request = coordinator_request;
     protected_request.operation_id = "op-readiness-denied";
     protected_request.operation_type = "wipe";
@@ -243,7 +257,7 @@ int main() {
     assert(!denied.ok());
     assert(mock_bridge.submit_count == submissions_before_denial);
     assert(coordinator_approvals.ConsumeApproval(
-        "grant-readiness-denied", protected_scope, 1000).ok());
+        "grant-readiness-denied", protected_scope).ok());
     readiness_gate.allowed = true;
 
     // A caller cannot relabel a destructive operation as read-only.
