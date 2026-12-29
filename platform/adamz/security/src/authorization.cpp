@@ -38,7 +38,7 @@ core::Result<bool> AuthorizationRegistry::RegisterApproval(
     // Verify outside the registry lock: platform authentication may block.
     // The verifier contract requires evidence to be one-time and scope-bound.
     auto verified = verifier_.VerifyAndConsume(scope, evidence_reference,
-                                                now_unix_seconds);
+                                                now_monotonic_seconds);
     if (!verified.ok() || !verified.value()) {
         return core::Result<bool>::Failure(
             MakeError(core::ErrorCode::kPolicyDenied,
