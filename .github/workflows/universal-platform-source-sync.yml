@@ -1,0 +1,66 @@
+name: Adamz universal platform source sync
+on:
+  workflow_dispatch:
+    inputs:
+      runner_label:
+        description: "Runner label with at least 60 GiB free disk"
+        required: true
+        default: "ubuntu-24.04"
+        type: string
+      repo_jobs:
+        description: "Concurrent Repo sync jobs"
+        required: true
+        default: "4"
+        type: choice
+        options: ["2", "4", "6", "8"]
+permissions:
+  contents: read
+concurrency:
+  group: adamz-universal-platform-source-sync
+  cancel-in-progress: false
+jobs:
+  sync-platform:
+    name: Sync universal Android/TWRP source without device overlays
+    runs-on: ${{ inputs.runner_label }}
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Install Repo prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git python3 repo ca-certificates
+      - name: Check disk capacity
+        run: |
+          set -euo pipefail
+          df -hT "$GITHUB_WORKSPACE"
+          free -h
+          available_kib=$(df -Pk "$GITHUB_WORKSPACE" | awk 'NR==2 {print $4}')
+          available_gib=$((available_kib / 1024 / 1024))
+          if (( available_gib < 60 )); then
+            echo "::error::At least 60 GiB free disk is required."
+            exit 1
+          fi
+      - name: Validate universal manifest
+        run: python3 scripts/test-platform-manifest.py
+      - name: Sync and verify universal platform workspace
+        env:
+          REPO_JOBS: ${{ inputs.repo_jobs }}
+        run: |
+          set -euo pipefail
+          workspace="$RUNNER_TEMP/AdamzRecovery-platform"
+          bash scripts/init-platform-source.sh "$workspace" 2>&1 | tee "$RUNNER_TEMP/adamz-platform-sync.log"
+          echo "ADAMZ_PLATFORM_WORKSPACE=$workspace" >> "$GITHUB_ENV"
+      - name: Upload resolved source evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: adamz-universal-platform-source-evidence
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            ${{ runner.temp }}/AdamzRecovery-platform/.repo/adamz-resolved-manifest.xml
+            ${{ runner.temp }}/AdamzRecovery-platform/.repo/adamz-source-lock.json
+            ${{ runner.temp }}/AdamzRecovery-platform/.repo/local_manifests/adamz-platform.xml
+            ${{ runner.temp }}/adamz-platform-sync.log
