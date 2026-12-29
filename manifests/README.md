@@ -49,6 +49,8 @@ The reference projects are intentionally not placed at `device/realme/nashc` or 
 - A complete immutable lock of every upstream TeamWin and LineageOS project.
 - A clean `repo sync` result and successful nashc recovery build.
 
+A full 251-project / 47 GiB source synchronization was successfully completed on an ephemeral GitHub Actions runner on 2026-12-29 (run [52472546647](https://github.com/AdamNub/AdamZ_Recovery/actions/runs/52472546647)). The checkout was temporary; this is evidence that synchronization completed, not evidence of a permanently retained workspace or a release-ready build.
+
 The upstream manifest still contains branch-based TeamWin/LineageOS project revisions. The two core TeamWin projects above and the Adamz reference projects are pinned, but this is not yet a fully reproducible release lock. Workspace verification confirms that the required projects exist and are registered; it does not turn moving upstream references into immutable release pins.
 
 ## Compatibility warning
@@ -64,6 +66,6 @@ Do not flash an image produced from this bootstrap workspace. It is a source syn
 3. Select the exact kernel strategy and required vendor blobs.
 4. Pin all remaining upstream project revisions in a release manifest.
 5. Run a clean sync and pass the source-workspace verifier.
-6. Pin every required upstream project revision in a release manifest.
+
 7. Integrate the Adamz library and native adapters into the recovery executable, then run a real Android Soong build.
 8. Complete target product/lunch integration, image packaging, image inspection, and controlled boot validation.
