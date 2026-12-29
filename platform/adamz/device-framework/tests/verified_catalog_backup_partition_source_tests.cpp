@@ -1,0 +1,90 @@
+#include <cassert>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "adamz/device/verified_catalog_backup_partition_source.h"
+
+namespace {
+using namespace adamz;
+
+class FakeMappings final : public device::IPartitionMappingEvidenceSource {
+public:
+    bool stale{false};
+    core::Result<std::vector<device::PartitionMappingEvidence>> ReadMappings(
+        const device::PartitionCatalogSnapshot& snapshot) override {
+        const auto generation = stale ? snapshot.generation - 1 : snapshot.generation;
+        return core::Result<std::vector<device::PartitionMappingEvidence>>::Success({
+            {"boot", snapshot.identity.hardware_id, "opaque-boot", 9000,
+             generation, "mapping-evidence-1"},
+        });
+    }
+};
+
+class FakeRegionReader final : public device::IReadOnlyPartitionRegionReader {
+public:
+    std::vector<std::uint8_t> bytes;
+    std::uint32_t largest_read{0};
+    core::Result<std::vector<std::uint8_t>> Read(
+        const std::string& target, std::uint64_t offset, std::uint32_t length) override {
+        largest_read = std::max(largest_read, length);
+        if (target != "opaque-boot" || offset > bytes.size() ||
+            length > bytes.size() - offset) {
+            return core::Result<std::vector<std::uint8_t>>::Failure(
+                {core::ErrorCode::kIoFailure, "bad test read", "", false, false});
+        }
+        return core::Result<std::vector<std::uint8_t>>::Success({
+            bytes.begin() + static_cast<std::ptrdiff_t>(offset),
+            bytes.begin() + static_cast<std::ptrdiff_t>(offset + length)});
+    }
+};
+
+recovery::DeviceIdentity Identity() {
+    return {"realme", "RMX3085", "nashc", "realme-rmx3085", true};
+}
+
+std::vector<recovery::PartitionInfo> Partitions() {
+    return {{"boot", 9000, "raw", false, false, "partition-evidence"}};
+}
+}  // namespace
+
+int main() {
+    device::PartitionCatalog catalog;
+    assert(catalog.Replace(Identity(), Partitions(), "snapshot-evidence").ok());
+
+    FakeMappings mappings;
+    FakeRegionReader reader;
+    for (std::uint32_t i = 0; i < 9000; ++i) {
+        reader.bytes.push_back(static_cast<std::uint8_t>(i % 251));
+    }
+
+    device::VerifiedCatalogBackupPartitionSource source(catalog, mappings, reader);
+    auto snapshot = source.Snapshot();
+    assert(snapshot.ok());
+    assert(snapshot.value().identity.hardware_id == "realme-rmx3085");
+    assert(snapshot.value().catalog_generation == 1);
+    assert(snapshot.value().partitions.size() == 1);
+
+    auto bytes = source.Read("boot", 1, 100, 8500);
+    assert(bytes.ok());
+    assert(bytes.value().size() == 8500);
+    assert(reader.largest_read <= 4096);
+    assert(bytes.value().front() == reader.bytes[100]);
+    assert(bytes.value().back() == reader.bytes[8599]);
+
+    auto stale = source.Read("boot", 99, 0, 10);
+    assert(!stale.ok());
+
+    mappings.stale = true;
+    auto stale_mapping = source.Snapshot();
+    assert(!stale_mapping.ok());
+    mappings.stale = false;
+
+    assert(catalog.Replace(Identity(), Partitions(), "snapshot-evidence-2").ok());
+    auto old_generation = source.Read("boot", 1, 0, 10);
+    assert(!old_generation.ok());
+    auto fresh = source.Snapshot();
+    assert(fresh.ok());
+    assert(fresh.value().catalog_generation == 2);
+    return 0;
+}
