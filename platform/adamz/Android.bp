@@ -91,6 +91,41 @@ cc_library_static {
     cpp_std: "c++17",
 }
 
+
+cc_library_static {
+    name: "libadamz_twrp_ui",
+    srcs: [
+        "ui-framework/src/minui_glass_canvas.cpp",
+        "ui-framework/src/twrp_glass_panel_factory.cpp",
+    ],
+    local_include_dirs: [
+        "ui-framework/include",
+        "workflows/include",
+        "core/include",
+    ],
+    include_dirs: [
+        "bootable/recovery/gui",
+        "bootable/recovery/gui/include",
+        "bootable/recovery/minuitwrp/include",
+        "bootable/recovery/libpixelflinger/include",
+        "bootable/recovery/otautil/include",
+        "bootable/recovery/twrpinstall/include",
+        "system/libziparchive/include",
+        "system/core/include",
+        "system/core/libcutils/include",
+    ],
+    static_libs: ["libadamz_core"],
+    shared_libs: ["libminuitwrp"],
+    recovery_available: true,
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-fno-strict-aliasing",
+    ],
+    cpp_std: "c++17",
+}
+
 cc_test {
     name: "adamz_posix_theme_profile_store_tests",
     srcs: ["customization/tests/posix_theme_profile_store_tests.cpp"],
