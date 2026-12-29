@@ -49,7 +49,7 @@ A foundation workstream is complete only when its source, declared build integra
 - Host UI renderer/workflow tests are part of the passing host suite.
 
 ### Remaining foundation work
-- Supply concrete device form-input, scoped-approval and submission-observer providers, instantiate the composed runtime in the native recovery lifecycle, then connect the production Core Recovery Bridge backend and validate it with fresh device evidence.
+- Compile the patched TWRP GUI module together with the Adamz UI library and all declared Android test modules; verify the generated Soong module graph and static-link integration.
 - Prove navigation/action dispatch against the patched TWRP GUI in an Android Soong build.
 - Validate rendering, touch, scaling, and lifecycle on a real recovery display; visual host tests cannot establish hardware behavior.
 
@@ -66,7 +66,7 @@ A foundation workstream is complete only when its source, declared build integra
 - Host tests cover backup preflight, streaming service, archive store, digest/token providers, startup recovery gating, storage registry, file facade, mount monitor, filesystem management and the POSIX read-only directory provider. The latter enforces bounded pagination, symlink/special-file exclusion, opaque token scoping, mount-generation invalidation and read-only mutation denial.
 
 ### Remaining foundation work
-- Supply production device storage-location, device-catalog, mapping-evidence, block-reader, approval and clock adapters to the generic `BackupRuntime` composition.
+- Compile the Core library, backup/storage Android test modules and patched TWRP GUI integration in the pinned Android workspace; verify the C ABI bootstrap and lifecycle bridge are linked exactly once.
 - Add concrete filesystem adapters only after filesystem-specific safety review and tests.
 - The pinned TWRP patch now emits mount-success and unmount-start events from the relevant `TWPartition::Mount` and `TWPartition::UnMount` paths. A small C ABI bridge and `BackupMountLifecycleAdapter` connect those events to `StartupGatedBackupArchiveStore`; host tests cover registration, opaque destination resolution, recovery after mount, invalidation/abort before unmount, and fail-closed recovery errors.
 - The immutable configured allowlist and `BackupMountLifecycleStartupCoordinator` are implemented and host-tested. `BackupRuntime` composes the archive store, recovery gate, lifecycle coordinator and streaming service from injected providers. The C ABI runtime-initializer registry is called by TWRP before `Setup_Fstab_Partitions`; the fifth TWRP patch then collects the real mounted-partition snapshot and reconciles it before GUI resources load. Host tests cover initializer registration, startup reconciliation and unregistration. A concrete device runtime must still supply trusted providers and register its `BackupRuntime` before TWRP startup.
@@ -79,12 +79,12 @@ A foundation workstream is complete only when its source, declared build integra
 These must not be marked complete by foundation tests:
 
 1. Full Android Soong build of the pinned workspace.
-2. Production Recovery Bridge and service/runtime composition.
+2. Production Recovery Bridge backend and device runtime composition, including concrete TWRP form-input, scoped-approval, submission-observer, storage-location, device-catalog, mapping-evidence, block-reader, approval and clock providers.
 3. nashc device profile, partition map, kernel/recovery configuration and hardware adapters.
 4. Recovery image packaging and artifact/hash verification.
 5. First boot and validation of display, touch, keys, USB/ADB, power and storage on Realme 8 (RMX3085).
-6. Read-only device discovery and capability qualification.
-7. Separately authorized install/backup/restore/write/erase testing on disposable data.
+6. Read-only device discovery and capability qualification, including device mount-generation provider integration and filesystem content-read support.
+7. Filesystem content-read, copy/move/delete/write adapters and separately authorized install/backup/restore/write/erase testing on disposable data.
 8. Encryption vault design, cryptographic review and recovery-key lifecycle.
 9. Licensing, provenance, security and release review.
 
@@ -94,7 +94,7 @@ These must not be marked complete by foundation tests:
 |---|---|---|
 | Universal architecture/repository | Source structure, module/source parity, 64 host tests | Android Soong compile and generated module graph |
 | Source manifests/sync | 251-project sync, 249 immutable pins, provenance checks, Repo-parser equivalence | Clean universal-only reconstruction sync and provenance review |
-| UI/glass dashboard | TWRP patch apply, XML, Core runtime composition, host UI tests | Android Soong GUI compile and concrete device providers/display validation |
-| Backup/storage | Streaming/archive/storage foundations, TWRP lifecycle/bootstrap patch, runtime composition, read-only POSIX provider, 64-test host suite | Android Soong compile, concrete device providers and additional reviewed filesystem capabilities |
+| UI/glass dashboard | TWRP patch apply, XML, Core runtime composition/binding, host UI tests | Android Soong compile of patched TWRP GUI and all Adamz test modules |
+| Backup/storage | Streaming/archive/storage foundations, TWRP lifecycle/bootstrap patch, runtime composition, read-only POSIX provider, 64-test host suite | Android Soong compile of Core, backup/storage tests and patched TWRP GUI linkage |
 
 **Release safety statement:** no recovery image, nashc boot, restore/write capability, or release approval is implied by this foundation status.
