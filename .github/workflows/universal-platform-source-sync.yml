@@ -4,6 +4,9 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/universal-platform-source-sync.yml"
+      - "platform/adamz/**"
+      - "ui/adamz/patches/**"
+      - "tools/apply-adamz-twrp-ui.sh"
       - "manifests/adamz-platform.xml"
       - "manifests/platform-source-lock.json"
       - "scripts/init-platform-source.sh"
