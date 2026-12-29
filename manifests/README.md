@@ -1,71 +1,38 @@
-# Adamz Recovery source manifest
+# Adamz Recovery source manifests
 
-## Current manifest status
+Two separate bootstrap paths are maintained:
 
-This repository now contains a **bootstrap local manifest** for the first nashc engineering workspace. It is not yet a release-locked, build-ready Adamz Recovery manifest.
+- **Universal platform:** [adamz-platform.xml](adamz-platform.xml) and [platform-source-lock.json](platform-source-lock.json). This imports only the pinned TWRP recovery engine and vendor build configuration. It does not add an Adamz device tree or device kernel.
+- **nashc engineering reference:** [adamz-nashc.xml](adamz-nashc.xml) and [source-lock.json](source-lock.json). This additionally checks out AERA nashc and RR kernel repositories under `reference/` only.
 
-The selected upstream base is the public TWRP AOSP manifest at:
+## Universal platform checkout
 
-- Repository: https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp
-- Branch: `twrp-12.1`
-- Pinned manifest commit: `6dc117d9cbd08430daa16db2013560e1c4017fa8`
-- AOSP platform tag in its default manifest: `android-12.1.0_r4`
-
-The local overlay is [adamz-nashc.xml](adamz-nashc.xml). It pins the TWRP recovery engine and TWRP vendor project to reviewed commit IDs, and imports the existing AERA device tree and RR kernel only under `reference/`. The bootstrap performs an unrestricted manifest sync (it does not apply a reduced repo group selection), stages Adamz platform sources, then runs `scripts/verify-recovery-source.sh` to check required Android/TWRP projects and repo registration.
-
-## Initialize a clean workspace
-
-From a clone of this repository, run:
+From a clone of this repository:
 
 ```bash
-./scripts/init-nashc-source.sh
+bash scripts/init-platform-source.sh
 ```
 
-Or supply a workspace path:
+Or provide a clean workspace:
 
 ```bash
-./scripts/init-nashc-source.sh "$HOME/AdamzRecovery"
+bash scripts/init-platform-source.sh "$HOME/AdamzRecovery-platform"
 ```
 
-The script requires the Android `repo` launcher and Git. It initializes the pinned upstream manifest, installs the Adamz local overlay, and synchronizes the workspace.
+This initializes the pinned TWRP AOSP manifest, adds the universal overlay, synchronizes the complete upstream workspace, stages `platform/adamz`, captures every resolved project SHA, and verifies required Android/TWRP projects.
 
-## What is included
+The Android Repo checkout is reconstructed from upstream repositories; it is not committed as one enormous Git repository. GitHub Actions retains only small source-provenance evidence artifacts, while the full checkout lives on the runner for that job.
 
-| Source | Workspace path | Purpose |
-|---|---|---|
-| TWRP AOSP manifest | `.repo/manifests` | Android/TWRP source baseline |
-| TeamWin recovery | `bootable/recovery` | Recovery engine |
-| TeamWin vendor | `vendor/twrp` | TWRP build configuration |
-| Existing AERA nashc tree | `reference/device/realme/nashc-aera` | Read-only porting reference |
-| Existing nashc kernel | `reference/kernel/realme/nashc-rr17` | Kernel source reference |
+## Current lock status
 
-The reference projects are intentionally not placed at `device/realme/nashc` or `kernel/realme/nashc`. The existing device tree is AERA-specific and the kernel branch is maintained for the RR Android 17 ROM. Neither has been approved as the Adamz recovery implementation.
+Both bootstrap locks are intentionally marked incomplete. The upstream TWRP manifest still inherits branch-based TeamWin/LineageOS revisions and `phhusson/vendor_lptools` master. A resolved workspace snapshot records the exact SHAs actually checked out, but does not by itself constitute a reviewed release lock. The platform release lock still requires review of all project revisions, licenses, provenance, and build compatibility.
 
-## Not included yet
+The universal base currently pins:
 
-- A new `android_device_adamz_nashc` repository and real Adamz device tree.
-- A recovery-specific vendor/device dependency set.
-- A validated Trustonic recovery decryption implementation.
-- A complete immutable lock of every upstream TeamWin and LineageOS project.
-- A clean `repo sync` result and successful nashc recovery build.
+- TWRP AOSP manifest commit `6dc117d9cbd08430daa16db2013560e1c4017fa8` (TWRP 12.1 baseline)
+- `android_bootable_recovery` commit `5c3d206a5eeb3d446bcda8248a405a4b278bab5c`
+- `android_vendor_twrp` commit `664ac3aa7a569d28d902734c741a629a59bab32d`
 
-A full 251-project / 47 GiB source synchronization was successfully completed on an ephemeral GitHub Actions runner on 2026-12-29 (run [52472546647](https://github.com/AdamNub/AdamZ_Recovery/actions/runs/52472546647)). The checkout was temporary; this is evidence that synchronization completed, not evidence of a permanently retained workspace or a release-ready build.
+## Safety and scope
 
-The upstream manifest still contains branch-based TeamWin/LineageOS project revisions. The two core TeamWin projects above and the Adamz reference projects are pinned, but this is not yet a fully reproducible release lock. Workspace verification confirms that the required projects exist and are registered; it does not turn moving upstream references into immutable release pins.
-
-## Compatibility warning
-
-The selected public TWRP baseline is Android 12.1. The nashc reference tree currently comes from a separate AERA Android 16.0 workspace, while the kernel reference is from the RR Android 17 branch. These are source references only; they do not establish cross-version compatibility. The Adamz device tree must be ported and validated against the selected TWRP baseline before building or flashing.
-
-Do not flash an image produced from this bootstrap workspace. It is a source synchronization starting point, not a validated device build.
-
-## Next acceptance criteria
-
-1. Create and review the Adamz-specific nashc device repository.
-2. Port only the required recovery configuration from the AERA reference.
-3. Select the exact kernel strategy and required vendor blobs.
-4. Pin all remaining upstream project revisions in a release manifest.
-5. Run a clean sync and pass the source-workspace verifier.
-
-7. Integrate the Adamz library and native adapters into the recovery executable, then run a real Android Soong build.
-8. Complete target product/lunch integration, image packaging, image inspection, and controlled boot validation.
+A successful sync proves source acquisition, not Android compilation, integration, release readiness, or device compatibility. Do not flash artifacts from either bootstrap. Device-specific trees and kernels belong to later device-port manifests, after the universal platform release-candidate gate.
