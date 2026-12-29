@@ -47,6 +47,20 @@ bool BackupArchiveStartupRecovery::IsReady(
     return ready_destinations_.find(destination_reference) != ready_destinations_.end();
 }
 
+core::Result<std::string> BackupArchiveStartupRecovery::BeginIfReady(
+    IBackupArchiveStore& archive, const std::string& destination_reference,
+    const std::string& hardware_id, std::uint64_t catalog_generation) const {
+    if (!ValidReference(destination_reference)) {
+        return core::Result<std::string>::Failure(
+            Invalid("A bounded opaque backup destination reference is required."));
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (ready_destinations_.find(destination_reference) == ready_destinations_.end()) {
+        return core::Result<std::string>::Failure(NotReady());
+    }
+    return archive.Begin(destination_reference, hardware_id, catalog_generation);
+}
+
 bool BackupArchiveStartupRecovery::Invalidate(
     const std::string& destination_reference) {
     if (!ValidReference(destination_reference)) return false;
@@ -57,10 +71,8 @@ bool BackupArchiveStartupRecovery::Invalidate(
 core::Result<std::string> StartupGatedBackupArchiveStore::Begin(
     const std::string& destination_reference, const std::string& hardware_id,
     std::uint64_t catalog_generation) {
-    if (!recovery_.IsReady(destination_reference)) {
-        return core::Result<std::string>::Failure(NotReady());
-    }
-    return archive_.Begin(destination_reference, hardware_id, catalog_generation);
+    return recovery_.BeginIfReady(
+        archive_, destination_reference, hardware_id, catalog_generation);
 }
 
 core::Result<bool> StartupGatedBackupArchiveStore::WriteChunk(
