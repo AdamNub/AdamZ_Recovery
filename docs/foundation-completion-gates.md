@@ -13,7 +13,7 @@ A foundation workstream is complete only when its source, declared build integra
 - Modular Adamz source tree with public headers and implementation units for core coordination, security, workflows, UI, storage, backup, install/update, networking, remote sessions, customization, plugins, developer tooling, and device-framework abstractions.
 - Canonical `libadamz_core` Soong module and CMake host build source parity.
 - Validator checks module uniqueness, source existence, CMake/Soong source parity, and required Soong test declarations.
-- Host CI has passed **59 tests** in the latest completed validation run (run `52513246581`).
+- Host CI has passed **61 tests** in the latest completed validation run (run `52520936061`), including the backup mount lifecycle bridge and adapter tests.
 
 ### Remaining foundation work
 - Run a real Android Soong compile against the pinned Android/TWRP workspace; declaration validation is not compilation.
@@ -68,10 +68,11 @@ A foundation workstream is complete only when its source, declared build integra
 ### Remaining foundation work
 - Wire production storage-location, CSPRNG, clock, device-catalog, block-reader and approval adapters into a recovery runtime.
 - Add concrete filesystem adapters only after filesystem-specific safety review and tests.
-- Wire `StartupGatedBackupArchiveStore::RecoverDestination` and `InvalidateDestination` into TWRP mount/unmount lifecycle callbacks; the generic transaction-settlement behavior is implemented, but native callbacks are not yet connected.
+- The pinned TWRP patch now emits mount-success and unmount-start events from the relevant `TWPartition::Mount` and `TWPartition::UnMount` paths. A small C ABI bridge and `BackupMountLifecycleAdapter` connect those events to `StartupGatedBackupArchiveStore`; host tests cover registration, opaque destination resolution, recovery after mount, invalidation/abort before unmount, and fail-closed recovery errors.
+- Implement the production allowlist resolver and register the adapter in the recovery runtime with safe initialization/lifetime ordering. Ensure destinations already mounted before registration are recovered before backup actions become available.
 - Keep restore, partition writes, erase, formatting and encrypted backup disabled until their separate transactional, authorization, cryptographic and hardware gates pass.
 
-**Status:** device-independent backup/storage contracts and host-tested implementations exist; production runtime composition and concrete filesystem integration remain open.
+**Status:** device-independent backup/storage contracts, TWRP lifecycle hooks, adapter and host validation are implemented; production destination resolver, runtime registration/composition and concrete filesystem integration remain open.
 
 ## Later product gates — not part of foundation completion
 
@@ -91,9 +92,9 @@ These must not be marked complete by foundation tests:
 
 | Workstream | Evidence already passed | Open gate before calling the workstream fully complete |
 |---|---|---|
-| Universal architecture/repository | Source structure, module/source parity, 58 host tests | Android Soong compile and generated module graph |
+| Universal architecture/repository | Source structure, module/source parity, 61 host tests | Android Soong compile and generated module graph |
 | Source manifests/sync | 251-project sync, 249 immutable pins, provenance checks, Repo-parser equivalence | Clean universal-only reconstruction sync |
 | UI/glass dashboard | TWRP patch apply, XML, Soong declaration checks, host UI tests | Production workflow adapter/composition and Android GUI compile |
-| Backup/storage | Host-tested streaming/archive/storage foundations | Runtime adapters/composition and startup recovery integration |
+| Backup/storage | Streaming/archive/storage foundations, TWRP lifecycle patch, adapter, 61-test host suite | Production allowlist resolver, runtime registration/composition and filesystem adapters |
 
 **Release safety statement:** no recovery image, nashc boot, restore/write capability, or release approval is implied by this foundation status.
