@@ -29,6 +29,7 @@ diff --git a/gui/objects.hpp b/gui/objects.hpp
 -	int page(std::string arg);
 +	int page(std::string arg);
 +	int adamzworkflow(std::string arg);
+	int adamzsubmit(std::string arg);
  	int reload(std::string arg);
  	int savesettings(std::string arg);
 diff --git a/gui/pages.cpp b/gui/pages.cpp
@@ -108,6 +109,18 @@ diff --git a/gui/action.cpp b/gui/action.cpp
 +int GUIAction::adamzworkflow(std::string arg)
 +{
 +	return DispatchTwrpWorkflow(arg) ? 0 : -1;
++}
++
++int GUIAction::adamzsubmit(std::string arg)
++{
++	adamz::workflows::WorkflowStartResult result;
++	if (!SubmitTwrpWorkflow(arg, &result)) {
++		DataManager::SetValue("adamz_operation_state", "denied");
++		return -1;
++	}
++	DataManager::SetValue("adamz_operation_id", result.submission.operation_id);
++	DataManager::SetValue("adamz_operation_state", "accepted");
++	return 0;
 +}
  
  int GUIAction::reload(std::string arg __unused)
