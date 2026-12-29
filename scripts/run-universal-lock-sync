@@ -1,1 +1,2 @@
 Trigger the full Android/TWRP source sync and commit the complete immutable universal project lock. This marker is intentionally small; the Android Repo checkout is built on GitHub Actions.
+Retry against the latest corrected exporter and full-length TWRP revisions.
