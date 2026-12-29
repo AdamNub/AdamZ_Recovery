@@ -3,7 +3,7 @@ diff --git a/Android.mk b/Android.mk
 +++ b/Android.mk
 @@ -88,6 +88,7 @@
  LOCAL_STATIC_LIBRARIES += libavb libtwrpinstall libminadbd_services libinit libsnapshot_nobinder update_metadata-protos librecovery_utils libhealthhalutils
-+LOCAL_STATIC_LIBRARIES += libadamz_core
++LOCAL_STATIC_LIBRARIES += libadamz_backup_mount_lifecycle
  LOCAL_SHARED_LIBRARIES += libfs_mgr libhardware android.hardware.boot@1.0 android.hardware.boot@1.1 android.hardware.boot@1.2 libprotobuf-cpp-lite liblp libutils libhidlbase android.hardware.health@2.0
 @@ -125,6 +126,7 @@
      $(LOCAL_PATH)/twinstall/include
@@ -25,14 +25,14 @@ diff --git a/partition.cpp b/partition.cpp
 +void AdamzBackupMountSucceeded(const string& mount_point) {
 +    const int result = adamz_backup_notify_mount_succeeded(mount_point.c_str());
 +    if (result == ADAMZ_BACKUP_MOUNT_FAILED)
-+        LOGINFO("Adamz: backup destination recovery failed for %s; backups remain disabled.\\n",
++        LOGINFO("Adamz: backup destination recovery failed for %s; backups remain disabled.\n",
 +                mount_point.c_str());
 +}
 +
 +void AdamzBackupUnmountStarted(const string& mount_point) {
 +    const int result = adamz_backup_notify_unmount_started(mount_point.c_str());
 +    if (result == ADAMZ_BACKUP_MOUNT_FAILED)
-+        LOGINFO("Adamz: backup destination invalidation failed for %s; backups remain disabled.\\n",
++        LOGINFO("Adamz: backup destination invalidation failed for %s; backups remain disabled.\n",
 +                mount_point.c_str());
 +}
 +}  // namespace
@@ -52,7 +52,7 @@ diff --git a/partition.cpp b/partition.cpp
  		} else {
 @@ -1307,7 +1324,8 @@
  			} else {
- 				LOGINFO("Mounted '%s' (MTD) as RO\\n", Mount_Point.c_str());
+ 				LOGINFO("Mounted '%s' (MTD) as RO\n", Mount_Point.c_str());
 +				AdamzBackupMountSucceeded(Mount_Point);
  				return true;
 @@ -1330,7 +1348,8 @@
