@@ -98,6 +98,8 @@ jobs:
             echo "Universal platform lock is already current."
           else
             git commit -m "Pin resolved universal Android/TWRP source revisions"
+            git fetch origin "${GITHUB_REF_NAME:-main}"
+            git rebase "origin/${GITHUB_REF_NAME:-main}"
             git push origin "HEAD:${GITHUB_REF_NAME:-main}"
           fi
 
@@ -111,5 +113,6 @@ jobs:
           path: |
             ${{ runner.temp }}/AdamzRecovery-source/.repo/adamz-resolved-manifest.xml
             ${{ runner.temp }}/AdamzRecovery-source/.repo/adamz-source-lock.json
+            manifests/platform-source-lock.json
             ${{ runner.temp }}/AdamzRecovery-source/.repo/local_manifests/adamz-nashc.xml
             ${{ runner.temp }}/adamz-source-sync.log
