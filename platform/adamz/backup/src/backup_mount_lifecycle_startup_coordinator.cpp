@@ -2,7 +2,36 @@
 
 #include "adamz/backup/backup_mount_lifecycle.h"
 
+#include <vector>
+
 namespace adamz::backup {
+
+bool BackupMountLifecycleStartupCoordinator::RegisterTwrpStartupHook() {
+    if (startup_hook_registered_) return true;
+    startup_hook_registered_ = adamz_backup_register_recovery_startup(
+        this, &BackupMountLifecycleStartupCoordinator::StartupThunk) == 1;
+    return startup_hook_registered_;
+}
+
+void BackupMountLifecycleStartupCoordinator::UnregisterTwrpStartupHook() {
+    if (!startup_hook_registered_) return;
+    adamz_backup_unregister_recovery_startup(this);
+    startup_hook_registered_ = false;
+}
+
+int BackupMountLifecycleStartupCoordinator::StartupThunk(
+    void* context, const char* const* mount_points, size_t count) {
+    if (context == nullptr || (mount_points == nullptr && count != 0) || count > 128)
+        return ADAMZ_BACKUP_MOUNT_FAILED;
+    std::vector<std::string> mounted;
+    mounted.reserve(count);
+    for (size_t i = 0; i < count; ++i) {
+        if (mount_points[i] == nullptr) return ADAMZ_BACKUP_MOUNT_FAILED;
+        mounted.emplace_back(mount_points[i]);
+    }
+    return static_cast<BackupMountLifecycleStartupCoordinator*>(context)->Start(mounted)
+        ? ADAMZ_BACKUP_MOUNT_READY : ADAMZ_BACKUP_MOUNT_FAILED;
+}
 
 bool BackupMountLifecycleStartupCoordinator::Start(
     const std::vector<std::string>& currently_mounted_mount_points) {
@@ -31,6 +60,7 @@ bool BackupMountLifecycleStartupCoordinator::Start(
 
 void BackupMountLifecycleStartupCoordinator::Stop() {
     ready_ = false;
+    UnregisterTwrpStartupHook();
     for (const auto& mount_point : reconciled_mount_points_)
         adamz_backup_notify_unmount_started(mount_point.c_str());
     reconciled_mount_points_.clear();
