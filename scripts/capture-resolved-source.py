@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Capture and verify exact revisions in a synchronized Android Repo workspace."""
-import argparse, json, re, subprocess
+import argparse, json, os, re, subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -79,6 +79,18 @@ def main():
         "notice": "Reproducible checkout snapshot only; not a reviewed release lock or support declaration."
     }
     lock_tmp.write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8")
+    try:
+        # Publish only after both temporary files are complete. Each rename is
+        # atomic on this filesystem; roll back if publishing the pair fails.
+        os.replace(resolved_tmp, resolved)
+        os.replace(lock_tmp, lock_path)
+    except OSError as exc:
+        resolved.unlink(missing_ok=True)
+        lock_path.unlink(missing_ok=True)
+        fail("could not publish complete source snapshot: " + str(exc))
+    finally:
+        resolved_tmp.unlink(missing_ok=True)
+        lock_tmp.unlink(missing_ok=True)
     print("Resolved source snapshot: PASS (" + str(len(projects)) + " projects)")
     print("Manifest: " + str(resolved))
     print("Lock: " + str(lock_path))
