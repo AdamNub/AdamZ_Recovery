@@ -35,6 +35,8 @@ The architecture baseline is documented and the project has entered source-found
 
 ## Source workspace
 
+The repository is the durable source of truth for Adamz-owned code and manifests; the full Android/TWRP checkout is reconstructed from upstream projects in a build workspace. A complete 251-project / 47 GiB sync succeeded on an ephemeral GitHub Actions runner on 2026-12-29, but that checkout was not permanently stored in this repository. See [Source of truth and full-checkout policy](docs/source-of-truth-and-checkout-policy.md) for the storage model, provenance requirements, and release gates.
+
 - [Manifest documentation](manifests/README.md)
 - [Adamz nashc local manifest](manifests/adamz-nashc.xml)
 - [Source revision record](manifests/source-lock.json)
