@@ -41,12 +41,12 @@ This is the device-independent bridge to the read-only block adapter, not proof 
 - Aborts staged transactions without following symlinks; uncertain cleanup is reported as recovery-required.
 - Exposes stale-transaction recovery that removes only orphaned .adamz-tmp-* directories, skips active transactions, and refuses nested or unsafe entries.
 
-The Android build includes a BoringSSL RAND_bytes token provider. The location provider must still return trusted directory descriptors and resolve opaque backup references without accepting user-controlled paths. A production location provider and a startup hook that invokes stale-transaction recovery are not yet wired to TWRP's mounted-storage lifecycle.
+The Android build includes a BoringSSL RAND_bytes token provider. The location provider must still return trusted directory descriptors and resolve opaque backup references without accepting user-controlled paths. `StartupGatedBackupArchiveStore` now exposes mount-lifecycle entry points: `RecoverDestination` settles any retained transaction before stale staging cleanup, and `InvalidateDestination` invalidates readiness and aborts every active transaction for that destination. Writes and commits are serialized with those lifecycle transitions and fail closed after unmount.
 
 ## Explicit limitations
 
 - A production nashc runtime composition for the catalog, mapping evidence, block reader, archive location provider, CSPRNG token provider, approval gate and clock is not yet wired.
-- The TWRP mount/unmount lifecycle must invoke `RecoverDestination` and `Invalidate`, and coordinate active backup cancellation before a destination disappears.
+- The TWRP mount/unmount lifecycle still must call `StartupGatedBackupArchiveStore::RecoverDestination` after mount and `InvalidateDestination` before unmount; the device-specific callback wiring is not yet present.
 - Encrypted backup remains disabled pending a reviewed Vault format, KDF, key wrapping and recovery-key design.
 - Restore, partition writes and erase operations remain disabled pending a transactional, generation-checked writer and hardware validation.
 - A passing host test does not prove recovery Soong compilation or device operation.
