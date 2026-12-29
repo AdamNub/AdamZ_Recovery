@@ -32,6 +32,7 @@ This plan is an engineering acceptance checklist. A document, interface, mock, h
 - [x] Core capability registry, operation state machine/coordinator, monitor, journal foundations.
 - [x] Recovery Bridge interface and guarded mock-level coordination.
 - [x] Deny-by-default policy, scoped approval foundations, audit event contracts.
+- [x] Require Core to persist request and allow-decision audit events before Recovery Bridge submission; audit sink failure blocks submission.
 - [ ] Complete production-grade authorization lifecycle, durable/tamper-evident audit sink, secret handling, and recovery UI trusted-presence adapter.
 - [ ] Implement the universal TWRP adapter behind the Recovery Bridge, without embedding device-specific assumptions.
 - [ ] Prove every privileged route from UI, workflows, plugins, remote services, and update services passes through one policy/coordinator boundary.
