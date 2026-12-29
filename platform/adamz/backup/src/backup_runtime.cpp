@@ -1,0 +1,38 @@
+#include "adamz/backup/backup_runtime.h"
+
+namespace adamz::backup {
+
+BackupRuntime::BackupRuntime(
+    IBackupArchiveLocationProvider& locations,
+    IBackupArchiveTokenProvider& tokens,
+    IBackupPartitionSource& partitions,
+    IBackupDigestProvider& digests,
+    IBackupApprovalGate& approvals,
+    const IBackupClock& clock,
+    const std::vector<ConfiguredBackupMountDestinationResolver::Binding>&
+        destination_bindings)
+    : archive_(locations, tokens),
+      recovery_(archive_),
+      gated_archive_(archive_, recovery_),
+      resolver_(destination_bindings),
+      coordinator_(gated_archive_, resolver_),
+      service_(partitions, gated_archive_, digests, approvals, clock) {}
+
+BackupRuntime::~BackupRuntime() {
+    Stop();
+}
+
+bool BackupRuntime::Initialize() {
+    if (initialized_) return true;
+    if (!resolver_.valid() || !coordinator_.RegisterTwrpStartupHook())
+        return false;
+    initialized_ = true;
+    return true;
+}
+
+void BackupRuntime::Stop() {
+    coordinator_.Stop();
+    initialized_ = false;
+}
+
+}  // namespace adamz::backup
