@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   android-soong-smoke:
-    name: Compile libadamz_core in the pinned Android workspace
+    name: Compile Core, TWRP UI and Android tests in the pinned workspace
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -76,14 +76,18 @@ jobs:
       - name: Configure Android 12.1 build environment
         working-directory: ${{ runner.temp }}/AdamzRecovery-source
         shell: bash
+        env:
+          TW_THEME: portrait_hdpi
         run: |
           set -eo pipefail
           source build/envsetup.sh
           lunch aosp_x86_64-eng
 
-      - name: Compile Adamz Android Soong module
+      - name: Compile Adamz Android Soong modules and tests
         working-directory: ${{ runner.temp }}/AdamzRecovery-source
         shell: bash
+        env:
+          TW_THEME: portrait_hdpi
         run: |
           set -eo pipefail
           source build/envsetup.sh
