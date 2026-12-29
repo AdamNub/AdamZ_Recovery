@@ -39,7 +39,9 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.x"
-      - name: Validate manifest, source lock, remote revisions and build references
+      - name: Validate universal platform manifest boundaries
+        run: python3 scripts/test-platform-manifest.py
+      - name: Validate nashc bootstrap manifest, source lock, remote revisions and build references
         run: python3 scripts/validate-adamz-tree.py --verify-remote-revisions
       - name: Test Android workspace platform staging
         run: bash scripts/test-stage-adamz-platform.sh
