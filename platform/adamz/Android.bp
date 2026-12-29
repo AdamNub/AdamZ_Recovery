@@ -37,6 +37,7 @@ cc_library_static {
         "storage/src/mount_monitor.cpp",
         "storage/src/filesystem_provider.cpp",
         "storage/src/filesystem_management_service.cpp",
+        "storage/src/posix_read_only_storage_provider.cpp",
         "backup/src/backup_preflight.cpp",
         "backup/src/streaming_backup_service.cpp",
         "backup/src/posix_backup_archive_store.cpp",
@@ -242,6 +243,18 @@ cc_test {
         "core/include", "recovery-bridge/include", "security/include",
         "storage/include", "device-framework/include",
     ],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+
+cc_test {
+    name: "adamz_posix_read_only_storage_provider_tests",
+    srcs: ["storage/tests/posix_read_only_storage_provider_tests.cpp"],
+    local_include_dirs: ["core/include", "storage/include"],
     static_libs: ["libadamz_core"],
     recovery: true,
     test_suites: ["device-tests"],
