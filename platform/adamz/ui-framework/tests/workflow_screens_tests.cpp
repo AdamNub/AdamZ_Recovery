@@ -205,6 +205,20 @@ int main() {
         observer.calls == 1,
         "submission dispatcher rejects risk downgrade before submission");
 
+    CoreWorkflowRuntime runtime(coordinator, submission_input, observer);
+    DashboardSnapshot runtime_snapshot{"Test device", "test-build", 0,
+        {{"package.inspect", true}}};
+    QuickAction inspect_action{"inspect", "Inspect", "package.inspect",
+        "inspect", ActionRisk::kReadOnly};
+    Check(runtime.dashboard().Invoke(runtime_snapshot, inspect_action, false) &&
+          observer.calls == 2 &&
+          observer.last_screen.kind == WorkflowKind::kInspectPackage,
+          "composed dashboard runtime submits native action through Core and observer");
+    Check(runtime.action_dispatcher().Dispatch(
+        {"inspect", "inspect", "package.inspect", ActionRisk::kReadOnly}) &&
+        observer.calls == 3,
+        "composed runtime exposes the same Core-backed action dispatcher");
+
     WorkflowProgress progress{"ui-operation-1", 25, 100, "copying",
                               WorkflowOutcome::kInProgress, "Processing"};
     auto view = presenter.Project(progress);
