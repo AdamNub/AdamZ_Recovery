@@ -9,7 +9,7 @@ MANIFEST_COMMIT="6dc117d9cbd08430daa16db2013560e1c4017fa8"
 LOCAL_MANIFEST="${PROJECT_ROOT}/manifests/adamz-nashc.xml"
 
 if ! command -v repo >/dev/null 2>&1; then
-    echo "ERROR: Android repo launcher is not installed or not in PATH." >&2
+    echo "ERROR: Android repo launcher is not installed or in PATH." >&2
     exit 1
 fi
 
@@ -41,7 +41,10 @@ install -m 0644 "${LOCAL_MANIFEST}" .repo/local_manifests/adamz-nashc.xml
 echo "Synchronizing TWRP source and pinned Adamz reference projects..."
 repo sync -c --no-clone-bundle --no-tags --optimized-fetch --prune -j"${REPO_JOBS:-4}"
 
+echo "Staging the universal Adamz platform into the Android source tree..."
+"${SCRIPT_DIR}/stage-adamz-platform.sh" "${WORKSPACE}"
+
 echo
-echo "Source synchronization completed."
+echo "Source synchronization and Adamz platform staging completed."
 echo "Workspace: ${WORKSPACE}"
-echo "NOTE: This is a bootstrap/reference workspace, not a build-ready Adamz device tree."
+echo "NOTE: This is still a bootstrap/reference workspace, not a build-ready Adamz device tree."
