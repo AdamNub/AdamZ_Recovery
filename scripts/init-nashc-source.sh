@@ -44,6 +44,9 @@ repo sync -c --no-clone-bundle --no-tags --optimized-fetch --prune -j"${REPO_JOB
 echo "Staging the universal Adamz platform into the Android source tree..."
 bash "${SCRIPT_DIR}/stage-adamz-platform.sh" "${WORKSPACE}"
 
+echo "Staging the conservative nashc TWRP device tree and pinned kernel source..."
+bash "${SCRIPT_DIR}/stage-nashc-device-tree.sh" "${WORKSPACE}"
+
 echo "Capturing immutable revisions for every synchronized project..."
 python3 "${SCRIPT_DIR}/capture-resolved-source.py" "${WORKSPACE}"
 
@@ -52,6 +55,6 @@ echo "Verifying the synchronized universal recovery source workspace..."
 bash "${SCRIPT_DIR}/verify-recovery-source.sh" "${WORKSPACE}"
 
 echo
-echo "Source synchronization, platform staging, and workspace verification completed."
+echo "Source synchronization, platform staging, nashc device staging, and workspace verification completed."
 echo "Workspace: ${WORKSPACE}"
 echo "NOTE: Device integration, Android compilation, image packaging, and hardware validation remain separate gates."
