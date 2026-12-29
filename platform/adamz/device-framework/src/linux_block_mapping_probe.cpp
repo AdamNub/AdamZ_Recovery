@@ -14,8 +14,35 @@
 #include <utility>
 
 #include <sys/stat.h>
+#include <sys/sysmacros.h>
 
 namespace adamz::device {
+
+core::Result<BlockDeviceNodeIdentity>
+PosixBlockDeviceNodeInspector::Inspect(const std::string& canonical_node_path) {
+    if (canonical_node_path.empty() || canonical_node_path.size() > 512) {
+        return core::Result<BlockDeviceNodeIdentity>::Failure(
+            {core::ErrorCode::kInvalidArgument,
+             "Block-device node path is empty or oversized",
+             "block-device-node-inspector", false, false});
+    }
+    struct stat info {};
+    if (stat(canonical_node_path.c_str(), &info) != 0) {
+        return core::Result<BlockDeviceNodeIdentity>::Failure(
+            {core::ErrorCode::kIoFailure,
+             "Cannot stat resolved block-device node",
+             "block-device-node-inspector", true, false});
+    }
+    if (!S_ISBLK(info.st_mode)) {
+        return core::Result<BlockDeviceNodeIdentity>::Success(
+            {false, 0, 0});
+    }
+    return core::Result<BlockDeviceNodeIdentity>::Success({
+        true,
+        static_cast<std::uint32_t>(major(info.st_rdev)),
+        static_cast<std::uint32_t>(minor(info.st_rdev))});
+}
+
 namespace {
 
 core::Error Err(core::ErrorCode code, const std::string& message) {
@@ -425,8 +452,30 @@ PosixLinuxBlockMappingProbe::ResolveVerifiedMapping(
             Err(core::ErrorCode::kPreconditionFailed, "opaque reference mismatch"));
     }
 
+    if (device_node_root_.empty() || device_node_root_.size() > 384) {
+        return core::Result<VerifiedBlockDeviceTarget>::Failure(
+            Err(core::ErrorCode::kPreconditionFailed,
+                "configured block-device node root is invalid"));
+    }
+    const std::string node_path =
+        device_node_root_ + "/" + after->node;
+    PosixBlockDeviceNodeInspector posix_inspector;
+    IBlockDeviceNodeInspector& inspector =
+        node_inspector_ ? *node_inspector_ : posix_inspector;
+    auto node = inspector.Inspect(node_path);
+    if (!node.ok()) {
+        return core::Result<VerifiedBlockDeviceTarget>::Failure(node.error());
+    }
+    if (!node.value().is_block_device ||
+        node.value().major != after->major ||
+        node.value().minor != after->minor) {
+        return core::Result<VerifiedBlockDeviceTarget>::Failure(
+            Err(core::ErrorCode::kPreconditionFailed,
+                "resolved /dev/block node is not the matching block device"));
+    }
+
     return core::Result<VerifiedBlockDeviceTarget>::Success(
-        {"/dev/block/" + after->node, after->major, after->minor, after->bytes});
+        {node_path, after->major, after->minor, after->bytes});
 }
 
 }  // namespace adamz::device
