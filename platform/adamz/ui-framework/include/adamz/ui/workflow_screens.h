@@ -106,6 +106,24 @@ private:
     IWorkflowSubmissionObserver& observer_;
 };
 
+// Owns the native dashboard submission path while keeping all device I/O,
+ // approval and execution behind the injected Core workflow coordinator.
+class CoreWorkflowRuntime final {
+public:
+    CoreWorkflowRuntime(workflows::RecoveryWorkflowCoordinator& coordinator,
+                        IWorkflowSubmissionInput& input,
+                        IWorkflowSubmissionObserver& observer);
+    DashboardPresenter& dashboard() { return dashboard_; }
+    IUiActionDispatcher& action_dispatcher() { return dispatcher_; }
+    WorkflowScreenPresenter& presenter() { return presenter_; }
+
+private:
+    WorkflowScreenPresenter presenter_;
+    WorkflowSubmissionAdapter submission_;
+    CoreWorkflowSubmissionDispatcher dispatcher_;
+    DashboardPresenter dashboard_;
+};
+
 class CoreWorkflowActionDispatcher final : public IUiActionDispatcher {
 public:
     CoreWorkflowActionDispatcher(WorkflowScreenPresenter& presenter,
