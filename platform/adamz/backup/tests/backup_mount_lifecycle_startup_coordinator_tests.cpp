@@ -79,6 +79,24 @@ int main() {
                   ADAMZ_BACKUP_MOUNT_NOT_HANDLED,
               "stop unregisters lifecycle callbacks");
     }
+    {
+        Recovery twrp_recovery;
+        BackupArchiveStartupRecovery twrp_gate(twrp_recovery);
+        StartupGatedBackupArchiveStore twrp_store(archive, twrp_gate);
+        BackupMountLifecycleStartupCoordinator twrp_startup(twrp_store, resolver);
+        Check(twrp_startup.RegisterTwrpStartupHook(),
+              "runtime registers TWRP startup callback");
+        const char* mounted[] = {"/data/media", "/storage/usb1", "/system"};
+        Check(adamz_backup_notify_recovery_startup(mounted, 3) ==
+                  ADAMZ_BACKUP_MOUNT_READY,
+              "TWRP startup notification reconciles its mounted partition snapshot");
+        Check(twrp_startup.ready() && twrp_recovery.calls == 2,
+              "TWRP startup callback completes recovery before readiness");
+        twrp_startup.Stop();
+        Check(adamz_backup_notify_recovery_startup(mounted, 3) ==
+                  ADAMZ_BACKUP_MOUNT_NOT_HANDLED,
+              "stopping runtime unregisters TWRP startup callback");
+    }
     Recovery failing_recovery;
     failing_recovery.fail_destination = "backup:usb1";
     BackupArchiveStartupRecovery failing_gate(failing_recovery);
