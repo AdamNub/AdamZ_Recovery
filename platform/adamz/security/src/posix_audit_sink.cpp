@@ -119,11 +119,7 @@ bool Scan(int fd,std::uint64_t size,std::uint64_t& next) {
     }
     return true;
 }
-bool OpenLog(int dir,Fd& file) {
-    int raw=openat(dir,kFileName,O_RDWR|O_APPEND|O_CREAT|O_CLOEXEC|O_NOFOLLOW,0600);
-    if(raw<0)return false;file=Fd(raw); // replaced below by move-free descriptor transfer
-    return true;
-}
+
 } // namespace
 
 bool PosixAuditSink::Initialize() {
