@@ -30,8 +30,10 @@ int OnUnmount(void* opaque, const char* path) {
 }
 int main() {
     Check(adamz_backup_notify_mount_succeeded("/data") ==
+          ADAMZ_BACKUP_MOUNT_NOT_HANDLED &&
+          adamz_backup_notify_mount_succeeded("relative") ==
           ADAMZ_BACKUP_MOUNT_NOT_HANDLED,
-          "unregistered runtime leaves ordinary TWRP mounts unchanged");
+          "unregistered runtime leaves every ordinary TWRP mount unchanged");
     Fixture fixture;
     AdamzBackupMountLifecycleCallbacks callbacks{
         ADAMZ_BACKUP_MOUNT_LIFECYCLE_ABI, &fixture, OnMount, OnUnmount};
