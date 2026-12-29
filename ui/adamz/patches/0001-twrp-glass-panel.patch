@@ -23,13 +23,13 @@ diff --git a/gui/objects.hpp b/gui/objects.hpp
 +#include "../../../platform/adamz/ui-framework/include/adamz/ui/twrp_glass_panel_factory.h"
  
  #ifndef TW_X_OFFSET
-@@ -309,5 +310,6 @@
+@@ -309,5 +310,7 @@
  	int home(std::string arg);
  	int key(std::string arg);
 -	int page(std::string arg);
 +	int page(std::string arg);
 +	int adamzworkflow(std::string arg);
-	int adamzsubmit(std::string arg);
++ 	int adamzsubmit(std::string arg);
  	int reload(std::string arg);
  	int savesettings(std::string arg);
 diff --git a/gui/pages.cpp b/gui/pages.cpp
@@ -90,6 +90,14 @@ diff --git a/gui/action.cpp b/gui/action.cpp
 +		ADD_ACTION_EX("adamz_workflow", adamzworkflow);
  		ADD_ACTION(reload);
  		ADD_ACTION(savesettings);
+@@ -218,6 +218,7 @@
+ 		// These actions will run in a separate thread
++		ADD_ACTION_EX("adamz_submit", adamzsubmit);
+ 		ADD_ACTION(flash);
+ 		ADD_ACTION(wipe);
+ 		ADD_ACTION(refreshsizes);
+ 		ADD_ACTION(nandroid);
+ 		ADD_ACTION(fixcontexts);
 @@ -579,10 +580,15 @@
  }
  
