@@ -18,6 +18,7 @@ enum {
 typedef int (*AdamzBackupMountCallback)(void* context, const char* mount_point);
 typedef int (*AdamzBackupRecoveryStartupCallback)(
     void* context, const char* const* mounted_mount_points, size_t count);
+typedef int (*AdamzBackupRuntimeInitializeCallback)(void* context);
 
 typedef struct AdamzBackupMountLifecycleCallbacks {
     uint32_t abi_version;
@@ -42,6 +43,13 @@ int adamz_backup_register_recovery_startup(
 void adamz_backup_unregister_recovery_startup(void* context);
 int adamz_backup_notify_recovery_startup(
     const char* const* mounted_mount_points, size_t count);
+
+// Optional device-runtime bootstrap. TWRP calls initialize before fstab setup;
+// no registered initializer means backup remains unavailable.
+int adamz_backup_register_runtime_initializer(
+    void* context, AdamzBackupRuntimeInitializeCallback callback);
+void adamz_backup_unregister_runtime_initializer(void* context);
+int adamz_backup_initialize_runtime();
 
 // Safe to call when no runtime is registered; returns NOT_HANDLED.
 int adamz_backup_notify_mount_succeeded(const char* mount_point);
