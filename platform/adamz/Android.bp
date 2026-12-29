@@ -59,6 +59,7 @@ cc_library_static {
         "device-framework/src/linux_read_only_partition_reader.cpp",
         "device-framework/src/current_catalog_block_device_resolver.cpp",
         "device-framework/src/linux_block_mapping_probe.cpp",
+        "device-framework/src/live_linux_device_discovery.cpp",
         "device-framework/src/logical_metadata.cpp",
         "device-framework/src/logical_metadata_decoder.cpp",
         "device-framework/src/boringssl_ed25519_verifier.cpp",
@@ -463,6 +464,18 @@ cc_library_static {
     static_libs: ["libadamz_core"],
     shared_libs: ["libminuitwrp"],
     recovery_available: true,
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+
+cc_test {
+    name: "adamz_live_linux_device_discovery_recovery_tests",
+    srcs: ["device-framework/tests/live_linux_device_discovery_tests.cpp"],
+    local_include_dirs: ["core/include", "recovery-bridge/include", "device-framework/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
     cflags: ["-Wall", "-Wextra", "-Werror"],
     cpp_std: "c++17",
 }
