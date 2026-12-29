@@ -83,6 +83,29 @@ private:
     IWorkflowSubmissionInput& input_;
 };
 
+// Receives the result after a native form has collected its fields. The observer
+// updates the screen/progress model; it must not perform device I/O.
+class IWorkflowSubmissionObserver {
+public:
+    virtual ~IWorkflowSubmissionObserver() = default;
+    virtual void OnSubmitted(const WorkflowScreenModel& screen,
+                             const workflows::WorkflowStartResult& result) = 0;
+};
+
+// Dispatches a completed native form through the typed workflow adapter. This
+// is the submission half of the dashboard flow; navigation remains separate.
+class CoreWorkflowSubmissionDispatcher final : public IUiActionDispatcher {
+public:
+    CoreWorkflowSubmissionDispatcher(WorkflowScreenPresenter& presenter,
+                                     WorkflowSubmissionAdapter& submission,
+                                     IWorkflowSubmissionObserver& observer);
+    bool Dispatch(const UiActionRequest& request) override;
+private:
+    WorkflowScreenPresenter& presenter_;
+    WorkflowSubmissionAdapter& submission_;
+    IWorkflowSubmissionObserver& observer_;
+};
+
 class CoreWorkflowActionDispatcher final : public IUiActionDispatcher {
 public:
     CoreWorkflowActionDispatcher(WorkflowScreenPresenter& presenter,
