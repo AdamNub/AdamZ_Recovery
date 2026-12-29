@@ -13,7 +13,7 @@ A foundation workstream is complete only when its source, declared build integra
 - Modular Adamz source tree with public headers and implementation units for core coordination, security, workflows, UI, storage, backup, install/update, networking, remote sessions, customization, plugins, developer tooling, and device-framework abstractions.
 - Canonical `libadamz_core` Soong module and CMake host build source parity.
 - Validator checks module uniqueness, source existence, CMake/Soong source parity, and required Soong test declarations.
-- Host CI has passed **58 tests** in the latest completed validation run.
+- Host CI has passed **59 tests** in the latest completed validation run (run `52513246581`).
 
 ### Remaining foundation work
 - Run a real Android Soong compile against the pinned Android/TWRP workspace; declaration validation is not compilation.
@@ -33,11 +33,11 @@ A foundation workstream is complete only when its source, declared build integra
 - A generator creates the immutable Repo `extend-project` overlay from the committed lock.
 
 ### Remaining foundation work
-- Exercise the generated overlay through the actual Repo manifest parser and compare the resolved project list/revisions with the JSON lock.
+- The generated `extend-project` overlay has been parsed by the actual Repo manifest parser; CI verifies all 249 project paths and revisions resolve to the immutable lock.
 - Run a clean universal-only workspace sync using `scripts/init-platform-source.sh` and archive its provenance as a separate CI result.
 - Keep licensing/provenance review separate from source synchronization.
 
-**Status:** full source sync and lock generation are complete; clean universal-only reconstruction and Repo-parser equivalence are the next verification gates. The lock intentionally remains `release_lock_complete: false`.
+**Status:** full 251-project source sync, 249-project immutable lock, lock generation, and Repo-parser equivalence are complete and CI-verified. A separate clean universal-only reconstruction remains open. The lock intentionally remains `release_lock_complete: false`.
 
 ## 3. UI and Liquid Glass dashboard
 
@@ -92,7 +92,7 @@ These must not be marked complete by foundation tests:
 | Workstream | Evidence already passed | Open gate before calling the workstream fully complete |
 |---|---|---|
 | Universal architecture/repository | Source structure, module/source parity, 58 host tests | Android Soong compile and generated module graph |
-| Source manifests/sync | 251-project sync, 249 immutable pins, provenance checks | Repo-parser equivalence and clean universal-only sync |
+| Source manifests/sync | 251-project sync, 249 immutable pins, provenance checks, Repo-parser equivalence | Clean universal-only reconstruction sync |
 | UI/glass dashboard | TWRP patch apply, XML, Soong declaration checks, host UI tests | Production workflow adapter/composition and Android GUI compile |
 | Backup/storage | Host-tested streaming/archive/storage foundations | Runtime adapters/composition and startup recovery integration |
 
