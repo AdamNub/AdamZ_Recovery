@@ -38,8 +38,10 @@ def main() -> None:
         fail("source lock must remain unapproved until release review")
 
     projects = lock.get("projects")
-    if not isinstance(projects, list) or len(projects) < 2:
-        fail("universal source lock must contain at least the two required TWRP projects")
+    if not isinstance(projects, list) or len(projects) != 249:
+        fail("universal source lock must contain exactly 249 platform projects")
+    if lock.get("source_snapshot_project_count") != 251:
+        fail("source snapshot must account for the verified 251-project checkout")
     if lock.get("project_count") != len(projects):
         fail("project_count does not match the projects array")
 
@@ -72,7 +74,26 @@ def main() -> None:
             fail(f"{name}: expected reviewed revision {revision}")
 
     excluded = lock.get("excluded_reference_projects", [])
-    excluded_paths = lock.get("excluded_reference_paths", [])
+    expected_excluded = {
+        ("android_device_realme_nashc-AERA", "reference/device/realme/nashc-aera",
+         "a43777e8ee23a3c0c09a9cbd7a614edb76c3c01c"),
+        ("android_kernel_realme_nashc", "reference/kernel/realme/nashc-rr17",
+         "713544244e37806e9599ab24773c007b3fefc156"),
+    }
+    actual_excluded = {
+        (item.get("name"), item.get("path"), item.get("revision")) for item in excluded
+    }
+    if actual_excluded != expected_excluded:
+        fail("excluded reference projects do not match the two verified nashc references")
+    validation = lock.get("validation", {})
+    if validation.get("repo_manifest_resolved") is not True or \
+       validation.get("every_project_revision_is_immutable_sha") is not True or \
+       validation.get("every_checkout_head_matches_manifest") is not True:
+        fail("source snapshot provenance checks are not all true")
+    if any(validation.get(key) is not False for key in (
+        "android_soong_build", "recovery_image_build", "device_boot"
+    )):
+        fail("unperformed build/device validation gates must remain false")
     for item in excluded:
         path = item.get("path", "")
         if not path.startswith("reference/"):
