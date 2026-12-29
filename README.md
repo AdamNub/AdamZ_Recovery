@@ -6,9 +6,11 @@ Adamz Recovery combines a purpose-built recovery platform, a premium Liquid Glas
 
 ## Project status
 
-The architecture baseline is documented and the project has entered source-foundation implementation and source-workspace bootstrap: a pinned TWRP 12.1 manifest baseline, an Adamz nashc local manifest, a source revision record, and an initialization script are published.
+**Universal source foundation milestone achieved (2026-12-29):** GitHub Actions completed a full 251-project Android/TWRP source synchronization, verified every checkout against the resolved manifest, and committed a 249-project universal platform lock with immutable 40-character SHAs. The two nashc-only repositories remain isolated under `reference/`. The lock is reproducible source provenance, not release approval.
 
-**This is not yet a build-ready Adamz device port or a bootable recovery image.** The nashc AERA tree and RR kernel are synchronized only as references, not as active Adamz device/kernel projects. The source workspace has not yet completed a clean `repo sync` or a device build.
+The current CI baseline validates the manifests, Soong/CMake declarations and source parity, and runs 58 host tests. The TWRP UI patch workflow also validates patch application against the pinned upstream revision and checks the XML resources.
+
+**Not yet a bootable or release-ready recovery:** no successful full Android Soong build, production recovery runtime composition, recovery image, nashc hardware boot, or destructive-operation validation is claimed. The nashc AERA tree and RR kernel remain reference material, not active universal platform projects.
 
 ## Product principles
 
@@ -35,7 +37,7 @@ The architecture baseline is documented and the project has entered source-found
 
 ## Source workspace
 
-The repository is the durable source of truth for Adamz-owned code and manifests; the full Android/TWRP checkout is reconstructed from upstream projects in a build workspace. A complete 251-project / 47 GiB sync succeeded on an ephemeral GitHub Actions runner on 2026-12-29, but that checkout was not permanently stored in this repository. See [Source of truth and full-checkout policy](docs/source-of-truth-and-checkout-policy.md) for the storage model, provenance requirements, and release gates.
+The repository is the durable source of truth for Adamz-owned code and manifests; the full Android/TWRP checkout is reconstructed from upstream projects in a build workspace. A complete 251-project / approximately 47 GiB sync succeeded on an ephemeral GitHub Actions runner on 2026-12-29. Its verified 249-project universal lock is committed at [platform-source-lock.json](manifests/platform-source-lock.json); the two reference-only nashc projects are recorded separately. The full checkout itself is not committed as one enormous repository. See [Source of truth and full-checkout policy](docs/source-of-truth-and-checkout-policy.md).
 
 - [Manifest documentation](manifests/README.md)
 - [Adamz nashc local manifest](manifests/adamz-nashc.xml)
@@ -65,7 +67,7 @@ The universal platform architecture baseline is documented in:
 - [Platform implementation roadmap](docs/platform-implementation-roadmap.md)
 - [Customization and UI framework status](docs/customization-and-ui-framework.md)
 
-These documents complete the platform-level architecture specification. They are not implementation evidence: source modules, repositories, tests, and a bootable image remain future engineering work. Device-specific porting remains deferred until the universal platform gates are passed.
+These documents describe the platform architecture and its implementation boundaries. See [Foundation completion gates](docs/foundation-completion-gates.md) for what is implemented and tested versus what still requires a real Android build and device validation.
 
 ## Scope boundary
 
