@@ -59,6 +59,12 @@ int main() {
     Check(adamz_backup_notify_mount_succeeded("relative") ==
           ADAMZ_BACKUP_MOUNT_FAILED,
           "non-absolute mount points are rejected");
+    Check(adamz_backup_notify_mount_succeeded("/../storage") ==
+          ADAMZ_BACKUP_MOUNT_FAILED,
+          "parent traversal segments are rejected");
+    Check(adamz_backup_notify_mount_succeeded("/storage//usb") ==
+          ADAMZ_BACKUP_MOUNT_FAILED,
+          "empty path segments are rejected");
     adamz_backup_unregister_mount_lifecycle(&fixture);
     Check(adamz_backup_notify_mount_succeeded("/storage/usb") ==
           ADAMZ_BACKUP_MOUNT_NOT_HANDLED,
