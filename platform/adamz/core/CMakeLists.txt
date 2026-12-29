@@ -6,6 +6,7 @@ option(ADAMZ_BUILD_FUZZERS "Build Clang libFuzzer targets" OFF)
 
 add_library(adamz_core
     src/capability_registry.cpp
+    ../recovery-bridge/src/guarded_bridge.cpp
     ../customization/src/theme_engine.cpp
     ../customization/src/posix_theme_profile_store.cpp
     ../workflows/src/recovery_workflow.cpp
@@ -119,6 +120,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_developer_studio_tests ../developer-studio/tests/studio_tests.cpp)
     target_link_libraries(adamz_developer_studio_tests PRIVATE adamz_core)
     add_test(NAME adamz_developer_studio_tests COMMAND adamz_developer_studio_tests)
+
+    add_executable(adamz_guarded_bridge_tests ../recovery-bridge/tests/guarded_bridge_tests.cpp)
+    target_link_libraries(adamz_guarded_bridge_tests PRIVATE adamz_core)
+    add_test(NAME adamz_guarded_bridge_tests COMMAND adamz_guarded_bridge_tests)
 
     add_executable(adamz_core_tests tests/core_tests.cpp)
     target_link_libraries(adamz_core_tests PRIVATE adamz_core)
