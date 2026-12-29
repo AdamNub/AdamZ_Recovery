@@ -7,8 +7,11 @@
 #include "pages.hpp"
 
 #include <memory>
+#include <atomic>
+#include <utility>
 
 namespace {
+std::atomic<adamz::ui::WorkflowSubmissionAdapter*> g_submission_adapter{nullptr};
 using rapidxml::xml_node;
 
 adamz::ui::GlassColor ToGlassColor(const COLOR& color) {
@@ -88,4 +91,20 @@ bool DispatchTwrpWorkflow(const std::string& action_id) {
     static TwrpWorkflowNavigator navigator;
     static adamz::ui::CoreWorkflowActionDispatcher dispatcher(presenter, navigator);
     return dispatcher.DispatchActionId(action_id);
+}
+
+void ConfigureTwrpWorkflowSubmission(
+    adamz::ui::WorkflowSubmissionAdapter* adapter) {
+    g_submission_adapter.store(adapter, std::memory_order_release);
+}
+
+bool SubmitTwrpWorkflow(
+    const std::string& action_id,
+    adamz::workflows::WorkflowStartResult* result) {
+    auto* adapter = g_submission_adapter.load(std::memory_order_acquire);
+    if (!adapter) return false;
+    adamz::workflows::WorkflowStartResult candidate;
+    if (!adapter->SubmitActionId(action_id, candidate)) return false;
+    if (result) *result = std::move(candidate);
+    return true;
 }
