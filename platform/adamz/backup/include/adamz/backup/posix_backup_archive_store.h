@@ -4,7 +4,7 @@
 #include <mutex>
 #include <string>
 
-#include "adamz/backup/streaming_backup_service.h"
+#include "adamz/backup/backup_archive_startup_recovery.h"
 
 namespace adamz::backup {
 
@@ -33,7 +33,8 @@ public:
 // POSIX directory-backed archive. It uses openat/O_NOFOLLOW, regular-file
 // checks, bounded binary manifests, fsync and same-directory rename. It never
 // accepts or returns a raw filesystem path.
-class PosixBackupArchiveStore final : public IBackupArchiveStore {
+class PosixBackupArchiveStore final : public IBackupArchiveStore,
+                                    public IBackupArchiveStartupRecovery {
 public:
     PosixBackupArchiveStore(IBackupArchiveLocationProvider& locations,
                             IBackupArchiveTokenProvider& tokens)
@@ -63,7 +64,7 @@ public:
     // Removes only orphaned .adamz-tmp-* directories for this trusted
     // destination. Active transactions owned by this instance are skipped.
     core::Result<std::uint32_t> RecoverStaleTransactions(
-        const std::string& destination_reference);
+        const std::string& destination_reference) override;
 
 private:
     struct Transaction {
