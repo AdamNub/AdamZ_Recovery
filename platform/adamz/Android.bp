@@ -26,6 +26,7 @@ cc_library_static {
         "storage/src/filesystem_provider.cpp",
         "storage/src/filesystem_management_service.cpp",
         "backup/src/backup_preflight.cpp",
+        "backup/src/streaming_backup_service.cpp",
         "install/src/install_preflight.cpp",
         "update/src/update_preflight.cpp",
         "network/src/network_service.cpp",
@@ -473,6 +474,19 @@ cc_test {
     name: "adamz_live_linux_device_discovery_recovery_tests",
     srcs: ["device-framework/tests/live_linux_device_discovery_tests.cpp"],
     local_include_dirs: ["core/include", "recovery-bridge/include", "device-framework/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_streaming_backup_service_tests",
+    srcs: ["backup/tests/streaming_backup_service_tests.cpp"],
+    local_include_dirs: [
+        "core/include", "recovery-bridge/include", "backup/include",
+    ],
     static_libs: ["libadamz_core"],
     recovery: true,
     test_suites: ["device-tests"],
