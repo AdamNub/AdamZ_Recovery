@@ -65,7 +65,7 @@ The build system should place outputs in a predictable per-target directory, sep
 ## 8. Current implementation status
 
 Implemented and CI-verified:
-- Host CMake build and CTest suite: 56/56 tests passed in [run 52485216018](https://github.com/AdamNub/AdamZ_Recovery/actions/runs/52485216018), including the streaming backup engine, verified catalog-backed partition reader, and pinned package-signature verifier.
+- Host CMake build and CTest suite: 57/57 tests passed in [run 52487717279](https://github.com/AdamNub/AdamZ_Recovery/actions/runs/52487717279), including the streaming backup engine, POSIX archive store, verified catalog-backed partition reader, and pinned package-signature verifier.
 - nashc device/kernel staging tests and host suite: passed in [run 52486636899](https://github.com/AdamNub/AdamZ_Recovery/actions/runs/52486636899).
 - Full pinned Android/TWRP source synchronization: [run 52472546647](https://github.com/AdamNub/AdamZ_Recovery/actions/runs/52472546647) completed successfully, resolving 251 projects and a 47 GiB workspace.
 - The bootstrap stages the universal platform/adamz tree, the conservative nashc TWRP device configuration, and the pinned nashc kernel source. It records source revisions and captures a resolved manifest plus a per-project SHA-locked checkout snapshot.
