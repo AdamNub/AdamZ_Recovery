@@ -1,0 +1,89 @@
+#include "adamz/backup/backup_archive_startup_recovery.h"
+
+namespace adamz::backup {
+namespace {
+core::Error Invalid(const char* message) {
+    return {core::ErrorCode::kInvalidArgument, message,
+            "backup-startup-recovery", false, false};
+}
+core::Error NotReady() {
+    return {core::ErrorCode::kPreconditionFailed,
+            "Backup destination startup recovery has not completed for this mount.",
+            "backup-startup-recovery", false, false};
+}
+bool ValidReference(const std::string& value) {
+    if (value.empty() || value.size() > 512) return false;
+    for (unsigned char ch : value) {
+        if (ch < 0x20 || ch == 0x7f) return false;
+    }
+    return true;
+}
+}  // namespace
+
+core::Result<std::uint32_t> BackupArchiveStartupRecovery::RecoverDestination(
+    const std::string& destination_reference) {
+    if (!ValidReference(destination_reference)) {
+        return core::Result<std::uint32_t>::Failure(
+            Invalid("A bounded opaque backup destination reference is required."));
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    ready_destinations_.erase(destination_reference);
+    auto recovered = recovery_.RecoverStaleTransactions(destination_reference);
+    if (!recovered.ok()) {
+        return core::Result<std::uint32_t>::Failure(recovered.error());
+    }
+    ready_destinations_.insert(destination_reference);
+    return recovered;
+}
+
+bool BackupArchiveStartupRecovery::IsReady(
+    const std::string& destination_reference) const {
+    if (!ValidReference(destination_reference)) return false;
+    std::lock_guard<std::mutex> lock(mutex_);
+    return ready_destinations_.find(destination_reference) != ready_destinations_.end();
+}
+
+bool BackupArchiveStartupRecovery::Invalidate(
+    const std::string& destination_reference) {
+    if (!ValidReference(destination_reference)) return false;
+    std::lock_guard<std::mutex> lock(mutex_);
+    return ready_destinations_.erase(destination_reference) == 1;
+}
+
+core::Result<std::string> StartupGatedBackupArchiveStore::Begin(
+    const std::string& destination_reference, const std::string& hardware_id,
+    std::uint64_t catalog_generation) {
+    if (!recovery_.IsReady(destination_reference)) {
+        return core::Result<std::string>::Failure(NotReady());
+    }
+    return archive_.Begin(destination_reference, hardware_id, catalog_generation);
+}
+
+core::Result<bool> StartupGatedBackupArchiveStore::WriteChunk(
+    const std::string& transaction_reference, const std::string& logical_partition,
+    std::uint64_t offset, const std::vector<std::uint8_t>& bytes) {
+    return archive_.WriteChunk(transaction_reference, logical_partition, offset, bytes);
+}
+
+core::Result<std::string> StartupGatedBackupArchiveStore::Commit(
+    const std::string& transaction_reference, const BackupManifest& manifest) {
+    return archive_.Commit(transaction_reference, manifest);
+}
+
+core::Result<bool> StartupGatedBackupArchiveStore::Abort(
+    const std::string& transaction_reference) {
+    return archive_.Abort(transaction_reference);
+}
+
+core::Result<BackupManifest> StartupGatedBackupArchiveStore::LoadManifest(
+    const std::string& backup_reference) {
+    return archive_.LoadManifest(backup_reference);
+}
+
+core::Result<std::vector<std::uint8_t>> StartupGatedBackupArchiveStore::ReadChunk(
+    const std::string& backup_reference, const std::string& logical_partition,
+    std::uint64_t offset, std::uint32_t length) {
+    return archive_.ReadChunk(backup_reference, logical_partition, offset, length);
+}
+
+}  // namespace adamz::backup
