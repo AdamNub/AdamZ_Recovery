@@ -1,0 +1,141 @@
+#include <cassert>
+#include <cerrno>
+#include <cstdlib>
+#include <fcntl.h>
+#include <map>
+#include <string>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <vector>
+
+#include "adamz/backup/posix_backup_archive_store.h"
+
+namespace {
+using namespace adamz;
+
+class FakeLocations final : public backup::IBackupArchiveLocationProvider {
+public:
+    explicit FakeLocations(std::string root) : root_(std::move(root)) {}
+
+    core::Result<int> OpenDestinationDirectory(const std::string& reference) override {
+        if (reference != "destination-1") {
+            return core::Result<int>::Failure(
+                {core::ErrorCode::kPolicyDenied, "unknown destination", "", false, false});
+        }
+        const int fd = open(root_.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+        if (fd < 0) return core::Result<int>::Failure(
+            {core::ErrorCode::kIoFailure, "open destination failed", "", true, false});
+        return core::Result<int>::Success(fd);
+    }
+
+    core::Result<int> OpenBackupDirectory(const std::string& reference) override {
+        const auto found = archives_.find(reference);
+        if (found == archives_.end()) {
+            return core::Result<int>::Failure(
+                {core::ErrorCode::kTargetNotFound, "unknown backup", "", false, false});
+        }
+        const int root = open(root_.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+        if (root < 0) return core::Result<int>::Failure(
+            {core::ErrorCode::kIoFailure, "open root failed", "", true, false});
+        const int directory = openat(root, found->second.c_str(),
+            O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+        close(root);
+        if (directory < 0) return core::Result<int>::Failure(
+            {core::ErrorCode::kIoFailure, "open archive failed", "", true, false});
+        return core::Result<int>::Success(directory);
+    }
+
+    core::Result<std::string> MakeBackupReference(
+        const std::string& destination, const std::string& archive_name) override {
+        if (destination != "destination-1") {
+            return core::Result<std::string>::Failure(
+                {core::ErrorCode::kPolicyDenied, "bad destination", "", false, false});
+        }
+        archives_["backup-1"] = archive_name;
+        return core::Result<std::string>::Success("backup-1");
+    }
+
+private:
+    std::string root_;
+    std::map<std::string, std::string> archives_;
+};
+
+class FakeTokens final : public backup::IBackupArchiveTokenProvider {
+public:
+    core::Result<std::string> GenerateToken() override {
+        ++next_;
+        return core::Result<std::string>::Success(
+            next_ < 10 ? "token-00" + std::to_string(next_)
+                       : "token-0" + std::to_string(next_));
+    }
+private:
+    int next_{0};
+};
+}  // namespace
+
+int main() {
+    std::string path = "/tmp/adamz-archive-test-XXXXXX";
+    std::vector<char> writable(path.begin(), path.end());
+    writable.push_back('\0');
+    const char* root = mkdtemp(writable.data());
+    assert(root != nullptr);
+
+    FakeLocations locations(root);
+    FakeTokens tokens;
+    backup::PosixBackupArchiveStore archive(locations, tokens);
+
+    auto transaction = archive.Begin("destination-1", "realme-rmx3085", 42);
+    assert(transaction.ok());
+    const std::vector<std::uint8_t> first{0, 1, 2, 3};
+    const std::vector<std::uint8_t> second{4, 5, 6, 7, 8, 9};
+    assert(archive.WriteChunk(transaction.value(), "boot", 0, first).ok());
+    assert(archive.WriteChunk(transaction.value(), "boot", 4, second).ok());
+    assert(!archive.WriteChunk(transaction.value(), "../boot", 0, first).ok());
+    assert(!archive.WriteChunk(transaction.value(), "boot", 3, second).ok());
+
+    backup::BackupManifest manifest;
+    manifest.device_identity = "realme-rmx3085";
+    manifest.created_at_utc = "2026-12-29T08:00:00Z";
+    manifest.items.push_back({"boot", 10, std::string(64, 'a')});
+    auto committed = archive.Commit(transaction.value(), manifest);
+    assert(committed.ok());
+    assert(committed.value() == "backup-1");
+
+    auto loaded = archive.LoadManifest("backup-1");
+    assert(loaded.ok());
+    assert(loaded.value().device_identity == "realme-rmx3085");
+    assert(loaded.value().items.size() == 1);
+    assert(loaded.value().items[0].logical_partition == "boot");
+
+    auto chunk = archive.ReadChunk("backup-1", "boot", 3, 5);
+    assert(chunk.ok());
+    assert((chunk.value() == std::vector<std::uint8_t>{3, 4, 5, 6, 7}));
+    assert(!archive.ReadChunk("backup-1", "../boot", 0, 1).ok());
+    assert(!archive.ReadChunk("backup-1", "boot", 9, 5).ok());
+
+    auto abort_transaction = archive.Begin("destination-1", "realme-rmx3085", 42);
+    assert(abort_transaction.ok());
+    assert(archive.WriteChunk(abort_transaction.value(), "cache", 0, first).ok());
+    auto aborted = archive.Abort(abort_transaction.value());
+    assert(aborted.ok() && aborted.value());
+
+    auto symlink_transaction = archive.Begin("destination-1", "realme-rmx3085", 42);
+    assert(symlink_transaction.ok());
+    const int root_fd = open(root, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    assert(root_fd >= 0);
+    const int stage_fd = openat(root_fd, ".adamz-tmp-token-004",
+        O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    assert(stage_fd >= 0);
+    assert(symlinkat("/etc/passwd", stage_fd, "evil") == 0);
+    close(stage_fd);
+    assert(!archive.WriteChunk(symlink_transaction.value(), "evil", 0, first).ok());
+    auto symlink_aborted = archive.Abort(symlink_transaction.value());
+    assert(symlink_aborted.ok() && symlink_aborted.value());
+
+    struct stat info {};
+    assert(fstatat(root_fd, ".adamz-tmp-token-003", &info, AT_SYMLINK_NOFOLLOW) != 0);
+    assert(fstatat(root_fd, ".adamz-tmp-token-004", &info, AT_SYMLINK_NOFOLLOW) != 0);
+    close(root_fd);
+    std::filesystem::remove_all(root);
+    return 0;
+}
