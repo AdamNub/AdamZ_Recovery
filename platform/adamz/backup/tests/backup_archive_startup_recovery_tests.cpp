@@ -33,13 +33,16 @@ public:
     }
     core::Result<bool> WriteChunk(const std::string&, const std::string&,
         std::uint64_t, const std::vector<std::uint8_t>&) override {
+        ++write_calls;
         return core::Result<bool>::Success(true);
     }
     core::Result<std::string> Commit(const std::string&,
         const BackupManifest&) override {
+        ++commit_calls;
         return core::Result<std::string>::Success("backup:1");
     }
     core::Result<bool> Abort(const std::string&) override {
+        ++abort_calls;
         return core::Result<bool>::Success(true);
     }
     core::Result<BackupManifest> LoadManifest(const std::string&) override {
@@ -50,6 +53,9 @@ public:
         return core::Result<std::vector<std::uint8_t>>::Success({});
     }
     int begin_calls{0};
+    int write_calls{0};
+    int commit_calls{0};
+    int abort_calls{0};
     std::string last_destination;
 };
 }
@@ -62,21 +68,34 @@ int main() {
     auto denied = gated.Begin("storage:usb", "device", 4);
     Check(!denied.ok() && archive.begin_calls == 0,
           "backup creation is blocked until startup recovery succeeds");
-    auto recovered = gate.RecoverDestination("storage:usb");
+    auto recovered = gated.RecoverDestination("storage:usb");
     Check(recovered.ok() && recovered.value() == 2 && gate.IsReady("storage:usb"),
           "successful stale-transaction recovery marks this destination ready");
     auto begun = gated.Begin("storage:usb", "device", 4);
     Check(begun.ok() && archive.begin_calls == 1 &&
           archive.last_destination == "storage:usb",
           "ready destination is forwarded to the archive store");
-    Check(gate.Invalidate("storage:usb") && !gate.IsReady("storage:usb"),
-          "unmount lifecycle can invalidate the destination readiness");
+    Check(gated.WriteChunk("txn:1", "boot", 0, {1, 2, 3}).ok() &&
+          archive.write_calls == 1,
+          "active transaction can write while its destination is mounted");
+    auto invalidated = gated.InvalidateDestination("storage:usb");
+    Check(invalidated.ok() && invalidated.value() == 1 &&
+          !gate.IsReady("storage:usb") && archive.abort_calls == 1,
+          "unmount invalidates readiness and aborts active transactions");
+    Check(!gated.WriteChunk("txn:1", "boot", 3, {4}).ok() &&
+          archive.write_calls == 1,
+          "writes are rejected after destination unmount");
+    Check(!gated.Commit("txn:1", {}).ok() && archive.commit_calls == 0,
+          "commit is rejected after destination unmount");
     Check(!gated.Begin("storage:usb", "device", 4).ok() &&
           archive.begin_calls == 1,
           "remounted destination is blocked until recovery is repeated");
+    auto remounted = gated.RecoverDestination("storage:usb");
+    Check(remounted.ok() && gate.IsReady("storage:usb"),
+          "mount lifecycle performs stale transaction recovery before enabling backups");
 
     recovery.succeed = false;
-    auto failed = gate.RecoverDestination("storage:usb");
+    auto failed = gated.RecoverDestination("storage:usb");
     Check(!failed.ok() && !gate.IsReady("storage:usb"),
           "failed recovery leaves destination unavailable for new backups");
     Check(!gate.RecoverDestination("../raw/path").ok(),
