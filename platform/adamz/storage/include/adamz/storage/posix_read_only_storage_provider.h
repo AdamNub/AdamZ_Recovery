@@ -1,0 +1,87 @@
+#pragma once
+
+#include <cstddef>
+#include <map>
+#include <mutex>
+#include <string>
+
+#include "adamz/storage/storage.h"
+
+namespace adamz::storage {
+
+// Opens a fresh, trusted directory descriptor for an opaque storage location.
+// The returned descriptor is owned by the caller. Implementations must bind
+// the descriptor to current mount identity/state and must not accept raw paths.
+class IStorageDirectoryProvider {
+public:
+    virtual ~IStorageDirectoryProvider() = default;
+    virtual core::Result<int> OpenLocationDirectory(
+        const StorageLocation& location) = 0;
+};
+
+class IStorageOpaqueTokenProvider {
+public:
+    virtual ~IStorageOpaqueTokenProvider() = default;
+    virtual core::Result<std::string> GenerateToken() = 0;
+};
+
+// Linux/Android CSPRNG-backed token source. Tokens contain no path information.
+class PosixStorageOpaqueTokenProvider final : public IStorageOpaqueTokenProvider {
+public:
+    core::Result<std::string> GenerateToken() override;
+};
+
+struct PosixReadOnlyStorageLimits {
+    std::size_t page_entries{128};
+    std::size_t max_directory_entries{4096};
+    std::size_t max_cached_references{8192};
+};
+
+// Read-only POSIX directory provider. It lists only regular files/directories,
+// excludes symlinks and special files, and resolves entry IDs through a
+// process-local token table. Copy and delete always fail closed.
+class PosixReadOnlyStorageProvider final : public IStorageService {
+public:
+    PosixReadOnlyStorageProvider(std::string provider_id,
+                                 IStorageDirectoryProvider& directories,
+                                 IStorageOpaqueTokenProvider& tokens,
+                                 PosixReadOnlyStorageLimits limits = {});
+
+    core::Result<StoragePage> List(
+        const StorageLocation& location, const std::string& page_token) override;
+    core::Result<StorageEntry> Stat(
+        const StorageLocation& location, const std::string& opaque_entry_id) override;
+    core::Result<bool> Copy(
+        const StorageLocation& source, const std::string& source_entry_id,
+        const StorageLocation& destination, const std::string& destination_name,
+        const std::string& authorization_reference) override;
+    core::Result<bool> Delete(
+        const StorageLocation& location, const std::string& opaque_entry_id,
+        const std::string& authorization_reference) override;
+
+private:
+    struct EntryReference {
+        std::string location_id;
+        std::string name;
+    };
+    struct PageReference {
+        std::string location_id;
+        std::string after_name;
+    };
+
+    bool ValidLocation(const StorageLocation& location) const;
+    static bool ValidName(const std::string& name);
+    static bool ValidToken(const std::string& token);
+    core::Result<int> OpenDirectory(const StorageLocation& location) const;
+    core::Result<std::string> NewToken() const;
+
+    std::string provider_id_;
+    IStorageDirectoryProvider& directories_;
+    IStorageOpaqueTokenProvider& tokens_;
+    PosixReadOnlyStorageLimits limits_;
+    std::mutex mutex_;
+    std::map<std::string, EntryReference> entry_references_;
+    std::map<std::string, PageReference> page_references_;
+};
+
+}  // namespace adamz::storage
