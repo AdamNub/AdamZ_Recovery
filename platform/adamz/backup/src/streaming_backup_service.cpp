@@ -12,6 +12,25 @@ core::Error Failure(core::ErrorCode code, const std::string& message) {
     return {code, message, "streaming-backup", false, false};
 }
 
+
+bool ValidName(const std::string& value) {
+    if (value.empty() || value.size() > 128 || value == "." || value == "..") return false;
+    return std::all_of(value.begin(), value.end(), [](unsigned char ch) {
+        return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+               (ch >= '0' && ch <= '9') || ch == '_' || ch == '-' || ch == '.';
+    });
+}
+
+bool ValidUtc(const std::string& value) {
+    if (value.size() != 20 || value[4] != '-' || value[7] != '-' ||
+        value[10] != 'T' || value[13] != ':' || value[16] != ':' || value[19] != 'Z') return false;
+    for (std::size_t i = 0; i < value.size(); ++i) {
+        if (i == 4 || i == 7 || i == 10 || i == 13 || i == 16 || i == 19) continue;
+        if (value[i] < '0' || value[i] > '9') return false;
+    }
+    return true;
+}
+
 bool ValidDigest(const std::string& value) {
     return value.size() == 64 &&
         std::all_of(value.begin(), value.end(), [](unsigned char c) {
@@ -160,14 +179,9 @@ core::Result<BackupManifest> StreamingBackupService::Inspect(
     }
     auto manifest = archive_.LoadManifest(backup_reference);
     if (!manifest.ok()) return manifest;
-    auto snapshot = partitions_.Snapshot();
-    if (!snapshot.ok()) return core::Result<BackupManifest>::Failure(snapshot.error());
-    std::vector<std::string> names;
-    for (const auto& item : manifest.value().items) names.push_back(item.logical_partition);
-    BackupPreflightValidator validator;
-    auto checked = validator.ValidateRestore(snapshot.value(), manifest.value(), names, false);
-    if (!checked.ok() && checked.error().code != core::ErrorCode::kIntegrityFailure) {
-        return core::Result<BackupManifest>::Failure(checked.error());
+    if (manifest.value().items.empty() || manifest.value().items.size() > 256) {
+        return core::Result<BackupManifest>::Failure(
+            Failure(core::ErrorCode::kIntegrityFailure, "Backup manifest item count is invalid."));
     }
     return manifest;
 }
@@ -176,7 +190,41 @@ core::Result<bool> StreamingBackupService::Verify(
     const std::string& backup_reference) {
     auto inspected = Inspect(backup_reference);
     if (!inspected.ok()) return core::Result<bool>::Failure(inspected.error());
-    for (const auto& item : inspected.value().items) {
+    auto snapshot = partitions_.Snapshot();
+    if (!snapshot.ok()) return core::Result<bool>::Failure(snapshot.error());
+    const auto& manifest = inspected.value();
+    if (!snapshot.value().identity.verified ||
+        manifest.format_version != 1 ||
+        manifest.device_identity != snapshot.value().identity.hardware_id ||
+        !ValidUtc(manifest.created_at_utc) || manifest.encrypted ||
+        !manifest.crypto_profile.empty()) {
+        return core::Result<bool>::Failure(
+            Failure(core::ErrorCode::kIntegrityFailure,
+                    "Backup manifest identity, format, timestamp, or encryption state is invalid."));
+    }
+
+    std::set<std::string> seen;
+    for (const auto& item : manifest.items) {
+        if (!ValidName(item.logical_partition) || item.size_bytes == 0 ||
+            !ValidDigest(item.content_digest) ||
+            !seen.insert(item.logical_partition).second) {
+            return core::Result<bool>::Failure(
+                Failure(core::ErrorCode::kIntegrityFailure,
+                        "Backup manifest contains invalid or duplicate partition metadata."));
+        }
+        const auto target = std::find_if(snapshot.value().partitions.begin(),
+            snapshot.value().partitions.end(), [&](const recovery::PartitionInfo& p) {
+                return p.logical_name == item.logical_partition;
+            });
+        if (target == snapshot.value().partitions.end() ||
+            target->size_bytes != item.size_bytes) {
+            return core::Result<bool>::Failure(
+                Failure(core::ErrorCode::kDeviceIdentityMismatch,
+                        "Backup partition set or sizes do not match the current device."));
+        }
+    }
+
+    for (const auto& item : manifest.items) {
         auto digest_result = digests_.CreateSha256();
         if (!digest_result.ok()) return core::Result<bool>::Failure(digest_result.error());
         auto digest = std::move(digest_result.value());
@@ -211,6 +259,14 @@ core::Result<bool> StreamingBackupService::Verify(
                 Failure(core::ErrorCode::kIntegrityFailure,
                         "Backup content digest does not match its manifest."));
         }
+    }
+
+    auto final_snapshot = partitions_.Snapshot();
+    if (!final_snapshot.ok()) return core::Result<bool>::Failure(final_snapshot.error());
+    if (!SameDeviceGeneration(snapshot.value(), final_snapshot.value())) {
+        return core::Result<bool>::Failure(
+            Failure(core::ErrorCode::kPreconditionFailed,
+                    "Device identity or partition catalog changed during verification."));
     }
     return core::Result<bool>::Success(true);
 }
