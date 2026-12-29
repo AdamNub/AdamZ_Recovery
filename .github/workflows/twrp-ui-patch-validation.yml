@@ -1,0 +1,59 @@
+name: Adamz TWRP UI patch validation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ui/adamz/patches/**"
+      - "tools/apply-adamz-twrp-ui.sh"
+      - ".github/workflows/twrp-ui-patch-validation.yml"
+  pull_request:
+    paths:
+      - "ui/adamz/patches/**"
+      - "tools/apply-adamz-twrp-ui.sh"
+      - ".github/workflows/twrp-ui-patch-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apply-patches:
+    name: Apply Adamz dashboard patches to pinned TWRP source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out Adamz Recovery
+        uses: actions/checkout@v4
+      - name: Check out exact TWRP recovery revision
+        uses: actions/checkout@v4
+        with:
+          repository: TeamWin/android_bootable_recovery
+          ref: 5c3d206a5eeb3d446bcda8248a405a4b278bab5c
+          path: bootable/recovery
+          fetch-depth: 1
+      - name: Verify exact upstream base
+        run: |
+          test "$(git -C bootable/recovery rev-parse HEAD)" = "5c3d206a5eeb3d446bcda8248a405a4b278bab5c"
+      - name: Apply all Adamz TWRP UI patches
+        run: bash tools/apply-adamz-twrp-ui.sh "$GITHUB_WORKSPACE"
+      - name: Check patch whitespace and XML syntax
+        run: |
+          set -euo pipefail
+          git -C bootable/recovery diff --check
+          python3 - <<'PY'
+          import subprocess
+          import xml.etree.ElementTree as ET
+          files = subprocess.check_output(
+              ["git", "-C", "bootable/recovery", "diff", "--name-only"],
+              text=True,
+          ).splitlines()
+          xml_files = [p for p in files if p.endswith(".xml")]
+          if not xml_files:
+              raise SystemExit("No patched theme XML files were found")
+          for path in xml_files:
+              ET.parse("bootable/recovery/" + path)
+          print(f"Validated {len(xml_files)} patched XML files")
+          PY
+      - name: Report applied patch set
+        run: git -C bootable/recovery diff --stat
