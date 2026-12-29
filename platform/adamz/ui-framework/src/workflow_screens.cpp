@@ -164,6 +164,59 @@ bool WorkflowScreenPresenter::Cancel(
     return coordinator.Cancel(operation_id);
 }
 
+namespace {
+bool WorkflowKindForAction(const std::string& id, WorkflowKind& kind) {
+    static const std::pair<const char*, WorkflowKind> mappings[] = {
+        {"inspect", WorkflowKind::kInspectPackage},
+        {"install", WorkflowKind::kInstallPackage},
+        {"backup", WorkflowKind::kCreateBackup},
+        {"restore", WorkflowKind::kRestoreBackup},
+        {"wipe", WorkflowKind::kWipePartition},
+        {"mount", WorkflowKind::kMountPartition},
+        {"unmount", WorkflowKind::kUnmountPartition},
+        {"files", WorkflowKind::kBrowseFiles},
+        {"copy_file", WorkflowKind::kCopyFile},
+        {"move_file", WorkflowKind::kMoveFile},
+        {"delete_file", WorkflowKind::kDeleteFile},
+        {"create_directory", WorkflowKind::kCreateDirectory},
+        {"inspect_archive", WorkflowKind::kInspectArchive},
+        {"create_archive", WorkflowKind::kCreateArchive},
+        {"extract_archive", WorkflowKind::kExtractArchive},
+        {"logs", WorkflowKind::kReadRecoveryLogs},
+        {"sideload", WorkflowKind::kAdbSideload},
+        {"mtp_start", WorkflowKind::kStartMtp},
+        {"mtp_stop", WorkflowKind::kStopMtp},
+        {"reboot", WorkflowKind::kReboot},
+    };
+    const auto found = std::find_if(std::begin(mappings), std::end(mappings),
+        [&id](const auto& item) { return id == item.first; });
+    if (found == std::end(mappings)) return false;
+    kind = found->second;
+    return true;
+}
+}  // namespace
+
+WorkflowSubmissionAdapter::WorkflowSubmissionAdapter(
+    WorkflowScreenPresenter& presenter,
+    workflows::RecoveryWorkflowCoordinator& coordinator,
+    IWorkflowSubmissionInput& input)
+    : presenter_(presenter), coordinator_(coordinator), input_(input) {}
+
+bool WorkflowSubmissionAdapter::SubmitActionId(
+    const std::string& action_id, workflows::WorkflowStartResult& result) {
+    WorkflowKind kind;
+    if (!WorkflowKindForAction(action_id, kind)) return false;
+    workflows::WorkflowRequest request;
+    if (!input_.BuildRequest(kind, request) || request.kind != kind) return false;
+    const auto screen = presenter_.Describe(kind);
+    const bool confirmed = screen.requires_local_confirmation &&
+        input_.LocalConfirmationGranted(kind);
+    const std::string approval = screen.requires_scoped_approval
+        ? input_.ScopedApprovalReference(kind) : std::string{};
+    return presenter_.Start(screen, request, confirmed, approval,
+                            coordinator_, result);
+}
+
 CoreWorkflowActionDispatcher::CoreWorkflowActionDispatcher(
     WorkflowScreenPresenter& presenter, IWorkflowScreenNavigator& navigator)
     : presenter_(presenter), navigator_(navigator) {}
