@@ -7,8 +7,9 @@ core::Error MakeError(core::ErrorCode code, const char* message) {
 }
 }  // namespace
 
-AuthorizationRegistry::AuthorizationRegistry(ITrustedUserPresenceVerifier& verifier)
-    : verifier_(verifier) {}
+AuthorizationRegistry::AuthorizationRegistry(
+    ITrustedUserPresenceVerifier& verifier, const ITrustedMonotonicClock& clock)
+    : verifier_(verifier), clock_(clock) {}
 
 bool AuthorizationRegistry::SameScope(
     const ApprovalScope& a, const ApprovalScope& b) {
@@ -21,13 +22,13 @@ bool AuthorizationRegistry::SameScope(
 core::Result<bool> AuthorizationRegistry::RegisterApproval(
     const std::string& reference,
     const ApprovalScope& scope,
-    const std::string& evidence_reference,
-    std::uint64_t now_unix_seconds) {
+    const std::string& evidence_reference) {
+    const std::uint64_t now_monotonic_seconds = clock_.NowSeconds();
     if (reference.empty() || reference.size() > 128 ||
         scope.caller_id.empty() || scope.operation_type.empty() ||
         scope.target.empty() || scope.parameters_fingerprint.empty() ||
-        scope.expires_at_unix_seconds == 0 || now_unix_seconds == 0 ||
-        now_unix_seconds >= scope.expires_at_unix_seconds ||
+        scope.expires_at_monotonic_seconds == 0 || now_monotonic_seconds == 0 ||
+        now_monotonic_seconds >= scope.expires_at_monotonic_seconds ||
         evidence_reference.empty() || evidence_reference.size() > 192) {
         return core::Result<bool>::Failure(
             MakeError(core::ErrorCode::kInvalidArgument,
@@ -56,9 +57,9 @@ core::Result<bool> AuthorizationRegistry::RegisterApproval(
 
 core::Result<bool> AuthorizationRegistry::ConsumeApproval(
     const std::string& reference,
-    const ApprovalScope& requested_scope,
-    std::uint64_t now_unix_seconds) {
-    if (reference.empty() || now_unix_seconds == 0) {
+    const ApprovalScope& requested_scope) {
+    const std::uint64_t now_monotonic_seconds = clock_.NowSeconds();
+    if (reference.empty() || now_monotonic_seconds == 0) {
         return core::Result<bool>::Failure(
             MakeError(core::ErrorCode::kAuthorizationRequired,
                       "Approval reference and trusted current time are required."));
@@ -77,7 +78,7 @@ core::Result<bool> AuthorizationRegistry::ConsumeApproval(
             MakeError(core::ErrorCode::kAuthorizationRequired,
                       "Approval has already been consumed."));
     }
-    if (now_unix_seconds >= grant.scope.expires_at_unix_seconds) {
+    if (now_monotonic_seconds >= grant.scope.expires_at_monotonic_seconds) {
         return core::Result<bool>::Failure(
             MakeError(core::ErrorCode::kAuthorizationExpired,
                       "Approval has expired."));
