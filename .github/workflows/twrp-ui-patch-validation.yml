@@ -44,9 +44,18 @@ jobs:
           grep -q "adamz_backup_notify_mount_succeeded" bootable/recovery/partition.cpp
           grep -q "adamz_backup_notify_unmount_started" bootable/recovery/partition.cpp
           grep -q "libadamz_backup_mount_lifecycle" bootable/recovery/Android.mk
+          grep -q "adamz_backup_initialize_runtime" bootable/recovery/twrp.cpp
           grep -q "adamz_backup_notify_recovery_startup" bootable/recovery/twrp.cpp
           grep -q 'Get_Partition_List("mount"' bootable/recovery/twrp.cpp
           grep -q "Setup_Fstab_Partitions(true)" bootable/recovery/twrp.cpp
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("bootable/recovery/twrp.cpp").read_text()
+          if source.index("adamz_backup_initialize_runtime") > source.index("Setup_Fstab_Partitions(true)"):
+              raise SystemExit("Backup runtime must initialize before fstab partition setup")
+          if source.index("adamz_backup_notify_recovery_startup") < source.index("Setup_Fstab_Partitions(true)"):
+              raise SystemExit("Backup startup reconciliation must run after fstab partition setup")
+          PY
           python3 - <<'PY'
           import subprocess
           import xml.etree.ElementTree as ET
