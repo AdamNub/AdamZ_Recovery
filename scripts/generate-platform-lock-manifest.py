@@ -44,9 +44,13 @@ def main() -> None:
             fail(f"reference-only project leaked into universal lock: {path}")
         names.add(name)
         paths.add(path)
-        ET.SubElement(root, "extend-project", {
-            "name": name, "path": path, "revision": revision
-        })
+        tag = "project" if item.get("manifest_action") == "project" else "extend-project"
+        attrs = {"name": name, "path": path, "revision": revision}
+        if tag == "project":
+            attrs["remote"] = item.get("remote") or "aosp"
+            if item.get("groups"):
+                attrs["groups"] = item["groups"]
+        ET.SubElement(root, tag, attrs)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     tree = ET.ElementTree(root)
     ET.indent(tree, space="    ")
