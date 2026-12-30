@@ -75,4 +75,4 @@ Adamz Recovery is a recovery environment, not a replacement Android operating sy
 
 ## License
 
-License selection is pending. Until a license is added, all rights are reserved by the respective copyright holders. TWRP and other upstream components retain their own licenses.
+Adamz-owned original code is designated for **Apache License 2.0 (Apache-2.0)**. The repository license file, NOTICE, SPDX headers, and third-party license inventory still need to be added and verified before the licensing gate can be marked complete. TWRP, kernel, device-tree, and other upstream or third-party components retain their respective licenses; Apache-2.0 does not override those terms.
