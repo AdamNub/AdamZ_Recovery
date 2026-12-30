@@ -1,0 +1,55 @@
+# Adamz Boot Diagnostics
+
+This module provides device-independent diagnostics primitives for recovery and
+previous-boot failure investigation.
+
+## Implemented components
+
+- `BootDiagnosticsRecorder`: session-scoped, sequenced metadata events.
+- `PosixBootDiagnosticsStore`: checksummed append-only records, owner-only
+  files, a 4 MiB active log and one rotated generation.
+- `PosixPstoreCollector`: copies known Linux pstore/ramoops record files into
+  an already-mounted private archive directory.
+
+## Pstore capture contract
+
+The caller supplies both directories. A typical Android/Linux pstore source is
+`/sys/fs/pstore`; the destination must be a trusted directory on a persistent
+filesystem that recovery has already mounted and verified. This module does
+not mount partitions, select a partition, or create a persistent filesystem.
+
+The collector:
+
+- Recognizes `console-ramoops*`, `dmesg-ramoops*`,
+  `pmsg-ramoops*`, `ftrace-ramoops*`, and `dmesg-erst*` records.
+- Opens source entries without following symlinks and accepts regular files only.
+- Copies at most 16 records, 512 KiB per record, and 2 MiB per capture.
+- Writes owner-only snapshots using a temporary file, fsync and no-overwrite
+  publication.
+- Leaves every source pstore record untouched.
+
+A repeated capture using the same timestamp will not overwrite existing
+snapshots; those entries are reported as skipped. The caller should provide a
+stable capture timestamp and persist the returned report as a diagnostic event.
+
+## Important limitations
+
+- This is a collector implementation, not yet a recovery-startup integration.
+  A device runtime must invoke it after the persistent diagnostics destination
+  is mounted and before any platform component clears or rotates pstore.
+- Capturing failed-boot logs depends on the device kernel/bootloader having
+  configured pstore/ramoops (or ERST) and actually persisted the previous boot.
+  Logs that were never persisted cannot be reconstructed by recovery.
+- The collector does not clear pstore. Clearing kernel records is a separate,
+  device-specific policy and is intentionally not performed here.
+- The contents of kernel logs may contain sensitive information. The
+  destination must remain private; export must be an explicit user-authorized
+  operation with appropriate redaction.
+- Device-specific pstore availability, partition durability, startup ordering,
+  retention policy, and hardware behavior remain unvalidated until tested on
+  the target recovery device.
+
+## Tests
+
+Host and Android test targets cover pstore file selection, symlink rejection,
+copy preservation, duplicate snapshot protection, and bounded/private output.
