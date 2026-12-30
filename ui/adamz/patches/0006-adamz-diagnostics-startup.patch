@@ -1,8 +1,9 @@
 diff --git a/twrp.cpp b/twrp.cpp
 --- a/twrp.cpp
 +++ b/twrp.cpp
-@@ -57,2 +57,3 @@
+@@ -57,3 +57,4 @@
  #include "startupArgs.hpp"
+ #include "adamz/backup/backup_mount_lifecycle.h"
 +#include "adamz/diagnostics/recovery_diagnostics_lifecycle.h"
  #include "twrpAdbBuFifo.hpp"
 @@ -416,2 +417,7 @@
