@@ -26,7 +26,7 @@ echo "Syncing universal Android/TWRP source with immutable project revisions..."
 # selected build target. Include the platform/VTS/CTS source groups required by
 # the pinned recovery tree so defaults such as vts_proto_fuzzer_default and
 # cts_defaults are present during global module-graph generation.
-repo sync -c --groups=default,pdk,pdk-cw-fs,pdk-fs,vts --no-clone-bundle --no-tags --optimized-fetch --prune -j"${REPO_JOBS:-4}"
+repo sync -c --groups=all --no-clone-bundle --no-tags --optimized-fetch --prune -j"${REPO_JOBS:-4}"
 
 echo "Staging Adamz platform sources..."
 bash "${SCRIPT_DIR}/stage-adamz-platform.sh" "${WORKSPACE}"
