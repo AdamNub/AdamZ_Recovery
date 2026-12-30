@@ -18,7 +18,7 @@ previous-boot failure investigation.
 - `DiagnosticViewerPresenter`: host-tested viewer presentation model for
   bounded rows, event details, selection validation and explicitly confirmed
   export requests.
-- `recovery_diagnostics_lifecycle.h`: one-shot, non-device-specific C ABI\n  hook for TWRP startup; device runtime supplies all providers and paths.\n- `RecoveryDiagnosticsStartup`: coordinates persistent-store initialization,
+- `recovery_diagnostics_lifecycle.h`: one-shot, non-device-specific C ABI hook for TWRP startup.\n- `RecoveryDiagnosticsRuntime`: composition root which owns the store, recorder, pstore collector and startup coordinator; the device adapter supplies the profile-selected paths and clock.\n- `RecoveryDiagnosticsStartup`: coordinates persistent-store initialization,
   recovery session creation, a startup event and initial pstore capture.
 
 ## Persistent store and retrieval
@@ -64,14 +64,9 @@ records are left untouched.
 
 ## Recovery startup coordinator
 
-The device runtime must call `RecoveryDiagnosticsStartup::Start` only after a
-persistent diagnostics destination is mounted and verified, and before any
-component clears or rotates pstore. The coordinator intentionally does not
-mount partitions and does not block recovery startup if diagnostics storage is
-unavailable.
+The device adapter constructs `RecoveryDiagnosticsRuntime` with paths selected by its verified device profile and registers its one-shot TWRP callback before startup. TWRP dispatches that callback after fstab partition setup. The callback initializes the store and snapshots pstore; diagnostics failure never blocks recovery. The runtime itself does not mount partitions or select a device-specific destination.
 
-The coordinator and all primitives are host-tested, but automatic invocation
-from the actual TWRP/nashc startup path is still pending device-runtime wiring.
+The runtime composition and callback are host-tested. Production registration by a signed/verified device adapter and on-device startup/pstore validation remain pending.
 
 ## Important limitations
 
