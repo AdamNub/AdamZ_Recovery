@@ -12,7 +12,8 @@ int main() {
     DiagnosticExportOptions options;
     assert(ExportDiagnosticEventsJson({e}, options, &out));
     assert(out.front()=='[' && out.back()==']');
-    assert(out.find("hunter2")==std::string::npos && out.find("abc123")==std::string::npos);\n    assert(out.find("bearer-secret")==std::string::npos);
+    assert(out.find("hunter2")==std::string::npos && out.find("abc123")==std::string::npos);
+    assert(out.find("bearer-secret")==std::string::npos);
     assert(out.find("password=[REDACTED]")!=std::string::npos);
     assert(out.find("token: [REDACTED]")!=std::string::npos);
     assert(out.find("\\\"disk\\\"")!=std::string::npos && out.find("\\nretry")!=std::string::npos);
