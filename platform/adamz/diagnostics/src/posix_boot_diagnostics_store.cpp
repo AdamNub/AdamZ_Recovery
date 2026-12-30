@@ -19,7 +19,8 @@ constexpr std::uint64_t kMaxFileBytes = 4ULL * 1024ULL * 1024ULL;
 
 struct Fd {
     explicit Fd(int fd = -1) : value(fd) {}
-    ~Fd() { if (value >= 0) close(value); }
+    ~Fd() { Close(); }
+    void Close() { if (value >= 0) { close(value); value = -1; } }
     Fd(const Fd&) = delete;
     Fd& operator=(const Fd&) = delete;
     int value;
@@ -150,7 +151,7 @@ bool PosixBootDiagnosticsStore::Append(const BootDiagnosticEvent& event) {
         if(ok) ok=renameat(dir.value,kActive,dir.value,kRotated)==0;
         if(ok) ok=fsync(dir.value)==0;
         (void)flock(file.value,LOCK_UN);
-        file=Fd(); // close the old inode before creating the new active file
+        file.Close(); // close the old inode before creating the new active file
         if(ok) {
             Fd fresh(OpenLog(dir.value));
             if(fresh.value<0||flock(fresh.value,LOCK_EX)!=0) ok=false;
