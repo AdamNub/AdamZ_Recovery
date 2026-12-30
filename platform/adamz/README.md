@@ -16,5 +16,6 @@ This directory contains device-independent contracts and host-testable foundatio
 | Plugin Runtime | `plugin-runtime/` | Plugin manifest and broker contract |
 | Remote | `remote/` | Scoped remote session contract |
 | Device Framework | `device-framework/` | Device profile, partition/slot metadata verification, bounded Android liblp decoder and BoringSSL SHA-256 provider |
+| Diagnostics | `diagnostics/` | Session-aware boot events, bounded POSIX persistent event store and read-only pstore/ramoops snapshot collector |
 
 A contract is not a completed implementation. Modules that still lack concrete providers, persistence, cryptographic review, sandboxing, integration tests, or hardware evidence remain incomplete. No module in this tree should be assumed to perform actual device writes unless explicitly implemented and validated.
