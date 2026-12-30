@@ -18,7 +18,7 @@ previous-boot failure investigation.
 - `DiagnosticViewerPresenter`: host-tested viewer presentation model for
   bounded rows, event details, selection validation and explicitly confirmed
   export requests.
-- `RecoveryDiagnosticsStartup`: coordinates persistent-store initialization,
+- `recovery_diagnostics_lifecycle.h`: one-shot, non-device-specific C ABI\n  hook for TWRP startup; device runtime supplies all providers and paths.\n- `RecoveryDiagnosticsStartup`: coordinates persistent-store initialization,
   recovery session creation, a startup event and initial pstore capture.
 
 ## Persistent store and retrieval
