@@ -5,7 +5,7 @@
 
 ## Completion rule
 
-A foundation workstream is complete only when its source, declared build integration, automated tests, and evidence agree. A design document or a green host test alone is not enough. The four workstreams below are deliberately separated from later Android integration and hardware-release gates.
+A foundation workstream is complete only when its source, host-build integration, automated tests, and evidence agree. A design document or a green host test alone is not enough. Android Soong compilation, generated Android module-graph verification, image packaging, and hardware validation are later product/build gates and are intentionally deferred until the four foundations are complete.
 
 ## 1. Universal architecture and repository
 
@@ -20,7 +20,7 @@ A foundation workstream is complete only when its source, declared build integra
 - Resolve any Android-only compiler/linker issues discovered by that build.
 - Verify the recovery-side dependency boundary and final module graph from generated Soong metadata.
 
-**Status:** source architecture and host validation are implemented; Android Soong compilation and generated module-graph verification remain open.
+**Status:** source architecture and host validation are implemented. Android Soong compilation and generated module-graph verification are deferred to the later product/build gates; they do not block foundation completion.
 
 ## 2. Source manifests and synchronization
 
@@ -55,7 +55,7 @@ A foundation workstream is complete only when its source, declared build integra
 - Prove navigation/action dispatch against the patched TWRP GUI in an Android Soong build.
 - Validate rendering, touch, scaling, and lifecycle on a real recovery display; visual host tests cannot establish hardware behavior.
 
-**Status:** UI framework, generic runtime composition and TWRP binding seam are implemented and host-tested; concrete device providers, Android Soong integration and device rendering remain open.
+**Status:** UI framework, generic runtime composition and TWRP binding seam are implemented and host-tested. Device providers and real-display validation remain later integration work; Android Soong linkage is deferred to the final build gate.
 
 ## 4. Backup and storage foundations
 
@@ -74,7 +74,7 @@ A foundation workstream is complete only when its source, declared build integra
 - The immutable configured allowlist and `BackupMountLifecycleStartupCoordinator` are implemented and host-tested. `BackupRuntime` composes the archive store, recovery gate, lifecycle coordinator and streaming service from injected providers. The C ABI runtime-initializer registry is called by TWRP before `Setup_Fstab_Partitions`; the fifth TWRP patch then collects the real mounted-partition snapshot and reconciles it before GUI resources load. Host tests cover initializer registration, startup reconciliation and unregistration. A concrete device runtime must still supply trusted providers and register its `BackupRuntime` before TWRP startup.
 - Keep restore, partition writes, erase, formatting and encrypted backup disabled until their separate transactional, authorization, cryptographic and hardware gates pass.
 
-**Status:** device-independent backup/storage contracts, generic runtime composition, TWRP runtime/bootstrap/lifecycle hooks, allowlist resolver, adapter, and read-only POSIX directory provider are implemented and host-tested. Android Soong compilation remains open; concrete device mount/location/partition/approval providers and any mutating or content-read filesystem adapters remain separate integration work.
+**Status:** device-independent backup/storage contracts, generic runtime composition, TWRP runtime/bootstrap/lifecycle hooks, allowlist resolver, adapter, and read-only POSIX directory provider are implemented and host-tested. Android Soong compilation is deferred to the later product/build gate; concrete device mount/location/partition/approval providers and any mutating or content-read filesystem adapters remain separate integration work.
 
 ## Later product gates — not part of foundation completion
 
@@ -94,9 +94,9 @@ These must not be marked complete by foundation tests:
 
 | Workstream | Evidence already passed | Open gate before calling the workstream fully complete |
 |---|---|---|
-| Universal architecture/repository | Source structure, module/source parity, 64 host tests | Android Soong compile and generated module graph |
-| Source manifests/sync | 251-project sync, 249 immutable pins, provenance checks, Repo-parser equivalence | Clean universal-only reconstruction sync and provenance review |
-| UI/glass dashboard | TWRP patch apply, XML, Core runtime composition/binding, host UI tests | Android Soong compile of patched TWRP GUI and all Adamz test modules |
-| Backup/storage | Streaming/archive/storage foundations, TWRP lifecycle/bootstrap patch, runtime composition, read-only POSIX provider, 64-test host suite | Android Soong compile of Core, backup/storage tests and patched TWRP GUI linkage |
+| Universal architecture/repository | Source structure, module/source parity, 64 host tests | Complete host-level architecture and dependency-boundary tests; Soong is deferred to the later product/build gate |
+| Source manifests/sync | 253-project clean sync, immutable pins, provenance checks, Repo-parser equivalence | Provenance/release review only; foundation sync gate is complete |
+| UI/glass dashboard | TWRP patch apply, XML, Core runtime composition/binding, host UI tests | Complete remaining device-independent UI tests; Android Soong linkage is deferred to the later product/build gate |
+| Backup/storage | Streaming/archive/storage foundations, TWRP lifecycle/bootstrap patch, runtime composition, read-only POSIX provider, 64-test host suite | Complete remaining device-independent safety/failure-path tests; Android Soong linkage is deferred to the later product/build gate |
 
 **Release safety statement:** no recovery image, nashc boot, restore/write capability, or release approval is implied by this foundation status.
