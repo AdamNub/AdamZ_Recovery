@@ -4,6 +4,7 @@ cc_library_static {
     name: "libadamz_core",
     srcs: [
         "core/src/capability_registry.cpp",
+        "diagnostics/src/boot_diagnostics.cpp",
         "recovery-bridge/src/guarded_bridge.cpp",
         "customization/src/theme_engine.cpp",
         "customization/src/posix_theme_profile_store.cpp",
@@ -664,6 +665,18 @@ cc_test {
     name: "adamz_backup_runtime_tests",
     srcs: ["backup/tests/backup_runtime_tests.cpp"],
     local_include_dirs: ["core/include", "backup/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+
+cc_test {
+    name: "adamz_boot_diagnostics_tests",
+    srcs: ["diagnostics/tests/boot_diagnostics_tests.cpp"],
+    local_include_dirs: ["diagnostics/include"],
     static_libs: ["libadamz_core"],
     recovery: true,
     test_suites: ["device-tests"],
