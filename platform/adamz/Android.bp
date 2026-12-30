@@ -81,13 +81,13 @@ cc_library_static {
         "device-framework/src/boringssl_sha256_provider.cpp",
     ],
     local_include_dirs: [
-        "core/include", "recovery-bridge/include", "security/include",
+        "core/include", "diagnostics/include", "recovery-bridge/include", "security/include",
         "storage/include", "backup/include", "install/include", "update/include",
         "network/include", "plugin-runtime/include", "developer-studio/include", "remote/include",
         "device-framework/include", "customization/include", "ui-framework/include", "workflows/include",
     ],
     export_include_dirs: [
-        "core/include", "recovery-bridge/include", "security/include",
+        "core/include", "diagnostics/include", "recovery-bridge/include", "security/include",
         "storage/include", "backup/include", "update/include",
         "network/include", "plugin-runtime/include", "developer-studio/include", "remote/include",
         "device-framework/include", "customization/include", "ui-framework/include", "workflows/include",
