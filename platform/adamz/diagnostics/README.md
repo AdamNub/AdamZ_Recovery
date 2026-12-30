@@ -20,6 +20,15 @@ returns at most 1000 newest records. A failed read clears the output. The API
 returns structured events; UI filtering, search presentation, and explicit
 redacted export are separate layers and are not yet complete.
 
+## Event filtering and search
+
+`FilterDiagnosticEvents` applies conjunctive filters to a bounded set returned
+by `ReadRecent`: severity, source, exact boot-session ID, inclusive timestamp
+bounds, and case-insensitive ASCII substring search across session ID, event
+code, and summary. Input order is preserved and an optional result limit bounds
+the returned copy. The query layer does not read files itself or bypass the
+store's integrity and size checks.
+
 ## Pstore capture contract
 
 The caller supplies both directories. A typical Android/Linux pstore source is
