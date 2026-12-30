@@ -11,8 +11,8 @@
     "default_xml_blob": "683a9d54de7dab1096e581f3a24967e650492518",
     "aosp_revision": "refs/tags/android-12.1.0_r4"
   },
-  "source_snapshot_project_count": 253,
-  "project_count": 251,
+  "source_snapshot_project_count": 254,
+  "project_count": 252,
   "projects": [
     {
       "name": "platform/art",
@@ -1253,6 +1253,14 @@
       "remote": "",
       "revision": "64f28433f7852f092032958ab92993980b834013",
       "groups": "pdk"
+    },
+    {
+      "name": "android_packages_modules_NeuralNetworks",
+      "path": "packages/modules/NeuralNetworks",
+      "remote": "LineageOS",
+      "revision": "3d6827c12b2d94af2053d600308373ea73f1a4be",
+      "groups": "pdk-cw-fs,pdk-fs",
+      "manifest_action": "project"
     },
     {
       "name": "platform/packages/modules/Permission",
