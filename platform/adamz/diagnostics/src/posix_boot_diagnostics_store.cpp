@@ -167,14 +167,13 @@ bool PosixBootDiagnosticsStore::Append(const BootDiagnosticEvent& event) {
         file.Close(); // close the old inode before creating the new active file
         if(ok) {
             Fd fresh(OpenLog(dir.value));
-            if(fresh.value<0||flock(fresh.value,LOCK_EX)!=0) ok=false;
+            if(fresh.value<0) ok=false;
             else {
                 ok=WriteAll(fresh.value,frame.data(),frame.size())&&fdatasync(fresh.value)==0;
             }
         }
     } else if(ok) {
         ok=WriteAll(file.value,frame.data(),frame.size())&&fdatasync(file.value)==0;
-    } else {
     }
     (void)flock(lockfd.value,LOCK_UN);
     if(!ok) initialized_=false;
