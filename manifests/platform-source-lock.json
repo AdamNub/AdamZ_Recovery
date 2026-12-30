@@ -11,8 +11,8 @@
     "default_xml_blob": "683a9d54de7dab1096e581f3a24967e650492518",
     "aosp_revision": "refs/tags/android-12.1.0_r4"
   },
-  "source_snapshot_project_count": 254,
-  "project_count": 252,
+  "source_snapshot_project_count": 255,
+  "project_count": 253,
   "projects": [
     {
       "name": "platform/art",
@@ -1253,6 +1253,13 @@
       "remote": "",
       "revision": "64f28433f7852f092032958ab92993980b834013",
       "groups": "pdk"
+    },
+    {
+      "name": "platform/packages/modules/NetworkStack",
+      "path": "packages/modules/NetworkStack",
+      "remote": "",
+      "revision": "ae471a43f6198859028f3f987c72aa17ae890ff1",
+      "groups": "pdk-cw-fs,pdk-fs"
     },
     {
       "name": "android_packages_modules_NeuralNetworks",
