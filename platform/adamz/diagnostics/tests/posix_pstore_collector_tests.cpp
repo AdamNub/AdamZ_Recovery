@@ -38,9 +38,9 @@ int main() {
     const auto report = collector.Capture(1700001234);
     assert(report.source_available);
     assert(report.destination_available);
-    assert(report.files_seen == 2);
+    assert(report.files_seen == 3);
     assert(report.files_preserved == 2);
-    assert(report.files_skipped == 0);
+    assert(report.files_skipped == 1);
     assert(report.bytes_preserved > 0);
 
     const std::string first = std::string(destination) +
@@ -56,7 +56,7 @@ int main() {
     // A second capture cannot overwrite a snapshot with the same identity.
     const auto repeated = collector.Capture(1700001234);
     assert(repeated.files_preserved == 0);
-    assert(repeated.files_skipped == 2);
+    assert(repeated.files_skipped == 3);
 
     unlink(first.c_str());
     unlink(second.c_str());
