@@ -11,6 +11,7 @@ on:
       - "manifests/adamz-nashc.xml"
       - "manifests/source-lock.json"
       - "manifests/platform-source-lock.json"
+      - "scripts/generate-platform-lock-manifest.py"
       - "scripts/init-platform-source.sh"
       - "scripts/stage-adamz-platform.sh"
   workflow_dispatch:
