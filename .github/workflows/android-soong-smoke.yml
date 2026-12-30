@@ -59,14 +59,18 @@ jobs:
           test -s "$workspace/.repo/adamz-source-lock.json"
           cp "$workspace/.repo/adamz-source-lock.json" "$workspace/.adamz-source-lock.json"
           cp "$workspace/.repo/adamz-resolved-manifest.xml" "$workspace/.adamz-resolved-manifest.xml"
-          # Repo metadata is not needed by the Android build after all source
-          # projects have been checked out, staged, and provenance-verified.
-          # Drop its object stores to reserve disk for Soong intermediates.
-          rm -rf "$workspace/.repo"
           echo "ADAMZ_SOURCE_WORKSPACE=$workspace" >> "$GITHUB_ENV"
 
       - name: Apply pinned TWRP integration patches
         run: bash tools/apply-adamz-twrp-ui.sh "$ADAMZ_SOURCE_WORKSPACE"
+
+      - name: Remove Repo metadata after patching
+        run: |
+          set -euo pipefail
+          # Repo project .git files point into .repo; patch application must
+          # finish before removing that metadata. The build itself needs only
+          # the verified source tree and the preserved provenance files.
+          rm -rf "$ADAMZ_SOURCE_WORKSPACE/.repo"
 
       - name: Verify remaining build capacity
         run: |
