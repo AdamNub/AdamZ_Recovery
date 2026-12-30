@@ -14,6 +14,7 @@ add_library(adamz_core
     ../diagnostics/src/posix_pstore_collector.cpp
     ../diagnostics/src/recovery_diagnostics_startup.cpp
     ../diagnostics/src/recovery_diagnostics_lifecycle.cpp
+    ../diagnostics/src/recovery_diagnostics_runtime.cpp
     ../recovery-bridge/src/guarded_bridge.cpp
     ../customization/src/theme_engine.cpp
     ../customization/src/posix_theme_profile_store.cpp
@@ -159,6 +160,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_recovery_diagnostics_lifecycle_tests ../diagnostics/tests/recovery_diagnostics_lifecycle_tests.cpp)
     target_link_libraries(adamz_recovery_diagnostics_lifecycle_tests PRIVATE adamz_core)
     add_test(NAME adamz_recovery_diagnostics_lifecycle_tests COMMAND adamz_recovery_diagnostics_lifecycle_tests)
+
+    add_executable(adamz_recovery_diagnostics_runtime_tests ../diagnostics/tests/recovery_diagnostics_runtime_tests.cpp)
+    target_link_libraries(adamz_recovery_diagnostics_runtime_tests PRIVATE adamz_core)
+    add_test(NAME adamz_recovery_diagnostics_runtime_tests COMMAND adamz_recovery_diagnostics_runtime_tests)
 
     add_executable(adamz_recovery_diagnostics_startup_tests ../diagnostics/tests/recovery_diagnostics_startup_tests.cpp)
     target_link_libraries(adamz_recovery_diagnostics_startup_tests PRIVATE adamz_core)
