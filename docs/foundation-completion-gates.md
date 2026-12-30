@@ -25,19 +25,21 @@ A foundation workstream is complete only when its source, declared build integra
 ## 2. Source manifests and synchronization
 
 ### Completed evidence
-- Full Repo synchronization completed successfully on GitHub Actions on 2026-12-29: **251 projects**, approximately **47 GiB**.
-- Resolved checkout provenance was captured and checked against the manifest.
-- The committed universal lock contains **249 projects**, each pinned to a full immutable 40-character SHA.
-- The two nashc-specific reference repositories are excluded from the universal platform lock and recorded separately under `reference/`.
-- The TWRP recovery and vendor project revisions are pinned and checked by the manifest validator.
-- A generator creates the immutable Repo `extend-project` overlay from the committed lock.
+- The current universal lock contains **253 platform projects**, each pinned to a full immutable 40-character SHA.
+- The resolved source snapshot accounts for **255 projects**: 253 universal platform projects plus two explicitly excluded nashc reference projects.
+- GitHub Actions run [52749231669](https://github.com/AdamNub/AdamZ_Recovery/actions/runs/52749231669) completed a clean universal-only Repo sync on 2026-12-30.
+- The run generated and parsed the immutable overlay, synchronized all pinned projects, captured the resolved manifest, and verified that every checkout HEAD matched its resolved revision: **253/253 passed**.
+- The two nashc-specific reference repositories remain outside the universal lock and are recorded separately under `reference/`.
+- The latest manifest validation run [52749231752](https://github.com/AdamNub/AdamZ_Recovery/actions/runs/52749231752) passed on the same commit.
+- The source-sync evidence artifact is [adamz-universal-platform-source-evidence](https://github.com/AdamNub/AdamZ_Recovery/actions/runs/52749231669/artifacts/18242175229).
 
-### Remaining foundation work
-- The generated `extend-project` overlay has been parsed by the actual Repo manifest parser; CI verifies all 249 project paths and revisions resolve to the immutable lock.
-- A clean universal-only workspace sync using `scripts/init-platform-source.sh` is running under workflow run `52541047621`; its final provenance artifact must be checked against the current platform revision.
-- Keep licensing/provenance review separate from source synchronization.
+### Foundation completion decision
+- The lock generator, immutable SHA checks, project/path uniqueness checks, device-reference exclusion checks, and Repo overlay equivalence checks pass.
+- A fresh universal-only workspace was synchronized from the current lock and all 253 resolved checkout revisions matched.
+- Source-manifest and source-synchronization foundation criteria are therefore **complete**.
+- Release approval remains separate: `release_lock_complete` stays false until licensing, provenance, full build, image and device-release reviews are complete.
 
-**Status:** full 251-project source sync, 249-project immutable lock, lock generation, and Repo-parser equivalence are complete and CI-verified. A separate clean universal-only reconstruction remains open. The lock intentionally remains `release_lock_complete: false`.
+**Status:** Complete within foundation scope. This does not mean Android compilation, recovery image generation, device integration or hardware validation has passed.
 
 ## 3. UI and Liquid Glass dashboard
 
