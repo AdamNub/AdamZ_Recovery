@@ -121,6 +121,10 @@ if(ADAMZ_BUILD_TESTS)
     target_link_libraries(adamz_workflow_screens_tests PRIVATE adamz_core)
     add_test(NAME adamz_workflow_screens_tests COMMAND adamz_workflow_screens_tests)
 
+    add_executable(adamz_diagnostic_viewer_tests ../ui-framework/tests/diagnostic_viewer_tests.cpp)
+    target_link_libraries(adamz_diagnostic_viewer_tests PRIVATE adamz_core)
+    add_test(NAME adamz_diagnostic_viewer_tests COMMAND adamz_diagnostic_viewer_tests)
+
     add_executable(adamz_glass_renderer_tests ../ui-framework/tests/glass_renderer_tests.cpp)
     target_link_libraries(adamz_glass_renderer_tests PRIVATE adamz_core)
     add_test(NAME adamz_glass_renderer_tests COMMAND adamz_glass_renderer_tests)
