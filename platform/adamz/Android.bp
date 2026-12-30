@@ -6,6 +6,7 @@ cc_library_static {
         "core/src/capability_registry.cpp",
         "diagnostics/src/boot_diagnostics.cpp",
         "diagnostics/src/posix_boot_diagnostics_store.cpp",
+        "diagnostics/src/posix_pstore_collector.cpp",
         "recovery-bridge/src/guarded_bridge.cpp",
         "customization/src/theme_engine.cpp",
         "customization/src/posix_theme_profile_store.cpp",
@@ -673,6 +674,17 @@ cc_test {
     cpp_std: "c++17",
 }
 
+
+cc_test {
+    name: "adamz_posix_pstore_collector_tests",
+    srcs: ["diagnostics/tests/posix_pstore_collector_tests.cpp"],
+    local_include_dirs: ["diagnostics/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
 
 cc_test {
     name: "adamz_posix_boot_diagnostics_store_tests",
