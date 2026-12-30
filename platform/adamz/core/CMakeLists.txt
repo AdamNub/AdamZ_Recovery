@@ -19,7 +19,8 @@ add_library(adamz_core
     ../ui-framework/src/glass_renderer.cpp
     ../ui-framework/src/navigation.cpp
     ../ui-framework/src/workflow_screens.cpp
-    ../ui-framework/src/dashboard.cpp
+    ../ui-framework/src/dashboard.cpp,
+    ../ui-framework/src/diagnostic_viewer.cpp
     ../security/src/authorization.cpp
     ../security/src/audit_log.cpp
     ../security/src/posix_audit_sink.cpp
