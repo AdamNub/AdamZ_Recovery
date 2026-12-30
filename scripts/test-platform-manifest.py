@@ -38,10 +38,10 @@ def main() -> None:
         fail("source lock must remain unapproved until release review")
 
     projects = lock.get("projects")
-    if not isinstance(projects, list) or len(projects) != 251:
-        fail("universal source lock must contain exactly 251 platform projects")
-    if lock.get("source_snapshot_project_count") != 253:
-        fail("source snapshot must account for the verified 253-project checkout")
+    if not isinstance(projects, list) or len(projects) != 252:
+        fail("universal source lock must contain exactly 252 platform projects")
+    if lock.get("source_snapshot_project_count") != 254:
+        fail("source snapshot must account for the verified 254-project checkout")
     if lock.get("project_count") != len(projects):
         fail("project_count does not match the projects array")
 
@@ -64,6 +64,11 @@ def main() -> None:
         names.add(name)
         paths.add(path)
         revisions[name] = revision
+
+    neuralnetworks = next((item for item in projects if item.get("path") == "packages/modules/NeuralNetworks"), None)
+    if neuralnetworks is None or neuralnetworks.get("name") != "android_packages_modules_NeuralNetworks" or \
+       neuralnetworks.get("revision") != "3d6827c12b2d94af2053d600308373ea73f1a4be":
+        fail("Android 12.1 NeuralNetworks defaults provider is missing or not pinned to the reviewed LineageOS 19.1 SHA")
 
     expected = {
         "android_bootable_recovery": "5c3d206a5eeb3d446bcda8248a405a4b278bab5c",
