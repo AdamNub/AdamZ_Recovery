@@ -10,6 +10,7 @@ struct PstoreCaptureReport {
     std::size_t files_seen{0};
     std::size_t files_preserved{0};
     std::size_t files_skipped{0};
+    std::size_t files_truncated{0};
     std::uint64_t bytes_preserved{0};
     bool source_available{false};
     bool destination_available{false};
