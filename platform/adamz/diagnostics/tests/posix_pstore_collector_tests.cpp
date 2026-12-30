@@ -31,6 +31,11 @@ int main() {
     WriteFile(std::string(source) + "/console-ramoops-0",
               "previous console output");
     WriteFile(std::string(source) + "/unrelated-file", "must not copy");
+    const std::string large_path = std::string(source) + "/ftrace-ramoops-0";
+    int large_fd = open(large_path.c_str(), O_WRONLY | O_CREAT, 0600);
+    assert(large_fd >= 0);
+    assert(ftruncate(large_fd, 600 * 1024) == 0);
+    assert(close(large_fd) == 0);
     assert(symlink("dmesg-ramoops-0",
                    (std::string(source) + "/pmsg-ramoops-link").c_str()) == 0);
 
@@ -38,9 +43,10 @@ int main() {
     const auto report = collector.Capture(1700001234);
     assert(report.source_available);
     assert(report.destination_available);
-    assert(report.files_seen == 3);
-    assert(report.files_preserved == 2);
+    assert(report.files_seen == 4);
+    assert(report.files_preserved == 3);
     assert(report.files_skipped == 1);
+    assert(report.files_truncated == 1);
     assert(report.bytes_preserved > 0);
 
     const std::string first = std::string(destination) +
@@ -51,18 +57,23 @@ int main() {
     assert(stat(first.c_str(), &st) == 0 && S_ISREG(st.st_mode));
     assert((st.st_mode & 0077) == 0);
     assert(stat(second.c_str(), &st) == 0 && S_ISREG(st.st_mode));
+    const std::string large_snapshot = std::string(destination) +
+        "/pstore-1700001234-ftrace-ramoops-0.log";
+    assert(stat(large_snapshot.c_str(), &st) == 0 && st.st_size == 512 * 1024);
     assert(access((std::string(source) + "/dmesg-ramoops-0").c_str(), F_OK) == 0);
 
     // A second capture cannot overwrite a snapshot with the same identity.
     const auto repeated = collector.Capture(1700001234);
     assert(repeated.files_preserved == 0);
-    assert(repeated.files_skipped == 3);
+    assert(repeated.files_skipped == 4);
 
     unlink(first.c_str());
     unlink(second.c_str());
+    unlink(large_snapshot.c_str());
     unlink((std::string(source) + "/dmesg-ramoops-0").c_str());
     unlink((std::string(source) + "/console-ramoops-0").c_str());
     unlink((std::string(source) + "/unrelated-file").c_str());
+    unlink(large_path.c_str());
     unlink((std::string(source) + "/pmsg-ramoops-link").c_str());
     assert(rmdir(source) == 0);
     assert(rmdir(destination) == 0);
