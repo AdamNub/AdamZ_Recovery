@@ -27,7 +27,7 @@ The initializer:
 4. Synchronizes the complete workspace at immutable 40-character project SHAs.
 5. Stages `platform/adamz`, captures the resolved project snapshot, and verifies the required Android/TWRP projects.
 
-The universal lock is generated from a successful full Repo sync. The source sync workflow excludes reference-only projects such as `reference/device/realme/nashc-aera` and `reference/kernel/realme/nashc-rr17`, then commits the universal project revisions back to this repository. The full Android/TWRP checkout is reconstructed from upstream repositories; it is not committed as one enormous Git repository.
+The current universal lock contains **253 immutable project pins**. GitHub Actions run [52749231669](https://github.com/AdamNub/AdamZ_Recovery/actions/runs/52749231669) completed a fresh universal-only sync on 2026-12-30 and verified that all 253 checkout HEADs matched the resolved manifest. The full resolved snapshot accounts for 255 projects when the two separately tracked nashc reference projects are included. The source evidence artifact is available [here](https://github.com/AdamNub/AdamZ_Recovery/actions/runs/52749231669/artifacts/18242175229). The full Android/TWRP checkout is reconstructed from upstream repositories; it is not committed as one enormous Git repository.
 
 ## Lock and release status
 
