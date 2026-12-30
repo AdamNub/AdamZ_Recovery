@@ -255,7 +255,8 @@ bool PosixBootDiagnosticsStore::ReadRecent(
         struct stat st{};
         if (fstat(file.value, &st) != 0 || !S_ISREG(st.st_mode) ||
             (st.st_mode & 0077) != 0 || st.st_size < 0 ||
-            !ValidateAndRepairFile(file.value, static_cast<std::uint64_t>(st.st_size)) ||\n            fstat(file.value, &st) != 0 || st.st_size < 0) {
+            !ValidateAndRepairFile(file.value, static_cast<std::uint64_t>(st.st_size)) ||
+            fstat(file.value, &st) != 0 || st.st_size < 0) {
             ok = false; break;
         }
         std::uint64_t offset = 0;
@@ -286,4 +287,5 @@ bool PosixBootDiagnosticsStore::ReadRecent(
         events->erase(events->begin(), events->end() - static_cast<std::ptrdiff_t>(max_events));
     return true;
 }
-\n}  // namespace adamz::diagnostics
+
+}  // namespace adamz::diagnostics
