@@ -37,6 +37,38 @@ bool Get32(const std::uint8_t* p, std::uint32_t& v) {
     v=0; for(unsigned i=0;i<4;++i) v|=static_cast<std::uint32_t>(p[i])<<(i*8);
     return true;
 }
+bool Get64(const std::uint8_t* p, std::uint64_t& v) {
+    v=0; for(unsigned i=0;i<8;++i) v|=static_cast<std::uint64_t>(p[i])<<(i*8);
+    return true;
+}
+bool GetString(const std::uint8_t* data, std::size_t size, std::size_t* offset,
+               std::size_t maximum, std::string* value) {
+    if (*offset > size || size - *offset < 4) return false;
+    std::uint32_t length=0; Get32(data + *offset, length); *offset += 4;
+    if (length == 0 || length > maximum || length > size - *offset) return false;
+    value->assign(reinterpret_cast<const char*>(data + *offset), length);
+    *offset += length;
+    return true;
+}
+bool DecodePayload(const std::uint8_t* data, std::size_t size,
+                   BootDiagnosticEvent* event) {
+    if (size < 20 || event == nullptr) return false;
+    std::size_t offset=0;
+    if (!Get64(data + offset, event->sequence)) return false; offset += 8;
+    if (!Get64(data + offset, event->timestamp_unix_seconds)) return false; offset += 8;
+    if (!GetString(data, size, &offset, 96, &event->boot_session_id)) return false;
+    if (size - offset < 2) return false;
+    const auto severity=data[offset++];
+    const auto source=data[offset++];
+    if (severity > 3 || source > 10) return false;
+    event->severity=static_cast<DiagnosticSeverity>(severity);
+    event->source=static_cast<DiagnosticSource>(source);
+    if (!GetString(data, size, &offset, 96, &event->code) ||
+        !GetString(data, size, &offset, 512, &event->summary) ||
+        offset != size || event->sequence == 0 || event->timestamp_unix_seconds == 0)
+        return false;
+    return true;
+}
 std::uint32_t Crc32(const std::uint8_t* p, std::size_t n) {
     std::uint32_t crc=0xffffffffU;
     for(std::size_t i=0;i<n;++i) { crc^=p[i]; for(unsigned j=0;j<8;++j)
@@ -195,4 +227,61 @@ bool PosixBootDiagnosticsStore::Append(const BootDiagnosticEvent& event) {
     if(!ok) initialized_=false;
     return ok;
 }
-}  // namespace adamz::diagnostics
+
+bool PosixBootDiagnosticsStore::ReadRecent(
+        std::size_t max_events, std::vector<BootDiagnosticEvent>* events) {
+    if (events == nullptr) return false;
+    events->clear();
+    if (max_events == 0) return true;
+    if (max_events > 1000) max_events = 1000;
+    if (!Initialize()) return false;
+
+    std::lock_guard<std::mutex> lock(mutex_);
+    Fd dir(open(directory_path_.c_str(), O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW));
+    if (dir.value < 0) return false;
+    Fd lockfd(OpenLock(dir.value));
+    if (lockfd.value < 0 || flock(lockfd.value, LOCK_SH) != 0) return false;
+
+    const char* names[] = {kRotated, kActive};
+    bool ok = true;
+    for (const char* name : names) {
+        Fd file(openat(dir.value, name, O_RDWR|O_CLOEXEC|O_NOFOLLOW));
+        if (file.value < 0) {
+            if (errno == ENOENT) continue;
+            ok = false; break;
+        }
+        struct stat st{};
+        if (fstat(file.value, &st) != 0 || !S_ISREG(st.st_mode) ||
+            (st.st_mode & 0077) != 0 || st.st_size < 0 ||
+            !ValidateAndRepairFile(file.value, static_cast<std::uint64_t>(st.st_size))) {
+            ok = false; break;
+        }
+        std::uint64_t offset = 0;
+        const auto file_size = static_cast<std::uint64_t>(st.st_size);
+        while (offset < file_size) {
+            std::uint8_t head[8];
+            if (!ReadAllAt(file.value, head, sizeof(head), static_cast<off_t>(offset)) ||
+                std::memcmp(head, kMagic, 4) != 0) { ok = false; break; }
+            std::uint32_t length=0; Get32(head + 4, length);
+            if (length == 0 || length > kMaxPayload) { ok = false; break; }
+            const std::size_t frame_size = 12U + length;
+            std::vector<std::uint8_t> frame(frame_size);
+            if (!ReadAllAt(file.value, frame.data(), frame.size(),
+                           static_cast<off_t>(offset))) { ok = false; break; }
+            std::uint32_t stored=0;
+            Get32(frame.data() + frame.size() - 4, stored);
+            if (stored != Crc32(frame.data(), frame.size() - 4)) { ok = false; break; }
+            BootDiagnosticEvent event;
+            if (!DecodePayload(frame.data() + 8, length, &event)) { ok = false; break; }
+            events->push_back(std::move(event));
+            offset += frame_size;
+        }
+        if (!ok) break;
+    }
+    (void)flock(lockfd.value, LOCK_UN);
+    if (!ok) { events->clear(); return false; }
+    if (events->size() > max_events)
+        events->erase(events->begin(), events->end() - static_cast<std::ptrdiff_t>(max_events));
+    return true;
+}
+\n}  // namespace adamz::diagnostics
