@@ -72,7 +72,8 @@ def main() -> None:
 
     networkstack = next((item for item in projects if item.get("path") == "packages/modules/NetworkStack"), None)
     if networkstack is None or networkstack.get("name") != "platform/packages/modules/NetworkStack" or \
-       networkstack.get("revision") != "ae471a43f6198859028f3f987c72aa17ae890ff1":
+       networkstack.get("revision") != "ae471a43f6198859028f3f987c72aa17ae890ff1" or \
+       networkstack.get("manifest_action") != "project":
         fail("Android 12L NetworkStack JNI defaults provider is missing or not pinned to the reviewed AOSP SHA")
 
     expected = {
