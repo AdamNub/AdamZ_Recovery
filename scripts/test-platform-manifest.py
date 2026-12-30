@@ -38,10 +38,10 @@ def main() -> None:
         fail("source lock must remain unapproved until release review")
 
     projects = lock.get("projects")
-    if not isinstance(projects, list) or len(projects) != 250:
-        fail("universal source lock must contain exactly 250 platform projects")
-    if lock.get("source_snapshot_project_count") != 252:
-        fail("source snapshot must account for the verified 252-project checkout")
+    if not isinstance(projects, list) or len(projects) != 251:
+        fail("universal source lock must contain exactly 251 platform projects")
+    if lock.get("source_snapshot_project_count") != 253:
+        fail("source snapshot must account for the verified 253-project checkout")
     if lock.get("project_count") != len(projects):
         fail("project_count does not match the projects array")
 
