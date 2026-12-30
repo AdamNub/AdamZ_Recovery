@@ -6,7 +6,7 @@ Adamz Recovery combines a purpose-built recovery platform, a premium Liquid Glas
 
 ## Project status
 
-**Universal source foundation milestone achieved (2026-12-29):** GitHub Actions completed a full 251-project Android/TWRP source synchronization, verified every checkout against the resolved manifest, and committed a 249-project universal platform lock with immutable 40-character SHAs. The two nashc-only repositories remain isolated under `reference/`. The lock is reproducible source provenance, not release approval.
+**Universal source-manifest foundation complete (2026-12-30):** the current lock contains 253 universal Android/TWRP projects pinned to immutable 40-character SHAs. GitHub Actions completed a fresh universal-only sync and verified all 253 checkout revisions against the resolved manifest in [run 52749231669](https://github.com/AdamNub/AdamZ_Recovery/actions/runs/52749231669). The two nashc-only repositories remain isolated under `reference/`. The lock is reproducible source provenance, not release approval.
 
 The current host CI validates manifests, Soong/CMake declarations and source parity, builds all host targets, and passes 64 tests. TWRP patch CI applies all five integration patches against the pinned upstream revision and checks XML syntax plus backup runtime startup ordering. Android Soong compilation of the Core, TWRP UI and declared Android test modules is being validated separately.
 
@@ -37,7 +37,7 @@ The current host CI validates manifests, Soong/CMake declarations and source par
 
 ## Source workspace
 
-The repository is the durable source of truth for Adamz-owned code and manifests; the full Android/TWRP checkout is reconstructed from upstream projects in a build workspace. A complete 251-project / approximately 47 GiB sync succeeded on an ephemeral GitHub Actions runner on 2026-12-29. Its verified 249-project universal lock is committed at [platform-source-lock.json](manifests/platform-source-lock.json); the two reference-only nashc projects are recorded separately. The full checkout itself is not committed as one enormous repository. See [Source of truth and full-checkout policy](docs/source-of-truth-and-checkout-policy.md).
+The repository is the durable source of truth for Adamz-owned code and manifests; the full Android/TWRP checkout is reconstructed from upstream projects in a build workspace. A clean 253-project universal sync succeeded on an ephemeral GitHub Actions runner on 2026-12-30, with all checkout revisions verified against the resolved manifest. The verified universal lock is committed at [platform-source-lock.json](manifests/platform-source-lock.json); the two reference-only nashc projects are recorded separately. The full checkout itself is not committed as one enormous repository. See [Source of truth and full-checkout policy](docs/source-of-truth-and-checkout-policy.md).
 
 - [Manifest documentation](manifests/README.md)
 - [Adamz nashc local manifest](manifests/adamz-nashc.xml)
