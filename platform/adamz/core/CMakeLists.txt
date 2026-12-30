@@ -155,6 +155,10 @@ if(ADAMZ_BUILD_TESTS)
     target_link_libraries(adamz_guarded_bridge_tests PRIVATE adamz_core)
     add_test(NAME adamz_guarded_bridge_tests COMMAND adamz_guarded_bridge_tests)
 
+    add_executable(adamz_recovery_diagnostics_lifecycle_tests ../diagnostics/tests/recovery_diagnostics_lifecycle_tests.cpp)
+    target_link_libraries(adamz_recovery_diagnostics_lifecycle_tests PRIVATE adamz_core)
+    add_test(NAME adamz_recovery_diagnostics_lifecycle_tests COMMAND adamz_recovery_diagnostics_lifecycle_tests)
+
     add_executable(adamz_recovery_diagnostics_startup_tests ../diagnostics/tests/recovery_diagnostics_startup_tests.cpp)
     target_link_libraries(adamz_recovery_diagnostics_startup_tests PRIVATE adamz_core)
     add_test(NAME adamz_recovery_diagnostics_startup_tests COMMAND adamz_recovery_diagnostics_startup_tests)
