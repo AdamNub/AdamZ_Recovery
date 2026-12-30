@@ -165,6 +165,10 @@ if(ADAMZ_BUILD_TESTS)
     target_link_libraries(adamz_diagnostic_log_export_tests PRIVATE adamz_core)
     add_test(NAME adamz_diagnostic_log_export_tests COMMAND adamz_diagnostic_log_export_tests)
 
+    add_executable(adamz_diagnostic_log_service_tests ../diagnostics/tests/diagnostic_log_service_tests.cpp)
+    target_link_libraries(adamz_diagnostic_log_service_tests PRIVATE adamz_core)
+    add_test(NAME adamz_diagnostic_log_service_tests COMMAND adamz_diagnostic_log_service_tests)
+
     add_executable(adamz_posix_boot_diagnostics_store_tests ../diagnostics/tests/posix_boot_diagnostics_store_tests.cpp)
     target_link_libraries(adamz_posix_boot_diagnostics_store_tests PRIVATE adamz_core)
     add_test(NAME adamz_posix_boot_diagnostics_store_tests COMMAND adamz_posix_boot_diagnostics_store_tests)
