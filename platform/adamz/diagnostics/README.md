@@ -23,7 +23,8 @@ The collector:
 - Recognizes `console-ramoops*`, `dmesg-ramoops*`,
   `pmsg-ramoops*`, `ftrace-ramoops*`, and `dmesg-erst*` records.
 - Opens source entries without following symlinks and accepts regular files only.
-- Copies at most 16 records, 512 KiB per record, and 2 MiB per capture.
+- Copies at most 16 records, 512 KiB per record, and 2 MiB per capture;
+  the returned report counts records truncated by either byte limit.
 - Writes owner-only snapshots using a temporary file, fsync and no-overwrite
   publication.
 - Leaves every source pstore record untouched.
