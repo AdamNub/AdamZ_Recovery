@@ -1,0 +1,119 @@
+#include "adamz/diagnostics/diagnostic_log_export.h"
+#include <algorithm>
+#include <cctype>
+#include <cstdio>
+namespace adamz::diagnostics {
+namespace {
+bool SensitiveKey(const std::string& key) {
+    std::string lower(key);
+    std::transform(lower.begin(), lower.end(), lower.begin(),
+        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    static const char* keys[] = {"password","passwd","token","secret","authorization",
+        "cookie","private_key","privatekey","api_key","apikey","access_key",
+        "accesskey","refresh_token","client_secret"};
+    for (const char* candidate : keys) if (lower == candidate) return true;
+    return false;
+}
+std::string Redact(const std::string& in) {
+    std::string out;
+    std::size_t pos = 0;
+    while (pos < in.size()) {
+        const std::size_t sep = in.find_first_of("=:", pos);
+        if (sep == std::string::npos) { out.append(in, pos, std::string::npos); break; }
+        std::size_t start = sep;
+        while (start > pos) {
+            const unsigned char c = static_cast<unsigned char>(in[start - 1]);
+            if (!(std::isalnum(c) || c == '_' || c == '-')) break;
+            --start;
+        }
+        const std::string key = in.substr(start, sep - start);
+        if (!SensitiveKey(key)) { out.append(in, pos, sep - pos + 1); pos = sep + 1; continue; }
+        out.append(in, pos, start - pos);
+        out.append(key);
+        out.push_back(in[sep]);
+        std::size_t value = sep + 1;
+        while (value < in.size() && std::isspace(static_cast<unsigned char>(in[value])))
+            out.push_back(in[value++]);
+        out.append("[REDACTED]");
+        pos = value;
+        while (pos < in.size() && !std::isspace(static_cast<unsigned char>(in[pos])) &&
+               in[pos] != ',' && in[pos] != ';') ++pos;
+    }
+    return out;
+}
+std::string Quote(const std::string& raw, bool redact) {
+    const std::string value = redact ? Redact(raw) : raw;
+    std::string out = "\"";
+    for (unsigned char c : value) {
+        switch (c) {
+            case '"': out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\b': out += "\\b"; break;
+            case '\f': out += "\\f"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
+            default:
+                if (c < 0x20) {
+                    char escaped[7];
+                    std::snprintf(escaped, sizeof(escaped), "\\u%04x", c);
+                    out += escaped;
+                } else out.push_back(static_cast<char>(c));
+        }
+    }
+    out.push_back('"');
+    return out;
+}
+const char* Severity(DiagnosticSeverity s) {
+    switch (s) {
+        case DiagnosticSeverity::kInfo: return "info";
+        case DiagnosticSeverity::kWarning: return "warning";
+        case DiagnosticSeverity::kError: return "error";
+        case DiagnosticSeverity::kCritical: return "critical";
+    }
+    return "unknown";
+}
+const char* Source(DiagnosticSource s) {
+    switch (s) {
+        case DiagnosticSource::kRecoveryStartup: return "recovery_startup";
+        case DiagnosticSource::kKernel: return "kernel";
+        case DiagnosticSource::kPstore: return "pstore";
+        case DiagnosticSource::kInit: return "init";
+        case DiagnosticSource::kMount: return "mount";
+        case DiagnosticSource::kBackup: return "backup";
+        case DiagnosticSource::kRestore: return "restore";
+        case DiagnosticSource::kInstall: return "install";
+        case DiagnosticSource::kDevice: return "device";
+        case DiagnosticSource::kWatchdog: return "watchdog";
+        case DiagnosticSource::kOther: return "other";
+    }
+    return "unknown";
+}
+std::string Encode(const BootDiagnosticEvent& e, bool redact) {
+    return "{\"sequence\":" + std::to_string(e.sequence) +
+        ",\"timestamp_unix_seconds\":" + std::to_string(e.timestamp_unix_seconds) +
+        ",\"boot_session_id\":" + Quote(e.boot_session_id, redact) +
+        ",\"severity\":" + Quote(Severity(e.severity), false) +
+        ",\"source\":" + Quote(Source(e.source), false) +
+        ",\"code\":" + Quote(e.code, redact) +
+        ",\"summary\":" + Quote(e.summary, redact) + "}";
+}
+}  // namespace
+bool ExportDiagnosticEventsJson(const std::vector<BootDiagnosticEvent>& events,
+        const DiagnosticExportOptions& options, std::string* output) {
+    if (output == nullptr) return false;
+    output->clear();
+    if (options.max_bytes < 2 || options.max_events == 0) return false;
+    output->push_back('[');
+    const std::size_t count = std::min(events.size(), options.max_events);
+    for (std::size_t i = 0; i < count; ++i) {
+        const std::string item = Encode(events[i], options.redact_sensitive_values);
+        const std::size_t separator = i == 0 ? 0 : 1;
+        if (output->size() + separator + item.size() + 1 > options.max_bytes) break;
+        if (separator) output->push_back(',');
+        output->append(item);
+    }
+    output->push_back(']');
+    return true;
+}
+}  // namespace adamz::diagnostics
