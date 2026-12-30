@@ -1,0 +1,171 @@
+#include "adamz/diagnostics/posix_boot_diagnostics_store.h"
+
+#include <cerrno>
+#include <cstdint>
+#include <cstring>
+#include <fcntl.h>
+#include <sys/file.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <vector>
+
+namespace adamz::diagnostics {
+namespace {
+constexpr char kActive[] = "boot-diagnostics.bin";
+constexpr char kRotated[] = "boot-diagnostics.1.bin";
+constexpr char kMagic[] = {'A','Z','B','D'};
+constexpr std::uint32_t kMaxPayload = 1024;
+constexpr std::uint64_t kMaxFileBytes = 4ULL * 1024ULL * 1024ULL;
+
+struct Fd {
+    explicit Fd(int fd = -1) : value(fd) {}
+    ~Fd() { if (value >= 0) close(value); }
+    Fd(const Fd&) = delete;
+    Fd& operator=(const Fd&) = delete;
+    int value;
+};
+
+void Put32(std::vector<std::uint8_t>& out, std::uint32_t v) {
+    for (unsigned i=0;i<4;++i) out.push_back(static_cast<std::uint8_t>(v>>(i*8)));
+}
+void Put64(std::vector<std::uint8_t>& out, std::uint64_t v) {
+    for (unsigned i=0;i<8;++i) out.push_back(static_cast<std::uint8_t>(v>>(i*8)));
+}
+bool Get32(const std::uint8_t* p, std::uint32_t& v) {
+    v=0; for(unsigned i=0;i<4;++i) v|=static_cast<std::uint32_t>(p[i])<<(i*8);
+    return true;
+}
+std::uint32_t Crc32(const std::uint8_t* p, std::size_t n) {
+    std::uint32_t crc=0xffffffffU;
+    for(std::size_t i=0;i<n;++i) { crc^=p[i]; for(unsigned j=0;j<8;++j)
+        crc=(crc>>1)^((crc&1U)?0xedb88320U:0U); }
+    return ~crc;
+}
+void PutString(std::vector<std::uint8_t>& out,const std::string& s) {
+    Put32(out,static_cast<std::uint32_t>(s.size()));
+    out.insert(out.end(),s.begin(),s.end());
+}
+bool Encode(const BootDiagnosticEvent& e,std::vector<std::uint8_t>& frame) {
+    if(e.sequence==0||e.timestamp_unix_seconds==0||e.boot_session_id.empty()||
+       e.boot_session_id.size()>96||e.code.empty()||e.code.size()>96||
+       e.summary.empty()||e.summary.size()>512||
+       static_cast<unsigned>(e.severity)>3||static_cast<unsigned>(e.source)>10)
+        return false;
+    std::vector<std::uint8_t> payload;
+    Put64(payload,e.sequence); Put64(payload,e.timestamp_unix_seconds);
+    PutString(payload,e.boot_session_id);
+    payload.push_back(static_cast<std::uint8_t>(e.severity));
+    payload.push_back(static_cast<std::uint8_t>(e.source));
+    PutString(payload,e.code); PutString(payload,e.summary);
+    if(payload.size()>kMaxPayload) return false;
+    frame.insert(frame.end(),kMagic,kMagic+4);
+    Put32(frame,static_cast<std::uint32_t>(payload.size()));
+    frame.insert(frame.end(),payload.begin(),payload.end());
+    Put32(frame,Crc32(frame.data(),frame.size()));
+    return true;
+}
+bool ReadAllAt(int fd,std::uint8_t* p,std::size_t n,off_t off) {
+    std::size_t done=0;
+    while(done<n) { ssize_t got=pread(fd,p+done,n-done,off+static_cast<off_t>(done));
+        if(got<0&&errno==EINTR) continue;
+        if(got<=0) return false;
+        done+=static_cast<std::size_t>(got);
+    }
+    return true;
+}
+bool WriteAll(int fd,const std::uint8_t* p,std::size_t n) {
+    std::size_t done=0;
+    while(done<n) { ssize_t put=write(fd,p+done,n-done);
+        if(put<0&&errno==EINTR) continue;
+        if(put<=0) { if(put==0) errno=EIO; return false; }
+        done+=static_cast<std::size_t>(put);
+    }
+    return true;
+}
+bool ValidateFile(int fd,std::uint64_t size) {
+    if(size>kMaxFileBytes) return false;
+    std::uint64_t off=0;
+    while(off<size) {
+        std::uint8_t head[8];
+        if(size-off<12||!ReadAllAt(fd,head,sizeof(head),static_cast<off_t>(off))||
+           std::memcmp(head,kMagic,4)!=0) return false;
+        std::uint32_t len=0; Get32(head+4,len);
+        if(len==0||len>kMaxPayload||size-off<12ULL+len) return false;
+        std::vector<std::uint8_t> frame(8+len+4);
+        if(!ReadAllAt(fd,frame.data(),frame.size(),static_cast<off_t>(off))) return false;
+        std::uint32_t stored=0; Get32(frame.data()+frame.size()-4,stored);
+        if(stored!=Crc32(frame.data(),frame.size()-4)) return false;
+        off+=frame.size();
+    }
+    return true;
+}
+int OpenLog(int dirfd) {
+    int fd=openat(dirfd,kActive,O_RDWR|O_APPEND|O_CREAT|O_CLOEXEC|O_NOFOLLOW,0600);
+    if(fd<0) return -1;
+    struct stat st{};
+    if(fstat(fd,&st)!=0||!S_ISREG(st.st_mode)||(st.st_mode&0077)!=0||st.st_size<0) {
+        close(fd); errno=EPERM; return -1;
+    }
+    return fd;
+}
+} // namespace
+
+PosixBootDiagnosticsStore::PosixBootDiagnosticsStore(std::string path)
+    : directory_path_(std::move(path)) {}
+
+bool PosixBootDiagnosticsStore::Initialize() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    initialized_=false;
+    if(directory_path_.empty()) return false;
+    Fd dir(open(directory_path_.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW));
+    if(dir.value<0) return false;
+    struct stat ds{};
+    if(fstat(dir.value,&ds)!=0||!S_ISDIR(ds.st_mode)||(ds.st_mode&0022)!=0) return false;
+    Fd file(OpenLog(dir.value));
+    if(file.value<0||flock(file.value,LOCK_EX)!=0) return false;
+    struct stat fs{};
+    bool ok=fstat(file.value,&fs)==0&&fs.st_size>=0&&
+            ValidateFile(file.value,static_cast<std::uint64_t>(fs.st_size));
+    if(ok) ok=fsync(dir.value)==0;
+    (void)flock(file.value,LOCK_UN);
+    initialized_=ok;
+    return ok;
+}
+
+bool PosixBootDiagnosticsStore::Append(const BootDiagnosticEvent& event) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if(!initialized_) return false;
+    std::vector<std::uint8_t> frame;
+    if(!Encode(event,frame)) return false;
+    Fd dir(open(directory_path_.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW));
+    if(dir.value<0) return false;
+    Fd file(OpenLog(dir.value));
+    if(file.value<0||flock(file.value,LOCK_EX)!=0) return false;
+    struct stat st{};
+    bool ok=fstat(file.value,&st)==0&&st.st_size>=0&&
+            ValidateFile(file.value,static_cast<std::uint64_t>(st.st_size));
+    if(ok&&static_cast<std::uint64_t>(st.st_size)+frame.size()>kMaxFileBytes) {
+        // Keep one previous generation. renameat is atomic within this directory.
+        ok=unlinkat(dir.value,kRotated,0)==0||errno==ENOENT;
+        if(ok) ok=renameat(dir.value,kActive,dir.value,kRotated)==0;
+        if(ok) ok=fsync(dir.value)==0;
+        (void)flock(file.value,LOCK_UN);
+        file=Fd(); // close the old inode before creating the new active file
+        if(ok) {
+            Fd fresh(OpenLog(dir.value));
+            if(fresh.value<0||flock(fresh.value,LOCK_EX)!=0) ok=false;
+            else {
+                ok=WriteAll(fresh.value,frame.data(),frame.size())&&fdatasync(fresh.value)==0;
+                (void)flock(fresh.value,LOCK_UN);
+            }
+        }
+    } else if(ok) {
+        ok=WriteAll(file.value,frame.data(),frame.size())&&fdatasync(file.value)==0;
+        (void)flock(file.value,LOCK_UN);
+    } else {
+        (void)flock(file.value,LOCK_UN);
+    }
+    if(!ok) initialized_=false;
+    return ok;
+}
+}  // namespace adamz::diagnostics
