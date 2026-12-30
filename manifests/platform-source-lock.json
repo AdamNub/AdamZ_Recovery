@@ -11,8 +11,8 @@
     "default_xml_blob": "683a9d54de7dab1096e581f3a24967e650492518",
     "aosp_revision": "refs/tags/android-12.1.0_r4"
   },
-  "source_snapshot_project_count": 252,
-  "project_count": 250,
+  "source_snapshot_project_count": 253,
+  "project_count": 251,
   "projects": [
     {
       "name": "platform/art",
@@ -76,6 +76,14 @@
       "remote": "TeamWin",
       "revision": "c6c059ab28c8c67921c0838a994bb70d53594aa7",
       "groups": ""
+    },
+    {
+      "name": "platform/cts",
+      "path": "cts",
+      "remote": "",
+      "revision": "5c5a1cac99f23a61564c60be33f9274ff7fcd5fa",
+      "groups": "pdk-cw-fs,pdk-fs,cts",
+      "manifest_action": "project"
     },
     {
       "name": "platform/dalvik",
