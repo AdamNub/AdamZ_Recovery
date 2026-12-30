@@ -13,6 +13,7 @@ add_library(adamz_core
     ../diagnostics/src/posix_boot_diagnostics_store.cpp
     ../diagnostics/src/posix_pstore_collector.cpp
     ../diagnostics/src/recovery_diagnostics_startup.cpp
+    ../diagnostics/src/recovery_diagnostics_lifecycle.cpp
     ../recovery-bridge/src/guarded_bridge.cpp
     ../customization/src/theme_engine.cpp
     ../customization/src/posix_theme_profile_store.cpp
