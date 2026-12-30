@@ -1,0 +1,70 @@
+#include "adamz/diagnostics/posix_pstore_collector.h"
+
+#include <cassert>
+#include <cstdlib>
+#include <string>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <fcntl.h>
+
+namespace {
+void WriteFile(const std::string& path, const std::string& value) {
+    int fd = open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    assert(fd >= 0);
+    const ssize_t n = write(fd, value.data(), value.size());
+    assert(n == static_cast<ssize_t>(value.size()));
+    assert(close(fd) == 0);
+}
+}
+
+int main() {
+    char source_template[] = "/tmp/adamz-pstore-source-XXXXXX";
+    char destination_template[] = "/tmp/adamz-pstore-dest-XXXXXX";
+    char* source = mkdtemp(source_template);
+    char* destination = mkdtemp(destination_template);
+    assert(source != nullptr && destination != nullptr);
+    assert(chmod(source, 0700) == 0);
+    assert(chmod(destination, 0700) == 0);
+
+    WriteFile(std::string(source) + "/dmesg-ramoops-0",
+              "previous kernel panic record");
+    WriteFile(std::string(source) + "/console-ramoops-0",
+              "previous console output");
+    WriteFile(std::string(source) + "/unrelated-file", "must not copy");
+    assert(symlink("dmesg-ramoops-0",
+                   (std::string(source) + "/pmsg-ramoops-link").c_str()) == 0);
+
+    adamz::diagnostics::PosixPstoreCollector collector(source, destination);
+    const auto report = collector.Capture(1700001234);
+    assert(report.source_available);
+    assert(report.destination_available);
+    assert(report.files_seen == 2);
+    assert(report.files_preserved == 2);
+    assert(report.files_skipped == 0);
+    assert(report.bytes_preserved > 0);
+
+    const std::string first = std::string(destination) +
+        "/pstore-1700001234-dmesg-ramoops-0.log";
+    const std::string second = std::string(destination) +
+        "/pstore-1700001234-console-ramoops-0.log";
+    struct stat st{};
+    assert(stat(first.c_str(), &st) == 0 && S_ISREG(st.st_mode));
+    assert((st.st_mode & 0077) == 0);
+    assert(stat(second.c_str(), &st) == 0 && S_ISREG(st.st_mode));
+    assert(access((std::string(source) + "/dmesg-ramoops-0").c_str(), F_OK) == 0);
+
+    // A second capture cannot overwrite a snapshot with the same identity.
+    const auto repeated = collector.Capture(1700001234);
+    assert(repeated.files_preserved == 0);
+    assert(repeated.files_skipped == 2);
+
+    unlink(first.c_str());
+    unlink(second.c_str());
+    unlink((std::string(source) + "/dmesg-ramoops-0").c_str());
+    unlink((std::string(source) + "/console-ramoops-0").c_str());
+    unlink((std::string(source) + "/unrelated-file").c_str());
+    unlink((std::string(source) + "/pmsg-ramoops-link").c_str());
+    assert(rmdir(source) == 0);
+    assert(rmdir(destination) == 0);
+    return 0;
+}
