@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <fcntl.h>
 #include <string>
+#include <vector>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -39,6 +40,15 @@ int main() {
         e.source=adamz::diagnostics::DiagnosticSource::kKernel;
         e.code="KERNEL_ERROR"; e.summary="Kernel diagnostic event";
         assert(reopened.Append(e));
+        std::vector<adamz::diagnostics::BootDiagnosticEvent> recent;
+        assert(reopened.ReadRecent(10, &recent));
+        assert(recent.size() == 2);
+        assert(recent[0].sequence == 1);
+        assert(recent[0].code == "PSTORE_CAPTURED");
+        assert(recent[1].sequence == 2);
+        assert(recent[1].summary == "Kernel diagnostic event");
+        assert(reopened.ReadRecent(1, &recent));
+        assert(recent.size() == 1 && recent[0].sequence == 2);
     }
     struct stat st{};
     std::string file=std::string(dir)+"/boot-diagnostics.bin";
