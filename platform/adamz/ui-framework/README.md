@@ -29,3 +29,20 @@ The dashboard routes install, backup, restore, wipe, mount, file-manager, reboot
 `WorkflowScreenPresenter` provides a typed screen model for all twenty recovery workflow kinds: required fields, operation risk, confirmation/approval requirements, safety notes, progress states and cancellation routing. The dashboard navigation dispatcher validates action ID, operation type, capability and risk before opening the typed screen. The separate `CoreWorkflowSubmissionDispatcher` validates the same action contract for completed native forms, invokes `WorkflowSubmissionAdapter`, and routes the typed request to `RecoveryWorkflowCoordinator`; it reports accepted submissions through an injected observer. Core still performs fresh identity, preflight, policy and scoped-approval checks. Host tests cover submission dispatch, capability substitution and risk-downgrade rejection.
 
 The XML theme includes adaptive portrait and landscape HDPI/MDPI layouts. Dashboard navigation passes through the Core action-ID/capability/risk dispatcher before opening native TWRP pages. The dispatcher and submission interfaces are implemented. `CoreWorkflowRuntime` composes the presenter, native submission adapter, Core-backed dispatcher and dashboard presenter; `TwrpWorkflowRuntimeBinding` provides a lifetime-scoped binding for the TWRP GUI submit action. Host tests exercise the composed dashboard path. The device port must still supply concrete form-input, scoped-approval and observer providers, instantiate/bind the runtime in the recovery lifecycle, and provide the production Core Recovery Bridge backend. No device operation is enabled by the host fixture.
+
+
+## Persistent diagnostics viewer model
+
+The native UI framework now includes `DiagnosticViewerPresenter`, a presentation
+model for a recovery diagnostics page. It builds bounded rows with event time,
+boot-session ID, severity, source, event code and summary; selection produces a
+structured detail view. Refreshes use `DiagnosticLogService`, preserving the
+persistent store's integrity checks and query limits. Export is rejected unless
+the caller explicitly supplies the user's confirmation, and the JSON exporter
+continues to enforce byte/event bounds and sensitive-value redaction.
+
+This is the tested viewer presentation layer, not yet a finished visible TWRP
+page. The device theme still needs native controls for filter/search input,
+row selection, detail display, confirmation dialog and destination picker, plus
+lifecycle wiring to a persistent store instance. No automatic export or sharing
+is performed by the presenter.
