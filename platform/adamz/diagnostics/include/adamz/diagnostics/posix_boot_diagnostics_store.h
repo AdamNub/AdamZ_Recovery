@@ -5,6 +5,7 @@
 #include <mutex>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace adamz::diagnostics {
 
@@ -16,6 +17,10 @@ public:
     explicit PosixBootDiagnosticsStore(std::string directory_path);
     bool Initialize();
     bool Append(const BootDiagnosticEvent& event) override;
+    // Returns the newest records from the rotated generation followed by the active file.
+    // max_events is clamped to 1000; output is cleared on failure.
+    bool ReadRecent(std::size_t max_events,
+                    std::vector<BootDiagnosticEvent>* events);
 
 private:
     std::string directory_path_;
