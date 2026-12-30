@@ -7,6 +7,7 @@ option(ADAMZ_BUILD_FUZZERS "Build Clang libFuzzer targets" OFF)
 add_library(adamz_core
     src/capability_registry.cpp
     ../diagnostics/src/boot_diagnostics.cpp
+    ../diagnostics/src/diagnostic_log_query.cpp
     ../diagnostics/src/posix_boot_diagnostics_store.cpp
     ../diagnostics/src/posix_pstore_collector.cpp
     ../diagnostics/src/recovery_diagnostics_startup.cpp
@@ -154,6 +155,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_posix_pstore_collector_tests ../diagnostics/tests/posix_pstore_collector_tests.cpp)
     target_link_libraries(adamz_posix_pstore_collector_tests PRIVATE adamz_core)
     add_test(NAME adamz_posix_pstore_collector_tests COMMAND adamz_posix_pstore_collector_tests)
+
+    add_executable(adamz_diagnostic_log_query_tests ../diagnostics/tests/diagnostic_log_query_tests.cpp)
+    target_link_libraries(adamz_diagnostic_log_query_tests PRIVATE adamz_core)
+    add_test(NAME adamz_diagnostic_log_query_tests COMMAND adamz_diagnostic_log_query_tests)
 
     add_executable(adamz_posix_boot_diagnostics_store_tests ../diagnostics/tests/posix_boot_diagnostics_store_tests.cpp)
     target_link_libraries(adamz_posix_boot_diagnostics_store_tests PRIVATE adamz_core)
