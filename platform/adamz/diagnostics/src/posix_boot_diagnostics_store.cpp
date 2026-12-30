@@ -84,20 +84,36 @@ bool WriteAll(int fd,const std::uint8_t* p,std::size_t n) {
     }
     return true;
 }
-bool ValidateFile(int fd,std::uint64_t size) {
+bool ValidateAndRepairFile(int fd,std::uint64_t size) {
     if(size>kMaxFileBytes) return false;
     std::uint64_t off=0;
     while(off<size) {
+        // A short final header is a torn append. Preserve all complete frames
+        // and discard only the incomplete tail.
+        if(size-off<12) {
+            return ftruncate(fd,static_cast<off_t>(off))==0&&fdatasync(fd)==0;
+        }
         std::uint8_t head[8];
-        if(size-off<12||!ReadAllAt(fd,head,sizeof(head),static_cast<off_t>(off))||
+        if(!ReadAllAt(fd,head,sizeof(head),static_cast<off_t>(off))||
            std::memcmp(head,kMagic,4)!=0) return false;
         std::uint32_t len=0; Get32(head+4,len);
-        if(len==0||len>kMaxPayload||size-off<12ULL+len) return false;
-        std::vector<std::uint8_t> frame(8+len+4);
-        if(!ReadAllAt(fd,frame.data(),frame.size(),static_cast<off_t>(off))) return false;
+        if(len==0||len>kMaxPayload) return false;
+        const std::uint64_t frame_size=12ULL+len;
+        if(size-off<frame_size) {
+            return ftruncate(fd,static_cast<off_t>(off))==0&&fdatasync(fd)==0;
+        }
+        std::vector<std::uint8_t> frame(static_cast<std::size_t>(frame_size));
+        if(!ReadAllAt(fd,frame.data(),frame.size(),static_cast<off_t>(off)))
+            return false;
         std::uint32_t stored=0; Get32(frame.data()+frame.size()-4,stored);
-        if(stored!=Crc32(frame.data(),frame.size()-4)) return false;
-        off+=frame.size();
+        if(stored!=Crc32(frame.data(),frame.size()-4)) {
+            // A checksum failure is recoverable only for the final frame.
+            // Corruption before later records is treated as a hard failure.
+            if(off+frame_size==size)
+                return ftruncate(fd,static_cast<off_t>(off))==0&&fdatasync(fd)==0;
+            return false;
+        }
+        off+=frame_size;
     }
     return true;
 }
@@ -138,7 +154,7 @@ bool PosixBootDiagnosticsStore::Initialize() {
     if(file.value<0) { (void)flock(lockfd.value,LOCK_UN); return false; }
     struct stat fs{};
     bool ok=fstat(file.value,&fs)==0&&fs.st_size>=0&&
-            ValidateFile(file.value,static_cast<std::uint64_t>(fs.st_size));
+            ValidateAndRepairFile(file.value,static_cast<std::uint64_t>(fs.st_size));
     if(ok) ok=fsync(dir.value)==0;
     (void)flock(lockfd.value,LOCK_UN);
     initialized_=ok;
@@ -158,7 +174,7 @@ bool PosixBootDiagnosticsStore::Append(const BootDiagnosticEvent& event) {
     if(file.value<0) { (void)flock(lockfd.value,LOCK_UN); return false; }
     struct stat st{};
     bool ok=fstat(file.value,&st)==0&&st.st_size>=0&&
-            ValidateFile(file.value,static_cast<std::uint64_t>(st.st_size));
+            ValidateAndRepairFile(file.value,static_cast<std::uint64_t>(st.st_size));
     if(ok&&static_cast<std::uint64_t>(st.st_size)+frame.size()>kMaxFileBytes) {
         // Keep one previous generation. renameat is atomic within this directory.
         ok=unlinkat(dir.value,kRotated,0)==0||errno==ENOENT;
