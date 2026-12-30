@@ -7,12 +7,12 @@ int main() {
     e.sequence=7; e.timestamp_unix_seconds=1700000000; e.boot_session_id="boot-7";
     e.severity=DiagnosticSeverity::kError; e.source=DiagnosticSource::kKernel;
     e.code="AUTH_FAILURE";
-    e.summary="password=hunter2 token: abc123; mount failed \"disk\"\nretry";
+    e.summary="password=hunter2 token: abc123; Authorization: Bearer bearer-secret mount failed \"disk\"\nretry";
     std::string out="stale";
     DiagnosticExportOptions options;
     assert(ExportDiagnosticEventsJson({e}, options, &out));
     assert(out.front()=='[' && out.back()==']');
-    assert(out.find("hunter2")==std::string::npos && out.find("abc123")==std::string::npos);
+    assert(out.find("hunter2")==std::string::npos && out.find("abc123")==std::string::npos);\n    assert(out.find("bearer-secret")==std::string::npos);
     assert(out.find("password=[REDACTED]")!=std::string::npos);
     assert(out.find("token: [REDACTED]")!=std::string::npos);
     assert(out.find("\\\"disk\\\"")!=std::string::npos && out.find("\\nretry")!=std::string::npos);
