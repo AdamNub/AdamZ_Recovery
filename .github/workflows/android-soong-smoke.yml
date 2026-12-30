@@ -67,10 +67,15 @@ jobs:
       - name: Remove Repo metadata after patching
         run: |
           set -euo pipefail
-          # Repo project .git files point into .repo; patch application must
-          # finish before removing that metadata. The build itself needs only
-          # the verified source tree and the preserved provenance files.
-          rm -rf "$ADAMZ_SOURCE_WORKSPACE/.repo"
+          # Repo can leave git maintenance/object-pack subprocesses alive
+          # after sync. This is an isolated runner, so stop those processes
+          # before deleting the metadata they may still be touching.
+          pkill -x git || true
+          for attempt in 1 2 3 4 5; do
+            rm -rf "$ADAMZ_SOURCE_WORKSPACE/.repo" && break
+            sleep 2
+          done
+          test ! -e "$ADAMZ_SOURCE_WORKSPACE/.repo"
 
       - name: Verify remaining build capacity
         run: |
