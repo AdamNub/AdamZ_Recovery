@@ -60,8 +60,10 @@ bool WriteAll(int fd, const char* data, std::size_t size) {
 
 bool CopyRecord(int source_dir, int destination_dir, const char* name,
                 std::uint64_t timestamp, std::size_t index,
-                std::uint64_t remaining, std::uint64_t& copied) {
+                std::uint64_t remaining, std::uint64_t& copied,
+                bool& truncated) {
     copied = 0;
+    truncated = false;
     Fd source(openat(source_dir, name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
     if (source.value < 0) return false;
     struct stat st{};
@@ -72,6 +74,7 @@ bool CopyRecord(int source_dir, int destination_dir, const char* name,
     const std::uint64_t limit = source_size < kMaxFileBytes
                                     ? source_size : kMaxFileBytes;
     const std::uint64_t amount = limit < remaining ? limit : remaining;
+    truncated = amount < source_size;
     if (amount == 0) return false;
 
     char final_name[192]{};
@@ -162,12 +165,14 @@ PstoreCaptureReport PosixPstoreCollector::Capture(
             continue;
         }
         std::uint64_t copied = 0;
+        bool truncated = false;
         const std::uint64_t remaining =
             kMaxCaptureBytes - report.bytes_preserved;
         if (CopyRecord(source.value, destination.value, entry->d_name,
-                       capture_timestamp, index, remaining, copied)) {
+                       capture_timestamp, index, remaining, copied, truncated)) {
             ++report.files_preserved;
             report.bytes_preserved += copied;
+            if (truncated) ++report.files_truncated;
         } else {
             ++report.files_skipped;
         }
