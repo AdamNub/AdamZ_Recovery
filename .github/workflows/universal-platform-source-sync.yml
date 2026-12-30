@@ -10,6 +10,7 @@ on:
       - "manifests/adamz-platform.xml"
       - "manifests/platform-source-lock.json"
       - "scripts/generate-platform-lock-manifest.py"
+      - "scripts/test-platform-manifest.py"
       - "scripts/init-platform-source.sh"
       - "scripts/stage-adamz-platform.sh"
       - "scripts/capture-resolved-source.py"
