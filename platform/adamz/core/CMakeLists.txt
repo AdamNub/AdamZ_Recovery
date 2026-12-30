@@ -8,6 +8,7 @@ add_library(adamz_core
     src/capability_registry.cpp
     ../diagnostics/src/boot_diagnostics.cpp
     ../diagnostics/src/diagnostic_log_query.cpp
+    ../diagnostics/src/diagnostic_log_service.cpp
     ../diagnostics/src/diagnostic_log_export.cpp
     ../diagnostics/src/posix_boot_diagnostics_store.cpp
     ../diagnostics/src/posix_pstore_collector.cpp
