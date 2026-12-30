@@ -41,6 +41,8 @@ int main() {
     assert(unlink(file.c_str())==0);
     std::string rotated=std::string(dir)+"/boot-diagnostics.1.bin";
     (void)unlink(rotated.c_str());
+    std::string lock=std::string(dir)+"/boot-diagnostics.lock";
+    assert(unlink(lock.c_str())==0);
     assert(rmdir(dir)==0);
     return 0;
 }
