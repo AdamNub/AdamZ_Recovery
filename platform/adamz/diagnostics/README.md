@@ -41,6 +41,20 @@ should only be exposed behind a user-confirmed export flow. The export helper
 does not write files or transmit data; the UI/runtime must obtain explicit
 authorization and choose a trusted destination.
 
+## Viewer-facing query service
+
+`DiagnosticLogService` is the UI-neutral facade for the diagnostics viewer.
+It reads only through `PosixBootDiagnosticsStore::ReadRecent`, caps each read
+at 1,000 events, applies the existing conjunctive query filters, and can pass
+the selected events to the bounded JSON exporter. Failed reads clear results;
+invalid zero-sized reads fail closed. The service does not mount storage,
+change logs, write export files, or transmit data.
+
+The presentation layer still owns the visible viewer, selection state, explicit
+confirmation, destination selection and share/upload policy. This service is
+the tested data path for those future UI controls, not a claim that the TWRP
+viewer or device startup integration is already wired.
+
 ## Pstore capture contract
 
 The caller supplies both directories. A typical Android/Linux pstore source is
