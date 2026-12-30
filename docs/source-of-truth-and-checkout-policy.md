@@ -38,9 +38,9 @@ A branch name is not an immutable revision. Release locks must resolve every req
 
 ## Verified source-sync evidence
 
-On 2026-12-29, GitHub Actions run [52472546647](https://github.com/AdamNub/AdamZ_Recovery/actions/runs/52472546647) completed a full Repo synchronization successfully. The run reported 251 projects and a 47 GiB checkout on an ephemeral Ubuntu 24.04 runner.
+On 2026-12-30, GitHub Actions run [52749231669](https://github.com/AdamNub/AdamZ_Recovery/actions/runs/52749231669) completed a fresh universal-only Repo synchronization successfully. The run validated the 253-project immutable lock, synchronized the pinned workspace, captured the resolved manifest, and verified all 253 checkout HEADs against their resolved revisions. Its evidence artifact is [adamz-universal-platform-source-evidence](https://github.com/AdamNub/AdamZ_Recovery/actions/runs/52749231669/artifacts/18242175229).
 
-This proves that a complete checkout was synchronized in that run. It does **not** mean the 47 GiB workspace is permanently stored in this repository or that the current manifest is a release lock. The runner workspace was temporary; the durable outputs are the bootstrap repository and the small provenance/evidence files uploaded by workflows.
+This proves that a clean 253-project universal checkout was synchronized and revision-verified in that run. It does **not** mean the workspace is permanently stored in this repository or that the source lock is release-approved. The runner workspace was temporary; the durable outputs are the bootstrap repository and the small provenance/evidence files uploaded by workflows.
 
 The current nashc build workflow performs a fresh source sync before configuring and compiling. A successful sync is a prerequisite, not proof of a successful recovery build.
 
