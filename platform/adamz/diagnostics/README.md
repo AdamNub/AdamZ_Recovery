@@ -7,9 +7,18 @@ previous-boot failure investigation.
 
 - `BootDiagnosticsRecorder`: session-scoped, sequenced metadata events.
 - `PosixBootDiagnosticsStore`: checksummed append-only records, owner-only
-  files, a 4 MiB active log and one rotated generation.
+  files, a 4 MiB active log and one rotated generation, plus bounded recent-event
+  retrieval for the diagnostics viewer.
 - `PosixPstoreCollector`: copies known Linux pstore/ramoops record files into
   an already-mounted private archive directory.
+
+## Event retrieval
+
+`PosixBootDiagnosticsStore::ReadRecent` reads the rotated generation followed
+by the active generation, verifies frame checksums and payload bounds, and
+returns at most 1000 newest records. A failed read clears the output. The API
+returns structured events; UI filtering, search presentation, and explicit
+redacted export are separate layers and are not yet complete.
 
 ## Pstore capture contract
 
@@ -46,9 +55,9 @@ the actual TWRP/nashc startup path is still pending device-runtime wiring.
 
 ## Important limitations
 
-- This is a collector implementation, not yet a recovery-startup integration.
-  A device runtime must invoke it after the persistent diagnostics destination
-  is mounted and before any platform component clears or rotates pstore.
+- The startup coordinator is implemented and host-testable, but the actual
+  TWRP/nashc runtime must still invoke it after the persistent diagnostics
+  destination is mounted and before any platform component clears or rotates pstore.
 - Capturing failed-boot logs depends on the device kernel/bootloader having
   configured pstore/ramoops (or ERST) and actually persisted the previous boot.
   Logs that were never persisted cannot be reconstructed by recovery.
