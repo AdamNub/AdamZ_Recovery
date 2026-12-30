@@ -22,6 +22,14 @@ int main() {
         e.code="PSTORE_CAPTURED"; e.summary="Previous boot panic captured";
         assert(store.Append(e));
     }
+    // Simulate power loss after only part of the next record header reached disk.
+    const std::string active_path = std::string(dir) + "/boot-diagnostics.bin";
+    int torn_fd = open(active_path.c_str(), O_WRONLY | O_APPEND);
+    assert(torn_fd >= 0);
+    const char torn_bytes[] = {'A', 'Z', 'B', 'D', 0x08, 0x00};
+    assert(write(torn_fd, torn_bytes, sizeof(torn_bytes)) ==
+           static_cast<ssize_t>(sizeof(torn_bytes)));
+    assert(close(torn_fd) == 0);
     {
         adamz::diagnostics::PosixBootDiagnosticsStore reopened(dir);
         assert(reopened.Initialize());
