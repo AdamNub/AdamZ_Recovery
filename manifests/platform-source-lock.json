@@ -1713,7 +1713,8 @@
       "path": "test/vts-testcase/fuzz",
       "remote": "",
       "revision": "7427f10f9eb3de543fce44881835e980c4533a36",
-      "groups": "pdk,projectarch,vts"
+      "groups": "pdk,projectarch,vts",
+      "manifest_action": "project"
     },
     {
       "name": "platform/test/vts-testcase/hal",
