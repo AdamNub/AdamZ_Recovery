@@ -13,6 +13,7 @@ namespace adamz::diagnostics {
 namespace {
 constexpr char kActive[] = "boot-diagnostics.bin";
 constexpr char kRotated[] = "boot-diagnostics.1.bin";
+constexpr char kLock[] = "boot-diagnostics.lock";
 constexpr char kMagic[] = {'A','Z','B','D'};
 constexpr std::uint32_t kMaxPayload = 1024;
 constexpr std::uint64_t kMaxFileBytes = 4ULL * 1024ULL * 1024ULL;
@@ -100,6 +101,15 @@ bool ValidateFile(int fd,std::uint64_t size) {
     }
     return true;
 }
+int OpenLock(int dirfd) {
+    int fd=openat(dirfd,kLock,O_RDWR|O_CREAT|O_CLOEXEC|O_NOFOLLOW,0600);
+    if(fd<0) return -1;
+    struct stat st{};
+    if(fstat(fd,&st)!=0||!S_ISREG(st.st_mode)||(st.st_mode&0077)!=0) {
+        close(fd); errno=EPERM; return -1;
+    }
+    return fd;
+}
 int OpenLog(int dirfd) {
     int fd=openat(dirfd,kActive,O_RDWR|O_APPEND|O_CREAT|O_CLOEXEC|O_NOFOLLOW,0600);
     if(fd<0) return -1;
@@ -122,13 +132,15 @@ bool PosixBootDiagnosticsStore::Initialize() {
     if(dir.value<0) return false;
     struct stat ds{};
     if(fstat(dir.value,&ds)!=0||!S_ISDIR(ds.st_mode)||(ds.st_mode&0022)!=0) return false;
+    Fd lockfd(OpenLock(dir.value));
+    if(lockfd.value<0||flock(lockfd.value,LOCK_EX)!=0) return false;
     Fd file(OpenLog(dir.value));
-    if(file.value<0||flock(file.value,LOCK_EX)!=0) return false;
+    if(file.value<0) { (void)flock(lockfd.value,LOCK_UN); return false; }
     struct stat fs{};
     bool ok=fstat(file.value,&fs)==0&&fs.st_size>=0&&
             ValidateFile(file.value,static_cast<std::uint64_t>(fs.st_size));
     if(ok) ok=fsync(dir.value)==0;
-    (void)flock(file.value,LOCK_UN);
+    (void)flock(lockfd.value,LOCK_UN);
     initialized_=ok;
     return ok;
 }
@@ -140,8 +152,10 @@ bool PosixBootDiagnosticsStore::Append(const BootDiagnosticEvent& event) {
     if(!Encode(event,frame)) return false;
     Fd dir(open(directory_path_.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW));
     if(dir.value<0) return false;
+    Fd lockfd(OpenLock(dir.value));
+    if(lockfd.value<0||flock(lockfd.value,LOCK_EX)!=0) return false;
     Fd file(OpenLog(dir.value));
-    if(file.value<0||flock(file.value,LOCK_EX)!=0) return false;
+    if(file.value<0) { (void)flock(lockfd.value,LOCK_UN); return false; }
     struct stat st{};
     bool ok=fstat(file.value,&st)==0&&st.st_size>=0&&
             ValidateFile(file.value,static_cast<std::uint64_t>(st.st_size));
@@ -150,22 +164,19 @@ bool PosixBootDiagnosticsStore::Append(const BootDiagnosticEvent& event) {
         ok=unlinkat(dir.value,kRotated,0)==0||errno==ENOENT;
         if(ok) ok=renameat(dir.value,kActive,dir.value,kRotated)==0;
         if(ok) ok=fsync(dir.value)==0;
-        (void)flock(file.value,LOCK_UN);
         file.Close(); // close the old inode before creating the new active file
         if(ok) {
             Fd fresh(OpenLog(dir.value));
             if(fresh.value<0||flock(fresh.value,LOCK_EX)!=0) ok=false;
             else {
                 ok=WriteAll(fresh.value,frame.data(),frame.size())&&fdatasync(fresh.value)==0;
-                (void)flock(fresh.value,LOCK_UN);
             }
         }
     } else if(ok) {
         ok=WriteAll(file.value,frame.data(),frame.size())&&fdatasync(file.value)==0;
-        (void)flock(file.value,LOCK_UN);
     } else {
-        (void)flock(file.value,LOCK_UN);
     }
+    (void)flock(lockfd.value,LOCK_UN);
     if(!ok) initialized_=false;
     return ok;
 }
