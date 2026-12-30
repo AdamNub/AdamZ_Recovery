@@ -48,6 +48,8 @@ jobs:
           grep -q '"backup/src/backup_mount_lifecycle.cpp"' platform/adamz/Android.bp
           grep -q "adamz_backup_initialize_runtime" bootable/recovery/twrp.cpp
           grep -q "adamz_backup_notify_recovery_startup" bootable/recovery/twrp.cpp
+          grep -q "adamz_diagnostics_notify_recovery_startup" bootable/recovery/twrp.cpp
+          grep -q '"diagnostics/src/recovery_diagnostics_lifecycle.cpp"' platform/adamz/Android.bp
           grep -q 'Get_Partition_List("mount"' bootable/recovery/twrp.cpp
           grep -q "Setup_Fstab_Partitions(true)" bootable/recovery/twrp.cpp
           python3 - <<'PY'
@@ -57,6 +59,8 @@ jobs:
               raise SystemExit("Backup runtime must initialize before fstab partition setup")
           if source.index("adamz_backup_notify_recovery_startup") < source.index("Setup_Fstab_Partitions(true)"):
               raise SystemExit("Backup startup reconciliation must run after fstab partition setup")
+          if source.index("adamz_diagnostics_notify_recovery_startup") < source.index("Setup_Fstab_Partitions(true)"):
+              raise SystemExit("Diagnostics startup must run after fstab partition setup")
           PY
           python3 - <<'PY'
           import subprocess
