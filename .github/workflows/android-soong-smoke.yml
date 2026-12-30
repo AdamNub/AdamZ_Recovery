@@ -56,6 +56,13 @@ jobs:
           set -euo pipefail
           workspace="$RUNNER_TEMP/AdamzRecovery-source"
           bash scripts/init-platform-source.sh "$workspace" 2>&1 | tee "$RUNNER_TEMP/adamz-source-sync.log"
+          test -s "$workspace/.repo/adamz-source-lock.json"
+          cp "$workspace/.repo/adamz-source-lock.json" "$workspace/.adamz-source-lock.json"
+          cp "$workspace/.repo/adamz-resolved-manifest.xml" "$workspace/.adamz-resolved-manifest.xml"
+          # Repo metadata is not needed by the Android build after all source
+          # projects have been checked out, staged, and provenance-verified.
+          # Drop its object stores to reserve disk for Soong intermediates.
+          rm -rf "$workspace/.repo"
           echo "ADAMZ_SOURCE_WORKSPACE=$workspace" >> "$GITHUB_ENV"
 
       - name: Apply pinned TWRP integration patches
@@ -72,7 +79,7 @@ jobs:
             echo "::error::Less than 20 GiB remains after sync; refusing to start Soong to avoid a partial or corrupted build."
             exit 1
           fi
-          test -s "$ADAMZ_SOURCE_WORKSPACE/.repo/adamz-source-lock.json"
+          test -s "$ADAMZ_SOURCE_WORKSPACE/.adamz-source-lock.json"
 
       - name: Configure Android 12.1 build environment
         working-directory: ${{ runner.temp }}/AdamzRecovery-source
