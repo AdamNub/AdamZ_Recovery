@@ -33,6 +33,17 @@ A repeated capture using the same timestamp will not overwrite existing
 snapshots; those entries are reported as skipped. The caller should provide a
 stable capture timestamp and persist the returned report as a diagnostic event.
 
+## Recovery startup coordinator
+
+`RecoveryDiagnosticsStartup` coordinates store initialization, boot-session
+creation, an initial recovery-startup event, and the first pstore snapshot.
+The device runtime must call it after the diagnostics destination is mounted
+and verified, but before pstore is cleared or rotated. It intentionally does
+not block recovery startup when diagnostics storage is unavailable.
+
+The coordinator is implemented and host-testable; automatic invocation from
+the actual TWRP/nashc startup path is still pending device-runtime wiring.
+
 ## Important limitations
 
 - This is a collector implementation, not yet a recovery-startup integration.
