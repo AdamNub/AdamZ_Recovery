@@ -10,6 +10,7 @@ PATCHES=(
     "$ROOT/ui/adamz/patches/0003-adamz-landscape-dashboard.patch"
     "$ROOT/ui/adamz/patches/0004-adamz-backup-mount-lifecycle.patch"
     "$ROOT/ui/adamz/patches/0005-adamz-backup-startup-reconciliation.patch"
+    "$ROOT/ui/adamz/patches/0006-adamz-diagnostics-startup.patch"
 )
 EXPECTED="5c3d206a5eeb3d446bcda8248a405a4b278bab5c"
 
