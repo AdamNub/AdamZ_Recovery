@@ -5,6 +5,7 @@ cc_library_static {
     srcs: [
         "core/src/capability_registry.cpp",
         "diagnostics/src/boot_diagnostics.cpp",
+        "diagnostics/src/diagnostic_log_query.cpp",
         "diagnostics/src/posix_boot_diagnostics_store.cpp",
         "diagnostics/src/posix_pstore_collector.cpp",
         "diagnostics/src/recovery_diagnostics_startup.cpp",
@@ -690,6 +691,17 @@ cc_test {
 cc_test {
     name: "adamz_posix_pstore_collector_tests",
     srcs: ["diagnostics/tests/posix_pstore_collector_tests.cpp"],
+    local_include_dirs: ["diagnostics/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_diagnostic_log_query_tests",
+    srcs: ["diagnostics/tests/diagnostic_log_query_tests.cpp"],
     local_include_dirs: ["diagnostics/include"],
     static_libs: ["libadamz_core"],
     recovery: true,
