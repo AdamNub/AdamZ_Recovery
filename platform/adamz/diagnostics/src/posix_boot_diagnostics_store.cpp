@@ -54,8 +54,10 @@ bool DecodePayload(const std::uint8_t* data, std::size_t size,
                    BootDiagnosticEvent* event) {
     if (size < 20 || event == nullptr) return false;
     std::size_t offset=0;
-    if (!Get64(data + offset, event->sequence)) return false; offset += 8;
-    if (!Get64(data + offset, event->timestamp_unix_seconds)) return false; offset += 8;
+    if (!Get64(data + offset, event->sequence)) return false;
+    offset += 8;
+    if (!Get64(data + offset, event->timestamp_unix_seconds)) return false;
+    offset += 8;
     if (!GetString(data, size, &offset, 96, &event->boot_session_id)) return false;
     if (size - offset < 2) return false;
     const auto severity=data[offset++];
@@ -240,7 +242,7 @@ bool PosixBootDiagnosticsStore::ReadRecent(
     Fd dir(open(directory_path_.c_str(), O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW));
     if (dir.value < 0) return false;
     Fd lockfd(OpenLock(dir.value));
-    if (lockfd.value < 0 || flock(lockfd.value, LOCK_SH) != 0) return false;
+    if (lockfd.value < 0 || flock(lockfd.value, LOCK_EX) != 0) return false;
 
     const char* names[] = {kRotated, kActive};
     bool ok = true;
@@ -253,7 +255,7 @@ bool PosixBootDiagnosticsStore::ReadRecent(
         struct stat st{};
         if (fstat(file.value, &st) != 0 || !S_ISREG(st.st_mode) ||
             (st.st_mode & 0077) != 0 || st.st_size < 0 ||
-            !ValidateAndRepairFile(file.value, static_cast<std::uint64_t>(st.st_size))) {
+            !ValidateAndRepairFile(file.value, static_cast<std::uint64_t>(st.st_size)) ||\n            fstat(file.value, &st) != 0 || st.st_size < 0) {
             ok = false; break;
         }
         std::uint64_t offset = 0;
