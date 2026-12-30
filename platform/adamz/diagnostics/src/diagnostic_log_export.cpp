@@ -4,10 +4,14 @@
 #include <cstdio>
 namespace adamz::diagnostics {
 namespace {
-bool SensitiveKey(const std::string& key) {
-    std::string lower(key);
+std::string Lower(const std::string& value) {
+    std::string lower(value);
     std::transform(lower.begin(), lower.end(), lower.begin(),
         [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return lower;
+}
+bool SensitiveKey(const std::string& key) {
+    const std::string lower = Lower(key);
     static const char* keys[] = {"password","passwd","token","secret","authorization",
         "cookie","private_key","privatekey","api_key","apikey","access_key",
         "accesskey","refresh_token","client_secret"};
@@ -36,8 +40,26 @@ std::string Redact(const std::string& in) {
             out.push_back(in[value++]);
         out.append("[REDACTED]");
         pos = value;
-        while (pos < in.size() && !std::isspace(static_cast<unsigned char>(in[pos])) &&
-               in[pos] != ',' && in[pos] != ';') ++pos;
+        std::size_t value_end = pos;
+        while (value_end < in.size() &&
+               !std::isspace(static_cast<unsigned char>(in[value_end])) &&
+               in[value_end] != ',' && in[value_end] != ';') ++value_end;
+        // Authorization headers commonly use a two-part "Bearer <token>"
+        // or "Basic <credentials>" value. Never leave the second part behind.
+        if (Lower(key) == "authorization") {
+            const std::string scheme = Lower(in.substr(pos, value_end - pos));
+            if (scheme == "bearer" || scheme == "basic") {
+                pos = value_end;
+                while (pos < in.size() && std::isspace(static_cast<unsigned char>(in[pos])))
+                    ++pos;
+                while (pos < in.size() && !std::isspace(static_cast<unsigned char>(in[pos])) &&
+                       in[pos] != ',' && in[pos] != ';') ++pos;
+            } else {
+                pos = value_end;
+            }
+        } else {
+            pos = value_end;
+        }
     }
     return out;
 }
