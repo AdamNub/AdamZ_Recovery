@@ -29,6 +29,18 @@ code, and summary. Input order is preserved and an optional result limit bounds
 the returned copy. The query layer does not read files itself or bypass the
 store's integrity and size checks.
 
+## Controlled log export
+
+`ExportDiagnosticEventsJson` serializes structured events as a valid JSON array.
+Export is bounded by both event count (default 1,000) and output bytes (default
+256 KiB); it never emits a partial JSON event. String fields are JSON-escaped,
+including control characters. Sensitive key/value pairs such as password,
+token, secret, authorization, cookie, private-key, and API-key fields are
+redacted by default. Disabling redaction is an explicit caller decision and
+should only be exposed behind a user-confirmed export flow. The export helper
+does not write files or transmit data; the UI/runtime must obtain explicit
+authorization and choose a trusted destination.
+
 ## Pstore capture contract
 
 The caller supplies both directories. A typical Android/Linux pstore source is
