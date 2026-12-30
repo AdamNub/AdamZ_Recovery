@@ -22,7 +22,9 @@ RecoveryDiagnosticsStartupReport RecoveryDiagnosticsStartup::Start(
     report.pstore = pstore_collector_.Capture(timestamp_unix_seconds);
     char summary[256]{};
     const int length = std::snprintf(summary, sizeof(summary),
-        "pstore seen=%zu preserved=%zu skipped=%zu truncated=%zu bytes=%llu",
+        "pstore source=%u destination=%u seen=%zu preserved=%zu skipped=%zu truncated=%zu bytes=%llu",
+        report.pstore.source_available ? 1U : 0U,
+        report.pstore.destination_available ? 1U : 0U,
         report.pstore.files_seen, report.pstore.files_preserved,
         report.pstore.files_skipped, report.pstore.files_truncated,
         static_cast<unsigned long long>(report.pstore.bytes_preserved));
