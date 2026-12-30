@@ -7,6 +7,7 @@ cc_library_static {
         "diagnostics/src/boot_diagnostics.cpp",
         "diagnostics/src/diagnostic_log_query.cpp",
         "diagnostics/src/diagnostic_log_export.cpp",
+        "diagnostics/src/diagnostic_log_service.cpp",
         "diagnostics/src/posix_boot_diagnostics_store.cpp",
         "diagnostics/src/posix_pstore_collector.cpp",
         "diagnostics/src/recovery_diagnostics_startup.cpp",
@@ -714,6 +715,17 @@ cc_test {
 cc_test {
     name: "adamz_diagnostic_log_export_tests",
     srcs: ["diagnostics/tests/diagnostic_log_export_tests.cpp"],
+    local_include_dirs: ["diagnostics/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_diagnostic_log_service_tests",
+    srcs: ["diagnostics/tests/diagnostic_log_service_tests.cpp"],
     local_include_dirs: ["diagnostics/include"],
     static_libs: ["libadamz_core"],
     recovery: true,
