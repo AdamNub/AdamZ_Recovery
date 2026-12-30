@@ -8,104 +8,87 @@ previous-boot failure investigation.
 - `BootDiagnosticsRecorder`: session-scoped, sequenced metadata events.
 - `PosixBootDiagnosticsStore`: checksummed append-only records, owner-only
   files, a 4 MiB active log and one rotated generation, plus bounded recent-event
-  retrieval for the diagnostics viewer.
+  retrieval.
 - `PosixPstoreCollector`: copies known Linux pstore/ramoops record files into
   an already-mounted private archive directory.
+- `DiagnosticLogQuery` and `DiagnosticLogService`: bounded severity/source/
+  session/time/text filtering and a UI-neutral read/export facade.
+- `ExportDiagnosticEventsJson`: bounded JSON export with sensitive-value
+  redaction enabled by default.
+- `DiagnosticViewerPresenter`: host-tested viewer presentation model for
+  bounded rows, event details, selection validation and explicitly confirmed
+  export requests.
+- `RecoveryDiagnosticsStartup`: coordinates persistent-store initialization,
+  recovery session creation, a startup event and initial pstore capture.
 
-## Event retrieval
+## Persistent store and retrieval
 
-`PosixBootDiagnosticsStore::ReadRecent` reads the rotated generation followed
-by the active generation, verifies frame checksums and payload bounds, and
-returns at most 1000 newest records. A failed read clears the output. The API
-returns structured events; UI filtering, search presentation, and explicit
-redacted export are separate layers and are not yet complete.
+The POSIX store uses checksummed records, restrictive owner-only permissions,
+bounded active storage and one rotated generation. It validates records during
+reads and repairs only an incomplete/corrupt final frame at EOF; corruption
+before later records fails closed. Recent retrieval is capped at 1,000 events.
+The query service reads only through this verified store path and clears output
+on invalid requests or read failures.
 
-## Event filtering and search
+## Filtering and search
 
-`FilterDiagnosticEvents` applies conjunctive filters to a bounded set returned
-by `ReadRecent`: severity, source, exact boot-session ID, inclusive timestamp
-bounds, and case-insensitive ASCII substring search across session ID, event
-code, and summary. Input order is preserved and an optional result limit bounds
-the returned copy. The query layer does not read files itself or bypass the
-store's integrity and size checks.
+Queries support severity, source, exact boot-session ID, inclusive timestamp
+bounds, and case-insensitive ASCII substring matching across session ID, event
+code and summary. Filters are conjunctive, input order is preserved, and the
+result limit is bounded.
 
-## Controlled log export
+## Controlled export and viewer presentation
 
-`ExportDiagnosticEventsJson` serializes structured events as a valid JSON array.
-Export is bounded by both event count (default 1,000) and output bytes (default
-256 KiB); it never emits a partial JSON event. String fields are JSON-escaped,
-including control characters. Sensitive key/value pairs such as password,
-token, secret, authorization, cookie, private-key, and API-key fields are
-redacted by default. Disabling redaction is an explicit caller decision and
-should only be exposed behind a user-confirmed export flow. The export helper
-does not write files or transmit data; the UI/runtime must obtain explicit
-authorization and choose a trusted destination.
-
-## Viewer-facing query service
-
-`DiagnosticLogService` is the UI-neutral facade for the diagnostics viewer.
-It reads only through `PosixBootDiagnosticsStore::ReadRecent`, caps each read
-at 1,000 events, applies the existing conjunctive query filters, and can pass
-the selected events to the bounded JSON exporter. Failed reads clear results;
-invalid zero-sized reads fail closed. The service does not mount storage,
-change logs, write export files, or transmit data.
-
-The presentation layer still owns the visible viewer, selection state, explicit
-confirmation, destination selection and share/upload policy. This service is
-the tested data path for those future UI controls, not a claim that the TWRP
-viewer or device startup integration is already wired.
+JSON export is bounded by event count (default 1,000) and output bytes
+(default 256 KiB); it emits only complete events and escapes JSON control
+characters. Sensitive key/value pairs such as passwords, tokens, secrets,
+authorization credentials, cookies, private keys and API keys are redacted by
+default. The viewer presenter requires explicit caller confirmation before
+returning export data. It does not write files or transmit data: a future
+TWRP-facing UI/runtime must still choose a trusted destination and obtain
+authorization.
 
 ## Pstore capture contract
 
-The caller supplies both directories. A typical Android/Linux pstore source is
+The caller supplies both directories. A typical Linux pstore source is
 `/sys/fs/pstore`; the destination must be a trusted directory on a persistent
 filesystem that recovery has already mounted and verified. This module does
 not mount partitions, select a partition, or create a persistent filesystem.
 
-The collector:
-
-- Recognizes `console-ramoops*`, `dmesg-ramoops*`,
-  `pmsg-ramoops*`, `ftrace-ramoops*`, and `dmesg-erst*` records.
-- Opens source entries without following symlinks and accepts regular files only.
-- Copies at most 16 records, 512 KiB per record, and 2 MiB per capture;
-  the returned report counts records truncated by either byte limit.
-- Writes owner-only snapshots using a temporary file, fsync and no-overwrite
-  publication.
-- Leaves every source pstore record untouched.
-
-A repeated capture using the same timestamp will not overwrite existing
-snapshots; those entries are reported as skipped. The caller should provide a
-stable capture timestamp and persist the returned report as a diagnostic event.
+The collector recognizes `console-ramoops*`, `dmesg-ramoops*`,
+`pmsg-ramoops*`, `ftrace-ramoops*`, and `dmesg-erst*` records. It opens
+entries without following symlinks, accepts regular files only, and copies at
+most 16 records, 512 KiB per record and 2 MiB per capture. Snapshots are
+published using temporary files, fsync and no-overwrite linking. Source pstore
+records are left untouched.
 
 ## Recovery startup coordinator
 
-`RecoveryDiagnosticsStartup` coordinates store initialization, boot-session
-creation, an initial recovery-startup event, and the first pstore snapshot.
-The device runtime must call it after the diagnostics destination is mounted
-and verified, but before pstore is cleared or rotated. It intentionally does
-not block recovery startup when diagnostics storage is unavailable.
+The device runtime must call `RecoveryDiagnosticsStartup::Start` only after a
+persistent diagnostics destination is mounted and verified, and before any
+component clears or rotates pstore. The coordinator intentionally does not
+mount partitions and does not block recovery startup if diagnostics storage is
+unavailable.
 
-The coordinator is implemented and host-testable; automatic invocation from
-the actual TWRP/nashc startup path is still pending device-runtime wiring.
+The coordinator and all primitives are host-tested, but automatic invocation
+from the actual TWRP/nashc startup path is still pending device-runtime wiring.
 
 ## Important limitations
 
-- The startup coordinator is implemented and host-testable, but the actual
-  TWRP/nashc runtime must still invoke it after the persistent diagnostics
-  destination is mounted and before any platform component clears or rotates pstore.
-- Capturing failed-boot logs depends on the device kernel/bootloader having
-  configured pstore/ramoops (or ERST) and actually persisted the previous boot.
-  Logs that were never persisted cannot be reconstructed by recovery.
-- The collector does not clear pstore. Clearing kernel records is a separate,
+- Failed-boot capture depends on the kernel/bootloader configuring pstore/
+  ramoops (or ERST) and persisting the previous boot. Logs never persisted
+  cannot be reconstructed.
+- The collector does not clear pstore; clearing kernel records is a separate,
   device-specific policy and is intentionally not performed here.
-- The contents of kernel logs may contain sensitive information. The
-  destination must remain private; export must be an explicit user-authorized
-  operation with appropriate redaction.
+- Kernel logs may contain sensitive information. Keep the archive private and
+  require explicit authorization for export.
 - Device-specific pstore availability, partition durability, startup ordering,
-  retention policy, and hardware behavior remain unvalidated until tested on
+  retention policy and hardware behavior remain unvalidated until tested on
   the target recovery device.
 
 ## Tests
 
-Host and Android test targets cover pstore file selection, symlink rejection,
-copy preservation, duplicate snapshot protection, and bounded/private output.
+Host and Android test targets cover recorder validation, persistent-store
+integrity and rotation, torn-tail recovery, pstore file selection and bounded
+capture, filtering, export redaction/limits, query-service behavior, viewer
+presentation and startup coordination.
