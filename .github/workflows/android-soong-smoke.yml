@@ -109,9 +109,9 @@ jobs:
           set -eo pipefail
           source build/envsetup.sh
           lunch aosp_x86_64-eng
-          mapfile -t test_modules < <(sed -n 's/^[[:space:]]*name: "\(adamz_[^"]*_tests\)",/\1/p' platform/adamz/Android.bp)
+          mapfile -t test_modules < <(grep -oE 'name: "adamz_[A-Za-z0-9_]*_tests"' platform/adamz/Android.bp | cut -d '"' -f 2 | sort -u)
           if (( ${#test_modules[@]} == 0 )); then
-            echo "::error::No Adamz Android test modules were declared."
+            echo "::error::No Adamz Android test modules were declared in platform/adamz/Android.bp."
             exit 1
           fi
           printf 'Building core, TWRP UI, patched TWRP GUI and %s Android test modules.\n' "${#test_modules[@]}"
