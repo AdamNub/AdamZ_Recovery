@@ -38,6 +38,11 @@ public:
         const std::string& file_entry_id, std::uint64_t offset,
         std::uint32_t length) override;
 
+    // Purges opaque entry and pagination references for an invalidated mount
+    // incarnation. Call before releasing the corresponding storage mount.
+    void InvalidateMountGeneration(std::uint64_t generation);
+    void InvalidateAllReferences();
+
 private:
     struct EntryReference {
         std::string relative_path;
