@@ -135,6 +135,15 @@ int main() {
         "partition.metadata.read", CapabilityStatus::kSupportedTested,
         "mock-device", "test-fixture-001", "", 1}).ok());
     assert(capabilities.IsUsable("partition.metadata.read"));
+    // A second provider must not silently replace a tested capability with a
+    // different provider or weaker status. Explicit replacement needs a
+    // separately reviewed API and lifecycle.
+    auto duplicate_capability = capabilities.Register(Capability{
+        "partition.metadata.read", CapabilityStatus::kSupportedUntested,
+        "untrusted-replacement", "test-fixture-002", "", 1});
+    assert(!duplicate_capability.ok());
+    assert(duplicate_capability.error().code == ErrorCode::kResourceBusy);
+    assert(capabilities.Query("partition.metadata.read").value().provider == "mock-device");
     assert(!capabilities.IsUsable("partition.write"));
     auto unknown = capabilities.Query("partition.write");
     assert(!unknown.ok());
