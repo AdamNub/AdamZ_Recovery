@@ -212,7 +212,6 @@ void RemoveTree(const std::string& path) {
     (void)rmdir((path + "/Restored/docs").c_str());
     (void)rmdir((path + "/Restored").c_str());
     (void)unlink((path + "/Restored").c_str());
-    (void)unlink((path + "/.adamz-restore.lock").c_str());
     (void)rmdir(path.c_str());
 }
 }  // namespace
@@ -246,6 +245,16 @@ int main() {
     backup::PosixFileRestoreService service(
         directories, tokens, archive, digests, approvals, enablement);
     const storage::StorageLocation location{"test-provider", "target"};
+
+    // Locking the directory inode prevents an attacker from replacing a
+    // named lock file on writable external media to bypass serialization.
+    const int competing_lock = open(root.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    assert(competing_lock >= 0 && flock(competing_lock, LOCK_EX | LOCK_NB) == 0);
+    auto locked = service.Restore("backup-ref", location, "target-ref", 7,
+                                  "Locked", {"docs"}, "one-time-approval");
+    assert(!locked.ok() && !Exists(root + "/Locked") && !HasStaging(root));
+    assert(flock(competing_lock, LOCK_UN) == 0);
+    close(competing_lock);
 
     auto restored = service.Restore("backup-ref", location, "target-ref", 7,
                                     "Restored", {"docs"}, "one-time-approval");
