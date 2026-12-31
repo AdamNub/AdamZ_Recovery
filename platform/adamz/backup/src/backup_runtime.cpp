@@ -2,6 +2,8 @@
 
 #include "adamz/backup/backup_mount_lifecycle.h"
 
+#include <mutex>
+
 namespace adamz::backup {
 
 BackupRuntime::BackupRuntime(
@@ -28,6 +30,8 @@ BackupRuntime::~BackupRuntime() {
 }
 
 bool BackupRuntime::RegisterTwrpRuntimeInitializer() {
+    std::lock_guard<std::mutex> lock(runtime_mutex_);
+    if (stopping_) return false;
     if (runtime_initializer_registered_) return true;
     runtime_initializer_registered_ = adamz_backup_register_runtime_initializer(
         this, &BackupRuntime::InitializeThunk) == 1;
@@ -35,9 +39,14 @@ bool BackupRuntime::RegisterTwrpRuntimeInitializer() {
 }
 
 void BackupRuntime::UnregisterTwrpRuntimeInitializer() {
-    if (!runtime_initializer_registered_) return;
+    {
+        std::lock_guard<std::mutex> lock(runtime_mutex_);
+        if (!runtime_initializer_registered_) return;
+        runtime_initializer_registered_ = false;
+    }
+    // Drain initializer callbacks without holding runtime_mutex_: Initialize()
+    // may already have acquired a callback lease and need the same mutex.
     adamz_backup_unregister_runtime_initializer(this);
-    runtime_initializer_registered_ = false;
 }
 
 int BackupRuntime::InitializeThunk(void* context) {
@@ -47,6 +56,8 @@ int BackupRuntime::InitializeThunk(void* context) {
 }
 
 bool BackupRuntime::Initialize() {
+    std::lock_guard<std::mutex> lock(runtime_mutex_);
+    if (stopping_) return false;
     if (initialized_) return true;
     if ((mount_registration_ == nullptr && !resolver_.valid()) ||
         !coordinator_.RegisterTwrpStartupHook())
@@ -56,9 +67,26 @@ bool BackupRuntime::Initialize() {
 }
 
 void BackupRuntime::Stop() {
+    {
+        std::lock_guard<std::mutex> lock(runtime_mutex_);
+        stopping_ = true;
+    }
     UnregisterTwrpRuntimeInitializer();
     coordinator_.Stop();
-    initialized_ = false;
+    {
+        std::lock_guard<std::mutex> lock(runtime_mutex_);
+        initialized_ = false;
+    }
+}
+
+bool BackupRuntime::initialized() const {
+    std::lock_guard<std::mutex> lock(runtime_mutex_);
+    return initialized_;
+}
+
+bool BackupRuntime::ready() const {
+    if (!initialized()) return false;
+    return coordinator_.ready();
 }
 
 }  // namespace adamz::backup
