@@ -62,6 +62,7 @@ core::Result<std::vector<std::uint8_t>> Encode(const FileBackupManifest& m) {
     U32(out,m.format_version); U64(out,m.total_bytes);
     U32(out,static_cast<std::uint32_t>(m.entries.size()));
     std::set<std::string> paths;
+    std::uint64_t total = 0;
     for (const auto& e : m.entries) {
         if (!PosixFileBackupArchive::ValidRelativePath(e.relative_path) ||
             !paths.insert(e.relative_path).second ||
@@ -73,12 +74,19 @@ core::Result<std::vector<std::uint8_t>> Encode(const FileBackupManifest& m) {
             (e.type == FileBackupEntryType::kDirectory && (e.size_bytes!=0 || !e.content_digest.empty())))
             return core::Result<std::vector<std::uint8_t>>::Failure(
                 ArchiveError(core::ErrorCode::kInvalidArgument, "File backup manifest entry is invalid."));
+        if (e.type == FileBackupEntryType::kRegularFile) {
+            if (e.size_bytes > UINT64_MAX - total) return core::Result<std::vector<std::uint8_t>>::Failure(
+                ArchiveError(core::ErrorCode::kInvalidArgument, "File backup total size overflows."));
+            total += e.size_bytes;
+        }
         Str(out,e.relative_path); out.push_back(e.type==FileBackupEntryType::kDirectory?1:0);
         U64(out,e.size_bytes); U32(out,e.mode); U64(out,static_cast<std::uint64_t>(e.modified_time_ns));
         U64(out,static_cast<std::uint64_t>(e.change_time_ns)); Str(out,e.content_digest);
         if (out.size()>kManifestLimit) return core::Result<std::vector<std::uint8_t>>::Failure(
             ArchiveError(core::ErrorCode::kResourceBusy,"File backup manifest exceeds size limit."));
     }
+    if (total != m.total_bytes) return core::Result<std::vector<std::uint8_t>>::Failure(
+        ArchiveError(core::ErrorCode::kIntegrityFailure, "File backup total size does not match its entries."));
     return core::Result<std::vector<std::uint8_t>>::Success(std::move(out));
 }
 struct Fd { int value{-1}; explicit Fd(int fd=-1):value(fd){} ~Fd(){Close();} void Close(){if(value>=0){close(value);value=-1;}} Fd(const Fd&)=delete; Fd& operator=(const Fd&)=delete; };
