@@ -36,8 +36,9 @@ bool SameEntry(const FileBackupEntry& a, const FileBackupEntry& b) {
 
 FileBackupService::FileBackupService(
     IFileBackupSource& source, IFileBackupArchive& archive,
-    IFileBackupApprovalGate& approvals, FileBackupLimits limits)
-    : source_(source), archive_(archive), approvals_(approvals), limits_(limits) {}
+    IFileBackupApprovalGate& approvals, IBackupDigestProvider& digests,
+    FileBackupLimits limits)
+    : source_(source), archive_(archive), approvals_(approvals), digests_(digests), limits_(limits) {}
 
 core::Result<std::string> FileBackupService::Create(
     const std::string& destination_reference,
@@ -107,7 +108,12 @@ core::Result<std::string> FileBackupService::Create(
             return core::Result<bool>::Failure(
                 Error(core::ErrorCode::kResourceBusy, "File backup exceeds the configured total-size limit."));
         }
-        FileBackupRecord record{path, entry.type, entry.size_bytes, entry.mode, entry.modified_time_ns};
+        auto digest_result = digests_.CreateSha256();
+        if (!digest_result.ok()) return core::Result<bool>::Failure(digest_result.error());
+        auto digest = std::move(digest_result.value());
+        if (!digest) return core::Result<bool>::Failure(
+            Error(core::ErrorCode::kInternalError, "Digest provider returned no SHA-256 session."));
+        FileBackupRecord record{path, entry.type, entry.size_bytes, entry.mode, entry.modified_time_ns, {}};
         auto added = archive_.AddEntry(transaction.value(), record);
         if (!added.ok()) return core::Result<bool>::Failure(added.error());
         if (!added.value()) return core::Result<bool>::Failure(
@@ -128,12 +134,25 @@ core::Result<std::string> FileBackupService::Create(
                 return core::Result<bool>::Failure(
                     Error(core::ErrorCode::kPreconditionFailed, "File changed while being backed up."));
             }
+            auto hashed = digest->Update(bytes.value());
+            if (!hashed.ok() || !hashed.value()) return core::Result<bool>::Failure(
+                hashed.ok() ? Error(core::ErrorCode::kIntegrityFailure, "File digest update failed.") : hashed.error());
             auto written = archive_.WriteChunk(transaction.value(), path, offset, bytes.value());
             if (!written.ok()) return core::Result<bool>::Failure(written.error());
             if (!written.value()) return core::Result<bool>::Failure(
                 Error(core::ErrorCode::kIoFailure, "Archive rejected a file data chunk."));
             offset += length;
         }
+        auto final_digest = digest->Finish();
+        if (!final_digest.ok()) return core::Result<bool>::Failure(final_digest.error());
+        const bool valid_digest = final_digest.value().size() == 64 &&
+            std::all_of(final_digest.value().begin(), final_digest.value().end(), [](unsigned char ch) {
+                return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') ||
+                       (ch >= 'A' && ch <= 'F');
+            });
+        if (!valid_digest) return core::Result<bool>::Failure(
+            Error(core::ErrorCode::kIntegrityFailure, "Digest provider returned an invalid SHA-256 value."));
+        record.content_digest = final_digest.value();
         if (entry.size_bytes > limits_.max_total_bytes - total_bytes) {
             return core::Result<bool>::Failure(
                 Error(core::ErrorCode::kResourceBusy, "File backup size accounting overflowed."));
