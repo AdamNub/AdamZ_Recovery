@@ -6,6 +6,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <atomic>
 #include <new>
 
 namespace adamz::storage {
@@ -197,7 +198,12 @@ bool RegisteredStorageDirectoryProvider::Unregister(
     const StorageLocation& location, std::chrono::milliseconds timeout) {
     if (!ValidLocation(location) || timeout <= std::chrono::milliseconds::zero())
         return false;
-    const LocationKey key{location.provider_id, location.opaque_location_id};
+    LocationKey key;
+    try {
+        key = {location.provider_id, location.opaque_location_id};
+    } catch (const std::bad_alloc&) {
+        return false;
+    }
     std::unique_lock<std::mutex> lock(mutex_);
     const auto found = registrations_.find(key);
     if (found == registrations_.end()) return false;
@@ -268,8 +274,13 @@ RegisteredStorageDirectoryProvider::OpenLocationDirectory(
 
     std::shared_ptr<void> lifetime;
     try {
+        // shared_ptr invokes its supplied deleter if control-block allocation
+        // fails. Keep the lease unarmed until construction succeeds so that
+        // the explicit rollback below is the only decrement on that path.
+        auto armed = std::make_shared<std::atomic<bool>>(false);
         lifetime = std::shared_ptr<void>(nullptr,
-            [this, key, generation](void*) {
+            [this, key, generation, armed](void*) {
+                if (!armed->exchange(false)) return;
                 std::lock_guard<std::mutex> lock(mutex_);
                 const auto found = registrations_.find(key);
                 if (found != registrations_.end() &&
@@ -280,6 +291,7 @@ RegisteredStorageDirectoryProvider::OpenLocationDirectory(
                         handles_drained_.notify_all();
                 }
             });
+        armed->store(true);
     } catch (const std::bad_alloc&) {
         close(caller_fd);
         std::lock_guard<std::mutex> lock(mutex_);
