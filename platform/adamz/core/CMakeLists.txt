@@ -253,7 +253,7 @@ if(ADAMZ_BUILD_TESTS)
     add_test(NAME adamz_backup_preflight_tests COMMAND adamz_backup_preflight_tests)
 
     add_executable(adamz_authorization_backup_create_approval_gate_tests ../backup/tests/authorization_backup_create_approval_gate_tests.cpp)
-    target_link_libraries(adamz_authorization_backup_create_approval_gate_tests PRIVATE adamz_core)
+    target_link_libraries(adamz_authorization_backup_create_approval_gate_tests PRIVATE adamz_core Threads::Threads)
     add_test(NAME adamz_authorization_backup_create_approval_gate_tests COMMAND adamz_authorization_backup_create_approval_gate_tests)
 
     add_executable(adamz_verified_catalog_backup_partition_source_tests ../device-framework/tests/verified_catalog_backup_partition_source_tests.cpp)

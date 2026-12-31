@@ -1,5 +1,7 @@
 #include "adamz/backup/authorization_backup_create_approval_gate.h"
+#include <atomic>
 #include <cassert>
+#include <thread>
 #include <cstdint>
 #include <iomanip>
 #include <memory>
@@ -95,6 +97,17 @@ int main() {
  auto registration=registry.RegisterApproval("grant-throw",throwing.value(),"trusted-evidence-3");
  assert(!registration.ok()&&registration.error().code==core::ErrorCode::kInternalError);
  presence.throw_on_verify=false;
+ auto racing=gate.BuildApprovalScope("verified-device",7,names,"storage:race"); assert(racing.ok());
+ racing.value().expires_at_monotonic_seconds=20;
+ assert(registry.RegisterApproval("grant-race",racing.value(),"trusted-evidence-race").ok());
+ std::atomic<int> accepted{0};
+ auto consume=[&] {
+  auto result=gate.ConsumeCreateApproval("grant-race","verified-device",7,names,"storage:race");
+  if(result.ok()&&result.value()) ++accepted;
+ };
+ std::thread first(consume); std::thread second(consume);
+ first.join(); second.join();
+ assert(accepted.load()==1);
  clock.throw_on_read=true;
  auto clock_failure=registry.ConsumeApproval("grant-1",scope.value());
  assert(!clock_failure.ok()&&clock_failure.error().code==core::ErrorCode::kInternalError);
