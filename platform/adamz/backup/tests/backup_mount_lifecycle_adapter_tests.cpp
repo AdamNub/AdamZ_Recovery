@@ -257,15 +257,17 @@ int main() {
         registration.quiesce = false;
         Check(!trusted_adapter.Shutdown() && registration.releases == 1 &&
               adamz_backup_notify_mount_succeeded("/verified/usb") ==
-                  ADAMZ_BACKUP_MOUNT_NOT_HANDLED,
-              "shutdown reports a failed source drain and detaches new callbacks");
+                  ADAMZ_BACKUP_MOUNT_FAILED,
+              "shutdown reports a failed source drain and keeps mount guards installed");
         registration.quiesce = true;
         registration.broker_quiesce = false;
         Check(!trusted_adapter.Shutdown() && registration.releases == 1,
               "shutdown reports a failed broker drain and retains the registration");
         registration.broker_quiesce = true;
-        Check(trusted_adapter.Shutdown() && registration.releases == 2,
-              "shutdown can be retried until every verified mount is released");
+        Check(trusted_adapter.Shutdown() && registration.releases == 2 &&
+              adamz_backup_notify_mount_succeeded("/verified/usb") ==
+                  ADAMZ_BACKUP_MOUNT_NOT_HANDLED,
+              "shutdown unregisters callbacks only after every verified mount is released");
     }
 
     // A provider exception after successful registration must not strand an

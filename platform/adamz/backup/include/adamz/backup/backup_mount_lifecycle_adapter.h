@@ -72,8 +72,8 @@ public:
 
     bool Register();
     void Unregister();
-    // Detaches callbacks first, drains them, then invalidates every destination
-    // previously admitted by this adapter.
+    // Blocks new mounts, drains every admitted destination, then unregisters
+    // callbacks. On failure callbacks remain installed to keep unmounts guarded.
     // False means a mounted destination remains pinned; retain this adapter
     // and retry before destroying its dependencies.
     bool Shutdown();
