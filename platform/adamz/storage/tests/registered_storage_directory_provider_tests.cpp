@@ -44,6 +44,16 @@ int main() {
     Check(!provider.Register(location, directory_fd, 0).ok(),
           "zero mount generation is rejected");
 
+    Check(!IsValidStorageMountIdentity(
+              {"fixture-id", 0, 9, true}),
+          "restart-stable identity requires nonzero device and inode evidence");
+    Check(!provider.Register(location, directory_fd, 1,
+              {"fixture-id", 0, 9, true}).ok(),
+          "partial persistent identity evidence is rejected at registration");
+    Check(!provider.Register(location, directory_fd, 1,
+              {"fixture-id", 7, 9, false}).ok(),
+          "identity fields cannot be supplied without restart-stability qualification");
+
     auto registered = provider.Register(location, directory_fd, 1);
     Check(registered.ok() && registered.value(),
           "trusted directory descriptor registers successfully");
