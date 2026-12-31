@@ -81,7 +81,7 @@ int main() {
     Check(!verifier_error.ok() &&
           verifier_error.error().code == core::ErrorCode::kIoFailure &&
           verifier_error.error().message == "fixture identity evidence unavailable" &&
-          verifier_error.error().source == "fixture-mount-verifier" &&
+          verifier_error.error().diagnostic_reference == "fixture-mount-verifier" &&
           verifier_error.error().retryable,
           "platform verifier errors are propagated without being converted to acceptance");
 
