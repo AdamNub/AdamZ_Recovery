@@ -1,5 +1,6 @@
 #pragma once
 
+#include <condition_variable>
 #include <map>
 #include <mutex>
 #include <string>
@@ -24,6 +25,9 @@ public:
     core::Result<bool> Register(const StorageLocation& location,
                                 int directory_fd,
                                 std::uint64_t mount_generation);
+    // Stops new opens and waits until every previously returned handle is
+    // released. The mount adapter must call this after blocking new operations.
+    bool Quiesce(const StorageLocation& location, std::uint64_t mount_generation);
     bool Unregister(const StorageLocation& location);
     core::Result<StorageDirectoryHandle> OpenLocationDirectory(
         const StorageLocation& location) override;
@@ -33,11 +37,14 @@ private:
     struct Registration {
         int directory_fd{-1};
         std::uint64_t mount_generation{0};
+        std::size_t active_handles{0};
+        bool accepting{true};
     };
 
     static bool ValidLocation(const StorageLocation& location);
 
     std::mutex mutex_;
+    std::condition_variable handles_drained_;
     std::map<LocationKey, Registration> registrations_;
     std::map<LocationKey, std::uint64_t> last_generations_;
 };
