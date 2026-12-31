@@ -176,7 +176,7 @@ core::Result<std::string> PosixReadOnlyStorageProvider::NewToken() const {
 }
 
 core::Result<StoragePage> PosixReadOnlyStorageProvider::List(
-    const StorageLocation& location, const std::string& page_token) {
+    const StorageLocation& location, const std::string& page_token) try {
     if (!ValidLocation(location) || page_token.size() > 128) {
         return core::Result<StoragePage>::Failure(Invalid("Storage location or page token is invalid."));
     }
@@ -305,6 +305,22 @@ core::Result<StoragePage> PosixReadOnlyStorageProvider::List(
 
     try {
         std::lock_guard<std::mutex> lock(mutex_);
+        // A continuation request may have spent time scanning while a
+        // concurrent first-page refresh invalidated its token. Revalidate
+        // the exact token under the publication lock so stale work cannot
+        // repopulate references after that refresh.
+        if (!page_token.empty()) {
+            const auto current_page = page_references_.find(page_token);
+            if (current_page == page_references_.end() ||
+                current_page->second.location_id != location.opaque_location_id ||
+                current_page->second.mount_generation != handle.mount_generation ||
+                current_page->second.after_name != after_name) {
+                return core::Result<StoragePage>::Failure(
+                    {core::ErrorCode::kPreconditionFailed,
+                     "Storage page token was invalidated while the page was being prepared.",
+                     {}, false, false});
+            }
+        }
         // Build a complete replacement cache off to the side. The live maps
         // are swapped only after every allocation and collision check passes.
         auto candidate_entries = entry_references_;
@@ -370,6 +386,11 @@ core::Result<StoragePage> PosixReadOnlyStorageProvider::List(
     }
     page.next_page_token = std::move(next_token);
     return core::Result<StoragePage>::Success(std::move(page));
+} catch (...) {
+    return core::Result<StoragePage>::Failure(
+        {core::ErrorCode::kInternalError,
+         "Storage listing failed while preparing directory metadata or pagination references.",
+         {}, false, false});
 }
 
 core::Result<StorageEntry> PosixReadOnlyStorageProvider::Stat(

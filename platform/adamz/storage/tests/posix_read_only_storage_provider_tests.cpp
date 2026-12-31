@@ -11,6 +11,9 @@
 #include <iostream>
 #include <utility>
 #include <stdexcept>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
 
 using namespace adamz::storage;
 
@@ -59,6 +62,42 @@ public:
         throw std::runtime_error("fixture token provider exception");
     }
 };
+class BlockingTokens final : public IStorageOpaqueTokenProvider {
+public:
+    adamz::core::Result<std::string> GenerateToken() override {
+        std::unique_lock<std::mutex> lock(mutex_);
+        if (block_next_) {
+            block_next_ = false;
+            entered_ = true;
+            condition_.notify_all();
+            condition_.wait(lock, [&] { return released_; });
+        }
+        return adamz::core::Result<std::string>::Success(
+            "blocked-token-" + std::to_string(++next_));
+    }
+    void BlockNext() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        block_next_ = true;
+        entered_ = false;
+        released_ = false;
+    }
+    void WaitUntilBlocked() {
+        std::unique_lock<std::mutex> lock(mutex_);
+        condition_.wait(lock, [&] { return entered_; });
+    }
+    void Release() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        released_ = true;
+        condition_.notify_all();
+    }
+private:
+    std::mutex mutex_;
+    std::condition_variable condition_;
+    int next_{0};
+    bool block_next_{false};
+    bool entered_{false};
+    bool released_{false};
+};
 void Check(bool value, const char* message) {
     if (!value) {
         std::cerr << "FAIL: " << message << std::endl;
@@ -101,6 +140,32 @@ int main() {
     Check(!token_exception.ok() &&
           token_exception.error().code == adamz::core::ErrorCode::kInternalError,
           "exceptions from opaque token providers become typed failures");
+    // Hold a continuation request after token validation and during token
+    // generation. A concurrent first-page refresh must invalidate that token;
+    // the delayed request must not publish stale entry/page references.
+    BlockingTokens blocking_tokens;
+    PosixReadOnlyStorageProvider concurrent_provider(
+        "posix-ro", directories, blocking_tokens, {1, 64, 32});
+    auto concurrent_first = concurrent_provider.List(location);
+    Check(concurrent_first.ok() && !concurrent_first.value().next_page_token.empty(),
+          "concurrency fixture obtains a continuation token");
+    blocking_tokens.BlockNext();
+    adamz::core::Result<StoragePage> delayed_page =
+        adamz::core::Result<StoragePage>::Failure(
+            {adamz::core::ErrorCode::kInternalError, "thread did not run", {}, false, false});
+    std::thread delayed_request([&] {
+        delayed_page = concurrent_provider.List(
+            location, concurrent_first.value().next_page_token);
+    });
+    blocking_tokens.WaitUntilBlocked();
+    auto concurrent_refresh = concurrent_provider.List(location);
+    Check(concurrent_refresh.ok(), "concurrent first-page refresh succeeds");
+    blocking_tokens.Release();
+    delayed_request.join();
+    Check(!delayed_page.ok() &&
+          delayed_page.error().code == adamz::core::ErrorCode::kPreconditionFailed,
+          "continuation request cannot publish after a concurrent refresh invalidates its token");
+
     auto first_stat = provider.Stat(location, first.value().entries.front().opaque_entry_id);
     Check(first_stat.ok() && !first_stat.value().writable &&
           first_stat.value().readable,
