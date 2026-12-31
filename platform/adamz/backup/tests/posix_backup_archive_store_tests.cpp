@@ -71,11 +71,16 @@ private:
 class FakeTokens final : public backup::IBackupArchiveTokenProvider {
 public:
     core::Result<std::string> GenerateToken() override {
+        if (throw_next) {
+            throw_next = false;
+            throw std::runtime_error("injected token-provider failure");
+        }
         ++next_;
         return core::Result<std::string>::Success(
             next_ < 10 ? "token-00" + std::to_string(next_)
                        : "token-0" + std::to_string(next_));
     }
+    bool throw_next{false};
 private:
     int next_{0};
 };
@@ -251,6 +256,11 @@ int main() {
     FakeTokens exception_tokens;
     backup::PosixBackupArchiveStore exception_archive(exception_locations, exception_tokens);
 
+    exception_tokens.throw_next = true;
+    auto token_exception = exception_archive.Begin("destination-1", "realme-rmx3085", 42);
+    assert(!token_exception.ok() &&
+           token_exception.error().code == core::ErrorCode::kInternalError);
+
     exception_locations.throw_open = true;
     auto begin_exception = exception_archive.Begin("destination-1", "realme-rmx3085", 42);
     assert(!begin_exception.ok());
@@ -263,7 +273,26 @@ int main() {
         exception_txn.value(), "boot", 0, first);
     assert(!write_exception.ok());
     exception_locations.throw_open = false;
+    exception_locations.throw_open = true;
+    auto abort_exception = exception_archive.Abort(exception_txn.value());
+    assert(!abort_exception.ok() &&
+           abort_exception.error().code == core::ErrorCode::kRecoveryRequired);
+    exception_locations.throw_open = false;
     assert(exception_archive.Abort(exception_txn.value()).ok());
+
+    auto token_commit_txn = exception_archive.Begin("destination-1", "realme-rmx3085", 42);
+    assert(token_commit_txn.ok());
+    assert(exception_archive.WriteChunk(token_commit_txn.value(), "boot", 0, first).ok());
+    backup::BackupManifest token_commit_manifest;
+    token_commit_manifest.device_identity = "realme-rmx3085";
+    token_commit_manifest.created_at_utc = "2026-12-29T08:00:00Z";
+    token_commit_manifest.items.push_back({"boot", 4, std::string(64, 'a')});
+    exception_tokens.throw_next = true;
+    auto token_commit_exception = exception_archive.Commit(
+        token_commit_txn.value(), token_commit_manifest);
+    assert(!token_commit_exception.ok() &&
+           token_commit_exception.error().code == core::ErrorCode::kInternalError);
+    assert(exception_archive.Abort(token_commit_txn.value()).ok());
 
     auto reference_txn = exception_archive.Begin("destination-1", "realme-rmx3085", 42);
     assert(reference_txn.ok());
