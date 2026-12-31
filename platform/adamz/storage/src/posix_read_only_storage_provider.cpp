@@ -36,6 +36,14 @@ core::Error Busy(const std::string& message) {
 bool IsSupportedNode(const struct stat& info) {
     return S_ISREG(info.st_mode) || S_ISDIR(info.st_mode);
 }
+bool SameFileVersion(const struct stat& before, const struct stat& after) {
+    return before.st_dev == after.st_dev && before.st_ino == after.st_ino &&
+        before.st_size == after.st_size &&
+        before.st_mtim.tv_sec == after.st_mtim.tv_sec &&
+        before.st_mtim.tv_nsec == after.st_mtim.tv_nsec &&
+        before.st_ctim.tv_sec == after.st_ctim.tv_sec &&
+        before.st_ctim.tv_nsec == after.st_ctim.tv_nsec;
+}
 StorageEntry MakeEntry(const std::string& id, const std::string& name,
                        const struct stat& info) {
     StorageEntry entry;
@@ -44,7 +52,7 @@ StorageEntry MakeEntry(const std::string& id, const std::string& name,
     entry.size_bytes = S_ISREG(info.st_mode) && info.st_size > 0
         ? static_cast<std::uint64_t>(info.st_size) : 0;
     entry.directory = S_ISDIR(info.st_mode);
-    entry.readable = true;
+    entry.readable = S_ISREG(info.st_mode);
     entry.writable = false;
     return entry;
 }
@@ -420,9 +428,7 @@ core::Result<StorageReadBuffer> PosixReadOnlyStorageProvider::Read(
 
     struct stat after {};
     const bool stable = fstat(file_fd, &after) == 0 &&
-        before.st_dev == after.st_dev && before.st_ino == after.st_ino &&
-        before.st_size == after.st_size &&
-        before.st_mtime == after.st_mtime;
+        SameFileVersion(before, after);
     const int close_result = close(file_fd);
     if (!stable || close_result != 0) {
         return core::Result<StorageReadBuffer>::Failure(
