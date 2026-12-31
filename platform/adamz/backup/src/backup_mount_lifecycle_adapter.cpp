@@ -148,7 +148,17 @@ int BackupMountLifecycleAdapter::OnUnmount(const char* mount_point) {
 
     if (registration_ != nullptr) {
         auto prepared = registration_->PrepareUnmount(mount, &destination_reference);
-        if (!prepared.ok()) return ADAMZ_BACKUP_MOUNT_FAILED;
+        if (!prepared.ok()) {
+            // The registration supplies its identity before attempting the
+            // drain. Even when draining fails, revoke backup admission and
+            // ask TWRP to abort the unmount; keep the broker registration pinned.
+            if (!destination_reference.empty()) {
+                if (participant_ != nullptr)
+                    participant_->OnDestinationUnmounting(destination_reference);
+                archive_.InvalidateDestination(destination_reference);
+            }
+            return ADAMZ_BACKUP_MOUNT_FAILED;
+        }
         if (!prepared.value()) return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
     } else if (!resolver_.ResolveOpaqueDestination(mount, &destination_reference)) {
         return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
