@@ -22,13 +22,16 @@ diff --git a/partition.cpp b/partition.cpp
 +                mount_point.c_str());
 +}
 +
-+void AdamzBackupUnmountStarted(const string& mount_point) {
++bool AdamzBackupUnmountStarted(const string& mount_point) {
 +    const int result = adamz_backup_notify_unmount_started(mount_point.c_str());
-+    if (result == ADAMZ_BACKUP_MOUNT_FAILED)
-+        LOGINFO("Adamz: backup destination invalidation failed for %s; backups remain disabled.\n",
-+                mount_point.c_str());
++    if (result == ADAMZ_BACKUP_MOUNT_FAILED) {
++        LOGERR("Adamz: backup destination could not be safely quiesced for %s; refusing unmount.\\n",
++               mount_point.c_str());
++        return false;
++    }
++    return true;
 +}
-+}  // namespace
+++}  // namespace
 +
  static int auto_index = 0; // v2 fstab allows you to specify a mount point of "auto" with no /. These items are given a mount point of /auto* where * == auto_index
 @@ -1590,3 +1607,4 @@
@@ -66,5 +69,6 @@ diff --git a/partition.cpp b/partition.cpp
  		if (never_unmount_system == 1 && Mount_Point == PartitionManager.Get_Android_Root_Path())
  			return true; // Never unmount system if you're not supposed to unmount it
  
-+		AdamzBackupUnmountStarted(Mount_Point);
++ 		if (!AdamzBackupUnmountStarted(Mount_Point))
++			return false;
  		if (Is_Storage && MTP_Storage_ID > 0)
