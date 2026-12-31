@@ -12,12 +12,13 @@ BackupRuntime::BackupRuntime(
     IBackupApprovalGate& approvals,
     const IBackupClock& clock,
     const std::vector<ConfiguredBackupMountDestinationResolver::Binding>&
-        destination_bindings)
+        destination_bindings,
+    IBackupDestinationLifecycleParticipant* file_backup)
     : archive_(locations, tokens),
       recovery_(archive_),
       gated_archive_(archive_, recovery_),
       resolver_(destination_bindings),
-      coordinator_(gated_archive_, resolver_),
+      coordinator_(gated_archive_, resolver_, file_backup),
       service_(partitions, gated_archive_, digests, approvals, clock) {}
 
 BackupRuntime::~BackupRuntime() {
