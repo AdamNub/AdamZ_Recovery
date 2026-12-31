@@ -320,7 +320,15 @@ core::Result<std::string> PosixBackupArchiveStore::Begin(
         return core::Result<std::string>::Failure(
             Invalid("Backup destination, device identity, or catalog generation is invalid."));
     }
-    auto token = tokens_.GenerateToken();
+    auto token = [&]() -> core::Result<std::string> {
+        try { return tokens_.GenerateToken(); }
+        catch (...) {
+            return core::Result<std::string>::Failure(
+                {core::ErrorCode::kInternalError,
+                 "Token provider raised an exception while starting the backup transaction.",
+                 "posix-backup-archive", false, false});
+        }
+    }();
     if (!token.ok()) return core::Result<std::string>::Failure(token.error());
     if (!IsSafeToken(token.value())) {
         return core::Result<std::string>::Failure(
@@ -561,7 +569,15 @@ core::Result<std::string> PosixBackupArchiveStore::Commit(
         return core::Result<std::string>::Failure(IoError("sync published backup manifest"));
     }
 
-    auto token = tokens_.GenerateToken();
+    auto token = [&]() -> core::Result<std::string> {
+        try { return tokens_.GenerateToken(); }
+        catch (...) {
+            return core::Result<std::string>::Failure(
+                {core::ErrorCode::kInternalError,
+                 "Token provider raised an exception while finalizing the backup archive.",
+                 "posix-backup-archive", false, false});
+        }
+    }();
     if (!token.ok()) return core::Result<std::string>::Failure(token.error());
     if (!IsSafeToken(token.value())) {
         return core::Result<std::string>::Failure(
