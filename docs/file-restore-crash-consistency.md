@@ -19,7 +19,7 @@ A future implementation must make these states explicit and recoverable:
 5. **Finalized** — final root ownership/mode verification has passed and the root directory has been synced.
 6. **Committed** — the transaction record has been durably retired and the target root synced again.
 
-The transaction record must be written in a private, reserved namespace using descriptor-relative no-follow operations, strict bounded parsing, exclusive creation, and fsync ordering. It must not be placed inside user-restored content. The record must bind to the target mount identity/generation and directory inode identity, not just a path string.
+The transaction record must be written in a private, reserved namespace using descriptor-relative no-follow operations, strict bounded parsing, exclusive creation, and fsync ordering. It must not be placed inside user-restored content. The record must bind to a stable target-filesystem identity and directory inode identity, not just a path string. The in-process mount generation is a concurrency fence for the active operation, but it is not automatically stable across process restart or reboot and must not be treated as a persistent filesystem identity. Recovery after restart must independently re-identify the mounted filesystem using qualified platform evidence (for example, a verified mount identity plus filesystem identity and root device/inode data). If that identity cannot be proven on a target filesystem, preserve the journal and fail closed; do not compare a stale process-local generation and assume equivalence.
 
 ## Recovery rules
 
@@ -27,7 +27,7 @@ On startup or before another restore operation, recovery must acquire the same t
 
 - Preparing/Prepared with the original private stage still present and no final publication: remove only the verified owned stage using descriptor-relative no-follow cleanup.
 - Publish intent with stage present and final absent: publication did not complete; safely retire the intent and clean the stage.
-- Publish intent with final present: verify the final directory inode matches the recorded stage inode, verify mount identity/generation, then complete only the idempotent finalization steps.
+- Publish intent with final present: verify the final directory inode matches the recorded stage inode, verify the stable filesystem/root identity and current mount registration, then complete only idempotent finalization steps. Treat the old process-local generation as diagnostic context, not proof of post-restart identity.
 - Published/Finalized with matching inode: finish syncing and retire the transaction record.
 - Any mismatch, duplicate, malformed record, unexpected inode, changed mount generation, or ambiguous state: fail closed, preserve both data and evidence, report recovery-required, and require explicit operator review. Never recursively delete an ambiguous final directory.
 - A missing record with a final directory present is not evidence that the directory belongs to an interrupted restore.
@@ -72,7 +72,7 @@ A testable transaction filesystem/operation seam is required so tests can simula
 - crash after finalization but before record retirement;
 - crash after record unlink but before parent-directory sync;
 - stale/malformed/duplicate transaction records and unsafe symlink substitutions;
-- mount-generation change and inode mismatch during recovery;
+- mount-generation change during an active operation, stable filesystem-identity mismatch after restart, and inode mismatch during recovery;
 - concurrent recovery/restore lock contention;
 - retry after every recoverable interruption;
 - ambiguous state preservation without deleting published data;
