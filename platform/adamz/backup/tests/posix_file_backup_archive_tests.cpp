@@ -5,6 +5,8 @@
 #include <unistd.h>
 
 #include <cassert>
+#include <cstdlib>
+#include <utility>
 #include <string>
 #include <vector>
 
@@ -45,11 +47,11 @@ int main(){
     Locations loc(root);Tokens tokens;Digests digests;
     backup::PosixFileBackupArchive archive(loc,tokens,digests);
     auto txn=archive.Begin("dest");assert(txn.ok());
-    backup::FileBackupRecord dir{"Folder",backup::FileBackupEntryType::kDirectory,0,0755,1,0,0,{}};
+    backup::FileBackupRecord dir{"Folder",backup::FileBackupEntryType::kDirectory,0,0755,1,0,{}};
     assert(archive.AddEntry(txn.value(),dir).ok());
     std::vector<std::uint8_t> bytes{1,2,3,4};
     assert(archive.WriteChunk(txn.value(),"Folder/data.bin",0,bytes).ok());
-    backup::FileBackupRecord file{"Folder/data.bin",backup::FileBackupEntryType::kRegularFile,4,0644,2,0,0,Digest(bytes)};
+    backup::FileBackupRecord file{"Folder/data.bin",backup::FileBackupEntryType::kRegularFile,4,0644,2,0,Digest(bytes)};
     assert(archive.AddEntry(txn.value(),file).ok());
     backup::FileBackupManifest manifest;manifest.entries={dir,file};manifest.total_bytes=4;
     auto committed=archive.Commit(txn.value(),manifest);assert(committed.ok());
