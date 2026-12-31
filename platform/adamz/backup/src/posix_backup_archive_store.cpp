@@ -271,6 +271,54 @@ core::Result<BackupManifest> DeserializeManifest(
     return core::Result<BackupManifest>::Success(std::move(manifest));
 }
 
+core::Result<bool> ValidateStagedDigests(
+    int directory_fd, const BackupManifest& manifest,
+    IBackupDigestProvider& digests) {
+    std::vector<std::uint8_t> buffer(kMaximumChunkBytes);
+    for (const auto& item : manifest.items) {
+        const int raw = openat(directory_fd, item.logical_partition.c_str(),
+            O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
+        if (raw < 0) {
+            return core::Result<bool>::Failure(
+                Integrity("Staged partition could not be opened for digest verification."));
+        }
+        ScopedFd file(raw);
+        auto created = digests.CreateSha256();
+        if (!created.ok()) return core::Result<bool>::Failure(created.error());
+        auto digest = std::move(created.value());
+        if (!digest) {
+            return core::Result<bool>::Failure(
+                {core::ErrorCode::kInternalError,
+                 "Digest provider returned an empty SHA-256 session.",
+                 "posix-backup-archive", false, false});
+        }
+        std::uint64_t offset = 0;
+        while (offset < item.size_bytes) {
+            const auto length = static_cast<std::size_t>(
+                std::min<std::uint64_t>(item.size_bytes - offset, kMaximumChunkBytes));
+            std::vector<std::uint8_t> chunk(buffer.begin(), buffer.begin() + length);
+            if (!PreadAll(file.fd, chunk.data(), length, offset)) {
+                return core::Result<bool>::Failure(
+                    IoError("read staged partition for digest verification"));
+            }
+            auto updated = digest->Update(chunk);
+            if (!updated.ok()) return core::Result<bool>::Failure(updated.error());
+            if (!updated.value()) {
+                return core::Result<bool>::Failure(
+                    Integrity("Staged partition digest update failed."));
+            }
+            offset += length;
+        }
+        auto actual = digest->Finish();
+        if (!actual.ok()) return core::Result<bool>::Failure(actual.error());
+        if (actual.value() != item.content_digest) {
+            return core::Result<bool>::Failure(
+                Integrity("Staged partition content digest does not match the manifest."));
+        }
+    }
+    return core::Result<bool>::Success(true);
+}
+
 bool ValidateStagedFiles(int directory_fd, const BackupManifest& manifest) {
     std::set<std::string> expected;
     for (const auto& item : manifest.items) {
@@ -549,6 +597,12 @@ core::Result<std::string> PosixBackupArchiveStore::Commit(
         return core::Result<std::string>::Failure(
             Integrity("Staged backup files do not exactly match the manifest."));
     }
+    auto digest_validation = ValidateStagedDigests(directory.fd, manifest, digests_);
+    if (!digest_validation.ok())
+        return core::Result<std::string>::Failure(digest_validation.error());
+    if (!digest_validation.value())
+        return core::Result<std::string>::Failure(
+            Integrity("Staged backup partition digest validation failed."));
 
     const int raw_manifest = openat(directory.fd, "manifest.tmp",
         O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);

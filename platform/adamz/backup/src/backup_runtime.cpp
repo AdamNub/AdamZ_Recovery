@@ -17,7 +17,7 @@ BackupRuntime::BackupRuntime(
         destination_bindings,
     IBackupDestinationLifecycleParticipant* file_backup,
     IBackupMountRegistrationLifecycle* mount_registration)
-    : archive_(locations, tokens),
+    : archive_(locations, tokens, digests),
       recovery_(archive_),
       gated_archive_(archive_, recovery_),
       resolver_(destination_bindings),

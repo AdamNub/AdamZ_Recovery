@@ -68,8 +68,9 @@ class PosixBackupArchiveStore final : public IBackupArchiveStore,
                                     public IBackupArchiveStartupRecovery {
 public:
     PosixBackupArchiveStore(IBackupArchiveLocationProvider& locations,
-                            IBackupArchiveTokenProvider& tokens)
-        : locations_(locations), tokens_(tokens) {}
+                            IBackupArchiveTokenProvider& tokens,
+                            IBackupDigestProvider& digests)
+        : locations_(locations), tokens_(tokens), digests_(digests) {}
 
     core::Result<std::string> Begin(
         const std::string& destination_reference,
@@ -110,6 +111,7 @@ private:
 
     IBackupArchiveLocationProvider& locations_;
     IBackupArchiveTokenProvider& tokens_;
+    IBackupDigestProvider& digests_;
     std::mutex mutex_;
     std::map<std::string, Transaction> transactions_;
 };

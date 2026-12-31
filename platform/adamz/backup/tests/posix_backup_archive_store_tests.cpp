@@ -68,6 +68,25 @@ private:
     std::map<std::string, std::string> archives_;
 };
 
+class FakeDigestSession final : public backup::IBackupDigestSession {
+public:
+    core::Result<bool> Update(const std::vector<std::uint8_t>&) override {
+        return core::Result<bool>::Success(true);
+    }
+    core::Result<std::string> Finish() override {
+        return core::Result<std::string>::Success(std::string(64, 'a'));
+    }
+};
+
+class FakeDigests final : public backup::IBackupDigestProvider {
+public:
+    core::Result<std::unique_ptr<backup::IBackupDigestSession>> CreateSha256() override {
+        std::unique_ptr<backup::IBackupDigestSession> session(new FakeDigestSession());
+        return core::Result<std::unique_ptr<backup::IBackupDigestSession>>::Success(
+            std::move(session));
+    }
+};
+
 class FakeTokens final : public backup::IBackupArchiveTokenProvider {
 public:
     core::Result<std::string> GenerateToken() override {
@@ -95,7 +114,8 @@ int main() {
 
     FakeLocations locations(root);
     FakeTokens tokens;
-    backup::PosixBackupArchiveStore archive(locations, tokens);
+    FakeDigests digests;
+    backup::PosixBackupArchiveStore archive(locations, tokens, digests);
 
     auto transaction = archive.Begin("destination-1", "realme-rmx3085", 42);
     assert(transaction.ok());
@@ -272,7 +292,9 @@ int main() {
     assert(exception_root != nullptr);
     FakeLocations exception_locations(exception_root);
     FakeTokens exception_tokens;
-    backup::PosixBackupArchiveStore exception_archive(exception_locations, exception_tokens);
+    FakeDigests exception_digests;
+    backup::PosixBackupArchiveStore exception_archive(
+        exception_locations, exception_tokens, exception_digests);
 
     exception_tokens.throw_next = true;
     auto token_exception = exception_archive.Begin("destination-1", "realme-rmx3085", 42);
