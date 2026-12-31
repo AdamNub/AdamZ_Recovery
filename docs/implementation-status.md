@@ -118,3 +118,8 @@ This is not a remote transport or production PC Bridge. No listener, cryptograph
 ## Roadmap points 1–3 source foundation
 
 Plugin Runtime/SDK 0.1, structured Security Audit 0.1, and Developer Studio task-submission foundation 0.1 are now source-integrated in CMake and Soong with dedicated test targets. The plugin runtime delegates authenticity verification, permission consent and sandbox enforcement to injected interfaces; no third-party code is loaded by this library. The audit logger delegates persistence and tamper protection to an injected sink. Developer Studio delegates all builds to a PC/build backend. CI and Android Soong validation are required before treating these modules as build-verified; production adapters and device/desktop integration remain pending.
+
+
+## Android data encryption architecture
+
+A universal FBE/FDE architecture specification is documented in `docs/android-data-encryption-architecture.md`. It defines capability states, credential-session boundaries, DE/CE distinction, legacy FDE compatibility, device-profile adapter isolation, secret-redaction requirements, fail-closed behavior, and validation gates. This is documentation only: production decryption, credential UI, Android vold/fscrypt integration, hardware-backed KeyMint/Keymaster/Gatekeeper adapters, startup wiring, Soong/device validation, and real-hardware tests are not implemented. FBE/FDE capabilities remain disabled and must not be reported as supported or decrypted.
