@@ -47,7 +47,8 @@ RegisteredBackupMountLifecycle::RegisterVerifiedMount(
     }
 
     auto registered = directories_.Register(
-        mount.location, mount.directory_fd, mount.mount_generation);
+        mount.location, mount.directory_fd, mount.mount_generation,
+        mount.mount_identity);
     close(mount.directory_fd);
     if (!registered.ok())
         return core::Result<std::string>::Failure(registered.error());
