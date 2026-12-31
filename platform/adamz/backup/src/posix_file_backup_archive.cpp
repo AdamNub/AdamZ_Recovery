@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cctype>
 #include <cstring>
 #include <limits>
 #include <iterator>
@@ -23,9 +24,24 @@ core::Error ArchiveError(core::ErrorCode code, const std::string& message) {
 }
 bool SafeComponent(const std::string& value) {
     if (value.empty() || value == "." || value == ".." || value.size() > 255 ||
-        value == "manifest.bin" || value == "manifest.tmp") return false;
-    for (const unsigned char c : value)
-        if (c == '/' || c == '\\' || c == 0 || c < 0x20 || c == 0x7f) return false;
+        value.back() == '.' || value.back() == ' ' ||
+        value == "manifest.bin" || value == "manifest.tmp" ||
+        value == ".adamz-restore.lock" ||
+        value.rfind(".adamz-restore-tmp-", 0) == 0 ||
+        value.rfind(".adamz-file-tmp-", 0) == 0 ||
+        value.rfind(".adamz-tmp-", 0) == 0) return false;
+    for (const unsigned char c : value) {
+        if (c < 0x20 || c > 0x7e || c == '/' || c == '\\' ||
+            c == ':' || c == '<' || c == '>' || c == '"' ||
+            c == '|' || c == '?' || c == '*') return false;
+    }
+    std::string stem = value.substr(0, value.find('.'));
+    std::transform(stem.begin(), stem.end(), stem.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    if (stem == "CON" || stem == "PRN" || stem == "AUX" || stem == "NUL")
+        return false;
+    if (stem.size() == 4 && (stem.rfind("COM", 0) == 0 || stem.rfind("LPT", 0) == 0) &&
+        stem[3] >= '1' && stem[3] <= '9') return false;
     return true;
 }
 bool SafeToken(const std::string& value) {
