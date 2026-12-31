@@ -115,9 +115,11 @@ public:
 class RestoreEnablement final : public backup::IFileRestoreEnablementPolicy {
 public:
     core::Result<bool> IsRestoreEnabled(
+        const std::string& backup_destination,
         const storage::StorageLocation& location, const std::string& target,
         std::uint64_t generation) const override {
         return core::Result<bool>::Success(
+            backup_destination == "destination" &&
             location.provider_id == "test" && location.opaque_location_id == "source" &&
             target == "source-target" && generation == 7);
     }
