@@ -78,7 +78,7 @@ core::Result<std::vector<std::uint8_t>> Encode(const FileBackupManifest& m) {
     }
     return core::Result<std::vector<std::uint8_t>>::Success(std::move(out));
 }
-struct Fd { int value{-1}; explicit Fd(int fd=-1):value(fd){} ~Fd(){if(value>=0)close(value);} Fd(const Fd&)=delete; Fd& operator=(const Fd&)=delete; };
+struct Fd { int value{-1}; explicit Fd(int fd=-1):value(fd){} ~Fd(){Close();} void Close(){if(value>=0){close(value);value=-1;}} Fd(const Fd&)=delete; Fd& operator=(const Fd&)=delete; };
 } // namespace
 
 bool PosixFileBackupArchive::ValidRelativePath(const std::string& path) {
@@ -292,17 +292,18 @@ core::Result<std::string> PosixFileBackupArchive::Commit(
     Fd manifestfd(mf);
     if(!WriteAll(manifestfd.value,encoded.value().data(),encoded.value().size())||fsync(manifestfd.value)!=0)
         return core::Result<std::string>::Failure(ArchiveError(core::ErrorCode::kIoFailure,"Write or sync file backup manifest failed."));
-    manifestfd.~Fd(); // close before rename; prevent double close below by resetting is not possible
-    // The descriptor wrapper above is intentionally not reused after this point.
+    manifestfd.Close();
     if(renameat(stagedir.value,"manifest.tmp",stagedir.value,"manifest.bin")!=0||fsync(stagedir.value)!=0)
         return core::Result<std::string>::Failure(ArchiveError(core::ErrorCode::kIoFailure,"Publish file backup manifest failed."));
     const std::string destination=it->second.destination_reference;
     const std::string final_name=it->second.final_name;
     const std::string stage_name=it->second.staging_name;
-    if(renameat(rootfd.value,stage_name.c_str(),rootfd.value,final_name.c_str())!=0||fsync(rootfd.value)!=0)
+    if(renameat(rootfd.value,stage_name.c_str(),rootfd.value,final_name.c_str())!=0)
         return core::Result<std::string>::Failure(ArchiveError(core::ErrorCode::kIoFailure,"Publish file backup directory failed."));
-    auto reference=locations_.MakeBackupReference(destination,final_name);
     transactions_.erase(it);
+    if(fsync(rootfd.value)!=0) return core::Result<std::string>::Failure(
+        {core::ErrorCode::kRecoveryRequired,"File backup was published but destination directory sync failed.","posix-file-backup-archive",false,true});
+    auto reference=locations_.MakeBackupReference(destination,final_name);
     if(!reference.ok()) return core::Result<std::string>::Failure(
         {core::ErrorCode::kRecoveryRequired,"Backup committed but opaque reference creation failed.","posix-file-backup-archive",false,true});
     return reference;
@@ -321,7 +322,7 @@ core::Result<bool> PosixFileBackupArchive::Abort(const std::string& txn) {
     Fd stagedir(stage);
     if(!RemoveTree(stagedir.value)) return core::Result<bool>::Failure(ArchiveError(
         core::ErrorCode::kRecoveryRequired,"Staged archive contains unsafe or unremovable entries."));
-    stagedir.~Fd();
+    stagedir.Close();
     if(unlinkat(rootfd.value,it->second.staging_name.c_str(),AT_REMOVEDIR)!=0||fsync(rootfd.value)!=0)
         return core::Result<bool>::Failure(ArchiveError(core::ErrorCode::kRecoveryRequired,"Could not remove staged archive."));
     transactions_.erase(it);
