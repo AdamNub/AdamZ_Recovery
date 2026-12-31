@@ -20,6 +20,7 @@ public:
     explicit DirectoryProvider(std::string root) : root_(std::move(root)) {}
     adamz::core::Result<StorageDirectoryHandle> OpenLocationDirectory(
         const StorageLocation& location) override {
+        if (throw_on_open_) throw std::runtime_error("fixture directory provider exception");
         if (location.opaque_location_id != "location:one") {
             return adamz::core::Result<StorageDirectoryHandle>::Failure(
                 {adamz::core::ErrorCode::kTargetNotFound, "unknown location", {}, false, false});
@@ -30,9 +31,11 @@ public:
         return adamz::core::Result<StorageDirectoryHandle>::Success({fd, generation_});
     }
     void ChangeGeneration() { ++generation_; }
+    void SetThrowOnOpen(bool value) { throw_on_open_ = value; }
 private:
     std::string root_;
     std::uint64_t generation_{1};
+    bool throw_on_open_{false};
 };
 class Tokens final : public IStorageOpaqueTokenProvider {
 public:
@@ -134,6 +137,18 @@ int main() {
     Check(directory_stat.ok() && directory_stat.value().directory &&
           !directory_stat.value().readable,
           "directory metadata never advertises file-content readability");
+
+    directories.SetThrowOnOpen(true);
+    auto stat_provider_exception = provider.Stat(
+        location, first.value().entries.front().opaque_entry_id);
+    auto read_provider_exception = provider.Read(
+        location, first.value().entries.front().opaque_entry_id, 0, 4);
+    Check(!stat_provider_exception.ok() &&
+          stat_provider_exception.error().code == adamz::core::ErrorCode::kInternalError &&
+          !read_provider_exception.ok() &&
+          read_provider_exception.error().code == adamz::core::ErrorCode::kInternalError,
+          "directory provider exceptions become typed failures in Stat and Read");
+    directories.SetThrowOnOpen(false);
 
 
     const std::string original_path = path + "/alpha.txt";
