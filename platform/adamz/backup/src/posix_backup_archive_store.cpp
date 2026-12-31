@@ -598,6 +598,8 @@ core::Result<std::string> PosixBackupArchiveStore::Commit(
             Invalid("Token provider returned a malformed archive token."));
     }
     const std::string final_directory = "backup-" + token.value();
+    // Allocate/copy all post-publication reference inputs before the rename.
+    const std::string destination_reference = transaction->second.destination_reference;
     struct stat opened_stage {};
     struct stat named_stage {};
     if (fstat(directory.fd, &opened_stage) != 0 ||
@@ -639,7 +641,6 @@ core::Result<std::string> PosixBackupArchiveStore::Commit(
              "posix-backup-archive", false, true});
     }
 
-    const std::string destination_reference = transaction->second.destination_reference;
     transactions_.erase(transaction);
     auto reference = [&]() -> core::Result<std::string> {
         try { return locations_.MakeBackupReference(destination_reference, final_directory); }
