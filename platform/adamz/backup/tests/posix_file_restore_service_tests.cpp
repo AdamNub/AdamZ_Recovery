@@ -254,6 +254,7 @@ int main() {
     auto locked = service.Restore("backup-ref", location, "target-ref", 7,
                                   "Locked", {"docs"}, "one-time-approval");
     assert(!locked.ok() && !Exists(root + "/Locked") && !HasStaging(root));
+    assert(approvals.calls == 0);  // Lock contention must not consume approval.
     assert(flock(competing_lock, LOCK_UN) == 0);
     close(competing_lock);
 
