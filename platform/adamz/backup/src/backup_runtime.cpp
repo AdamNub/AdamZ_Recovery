@@ -13,13 +13,15 @@ BackupRuntime::BackupRuntime(
     const IBackupClock& clock,
     const std::vector<ConfiguredBackupMountDestinationResolver::Binding>&
         destination_bindings,
-    IBackupDestinationLifecycleParticipant* file_backup)
+    IBackupDestinationLifecycleParticipant* file_backup,
+    IBackupMountRegistrationLifecycle* mount_registration)
     : archive_(locations, tokens),
       recovery_(archive_),
       gated_archive_(archive_, recovery_),
       resolver_(destination_bindings),
-      coordinator_(gated_archive_, resolver_, file_backup),
-      service_(partitions, gated_archive_, digests, approvals, clock) {}
+      coordinator_(gated_archive_, resolver_, file_backup, mount_registration),
+      service_(partitions, gated_archive_, digests, approvals, clock),
+      mount_registration_(mount_registration) {}
 
 BackupRuntime::~BackupRuntime() {
     Stop();
@@ -46,7 +48,8 @@ int BackupRuntime::InitializeThunk(void* context) {
 
 bool BackupRuntime::Initialize() {
     if (initialized_) return true;
-    if (!resolver_.valid() || !coordinator_.RegisterTwrpStartupHook())
+    if ((mount_registration_ == nullptr && !resolver_.valid()) ||
+        !coordinator_.RegisterTwrpStartupHook())
         return false;
     initialized_ = true;
     return true;
