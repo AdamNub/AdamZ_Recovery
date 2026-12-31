@@ -43,6 +43,7 @@ struct PosixReadOnlyStorageLimits {
     std::size_t page_entries{128};
     std::size_t max_directory_entries{4096};
     std::size_t max_cached_references{8192};
+    std::uint32_t max_read_bytes{1024U * 1024U};
 };
 
 // Read-only POSIX directory provider. It lists only regular files/directories,
@@ -59,6 +60,9 @@ public:
         const StorageLocation& location, const std::string& page_token = {}) override;
     core::Result<StorageEntry> Stat(
         const StorageLocation& location, const std::string& opaque_entry_id) override;
+    core::Result<StorageReadBuffer> Read(
+        const StorageLocation& location, const std::string& opaque_entry_id,
+        std::uint64_t offset, std::uint32_t length) override;
     core::Result<bool> Copy(
         const StorageLocation& source, const std::string& source_entry_id,
         const StorageLocation& destination, const std::string& destination_name,
