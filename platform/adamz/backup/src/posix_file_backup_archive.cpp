@@ -851,6 +851,7 @@ core::Result<bool> PosixFileBackupArchive::Abort(const std::string& txn) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto it=transactions_.find(txn);
     if(it==transactions_.end()) return core::Result<bool>::Success(true);
+    try {
     auto root=locations_.OpenDestinationDirectoryHandle(it->second.destination_reference);
     if(!root.ok()) return core::Result<bool>::Failure(root.error());
     Fd rootfd(root.value().fd);
@@ -893,6 +894,15 @@ core::Result<bool> PosixFileBackupArchive::Abort(const std::string& txn) {
         core::ErrorCode::kRecoveryRequired,
         "Staged archive was removed but destination durability could not be confirmed."));
     return core::Result<bool>::Success(true);
+    } catch (const std::bad_alloc&) {
+        return core::Result<bool>::Failure(ArchiveError(
+            core::ErrorCode::kRecoveryRequired,
+            "Allocation failed during archive cleanup; transaction state requires recovery."));
+    } catch (...) {
+        return core::Result<bool>::Failure(ArchiveError(
+            core::ErrorCode::kRecoveryRequired,
+            "Unexpected failure during archive cleanup; transaction state requires recovery."));
+    }
 }
 
 core::Result<FileBackupManifest> PosixFileBackupArchive::LoadManifest(const std::string& backup_reference) {
