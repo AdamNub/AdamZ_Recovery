@@ -151,6 +151,16 @@ core::Result<std::string> FileBackupService::Create(
         if (!valid_digest) return core::Result<bool>::Failure(
             Error(core::ErrorCode::kIntegrityFailure, "Digest provider returned an invalid SHA-256 value."));
         record.content_digest = final_digest.value();
+        // Revalidate even empty files: they perform no Read() call, and the
+        // final metadata check closes the gap between the initial snapshot
+        // and publication of the manifest entry.
+        auto final_source = source_.Stat(entry.opaque_entry_id);
+        if (!final_source.ok()) return core::Result<bool>::Failure(final_source.error());
+        if (!SameEntry(entry, final_source.value())) {
+            return core::Result<bool>::Failure(
+                Error(core::ErrorCode::kPreconditionFailed,
+                      "File changed before its backup metadata was committed."));
+        }
         auto added = archive_.AddEntry(transaction.value(), record);
         if (!added.ok()) return core::Result<bool>::Failure(added.error());
         if (!added.value()) return core::Result<bool>::Failure(
