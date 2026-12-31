@@ -249,6 +249,11 @@ int main(){
     Digests exception_digests;
     backup::PosixFileBackupArchive exception_archive(
         exception_locations,exception_tokens,exception_digests);
+    exception_locations.throw_open=true;
+    auto thrown_begin=exception_archive.Begin("dest");
+    assert(!thrown_begin.ok() &&
+           thrown_begin.error().code==core::ErrorCode::kInternalError);
+    exception_locations.throw_open=false;
     auto exception_txn=exception_archive.Begin("dest"); assert(exception_txn.ok());
     exception_locations.throw_open=true;
     auto thrown_chunk=exception_archive.WriteChunk(
