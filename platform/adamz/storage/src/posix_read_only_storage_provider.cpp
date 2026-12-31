@@ -18,6 +18,18 @@
 
 namespace adamz::storage {
 namespace {
+class ScopedFd {
+public:
+    explicit ScopedFd(int fd = -1) noexcept : fd_(fd) {}
+    ~ScopedFd() { if (fd_ >= 0) close(fd_); }
+    ScopedFd(const ScopedFd&) = delete;
+    ScopedFd& operator=(const ScopedFd&) = delete;
+    int get() const noexcept { return fd_; }
+    int release() noexcept { const int fd = fd_; fd_ = -1; return fd; }
+private:
+    int fd_;
+};
+
 core::Error Invalid(const std::string& message) {
     return {core::ErrorCode::kInvalidArgument, message, {}, false, false};
 }
@@ -118,17 +130,29 @@ core::Result<StorageDirectoryHandle> PosixReadOnlyStorageProvider::OpenDirectory
     if (!ValidLocation(location)) {
         return core::Result<StorageDirectoryHandle>::Failure(Invalid("Storage location is invalid."));
     }
-    auto opened = directories_.OpenLocationDirectory(location);
+    core::Result<StorageDirectoryHandle> opened =
+        core::Result<StorageDirectoryHandle>::Failure(
+            {core::ErrorCode::kInternalError,
+             "Storage directory provider failed unexpectedly.", {}, false, false});
+    try {
+        opened = directories_.OpenLocationDirectory(location);
+    } catch (...) {
+        return core::Result<StorageDirectoryHandle>::Failure(
+            {core::ErrorCode::kInternalError,
+             "Storage directory provider threw an exception.", {}, false, false});
+    }
     if (!opened.ok()) return opened;
-    const auto handle = opened.value();
+    auto handle = std::move(opened.value());
+    ScopedFd descriptor(handle.fd);
+    handle.fd = -1;
     struct stat info {};
-    if (handle.fd < 0 || handle.mount_generation == 0 ||
-        fstat(handle.fd, &info) != 0 || !S_ISDIR(info.st_mode)) {
-        if (handle.fd >= 0) close(handle.fd);
+    if (descriptor.get() < 0 || handle.mount_generation == 0 ||
+        fstat(descriptor.get(), &info) != 0 || !S_ISDIR(info.st_mode)) {
         return core::Result<StorageDirectoryHandle>::Failure(
             Denied("Storage location did not resolve to a generation-bound opened directory."));
     }
-    return core::Result<StorageDirectoryHandle>::Success(handle);
+    handle.fd = descriptor.release();
+    return core::Result<StorageDirectoryHandle>::Success(std::move(handle));
 }
 
 core::Result<std::string> PosixReadOnlyStorageProvider::NewToken() const {
@@ -349,7 +373,7 @@ core::Result<StoragePage> PosixReadOnlyStorageProvider::List(
 }
 
 core::Result<StorageEntry> PosixReadOnlyStorageProvider::Stat(
-    const StorageLocation& location, const std::string& opaque_entry_id) {
+    const StorageLocation& location, const std::string& opaque_entry_id) try {
     if (!ValidLocation(location) || !ValidToken(opaque_entry_id)) {
         return core::Result<StorageEntry>::Failure(Invalid("Storage entry reference is invalid."));
     }
@@ -369,17 +393,17 @@ core::Result<StorageEntry> PosixReadOnlyStorageProvider::Stat(
     }
     auto opened = OpenDirectory(location);
     if (!opened.ok()) return core::Result<StorageEntry>::Failure(opened.error());
-    const auto handle = opened.value();
+    auto handle = std::move(opened.value());
+    ScopedFd directory_fd(handle.fd);
+    handle.fd = -1;
     if (handle.mount_generation != reference.mount_generation) {
-        close(handle.fd);
         return core::Result<StorageEntry>::Failure(
             {core::ErrorCode::kPreconditionFailed,
              "Storage entry reference belongs to a previous mount generation.", {}, false, false});
     }
     struct stat info {};
-    const int result = fstatat(handle.fd, reference.name.c_str(),
+    const int result = fstatat(directory_fd.get(), reference.name.c_str(),
                                &info, AT_SYMLINK_NOFOLLOW);
-    close(handle.fd);
     if (result != 0 || !IsSupportedNode(info) ||
         static_cast<std::uint64_t>(info.st_dev) != reference.device_id ||
         static_cast<std::uint64_t>(info.st_ino) != reference.inode_id) {
@@ -388,11 +412,16 @@ core::Result<StorageEntry> PosixReadOnlyStorageProvider::Stat(
     }
     return core::Result<StorageEntry>::Success(
         MakeEntry(opaque_entry_id, reference.name, info));
+} catch (...) {
+    return core::Result<StorageEntry>::Failure(
+        {core::ErrorCode::kInternalError,
+         "Storage metadata lookup failed while preparing its result.",
+         {}, false, false});
 }
 
 core::Result<StorageReadBuffer> PosixReadOnlyStorageProvider::Read(
     const StorageLocation& location, const std::string& opaque_entry_id,
-    std::uint64_t offset, std::uint32_t length) {
+    std::uint64_t offset, std::uint32_t length) try {
     if (!ValidLocation(location) || !ValidToken(opaque_entry_id) ||
         length == 0 || length > limits_.max_read_bytes ||
         length > 1024U * 1024U) {
@@ -428,10 +457,9 @@ core::Result<StorageReadBuffer> PosixReadOnlyStorageProvider::Read(
              {}, false, false});
     }
 
-    const int file_fd = openat(handle.fd, reference.name.c_str(),
+    const int file_fd = openat(directory_fd.get(), reference.name.c_str(),
         O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     const int open_error = errno;
-    close(handle.fd);
     if (file_fd < 0) {
         return core::Result<StorageReadBuffer>::Failure(
             open_error == ENOENT || open_error == ELOOP
@@ -439,12 +467,12 @@ core::Result<StorageReadBuffer> PosixReadOnlyStorageProvider::Read(
                 : Io("Could not open storage file for bounded reading."));
     }
 
+    ScopedFd file_descriptor(file_fd);
     struct stat before {};
-    if (fstat(file_fd, &before) != 0 || !S_ISREG(before.st_mode) ||
+    if (fstat(file_descriptor.get(), &before) != 0 || !S_ISREG(before.st_mode) ||
         static_cast<std::uint64_t>(before.st_dev) != reference.device_id ||
         static_cast<std::uint64_t>(before.st_ino) != reference.inode_id ||
         before.st_size < 0 || offset > static_cast<std::uint64_t>(before.st_size)) {
-        close(file_fd);
         return core::Result<StorageReadBuffer>::Failure(
             Denied("Storage entry is not a regular file or the read offset is out of range."));
     }
@@ -455,11 +483,10 @@ core::Result<StorageReadBuffer> PosixReadOnlyStorageProvider::Read(
     StorageReadBuffer bytes(wanted);
     std::size_t completed = 0;
     while (completed < wanted) {
-        const auto count = pread(file_fd, bytes.data() + completed,
+        const auto count = pread(file_descriptor.get(), bytes.data() + completed,
             wanted - completed, static_cast<off_t>(offset + completed));
         if (count < 0 && errno == EINTR) continue;
         if (count <= 0) {
-            close(file_fd);
             return core::Result<StorageReadBuffer>::Failure(
                 Io("Storage file changed or ended during a bounded read."));
         }
@@ -467,15 +494,19 @@ core::Result<StorageReadBuffer> PosixReadOnlyStorageProvider::Read(
     }
 
     struct stat after {};
-    const bool stable = fstat(file_fd, &after) == 0 &&
+    const bool stable = fstat(file_descriptor.get(), &after) == 0 &&
         SameFileVersion(before, after);
-    const int close_result = close(file_fd);
-    if (!stable || close_result != 0) {
+    if (!stable) {
         return core::Result<StorageReadBuffer>::Failure(
             {core::ErrorCode::kPreconditionFailed,
              "Storage file changed while it was being read.", {}, false, false});
     }
     return core::Result<StorageReadBuffer>::Success(std::move(bytes));
+} catch (...) {
+    return core::Result<StorageReadBuffer>::Failure(
+        {core::ErrorCode::kInternalError,
+         "Storage read failed while preparing or validating its result.",
+         {}, false, false});
 }
 
 core::Result<bool> PosixReadOnlyStorageProvider::Copy(
