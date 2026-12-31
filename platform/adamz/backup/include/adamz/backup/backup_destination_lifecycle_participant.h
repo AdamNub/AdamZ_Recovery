@@ -19,20 +19,4 @@ public:
         const std::string& destination_reference) = 0;
 };
 
-// Composes independent destination-scoped participants without coupling their
-// responsibilities. Mounts are opened in order; unmount drains in reverse.
-class BackupDestinationLifecycleParticipantSet final
-    : public IBackupDestinationLifecycleParticipant {
-public:
-    explicit BackupDestinationLifecycleParticipantSet(
-        std::vector<IBackupDestinationLifecycleParticipant*> participants)
-        : participants_(std::move(participants)) {}
-    core::Result<std::uint32_t> OnDestinationMounted(
-        const std::string& destination_reference) override;
-    core::Result<bool> OnDestinationUnmounting(
-        const std::string& destination_reference) override;
-private:
-    std::vector<IBackupDestinationLifecycleParticipant*> participants_;
-};
-
 }  // namespace adamz::backup
