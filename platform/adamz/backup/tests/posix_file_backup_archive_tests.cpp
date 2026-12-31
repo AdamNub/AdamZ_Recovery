@@ -149,6 +149,24 @@ int main(){
     auto corrupted=archive.Verify(committed.value()); assert(corrupted.ok() && !corrupted.value());
     int restore=open((std::string(root)+"/FileBackup-abc123/payload/Folder/data.bin").c_str(),O_WRONLY|O_CLOEXEC);
     assert(restore>=0); assert(pwrite(restore,bytes.data(),bytes.size(),0)==static_cast<ssize_t>(bytes.size())); close(restore);
+    // Commit rejects staged files that share an inode with an external path.
+    auto hardlink_txn=archive.Begin("dest"); assert(hardlink_txn.ok());
+    assert(archive.AddEntry(hardlink_txn.value(),dir).ok());
+    assert(archive.WriteChunk(hardlink_txn.value(),"Folder/data.bin",0,bytes).ok());
+    assert(archive.AddEntry(hardlink_txn.value(),file).ok());
+    const std::string hardlink_stage=std::string(root)+
+        "/.adamz-file-tmp-abc123/payload/Folder/data.bin";
+    const std::string external_hardlink=std::string(root)+"/external-hardlink-source";
+    int external=open(external_hardlink.c_str(),O_CREAT|O_EXCL|O_WRONLY|O_CLOEXEC,0600);
+    assert(external>=0); assert(write(external,bytes.data(),bytes.size())==
+        static_cast<ssize_t>(bytes.size())); close(external);
+    assert(unlink(hardlink_stage.c_str())==0);
+    assert(link(external_hardlink.c_str(),hardlink_stage.c_str())==0);
+    assert(!archive.Commit(hardlink_txn.value(),manifest).ok());
+    assert(archive.Abort(hardlink_txn.value()).ok());
+    assert(access(external_hardlink.c_str(),F_OK)==0);
+    assert(unlink(external_hardlink.c_str())==0);
+
     // Commit rejects payload files that are not represented in the manifest.
     auto extra_payload_txn=archive.Begin("dest"); assert(extra_payload_txn.ok());
     const std::string extra_path=std::string(root)+

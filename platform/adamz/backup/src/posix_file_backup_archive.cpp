@@ -290,7 +290,8 @@ bool ValidatePayloadTree(
                 break;
             }
         } else if (found->second.type == FileBackupEntryType::kRegularFile) {
-            if (!S_ISREG(named.st_mode) || named.st_size < 0 ||
+            if (!S_ISREG(named.st_mode) || named.st_nlink != 1 ||
+                named.st_size < 0 ||
                 static_cast<std::uint64_t>(named.st_size) != found->second.size_bytes) {
                 valid = false;
                 break;
@@ -657,7 +658,8 @@ core::Result<bool> PosixFileBackupArchive::VerifyStagedFile(
         Fd file(raw);
         struct stat before {};
         if (fstat(file.value, &before) != 0 || !S_ISREG(before.st_mode) ||
-            before.st_size < 0 || static_cast<std::uint64_t>(before.st_size) != entry.size_bytes) {
+            before.st_nlink != 1 || before.st_size < 0 ||
+            static_cast<std::uint64_t>(before.st_size) != entry.size_bytes) {
             return core::Result<bool>::Failure(ArchiveError(
                 core::ErrorCode::kIntegrityFailure, "Staged file type or size differs from manifest."));
         }
