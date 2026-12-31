@@ -56,6 +56,13 @@ int main() {
           "open returns an owned descriptor and the registered generation");
     Check((fcntl(opened.value().fd, F_GETFD) & FD_CLOEXEC) != 0,
           "returned descriptors are close-on-exec");
+    Check(opened.value().mount_identity.filesystem_identity.empty() &&
+          opened.value().mount_identity.root_device_id == 0 &&
+          opened.value().mount_identity.root_inode_id == 0 &&
+          !opened.value().mount_identity.stable_across_restart,
+          "generic registered provider leaves persistent filesystem identity unknown");
+    Check(opened.value().mount_generation == 1,
+          "process-local mount generation is not promoted to persistent identity evidence");
 
     Check(!provider.Quiesce(location, 1, std::chrono::milliseconds(20)),
           "descriptor drain timeout fails closed instead of waiting forever");
