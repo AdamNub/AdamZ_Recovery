@@ -20,7 +20,8 @@ public:
                   IBackupApprovalGate& approvals,
                   const IBackupClock& clock,
                   const std::vector<ConfiguredBackupMountDestinationResolver::Binding>&
-                      destination_bindings);
+                      destination_bindings,
+                  IBackupDestinationLifecycleParticipant* file_backup = nullptr);
     ~BackupRuntime();
 
     BackupRuntime(const BackupRuntime&) = delete;
