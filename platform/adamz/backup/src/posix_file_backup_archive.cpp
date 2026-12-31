@@ -162,8 +162,10 @@ core::Result<std::string> PosixFileBackupArchive::Begin(const std::string& desti
     if(stagefd<0){unlinkat(root.value,stage.c_str(),AT_REMOVEDIR);return core::Result<std::string>::Failure(
         ArchiveError(core::ErrorCode::kIoFailure,"Open file backup staging directory failed."));}
     Fd stage_dir(stagefd);
-    if(mkdirat(stage_dir.value,"payload",0700)!=0||fsync(stage_dir.value)!=0) {
-        unlinkat(root.value,stage.c_str(),AT_REMOVEDIR);
+    if(mkdirat(stage_dir.value,"payload",0700)!=0 || fsync(stage_dir.value)!=0 || fsync(root.value)!=0) {
+        (void)RemoveTree(stage_dir.value);
+        stage_dir.Close();
+        (void)unlinkat(root.value,stage.c_str(),AT_REMOVEDIR);
         return core::Result<std::string>::Failure(ArchiveError(core::ErrorCode::kIoFailure,"Initialize file backup staging failed."));
     }
     std::lock_guard<std::mutex> lock(mutex_);
@@ -293,6 +295,12 @@ core::Result<std::string> PosixFileBackupArchive::Commit(
     int stage=openat(rootfd.value,it->second.staging_name.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
     if(stage<0) return core::Result<std::string>::Failure(ArchiveError(core::ErrorCode::kIoFailure,"Open staging directory failed."));
     Fd stagedir(stage);
+    int payload=openat(stagedir.value,"payload",O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
+    if(payload<0) return core::Result<std::string>::Failure(ArchiveError(
+        core::ErrorCode::kIntegrityFailure,"Staged payload directory is missing or unsafe."));
+    Fd payloadfd(payload);
+    if(fsync(payloadfd.value)!=0) return core::Result<std::string>::Failure(
+        ArchiveError(core::ErrorCode::kIoFailure,"Sync staged payload directory failed."));
     for(const auto& entry:manifest.entries) {
         if(entry.type==FileBackupEntryType::kRegularFile) {
             auto verified=VerifyStagedFile(stagedir.value,entry);
