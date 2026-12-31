@@ -29,7 +29,7 @@ public:
     ~BackupMountLifecycleStartupCoordinator() { Stop(); }
 
     bool RegisterTwrpStartupHook();
-    void UnregisterTwrpStartupHook();
+    bool UnregisterTwrpStartupHook();
     bool Start(const std::vector<std::string>& currently_mounted_mount_points);
     // False means a mounted destination remains pinned; retry Stop() and do
     // not destroy the runtime or its mount-provider dependencies meanwhile.
