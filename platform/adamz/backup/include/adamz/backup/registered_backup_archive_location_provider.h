@@ -25,6 +25,8 @@ public:
         const storage::StorageLocation& location,
         std::uint64_t mount_generation) const;
 
+    // Integer-only methods are compatibility shims. Production archive
+    // implementations use the leased handle methods below.
     core::Result<int> OpenDestinationDirectory(
         const std::string& destination_reference) override;
     core::Result<int> OpenBackupDirectory(
