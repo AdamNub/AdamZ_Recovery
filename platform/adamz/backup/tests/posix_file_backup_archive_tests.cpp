@@ -56,6 +56,10 @@ int main(){
     Locations loc(root);Tokens tokens;Digests digests;
     backup::PosixFileBackupArchive archive(loc,tokens,digests);
     auto case_collision_txn = archive.Begin("dest"); assert(case_collision_txn.ok());
+    // A deterministic token provider must not let a second transaction alias
+    // the first transaction or create an orphan staging directory.
+    auto duplicate_txn = archive.Begin("dest");
+    assert(!duplicate_txn.ok());
     backup::FileBackupRecord upper_dir{"Folder",backup::FileBackupEntryType::kDirectory,0,0755,1,0,{}};
     backup::FileBackupRecord lower_dir{"folder",backup::FileBackupEntryType::kDirectory,0,0755,1,0,{}};
     backup::FileBackupManifest case_collision;
