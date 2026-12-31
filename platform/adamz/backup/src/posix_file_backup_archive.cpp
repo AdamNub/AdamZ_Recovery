@@ -12,6 +12,7 @@
 #include <limits>
 #include <iterator>
 #include <map>
+#include <new>
 #include <set>
 #include <utility>
 
