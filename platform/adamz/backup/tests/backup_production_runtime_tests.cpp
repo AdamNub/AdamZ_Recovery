@@ -111,28 +111,28 @@ int main() {
         BackupProductionRuntime runtime(
             source_location, verified_mounts, tokens, digests, partitions,
             partition_approvals, file_approvals, clock);
-        if (!runtime.RegisterTwrpRuntimeInitializer()) return 2;
+        if (!runtime.RegisterTwrpRuntimeInitializer()) { std::cerr << "production runtime test failed at stage 2\\n"; return 2; }
         if (adamz_backup_initialize_runtime() != ADAMZ_BACKUP_MOUNT_READY)
-            return 3;
+            { std::cerr << "production runtime test failed at stage 3\\n"; return 3; }
 
         const char* mounted[] = {"/storage/test", "/system"};
         if (adamz_backup_notify_recovery_startup(mounted, 2) !=
-                ADAMZ_BACKUP_MOUNT_READY || !runtime.ready()) return 4;
+                ADAMZ_BACKUP_MOUNT_READY || !runtime.ready()) { std::cerr << "production runtime test failed at stage 4\\n"; return 4; }
 
         RegisteredBackupArchiveLocationProvider references(runtime.storage_directories());
         auto destination = references.MakeDestinationReference(source_location, 1);
         if (!destination.ok() ||
-            !runtime.file_backup().IsDestinationReady(destination.value())) return 5;
+            !runtime.file_backup().IsDestinationReady(destination.value())) { std::cerr << "production runtime test failed at stage 5\\n"; return 5; }
 
         if (adamz_backup_notify_unmount_started("/storage/test") !=
                 ADAMZ_BACKUP_MOUNT_READY ||
             runtime.file_backup().IsDestinationReady(destination.value()) ||
-            verified_mounts.quiesce_calls != 1) return 6;
+            verified_mounts.quiesce_calls != 1) { std::cerr << "production runtime test failed at stage 6\\n"; return 6; }
 
         runtime.Stop();
-        if (runtime.ready()) return 7;
+        if (runtime.ready()) { std::cerr << "production runtime test failed at stage 7\\n"; return 7; }
     }
 
-    if (rmdir(root) != 0) return 8;
+    if (rmdir(root) != 0) { std::cerr << "production runtime test failed at stage 8\\n"; return 8; }
     return 0;
 }
