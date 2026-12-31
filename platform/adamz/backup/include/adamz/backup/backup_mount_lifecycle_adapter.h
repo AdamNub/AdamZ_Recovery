@@ -86,7 +86,7 @@ private:
     int OnUnmount(const char* mount_point);
     // Called with callback_mutex_ held; shared by mount rollback and unmount.
     int OnUnmountLocked(const std::string& mount_point);
-    void DetachCallbacks();
+    bool DetachCallbacks();
 
     StartupGatedBackupArchiveStore& archive_;
     const IBackupMountDestinationResolver& resolver_;
