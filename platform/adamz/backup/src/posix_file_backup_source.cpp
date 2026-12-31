@@ -288,7 +288,8 @@ core::Result<std::vector<FileBackupEntry>> PosixFileBackupSource::ListDirectory(
                     SourceError(core::ErrorCode::kResourceBusy, "Opaque token collision detected."));
         }
         for (const auto& item : pending_pages) {
-            if (entries_.count(item.first) || pages_.count(item.first))
+            if (entries_.count(item.first) || pages_.count(item.first) ||
+                pending_entries.count(item.first))
                 return core::Result<std::vector<FileBackupEntry>>::Failure(
                     SourceError(core::ErrorCode::kResourceBusy, "Page token collision detected."));
         }
