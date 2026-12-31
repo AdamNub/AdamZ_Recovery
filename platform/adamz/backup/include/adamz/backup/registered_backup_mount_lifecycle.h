@@ -56,6 +56,9 @@ public:
     core::Result<bool> PrepareUnmount(
         const std::string& mount_point,
         std::string* destination_reference) override;
+    core::Result<bool> QuiesceMount(
+        const std::string& mount_point,
+        const std::string& destination_reference) override;
     core::Result<bool> ReleaseMount(
         const std::string& mount_point,
         const std::string& destination_reference) override;
