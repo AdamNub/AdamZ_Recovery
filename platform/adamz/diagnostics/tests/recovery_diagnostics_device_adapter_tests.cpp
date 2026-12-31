@@ -32,6 +32,8 @@ int main() {
     adapter.configuration.persistent_destination_mounted = true;
     adapter.configuration.persistent_directory = "/tmp/adamz-diagnostics";
     adapter.configuration.pstore_available = false;
+    // An unused path must not be validated or treated as a pstore capability.
+    adapter.configuration.pstore_directory = "../not-a-pstore-path";
     {
         auto runtime = CreateRecoveryDiagnosticsRuntime(
             adapter, clock, "adapter-test-session");
