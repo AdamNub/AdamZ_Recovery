@@ -5,6 +5,7 @@
 #include <unistd.h>
 
 #include <cassert>
+#include <stdexcept>
 #include <cstdlib>
 #include <utility>
 #include <string>
@@ -16,6 +17,7 @@ class Locations final : public backup::IBackupArchiveLocationProvider {
 public:
     explicit Locations(std::string root):root_(std::move(root)){}
     core::Result<int> OpenDestinationDirectory(const std::string&) override {
+        if (throw_open) throw std::runtime_error("injected destination-open failure");
         int fd=open(root_.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC);
         return fd<0?core::Result<int>::Failure({core::ErrorCode::kIoFailure,"open",{},true,false}):core::Result<int>::Success(fd);
     }
@@ -32,8 +34,11 @@ public:
             core::Result<int>::Success(fd);
     }
     core::Result<std::string> MakeBackupReference(const std::string&,const std::string& name) override {
+        if (throw_reference) throw std::runtime_error("injected reference failure");
         return core::Result<std::string>::Success("backup:"+name);
     }
+    bool throw_open{false};
+    bool throw_reference{false};
     std::string root_;
 };
 class Tokens final : public backup::IBackupArchiveTokenProvider {
@@ -234,5 +239,46 @@ int main(){
     assert(rmdir(orphan.c_str())==0);
     assert(rmdir(unsafe_orphan.c_str())==0);
     assert(rmdir(root)==0);
+
+    // Provider exceptions during chunk writes must poison the transaction,
+    // then permit an explicit safe abort once the provider recovers.
+    char exception_temp[]="/tmp/adamz-file-exception-XXXXXX";
+    char* exception_root=mkdtemp(exception_temp); assert(exception_root);
+    Locations exception_locations(exception_root);
+    Tokens exception_tokens;
+    Digests exception_digests;
+    backup::PosixFileBackupArchive exception_archive(
+        exception_locations,exception_tokens,exception_digests);
+    auto exception_txn=exception_archive.Begin("dest"); assert(exception_txn.ok());
+    exception_locations.throw_open=true;
+    auto thrown_chunk=exception_archive.WriteChunk(
+        exception_txn.value(),"fault.bin",0,bytes);
+    assert(!thrown_chunk.ok() &&
+           thrown_chunk.error().code==core::ErrorCode::kRecoveryRequired);
+    exception_locations.throw_open=false;
+    assert(!exception_archive.Commit(exception_txn.value(),empty_manifest).ok());
+    assert(exception_archive.Abort(exception_txn.value()).ok());
+
+    // A reference-provider exception after publication must not be reported
+    // as a retryable failed backup: the published archive is preserved and
+    // the caller receives recovery-required.
+    auto published_txn=exception_archive.Begin("dest"); assert(published_txn.ok());
+    backup::FileBackupRecord empty_file{"empty.bin",backup::FileBackupEntryType::kRegularFile,
+        0,0600,1,0,Digest({})};
+    assert(exception_archive.AddEntry(published_txn.value(),empty_file).ok());
+    backup::FileBackupManifest empty_file_manifest;
+    empty_file_manifest.entries={empty_file};
+    exception_locations.throw_reference=true;
+    auto reference_failure=exception_archive.Commit(
+        published_txn.value(),empty_file_manifest);
+    assert(!reference_failure.ok() &&
+           reference_failure.error().code==core::ErrorCode::kRecoveryRequired);
+    assert(access((std::string(exception_root)+"/FileBackup-abc123/manifest.bin").c_str(),F_OK)==0);
+    exception_locations.throw_reference=false;
+    assert(unlink((std::string(exception_root)+"/FileBackup-abc123/manifest.bin").c_str())==0);
+    assert(unlink((std::string(exception_root)+"/FileBackup-abc123/payload/empty.bin").c_str())==0);
+    assert(rmdir((std::string(exception_root)+"/FileBackup-abc123/payload").c_str())==0);
+    assert(rmdir((std::string(exception_root)+"/FileBackup-abc123").c_str())==0);
+    assert(rmdir(exception_root)==0);
     return 0;
 }
