@@ -27,6 +27,7 @@ public:
     core::Result<std::string> Commit(const std::string& transaction_reference,
                                      const FileBackupManifest& manifest) override;
     core::Result<bool> Abort(const std::string& transaction_reference) override;
+    static bool ValidRelativePath(const std::string& path);
 
 private:
     struct Transaction {
@@ -36,7 +37,6 @@ private:
         std::map<std::string, FileBackupRecord> entries;
         std::map<std::string, std::uint64_t> written_sizes;
     };
-    static bool ValidRelativePath(const std::string& path);
     static core::Result<int> OpenParent(int root_fd, const std::string& path,
                                         std::string* leaf, bool create);
     static bool RemoveTree(int directory_fd);
