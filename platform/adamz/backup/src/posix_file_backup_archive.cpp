@@ -553,8 +553,11 @@ core::Result<std::string> PosixFileBackupArchive::Commit(
     if(!WriteAll(manifestfd.value,encoded.value().data(),encoded.value().size())||fsync(manifestfd.value)!=0)
         return core::Result<std::string>::Failure(ArchiveError(core::ErrorCode::kIoFailure,"Write or sync file backup manifest failed."));
     manifestfd.Close();
-    if(renameat(stagedir.value,"manifest.tmp",stagedir.value,"manifest.bin")!=0||fsync(stagedir.value)!=0)
-        return core::Result<std::string>::Failure(ArchiveError(core::ErrorCode::kIoFailure,"Publish file backup manifest failed."));
+    if(RenameNoReplace(stagedir.value,"manifest.tmp",stagedir.value,"manifest.bin")!=0||
+       fsync(stagedir.value)!=0)
+        return core::Result<std::string>::Failure(ArchiveError(
+            errno == EEXIST ? core::ErrorCode::kIntegrityFailure : core::ErrorCode::kIoFailure,
+            "Publish file backup manifest without replacement failed."));
     const std::string destination=it->second.destination_reference;
     const std::string final_name=it->second.final_name;
     const std::string stage_name=it->second.staging_name;
