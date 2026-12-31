@@ -602,21 +602,21 @@ core::Result<std::string> PosixFileRestoreService::Restore(
         RestoreError(core::ErrorCode::kUnsupportedCapability,
                      "Target mount has not passed explicit file-restore enablement validation."));
 
+    // Lock the already-open target directory inode itself before consuming
+    // one-time approval. Contention must not burn an otherwise valid approval.
+    // A named lock file can be replaced on writable external media.
+    if (flock(root.value, LOCK_EX | LOCK_NB) != 0) {
+        return core::Result<std::string>::Failure(
+            RestoreError(core::ErrorCode::kResourceBusy,
+                         "Restore target is already locked or does not support directory locking.", true));
+    }
+
     auto approved = approvals_.ConsumeRestoreApproval(
         authorization_reference, backup_reference, fingerprint.value(),
         target_reference, expected_mount_generation, new_directory_name, selected_paths);
     if (!approved.ok()) return core::Result<std::string>::Failure(approved.error());
     if (!approved.value()) return core::Result<std::string>::Failure(
         RestoreError(core::ErrorCode::kAuthorizationRequired, "Exact file restore approval was not granted."));
-
-    // Lock the already-open target directory inode itself. A named lock file
-    // can be unlinked/replaced on writable external media, allowing another
-    // process to acquire a different inode and bypass serialization.
-    if (flock(root.value, LOCK_EX | LOCK_NB) != 0) {
-        return core::Result<std::string>::Failure(
-            RestoreError(core::ErrorCode::kResourceBusy,
-                         "Restore target is already locked or does not support directory locking.", true));
-    }
     if (!RecoverStaleStages(root.value)) return core::Result<std::string>::Failure(
         RestoreError(core::ErrorCode::kRecoveryRequired,
                      "Stale restore staging could not be safely recovered.", true, true));
