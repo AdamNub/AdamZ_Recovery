@@ -1,6 +1,7 @@
 #include "adamz/backup/registered_backup_mount_lifecycle.h"
 
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <atomic>
