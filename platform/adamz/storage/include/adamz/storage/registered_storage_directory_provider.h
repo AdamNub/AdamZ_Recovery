@@ -3,6 +3,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <utility>
@@ -11,10 +12,6 @@
 
 namespace adamz::storage {
 
-// Platform adapters implement this verifier using qualified mount and
-// filesystem evidence. A restart-stable identity assertion is never accepted
-// by the generic broker without an injected verifier checking it against the
-// exact already-open root descriptor.
 class IStorageMountIdentityVerifier {
 public:
     virtual ~IStorageMountIdentityVerifier() = default;
@@ -22,16 +19,10 @@ public:
         int directory_fd, const StorageMountIdentity& identity) const = 0;
 };
 
-// Trusted mount brokers register already-open directory descriptors against
-// opaque locations. The broker retains a CLOEXEC duplicate; callers never
-// provide filesystem paths. Every mount incarnation must use a strictly
-// increasing generation for that location. Returned handles carry leases;
-// Quiesce blocks new opens and waits until all handle leases are released.
 class RegisteredStorageDirectoryProvider final : public IStorageDirectoryProvider {
 public:
     explicit RegisteredStorageDirectoryProvider(
-        const IStorageMountIdentityVerifier* identity_verifier = nullptr)
-        : identity_verifier_(identity_verifier) {}
+        const IStorageMountIdentityVerifier* identity_verifier = nullptr);
     ~RegisteredStorageDirectoryProvider() override;
 
     RegisteredStorageDirectoryProvider(const RegisteredStorageDirectoryProvider&) = delete;
@@ -41,8 +32,6 @@ public:
                                 int directory_fd,
                                 std::uint64_t mount_generation,
                                 StorageMountIdentity mount_identity = {});
-    // Stops new opens and waits until every previously returned handle is
-    // released. The mount adapter must call this after blocking new operations.
     bool Quiesce(const StorageLocation& location, std::uint64_t mount_generation,
                  std::chrono::milliseconds timeout = std::chrono::seconds(5));
     bool Unregister(const StorageLocation& location,
@@ -59,14 +48,19 @@ private:
         bool accepting{true};
         StorageMountIdentity mount_identity;
     };
+    struct State {
+        std::mutex mutex;
+        std::condition_variable handles_drained;
+        std::map<LocationKey, Registration> registrations;
+        std::map<LocationKey, std::uint64_t> last_generations;
+    };
 
     static bool ValidLocation(const StorageLocation& location);
 
     const IStorageMountIdentityVerifier* identity_verifier_{nullptr};
-    std::mutex mutex_;
-    std::condition_variable handles_drained_;
-    std::map<LocationKey, Registration> registrations_;
-    std::map<LocationKey, std::uint64_t> last_generations_;
+    // Operation leases retain this state independently of the provider object.
+    // This prevents lease destruction from dereferencing a destroyed provider.
+    std::shared_ptr<State> state_;
 };
 
 }  // namespace adamz::storage

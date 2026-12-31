@@ -170,6 +170,26 @@ int main() {
     Check(!provider.OpenLocationDirectory(location).ok(),
           "successful retry removes the registration");
 
+
+    // A returned operation lease must not retain a raw pointer to the provider.
+    // Destroying the broker closes its retained root descriptor without waiting
+    // forever; the caller-owned duplicate remains valid until explicitly closed.
+    StorageDirectoryHandle surviving_handle;
+    {
+        RegisteredStorageDirectoryProvider short_lived_provider;
+        Check(short_lived_provider.Register(location, directory_fd, 1).ok(),
+              "short-lived broker registers a directory");
+        auto short_lived_open = short_lived_provider.OpenLocationDirectory(location);
+        Check(short_lived_open.ok(), "short-lived broker returns a leased descriptor");
+        surviving_handle = std::move(short_lived_open.value());
+    }
+    struct stat surviving_info {};
+    Check(surviving_handle.fd >= 0 && fstat(surviving_handle.fd, &surviving_info) == 0 &&
+          S_ISDIR(surviving_info.st_mode),
+          "caller descriptor remains independently owned after broker destruction");
+    surviving_handle.lifetime.reset();
+    close(surviving_handle.fd);
+
     close(file_fd);
     close(directory_fd);
     unlink(file_path);

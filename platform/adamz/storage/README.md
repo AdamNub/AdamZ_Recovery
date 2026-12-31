@@ -121,3 +121,19 @@ Directory-provider exceptions are converted to typed internal failures at the PO
 ### Pagination refresh race protection
 
 Continuation-page preparation may overlap a fresh first-page listing. Before publishing a prepared continuation page, the provider now rechecks under the cache mutex that the exact source page token is still present and still bound to the same location, mount generation and continuation name. If a concurrent refresh invalidated it, the delayed request returns a precondition failure and publishes no stale entry or page references. The entire listing boundary also converts unexpected allocation/library exceptions into a typed internal error. A deterministic blocked-token concurrency test exercises refresh during continuation preparation; the test target links the platform thread library explicitly.
+
+
+### Storage broker lease ownership
+
+The registered directory broker stores its mutex, registration maps and drain condition
+in shared internal state. Each returned operation lease retains that state directly
+instead of capturing the provider object, so releasing a handle after provider
+destruction cannot dereference a dangling provider pointer. Broker destruction closes
+retained root descriptors and stops new opens without waiting indefinitely for leaked
+caller handles. Caller-owned duplicated descriptors remain the caller's responsibility.
+
+This does not make provider destruction a substitute for mount quiescence. A mount
+adapter must still successfully quiesce and unregister, and must not unmount a
+filesystem while caller operations remain active. The host regression test verifies
+that an outstanding handle can outlive the broker object without a hang or
+use-after-free; device mount ordering still requires adapter-level validation.

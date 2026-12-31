@@ -36,17 +36,25 @@ bool HasControl(const std::string& value) {
 
 }  // namespace
 
+RegisteredStorageDirectoryProvider::RegisteredStorageDirectoryProvider(
+    const IStorageMountIdentityVerifier* identity_verifier)
+    : identity_verifier_(identity_verifier), state_(std::make_shared<State>()) {}
+
 RegisteredStorageDirectoryProvider::~RegisteredStorageDirectoryProvider() {
-    std::unique_lock<std::mutex> lock(mutex_);
-    for (auto& item : registrations_) item.second.accepting = false;
-    handles_drained_.wait(lock, [this] {
-        return std::all_of(registrations_.begin(), registrations_.end(),
-            [](const auto& item) { return item.second.active_handles == 0; });
-    });
-    for (const auto& item : registrations_) {
-        if (item.second.directory_fd >= 0) close(item.second.directory_fd);
+    const auto state = state_;
+    if (!state) return;
+    std::lock_guard<std::mutex> lock(state->mutex);
+    // Do not wait for outstanding handles here: their leases own State and
+    // their duplicated descriptors. Explicit Quiesce/Unregister remains the
+    // required mount-lifecycle drain before a caller unmounts the filesystem.
+    for (auto& item : state->registrations) {
+        item.second.accepting = false;
+        if (item.second.directory_fd >= 0) {
+            close(item.second.directory_fd);
+            item.second.directory_fd = -1;
+        }
     }
-    registrations_.clear();
+    state->registrations.clear();
 }
 
 bool RegisteredStorageDirectoryProvider::ValidLocation(
@@ -62,7 +70,8 @@ bool RegisteredStorageDirectoryProvider::ValidLocation(
 core::Result<bool> RegisteredStorageDirectoryProvider::Register(
     const StorageLocation& location, int directory_fd,
     std::uint64_t mount_generation, StorageMountIdentity mount_identity) {
-    if (!ValidLocation(location) || directory_fd < 0 || mount_generation == 0) {
+    const auto state = state_;
+    if (!state || !ValidLocation(location) || directory_fd < 0 || mount_generation == 0) {
         return core::Result<bool>::Failure(
             Invalid("A valid opaque location, directory descriptor and nonzero generation are required."));
     }
@@ -79,8 +88,7 @@ core::Result<bool> RegisteredStorageDirectoryProvider::Register(
         return core::Result<bool>::Failure(
             Invalid("Only an already-open directory descriptor can be registered."));
     }
-    const bool has_persistent_identity =
-        !mount_identity.filesystem_identity.empty();
+    const bool has_persistent_identity = !mount_identity.filesystem_identity.empty();
     if (has_persistent_identity) {
         if (identity_verifier_ == nullptr) {
             return core::Result<bool>::Failure(
@@ -98,8 +106,7 @@ core::Result<bool> RegisteredStorageDirectoryProvider::Register(
                      "registered-storage-directory-provider", false, false});
             }
         }();
-        if (!verified.ok())
-            return core::Result<bool>::Failure(verified.error());
+        if (!verified.ok()) return core::Result<bool>::Failure(verified.error());
         if (!verified.value()) {
             return core::Result<bool>::Failure(
                 {core::ErrorCode::kPreconditionFailed,
@@ -112,8 +119,7 @@ core::Result<bool> RegisteredStorageDirectoryProvider::Register(
     try {
         key = {location.provider_id, location.opaque_location_id};
     } catch (const std::bad_alloc&) {
-        return core::Result<bool>::Failure(
-            IoFailure("Unable to allocate the registered storage location key."));
+        return core::Result<bool>::Failure(IoFailure("Unable to allocate the registered storage location key."));
     }
 
     const int retained_fd = fcntl(directory_fd, F_DUPFD_CLOEXEC, 0);
@@ -121,16 +127,14 @@ core::Result<bool> RegisteredStorageDirectoryProvider::Register(
         return core::Result<bool>::Failure(IoFailure("Unable to retain registered directory descriptor."));
     }
 
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (registrations_.find(key) != registrations_.end()) {
+    std::lock_guard<std::mutex> lock(state->mutex);
+    if (state->registrations.find(key) != state->registrations.end()) {
         close(retained_fd);
         return core::Result<bool>::Failure(
-            {core::ErrorCode::kResourceBusy,
-             "The storage location is already registered.", "", false, false});
+            {core::ErrorCode::kResourceBusy, "The storage location is already registered.", "", false, false});
     }
-    const auto previous = last_generations_.find(key);
-    if (previous != last_generations_.end() &&
-        mount_generation <= previous->second) {
+    const auto previous = state->last_generations.find(key);
+    if (previous != state->last_generations.end() && mount_generation <= previous->second) {
         close(retained_fd);
         return core::Result<bool>::Failure(
             {core::ErrorCode::kPreconditionFailed,
@@ -139,29 +143,20 @@ core::Result<bool> RegisteredStorageDirectoryProvider::Register(
 
     bool registration_inserted = false;
     try {
-        const auto inserted = registrations_.emplace(
-            key, Registration{retained_fd, mount_generation, 0, true,
-                              std::move(mount_identity)});
+        const auto inserted = state->registrations.emplace(
+            key, Registration{retained_fd, mount_generation, 0, true, std::move(mount_identity)});
         if (!inserted.second) {
             close(retained_fd);
             return core::Result<bool>::Failure(
-                {core::ErrorCode::kResourceBusy,
-                 "The storage location is already registered.", "", false, false});
+                {core::ErrorCode::kResourceBusy, "The storage location is already registered.", "", false, false});
         }
         registration_inserted = true;
-
-        if (previous != last_generations_.end()) {
-            previous->second = mount_generation;
-        } else {
-            last_generations_.emplace(key, mount_generation);
-        }
+        if (previous != state->last_generations.end()) previous->second = mount_generation;
+        else state->last_generations.emplace(key, mount_generation);
     } catch (const std::bad_alloc&) {
-        // Keep Register transactional even if either map allocation fails.
-        // The registration owns no descriptor until this function returns.
-        if (registration_inserted) registrations_.erase(key);
+        if (registration_inserted) state->registrations.erase(key);
         close(retained_fd);
-        return core::Result<bool>::Failure(
-            IoFailure("Unable to retain the storage registration metadata."));
+        return core::Result<bool>::Failure(IoFailure("Unable to retain the storage registration metadata."));
     }
     return core::Result<bool>::Success(true);
 }
@@ -169,101 +164,90 @@ core::Result<bool> RegisteredStorageDirectoryProvider::Register(
 bool RegisteredStorageDirectoryProvider::Quiesce(
     const StorageLocation& location, std::uint64_t mount_generation,
     std::chrono::milliseconds timeout) {
-    if (!ValidLocation(location) || mount_generation == 0 ||
+    const auto state = state_;
+    if (!state || !ValidLocation(location) || mount_generation == 0 ||
         timeout <= std::chrono::milliseconds::zero()) return false;
     LocationKey key;
-    try {
-        key = {location.provider_id, location.opaque_location_id};
-    } catch (const std::bad_alloc&) {
-        return false;
-    }
-    std::unique_lock<std::mutex> lock(mutex_);
-    const auto found = registrations_.find(key);
-    if (found == registrations_.end() ||
-        found->second.mount_generation != mount_generation) return false;
+    try { key = {location.provider_id, location.opaque_location_id}; }
+    catch (const std::bad_alloc&) { return false; }
+
+    std::unique_lock<std::mutex> lock(state->mutex);
+    const auto found = state->registrations.find(key);
+    if (found == state->registrations.end() || found->second.mount_generation != mount_generation) return false;
     found->second.accepting = false;
-    if (!handles_drained_.wait_for(lock, timeout, [&] {
-        const auto current = registrations_.find(key);
-        return current == registrations_.end() ||
+    if (!state->handles_drained.wait_for(lock, timeout, [&] {
+        const auto current = state->registrations.find(key);
+        return current == state->registrations.end() ||
             current->second.mount_generation != mount_generation ||
             current->second.active_handles == 0;
     })) return false;
-    const auto current = registrations_.find(key);
-    return current != registrations_.end() &&
+    const auto current = state->registrations.find(key);
+    return current != state->registrations.end() &&
         current->second.mount_generation == mount_generation &&
         current->second.active_handles == 0;
 }
 
 bool RegisteredStorageDirectoryProvider::Unregister(
     const StorageLocation& location, std::chrono::milliseconds timeout) {
-    if (!ValidLocation(location) || timeout <= std::chrono::milliseconds::zero())
-        return false;
+    const auto state = state_;
+    if (!state || !ValidLocation(location) || timeout <= std::chrono::milliseconds::zero()) return false;
     LocationKey key;
-    try {
-        key = {location.provider_id, location.opaque_location_id};
-    } catch (const std::bad_alloc&) {
-        return false;
-    }
-    std::unique_lock<std::mutex> lock(mutex_);
-    const auto found = registrations_.find(key);
-    if (found == registrations_.end()) return false;
+    try { key = {location.provider_id, location.opaque_location_id}; }
+    catch (const std::bad_alloc&) { return false; }
+
+    std::unique_lock<std::mutex> lock(state->mutex);
+    const auto found = state->registrations.find(key);
+    if (found == state->registrations.end()) return false;
     const std::uint64_t generation = found->second.mount_generation;
     found->second.accepting = false;
-    if (!handles_drained_.wait_for(lock, timeout, [&] {
-        const auto current = registrations_.find(key);
-        return current == registrations_.end() ||
+    if (!state->handles_drained.wait_for(lock, timeout, [&] {
+        const auto current = state->registrations.find(key);
+        return current == state->registrations.end() ||
             current->second.mount_generation != generation ||
             current->second.active_handles == 0;
     })) return false;
-    const auto current = registrations_.find(key);
-    if (current == registrations_.end() ||
-        current->second.mount_generation != generation) return false;
+    const auto current = state->registrations.find(key);
+    if (current == state->registrations.end() || current->second.mount_generation != generation) return false;
     if (current->second.directory_fd >= 0) close(current->second.directory_fd);
-    registrations_.erase(current);
+    state->registrations.erase(current);
     return true;
 }
 
 core::Result<StorageDirectoryHandle>
-RegisteredStorageDirectoryProvider::OpenLocationDirectory(
-    const StorageLocation& location) {
-    if (!ValidLocation(location)) {
+RegisteredStorageDirectoryProvider::OpenLocationDirectory(const StorageLocation& location) {
+    const auto state = state_;
+    if (!state || !ValidLocation(location)) {
         return core::Result<StorageDirectoryHandle>::Failure(
             Invalid("A valid opaque storage location is required."));
     }
     LocationKey key;
-    try {
-        key = {location.provider_id, location.opaque_location_id};
-    } catch (const std::bad_alloc&) {
-        return core::Result<StorageDirectoryHandle>::Failure(
-            IoFailure("Unable to allocate the storage location key."));
+    try { key = {location.provider_id, location.opaque_location_id}; }
+    catch (const std::bad_alloc&) {
+        return core::Result<StorageDirectoryHandle>::Failure(IoFailure("Unable to allocate the storage location key."));
     }
+
     int caller_fd = -1;
     std::uint64_t generation = 0;
     StorageMountIdentity mount_identity;
     {
-        std::lock_guard<std::mutex> lock(mutex_);
-        const auto found = registrations_.find(key);
-        if (found == registrations_.end()) {
+        std::lock_guard<std::mutex> lock(state->mutex);
+        const auto found = state->registrations.find(key);
+        if (found == state->registrations.end())
             return core::Result<StorageDirectoryHandle>::Failure(Missing());
-        }
-        if (!found->second.accepting) {
+        if (!found->second.accepting)
             return core::Result<StorageDirectoryHandle>::Failure(Busy());
-        }
 
         caller_fd = fcntl(found->second.directory_fd, F_DUPFD_CLOEXEC, 0);
-        if (caller_fd < 0) {
-            return core::Result<StorageDirectoryHandle>::Failure(
-                IoFailure("Unable to duplicate registered storage directory."));
-        }
+        if (caller_fd < 0)
+            return core::Result<StorageDirectoryHandle>::Failure(IoFailure("Unable to duplicate registered storage directory."));
         struct stat info {};
         if (fstat(caller_fd, &info) != 0 || !S_ISDIR(info.st_mode)) {
             close(caller_fd);
             return core::Result<StorageDirectoryHandle>::Failure(
                 IoFailure("Registered storage descriptor is no longer a directory."));
         }
-        try {
-            mount_identity = found->second.mount_identity;
-        } catch (const std::bad_alloc&) {
+        try { mount_identity = found->second.mount_identity; }
+        catch (const std::bad_alloc&) {
             close(caller_fd);
             return core::Result<StorageDirectoryHandle>::Failure(
                 IoFailure("Unable to copy verified storage identity evidence."));
@@ -274,33 +258,29 @@ RegisteredStorageDirectoryProvider::OpenLocationDirectory(
 
     std::shared_ptr<void> lifetime;
     try {
-        // shared_ptr invokes its supplied deleter if control-block allocation
-        // fails. Keep the lease unarmed until construction succeeds so that
-        // the explicit rollback below is the only decrement on that path.
         auto armed = std::make_shared<std::atomic<bool>>(false);
         lifetime = std::shared_ptr<void>(nullptr,
-            [this, key, generation, armed](void*) {
+            [state, key, generation, armed](void*) {
                 if (!armed->exchange(false)) return;
-                std::lock_guard<std::mutex> lock(mutex_);
-                const auto found = registrations_.find(key);
-                if (found != registrations_.end() &&
+                std::lock_guard<std::mutex> lock(state->mutex);
+                const auto found = state->registrations.find(key);
+                if (found != state->registrations.end() &&
                     found->second.mount_generation == generation &&
                     found->second.active_handles != 0) {
                     --found->second.active_handles;
-                    if (found->second.active_handles == 0)
-                        handles_drained_.notify_all();
+                    if (found->second.active_handles == 0) state->handles_drained.notify_all();
                 }
             });
         armed->store(true);
     } catch (const std::bad_alloc&) {
         close(caller_fd);
-        std::lock_guard<std::mutex> lock(mutex_);
-        const auto found = registrations_.find(key);
-        if (found != registrations_.end() &&
+        std::lock_guard<std::mutex> lock(state->mutex);
+        const auto found = state->registrations.find(key);
+        if (found != state->registrations.end() &&
             found->second.mount_generation == generation &&
             found->second.active_handles != 0) {
             --found->second.active_handles;
-            if (found->second.active_handles == 0) handles_drained_.notify_all();
+            if (found->second.active_handles == 0) state->handles_drained.notify_all();
         }
         return core::Result<StorageDirectoryHandle>::Failure(
             IoFailure("Unable to allocate a storage operation lease."));
