@@ -284,6 +284,19 @@ int main() {
         "Restored", {"docs"}, "one-time-approval");
     assert(!stale_recovered.ok() && !Exists(stale) && !HasStaging(root));
 
+    // Unknown special files are never deleted during stale-stage cleanup.
+    const std::string special_stale = root + "/.adamz-restore-tmp-special";
+    assert(mkdir(special_stale.c_str(), 0700) == 0);
+    assert(mkfifo((special_stale + "/do-not-delete").c_str(), 0600) == 0);
+    auto special_recovery = service.Restore("backup-ref", location, "target-ref", 7,
+        "Restored", {"docs"}, "one-time-approval");
+    assert(!special_recovery.ok() && Exists(special_stale));
+    struct stat special_status {};
+    assert(lstat((special_stale + "/do-not-delete").c_str(), &special_status) == 0 &&
+           S_ISFIFO(special_status.st_mode));
+    assert(unlink((special_stale + "/do-not-delete").c_str()) == 0);
+    assert(rmdir(special_stale.c_str()) == 0);
+
     // Existing targets are never overwritten, even when they are symlinks.
     assert(symlink("/tmp", (root + "/Occupied").c_str()) == 0);
     auto occupied = service.Restore("backup-ref", location, "target-ref", 7,

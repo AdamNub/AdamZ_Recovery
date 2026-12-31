@@ -348,29 +348,69 @@ bool RemoveTreeContents(int directory_fd, std::size_t depth = 0) {
     DIR* directory = fdopendir(copy);
     if (directory == nullptr) { close(copy); return false; }
     bool ok = true;
-    errno = 0;
-    while (auto* item = readdir(directory)) {
+    for (;;) {
+        errno = 0;
+        auto* item = readdir(directory);
+        if (item == nullptr) {
+            if (errno != 0) ok = false;
+            break;
+        }
         const std::string name(item->d_name);
         if (name == "." || name == "..") continue;
-        struct stat status {};
-        if (fstatat(directory_fd, name.c_str(), &status, AT_SYMLINK_NOFOLLOW) != 0) {
-            ok = false; break;
+        struct stat before {};
+        if (fstatat(directory_fd, name.c_str(), &before, AT_SYMLINK_NOFOLLOW) != 0) {
+            ok = false;
+            break;
         }
-        if (S_ISDIR(status.st_mode)) {
+        if (S_ISDIR(before.st_mode)) {
             Fd child(openat(directory_fd, name.c_str(),
                             O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
-            if (child.value < 0 || !RemoveTreeContents(child.value, depth + 1) ||
-                unlinkat(directory_fd, name.c_str(), AT_REMOVEDIR) != 0) {
-                ok = false; break;
+            struct stat opened {};
+            if (child.value < 0 || fstat(child.value, &opened) != 0 ||
+                !S_ISDIR(opened.st_mode) || opened.st_dev != before.st_dev ||
+                opened.st_ino != before.st_ino ||
+                !RemoveTreeContents(child.value, depth + 1)) {
+                ok = false;
+                break;
             }
-        } else if (S_ISREG(status.st_mode) || S_ISLNK(status.st_mode)) {
-            if (unlinkat(directory_fd, name.c_str(), 0) != 0) { ok = false; break; }
+            struct stat current {};
+            if (fstatat(directory_fd, name.c_str(), &current, AT_SYMLINK_NOFOLLOW) != 0 ||
+                !S_ISDIR(current.st_mode) || current.st_dev != before.st_dev ||
+                current.st_ino != before.st_ino ||
+                unlinkat(directory_fd, name.c_str(), AT_REMOVEDIR) != 0) {
+                ok = false;
+                break;
+            }
+        } else if (S_ISREG(before.st_mode)) {
+            Fd file(openat(directory_fd, name.c_str(),
+                           O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK));
+            struct stat opened {};
+            struct stat current {};
+            if (file.value < 0 || fstat(file.value, &opened) != 0 ||
+                !S_ISREG(opened.st_mode) || opened.st_dev != before.st_dev ||
+                opened.st_ino != before.st_ino ||
+                fstatat(directory_fd, name.c_str(), &current, AT_SYMLINK_NOFOLLOW) != 0 ||
+                !S_ISREG(current.st_mode) || current.st_dev != before.st_dev ||
+                current.st_ino != before.st_ino ||
+                unlinkat(directory_fd, name.c_str(), 0) != 0) {
+                ok = false;
+                break;
+            }
+        } else if (S_ISLNK(before.st_mode)) {
+            struct stat current {};
+            if (fstatat(directory_fd, name.c_str(), &current, AT_SYMLINK_NOFOLLOW) != 0 ||
+                !S_ISLNK(current.st_mode) || current.st_dev != before.st_dev ||
+                current.st_ino != before.st_ino ||
+                unlinkat(directory_fd, name.c_str(), 0) != 0) {
+                ok = false;
+                break;
+            }
         } else {
-            ok = false; break;
+            // Never remove devices, FIFOs, sockets, or unknown entry types.
+            ok = false;
+            break;
         }
-        errno = 0;
     }
-    if (errno != 0) ok = false;
     closedir(directory);
     return ok;
 }
