@@ -119,6 +119,12 @@ public:
             Error(core::ErrorCode::kTargetNotFound, "unknown backup"));
         return core::Result<bool>::Success(verified);
     }
+    core::Result<std::string> DestinationReferenceForBackup(
+        const std::string& ref) override {
+        if (ref != "backup-ref") return core::Result<std::string>::Failure(
+            Error(core::ErrorCode::kTargetNotFound, "unknown backup"));
+        return core::Result<std::string>::Success("destination");
+    }
 };
 
 class PresenceVerifier final : public security::ITrustedUserPresenceVerifier {
@@ -139,10 +145,12 @@ public:
 class Enablement final : public backup::IFileRestoreEnablementPolicy {
 public:
     core::Result<bool> IsRestoreEnabled(
+        const std::string& backup_destination,
         const storage::StorageLocation& location, const std::string& target,
         std::uint64_t generation) const override {
         return core::Result<bool>::Success(
-            allow && location.provider_id == "test-provider" &&
+            allow && backup_destination == "destination" &&
+            location.provider_id == "test-provider" &&
             location.opaque_location_id == "target" && target == "target-ref" &&
             generation == 7);
     }
