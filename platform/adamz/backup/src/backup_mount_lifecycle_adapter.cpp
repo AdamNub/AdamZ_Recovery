@@ -106,12 +106,20 @@ void BackupMountLifecycleAdapter::Shutdown() {
 
 int BackupMountLifecycleAdapter::MountThunk(void* context, const char* mount_point) {
     if (context == nullptr) return ADAMZ_BACKUP_MOUNT_FAILED;
-    return static_cast<BackupMountLifecycleAdapter*>(context)->OnMount(mount_point);
+    try {
+        return static_cast<BackupMountLifecycleAdapter*>(context)->OnMount(mount_point);
+    } catch (...) {
+        return ADAMZ_BACKUP_MOUNT_FAILED;
+    }
 }
 
 int BackupMountLifecycleAdapter::UnmountThunk(void* context, const char* mount_point) {
     if (context == nullptr) return ADAMZ_BACKUP_MOUNT_FAILED;
-    return static_cast<BackupMountLifecycleAdapter*>(context)->OnUnmount(mount_point);
+    try {
+        return static_cast<BackupMountLifecycleAdapter*>(context)->OnUnmount(mount_point);
+    } catch (...) {
+        return ADAMZ_BACKUP_MOUNT_FAILED;
+    }
 }
 
 int BackupMountLifecycleAdapter::OnMount(const char* mount_point) {
@@ -128,8 +136,7 @@ int BackupMountLifecycleAdapter::OnMount(const char* mount_point) {
             return registered.error().code == core::ErrorCode::kTargetNotFound
                 ? ADAMZ_BACKUP_MOUNT_NOT_HANDLED : ADAMZ_BACKUP_MOUNT_FAILED;
         }
-        destination_reference = registered.value();
-        active_mounts_[mount] = destination_reference;
+        destination_reference = std::move(registered.value());
     } else if (!resolver_.ResolveOpaqueDestination(mount, &destination_reference)) {
         return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
     }
@@ -175,7 +182,18 @@ int BackupMountLifecycleAdapter::OnMount(const char* mount_point) {
             return ADAMZ_BACKUP_MOUNT_FAILED;
         }
     }
-    active_mounts_[mount] = destination_reference;
+    try {
+        const auto inserted = active_mounts_.emplace(mount, destination_reference);
+        if (!inserted.second) {
+            cleanup_registered();
+            return ADAMZ_BACKUP_MOUNT_FAILED;
+        }
+    } catch (...) {
+        // Registration has already acquired a trusted descriptor. Roll it
+        // back before returning; never let allocation exceptions cross C ABI.
+        cleanup_registered();
+        return ADAMZ_BACKUP_MOUNT_FAILED;
+    }
     return ADAMZ_BACKUP_MOUNT_READY;
 }
 
