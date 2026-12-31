@@ -182,6 +182,12 @@ int main() {
     auto blocked = runtime.Create("destination", {"entry"}, "approval");
     if (blocked.ok() || blocked.error().code != core::ErrorCode::kPreconditionFailed)
         return 3;
+    auto restore_blocked = runtime.Restore(
+        "destination", "backup:unavailable", {"test", "source"},
+        "source-target", 7, "BlockedRestore", {"hello.txt"}, "one-time-restore");
+    if (restore_blocked.ok() ||
+        restore_blocked.error().code != core::ErrorCode::kPreconditionFailed)
+        return 18;
 
     auto recovered = runtime.RecoverDestination("destination");
     if (!recovered.ok() || recovered.value() != 0 ||
