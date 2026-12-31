@@ -145,7 +145,7 @@ The mount lifecycle now has a universal production registration path:
 
 - IBackupVerifiedMountSource is the device-adapter boundary. It may return a directory descriptor only after verifying that it is the root of the exact requested mounted filesystem, together with an opaque StorageLocation and a nonzero, strictly increasing mount generation.
 - RegisteredBackupMountLifecycle registers that descriptor with RegisteredStorageDirectoryProvider, then creates a destination reference bound to the same generation through RegisteredBackupArchiveLocationProvider. It never converts a TWRP mount path into a storage path.
-- Before unmount, the verified source must stop admitting new operations and drain its own users. The broker then blocks new opens and waits for every outstanding StorageDirectoryHandle lease to be released. PosixBackupArchiveStore retains those leases for the full lifetime of each opened archive descriptor.
+- Before unmount, the verified source must stop admitting new operations and drain its own users. The broker then blocks new opens and waits for every outstanding StorageDirectoryHandle lease to be released. PosixBackupArchiveStore and PosixFileBackupArchive retain those leases for the full lifetime of every opened archive descriptor.
 - The lifecycle adapter invalidates file-backup and partition-backup admission before releasing the broker registration. If quiescence or invalidation fails, it retains the registration and reports failure. The TWRP patch now aborts the unmount when the lifecycle callback reports failure.
 - C ABI callback contexts are protected by active callback leases. Callback functions run without registry mutexes held; unregister waits for active calls to drain. Adapter mount/unmount transitions are serialized.
 
