@@ -457,9 +457,18 @@ core::Result<std::string> PosixBackupArchiveStore::Commit(
     }
     const std::string final_directory = "backup-" + token.value();
     if (renameat(root.fd, transaction->second.staging_directory.c_str(),
-                 root.fd, final_directory.c_str()) != 0 ||
-        fsync(root.fd) != 0) {
+                 root.fd, final_directory.c_str()) != 0) {
         return core::Result<std::string>::Failure(IoError("atomically publish backup archive"));
+    }
+    // Once rename succeeds, the staging name no longer exists. If the parent
+    // directory sync fails, publication durability is uncertain and Abort()
+    // must not be allowed to operate on the old staging name.
+    if (fsync(root.fd) != 0) {
+        transactions_.erase(transaction);
+        return core::Result<std::string>::Failure(
+            {core::ErrorCode::kRecoveryRequired,
+             "Backup archive was renamed, but destination durability could not be confirmed; inspect the published archive before retrying.",
+             "posix-backup-archive", false, true});
     }
 
     const std::string destination_reference = transaction->second.destination_reference;
@@ -535,10 +544,32 @@ core::Result<bool> PosixBackupArchiveStore::Abort(
              "posix-backup-archive", false, true});
     }
 
+    struct stat opened_stage {};
+    struct stat named_stage {};
+    if (fstat(directory.fd, &opened_stage) != 0 ||
+        fstatat(root.fd, transaction->second.staging_directory.c_str(),
+                &named_stage, AT_SYMLINK_NOFOLLOW) != 0 ||
+        !S_ISDIR(named_stage.st_mode) ||
+        opened_stage.st_dev != named_stage.st_dev ||
+        opened_stage.st_ino != named_stage.st_ino) {
+        return core::Result<bool>::Failure(
+            {core::ErrorCode::kRecoveryRequired,
+             "Backup staging directory identity changed during cleanup; the directory was preserved.",
+             "posix-backup-archive", false, true});
+    }
+
     directory.Close();
-    if (unlinkat(root.fd, transaction->second.staging_directory.c_str(), AT_REMOVEDIR) != 0 ||
-        fsync(root.fd) != 0) {
-        return core::Result<bool>::Failure(IoError("remove backup staging directory"));
+    if (unlinkat(root.fd, transaction->second.staging_directory.c_str(), AT_REMOVEDIR) != 0) {
+        return core::Result<bool>::Failure(
+            {core::ErrorCode::kRecoveryRequired,
+             "Backup staging directory could not be removed safely.",
+             "posix-backup-archive", false, true});
+    }
+    if (fsync(root.fd) != 0) {
+        return core::Result<bool>::Failure(
+            {core::ErrorCode::kRecoveryRequired,
+             "Backup staging directory was removed, but destination durability could not be confirmed.",
+             "posix-backup-archive", false, true});
     }
     transactions_.erase(transaction);
     return core::Result<bool>::Success(true);
