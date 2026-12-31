@@ -99,8 +99,9 @@ int BackupMountLifecycleAdapter::OnMount(const char* mount_point) {
         const auto participant_recovered =
             participant_->OnDestinationMounted(destination_reference);
         if (!participant_recovered.ok()) {
-            // Do not leave the partition archive gate open if another backup
-            // subsystem failed to recover this same mounted destination.
+            // Roll back every participant and the partition gate. A participant
+            // may have partially recovered before reporting failure.
+            participant_->OnDestinationUnmounting(destination_reference);
             archive_.InvalidateDestination(destination_reference);
             return ADAMZ_BACKUP_MOUNT_FAILED;
         }
