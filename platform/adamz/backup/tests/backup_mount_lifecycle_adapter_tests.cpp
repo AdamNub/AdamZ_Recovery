@@ -84,14 +84,23 @@ public:
             {core::ErrorCode::kPreconditionFailed, "operations still active", "", false, false});
         return core::Result<bool>::Success(true);
     }
+    core::Result<bool> QuiesceMount(
+        const std::string&, const std::string& destination) override {
+        ++broker_quiesces;
+        if (!broker_quiesce) return core::Result<bool>::Failure(
+            {core::ErrorCode::kPreconditionFailed, "broker still has open handles", "", false, false});
+        return core::Result<bool>::Success(destination == "trusted:usb:g7");
+    }
     core::Result<bool> ReleaseMount(
         const std::string&, const std::string& destination) override {
         ++releases;
         return core::Result<bool>::Success(destination == "trusted:usb:g7");
     }
     bool quiesce{false};
+    bool broker_quiesce{false};
     int registers{0};
     int prepares{0};
+    int broker_quiesces{0};
     int releases{0};
 };
 class Participant final : public IBackupDestinationLifecycleParticipant {
@@ -224,9 +233,14 @@ int main() {
               "failed quiescence invalidates backup admission and refuses release");
         registration.quiesce = true;
         Check(adamz_backup_notify_unmount_started("/verified/usb") ==
+                  ADAMZ_BACKUP_MOUNT_FAILED &&
+              registration.releases == 0,
+              "broker drain failure keeps the verified registration pinned");
+        registration.broker_quiesce = true;
+        Check(adamz_backup_notify_unmount_started("/verified/usb") ==
                   ADAMZ_BACKUP_MOUNT_READY &&
               registration.releases == 1,
-              "successful quiescence invalidates and releases the registered mount");
+              "archive cleanup precedes broker drain and final mount release");
         Check(adamz_backup_notify_mount_succeeded("/verified/usb") ==
                   ADAMZ_BACKUP_MOUNT_READY,
               "verified mount can be admitted again as a new lifecycle event");
