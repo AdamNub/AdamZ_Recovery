@@ -101,17 +101,24 @@ bool BackupMountLifecycleAdapter::Shutdown() {
     // Keep the callback guard installed until every destination is released.
     // If a drain fails, TWRP must still receive unmount notifications and be
     // able to refuse the physical unmount while the owner retries Shutdown().
-    for (;;) {
-        std::string mount_point;
-        {
-            std::lock_guard<std::mutex> lock(callback_mutex_);
-            if (active_mounts_.empty()) break;
-            mount_point = active_mounts_.begin()->first;
+    try {
+        for (;;) {
+            std::string mount_point;
+            {
+                std::lock_guard<std::mutex> lock(callback_mutex_);
+                if (active_mounts_.empty()) break;
+                mount_point = active_mounts_.begin()->first;
+            }
+            if (OnUnmount(mount_point.c_str()) != ADAMZ_BACKUP_MOUNT_READY)
+                return false;
         }
-        if (OnUnmount(mount_point.c_str()) != ADAMZ_BACKUP_MOUNT_READY) return false;
+        DetachCallbacks();
+        return true;
+    } catch (...) {
+        // Keep the C callback registered if any lock, allocation or provider
+        // operation fails; TWRP must continue to refuse unsafe unmounts.
+        return false;
     }
-    DetachCallbacks();
-    return true;
 }
 
 int BackupMountLifecycleAdapter::MountThunk(void* context, const char* mount_point) {
