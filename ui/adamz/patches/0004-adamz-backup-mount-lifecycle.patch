@@ -11,7 +11,7 @@ diff --git a/partition.cpp b/partition.cpp
 @@ -76,1 +76,2 @@
  #include "progresstracking.hpp"
 +#include "adamz/backup/backup_mount_lifecycle.h"
-@@ -80,3 +81,19 @@
+@@ -80,3 +81,21 @@
  using namespace std;
  
 +namespace {
@@ -25,13 +25,13 @@ diff --git a/partition.cpp b/partition.cpp
 +bool AdamzBackupUnmountStarted(const string& mount_point) {
 +    const int result = adamz_backup_notify_unmount_started(mount_point.c_str());
 +    if (result == ADAMZ_BACKUP_MOUNT_FAILED) {
-+        LOGERR("Adamz: backup destination could not be safely quiesced for %s; refusing unmount.\\n",
++        LOGERR("Adamz: backup destination could not be safely quiesced for %s; refusing unmount.\n",
 +               mount_point.c_str());
 +        return false;
 +    }
 +    return true;
 +}
-++}  // namespace
++}  // namespace
 +
  static int auto_index = 0; // v2 fstab allows you to specify a mount point of "auto" with no /. These items are given a mount point of /auto* where * == auto_index
 @@ -1590,3 +1607,4 @@
@@ -69,6 +69,5 @@ diff --git a/partition.cpp b/partition.cpp
  		if (never_unmount_system == 1 && Mount_Point == PartitionManager.Get_Android_Root_Path())
  			return true; // Never unmount system if you're not supposed to unmount it
  
-+ 		if (!AdamzBackupUnmountStarted(Mount_Point))
-+			return false;
++		if (!AdamzBackupUnmountStarted(Mount_Point)) return false;
  		if (Is_Storage && MTP_Storage_ID > 0)
