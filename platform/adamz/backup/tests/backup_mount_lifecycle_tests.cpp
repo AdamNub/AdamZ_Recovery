@@ -38,6 +38,8 @@ struct BlockingFixture {
     std::condition_variable condition;
     bool entered{false};
     bool release{false};
+    bool self_unregister{false};
+    int self_unregister_result{0};
 };
 int BlockingMount(void* opaque, const char* mount_point) {
     auto* fixture = static_cast<BlockingFixture*>(opaque);
@@ -46,6 +48,10 @@ int BlockingMount(void* opaque, const char* mount_point) {
     fixture->entered = true;
     fixture->condition.notify_all();
     fixture->condition.wait(lock, [&] { return fixture->release; });
+    lock.unlock();
+    if (fixture->self_unregister)
+        fixture->self_unregister_result =
+            adamz_backup_unregister_mount_lifecycle(fixture);
     return 1;
 }
 int BlockingUnmount(void*, const char*) { return 1; }
@@ -158,6 +164,46 @@ int main() {
           adamz_backup_notify_mount_succeeded("/fast") ==
               ADAMZ_BACKUP_MOUNT_NOT_HANDLED,
           "unregister returns only after callback completion and detaches context");
+    // When self-unregistration races an external drain waiter, the slot must
+    // not admit a replacement context until the external waiter has confirmed
+    // that the old context is detached.
+    BlockingFixture raced_self_unregister;
+    raced_self_unregister.self_unregister = true;
+    AdamzBackupMountLifecycleCallbacks raced_callbacks{
+        ADAMZ_BACKUP_MOUNT_LIFECYCLE_ABI, &raced_self_unregister,
+        BlockingMount, BlockingUnmount};
+    Check(adamz_backup_register_mount_lifecycle(&raced_callbacks),
+          "racing self-unregister fixture registers");
+    std::thread raced_notifier([&] {
+        adamz_backup_notify_mount_succeeded("/block");
+    });
+    {
+        std::unique_lock<std::mutex> lock(raced_self_unregister.mutex);
+        raced_self_unregister.condition.wait(lock, [&] { return raced_self_unregister.entered; });
+    }
+    std::atomic<int> raced_unregister_result{0};
+    std::thread raced_unregisterer([&] {
+        raced_unregister_result.store(
+            adamz_backup_unregister_mount_lifecycle(&raced_self_unregister));
+    });
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    {
+        std::lock_guard<std::mutex> lock(raced_self_unregister.mutex);
+        raced_self_unregister.release = true;
+    }
+    raced_self_unregister.condition.notify_all();
+    raced_notifier.join();
+    raced_unregisterer.join();
+    Check(raced_self_unregister.self_unregister_result == 2 &&
+          raced_unregister_result.load() == 1,
+          "external unregister confirms detachment after concurrent self-unregister");
+    Fixture replacement_fixture;
+    AdamzBackupMountLifecycleCallbacks replacement_callbacks{
+        ADAMZ_BACKUP_MOUNT_LIFECYCLE_ABI, &replacement_fixture, OnMount, OnUnmount};
+    Check(adamz_backup_register_mount_lifecycle(&replacement_callbacks) &&
+          adamz_backup_unregister_mount_lifecycle(&replacement_fixture) == 1,
+          "replacement context registers only after every unregister waiter drains");
+
     int self_unregister_context = 0;
     AdamzBackupMountLifecycleCallbacks self_unregister_callbacks{
         ADAMZ_BACKUP_MOUNT_LIFECYCLE_ABI, &self_unregister_context,
