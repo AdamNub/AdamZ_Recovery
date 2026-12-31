@@ -105,6 +105,7 @@ private:
         std::string staging_directory;
         std::string hardware_id;
         std::uint64_t catalog_generation{0};
+        bool failed{false};
     };
 
     IBackupArchiveLocationProvider& locations_;

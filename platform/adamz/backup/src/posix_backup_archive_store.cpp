@@ -355,15 +355,35 @@ core::Result<std::string> PosixBackupArchiveStore::Begin(
             IoError("sync backup destination directory"));
     }
 
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (transactions_.count(transaction)) {
-        (void)unlinkat(root.fd, staging.c_str(), AT_REMOVEDIR);
+    try {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (transactions_.count(transaction)) {
+            if (unlinkat(root.fd, staging.c_str(), AT_REMOVEDIR) != 0 ||
+                fsync(root.fd) != 0) {
+                return core::Result<std::string>::Failure(
+                    {core::ErrorCode::kRecoveryRequired,
+                     "Transaction token collision occurred and staging cleanup could not be confirmed.",
+                     "posix-backup-archive", false, true});
+            }
+            return core::Result<std::string>::Failure(
+                Invalid("Transaction token collision; no transaction was started."));
+        }
+        transactions_.emplace(transaction, Transaction{
+            destination_reference, staging, hardware_id, catalog_generation, false});
+        return core::Result<std::string>::Success(transaction);
+    } catch (...) {
+        if (unlinkat(root.fd, staging.c_str(), AT_REMOVEDIR) != 0 ||
+            fsync(root.fd) != 0) {
+            return core::Result<std::string>::Failure(
+                {core::ErrorCode::kRecoveryRequired,
+                 "Transaction registration failed and staging cleanup could not be confirmed.",
+                 "posix-backup-archive", false, true});
+        }
         return core::Result<std::string>::Failure(
-            Invalid("Transaction token collision; no transaction was started."));
+            {core::ErrorCode::kInternalError,
+             "Transaction registration failed; staging was safely removed.",
+             "posix-backup-archive", false, false});
     }
-    transactions_.emplace(transaction, Transaction{
-        destination_reference, staging, hardware_id, catalog_generation});
-    return core::Result<std::string>::Success(transaction);
 }
 
 core::Result<bool> PosixBackupArchiveStore::WriteChunk(
@@ -381,6 +401,12 @@ core::Result<bool> PosixBackupArchiveStore::WriteChunk(
     if (transaction == transactions_.end()) {
         return core::Result<bool>::Failure(
             Invalid("Backup transaction reference is unknown."));
+    }
+    if (transaction->second.failed) {
+        return core::Result<bool>::Failure(
+            {core::ErrorCode::kRecoveryRequired,
+             "Backup transaction is poisoned after an incomplete write and must be aborted.",
+             "posix-backup-archive", false, true});
     }
 
     auto root_result = locations_.OpenDestinationDirectoryHandle(
@@ -419,15 +445,18 @@ core::Result<bool> PosixBackupArchiveStore::WriteChunk(
                                    static_cast<off_t>(offset + written));
         if (result < 0) {
             if (errno == EINTR) continue;
+            transaction->second.failed = true;
             return core::Result<bool>::Failure(IoError("write backup partition chunk"));
         }
         if (result == 0) {
             errno = EIO;
+            transaction->second.failed = true;
             return core::Result<bool>::Failure(IoError("write backup partition chunk"));
         }
         written += static_cast<std::size_t>(result);
     }
     if (fsync(file.fd) != 0 || fsync(directory.fd) != 0) {
+        transaction->second.failed = true;
         return core::Result<bool>::Failure(IoError("sync backup partition chunk"));
     }
     return core::Result<bool>::Success(true);
@@ -440,6 +469,12 @@ core::Result<std::string> PosixBackupArchiveStore::Commit(
     if (transaction == transactions_.end()) {
         return core::Result<std::string>::Failure(
             Invalid("Backup transaction reference is unknown."));
+    }
+    if (transaction->second.failed) {
+        return core::Result<std::string>::Failure(
+            {core::ErrorCode::kRecoveryRequired,
+             "Backup transaction is poisoned after an incomplete write and must be aborted.",
+             "posix-backup-archive", false, true});
     }
     if (!ValidManifest(manifest) ||
         manifest.device_identity != transaction->second.hardware_id) {
