@@ -61,6 +61,7 @@ BackupMountLifecycleAdapter::~BackupMountLifecycleAdapter() {
 }
 
 bool BackupMountLifecycleAdapter::Register() {
+    std::lock_guard<std::mutex> lock(registration_mutex_);
     if (registered_) return true;
     const AdamzBackupMountLifecycleCallbacks callbacks{
         ADAMZ_BACKUP_MOUNT_LIFECYCLE_ABI,
@@ -73,9 +74,14 @@ bool BackupMountLifecycleAdapter::Register() {
 }
 
 void BackupMountLifecycleAdapter::Unregister() {
-    if (!registered_) return;
+    // The C bridge drains callback leases before returning. Do not hold either
+    // adapter mutex while waiting, since an in-flight callback may need it.
+    {
+        std::lock_guard<std::mutex> lock(registration_mutex_);
+        if (!registered_) return;
+        registered_ = false;
+    }
     adamz_backup_unregister_mount_lifecycle(this);
-    registered_ = false;
 }
 
 int BackupMountLifecycleAdapter::MountThunk(void* context, const char* mount_point) {
@@ -90,19 +96,44 @@ int BackupMountLifecycleAdapter::UnmountThunk(void* context, const char* mount_p
 
 int BackupMountLifecycleAdapter::OnMount(const char* mount_point) {
     if (mount_point == nullptr) return ADAMZ_BACKUP_MOUNT_FAILED;
+    std::lock_guard<std::mutex> callback_lock(callback_mutex_);
+    const std::string mount(mount_point);
     std::string destination_reference;
-    if (!resolver_.ResolveOpaqueDestination(mount_point, &destination_reference))
+
+    if (registration_ != nullptr) {
+        auto registered = registration_->RegisterVerifiedMount(mount);
+        if (!registered.ok()) {
+            return registered.error().code == core::ErrorCode::kTargetNotFound
+                ? ADAMZ_BACKUP_MOUNT_NOT_HANDLED : ADAMZ_BACKUP_MOUNT_FAILED;
+        }
+        destination_reference = registered.value();
+    } else if (!resolver_.ResolveOpaqueDestination(mount, &destination_reference)) {
         return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
+    }
+
     const auto recovered = archive_.RecoverDestination(destination_reference);
-    if (!recovered.ok()) return ADAMZ_BACKUP_MOUNT_FAILED;
+    if (!recovered.ok()) {
+        if (registration_ != nullptr) {
+            std::string ignored;
+            auto prepared = registration_->PrepareUnmount(mount, &ignored);
+            if (prepared.ok() && prepared.value())
+                registration_->ReleaseMount(mount, destination_reference);
+        }
+        return ADAMZ_BACKUP_MOUNT_FAILED;
+    }
+
     if (participant_ != nullptr) {
         const auto participant_recovered =
             participant_->OnDestinationMounted(destination_reference);
         if (!participant_recovered.ok()) {
-            // Roll back every participant and the partition gate. A participant
-            // may have partially recovered before reporting failure.
             participant_->OnDestinationUnmounting(destination_reference);
             archive_.InvalidateDestination(destination_reference);
+            if (registration_ != nullptr) {
+                std::string ignored;
+                auto prepared = registration_->PrepareUnmount(mount, &ignored);
+                if (prepared.ok() && prepared.value())
+                    registration_->ReleaseMount(mount, destination_reference);
+            }
             return ADAMZ_BACKUP_MOUNT_FAILED;
         }
     }
@@ -111,19 +142,38 @@ int BackupMountLifecycleAdapter::OnMount(const char* mount_point) {
 
 int BackupMountLifecycleAdapter::OnUnmount(const char* mount_point) {
     if (mount_point == nullptr) return ADAMZ_BACKUP_MOUNT_FAILED;
+    std::lock_guard<std::mutex> callback_lock(callback_mutex_);
+    const std::string mount(mount_point);
     std::string destination_reference;
-    if (!resolver_.ResolveOpaqueDestination(mount_point, &destination_reference))
+
+    if (registration_ != nullptr) {
+        auto prepared = registration_->PrepareUnmount(mount, &destination_reference);
+        if (!prepared.ok()) return ADAMZ_BACKUP_MOUNT_FAILED;
+        if (!prepared.value()) return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
+    } else if (!resolver_.ResolveOpaqueDestination(mount, &destination_reference)) {
         return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
-    // Invalidate every subsystem even if one reports failure. Unmount must
-    // fail closed; neither subsystem may continue admitting new writes.
+    }
+
+    // The verified mount source has already stopped new operations and drained
+    // descriptor users. Invalidate all consumers before releasing its broker FD.
     bool participant_ok = true;
     if (participant_ != nullptr) {
         const auto invalidated = participant_->OnDestinationUnmounting(destination_reference);
         participant_ok = invalidated.ok() && invalidated.value();
     }
     const auto invalidated = archive_.InvalidateDestination(destination_reference);
-    return participant_ok && invalidated.ok()
-        ? ADAMZ_BACKUP_MOUNT_READY : ADAMZ_BACKUP_MOUNT_FAILED;
+    if (!participant_ok || !invalidated.ok()) {
+        // Keep the verified registration pinned. TWRP must abort this unmount;
+        // a retry can finish invalidation and release the exact same generation.
+        return ADAMZ_BACKUP_MOUNT_FAILED;
+    }
+
+    if (registration_ != nullptr) {
+        auto released = registration_->ReleaseMount(mount, destination_reference);
+        if (!released.ok() || !released.value())
+            return ADAMZ_BACKUP_MOUNT_FAILED;
+    }
+    return ADAMZ_BACKUP_MOUNT_READY;
 }
 
 }  // namespace adamz::backup
