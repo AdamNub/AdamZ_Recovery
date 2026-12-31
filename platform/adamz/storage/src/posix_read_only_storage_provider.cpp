@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <iterator>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -341,6 +342,94 @@ core::Result<StorageEntry> PosixReadOnlyStorageProvider::Stat(
     }
     return core::Result<StorageEntry>::Success(
         MakeEntry(opaque_entry_id, reference.name, info));
+}
+
+core::Result<StorageReadBuffer> PosixReadOnlyStorageProvider::Read(
+    const StorageLocation& location, const std::string& opaque_entry_id,
+    std::uint64_t offset, std::uint32_t length) {
+    if (!ValidLocation(location) || !ValidToken(opaque_entry_id) ||
+        length == 0 || length > limits_.max_read_bytes ||
+        length > 1024U * 1024U) {
+        return core::Result<StorageReadBuffer>::Failure(
+            Invalid("Storage read request is invalid or exceeds the configured bound."));
+    }
+
+    EntryReference reference;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const auto found = entry_references_.find(opaque_entry_id);
+        if (found == entry_references_.end() ||
+            found->second.location_id != location.opaque_location_id) {
+            return core::Result<StorageReadBuffer>::Failure(
+                Missing("Storage entry reference is unknown for this location."));
+        }
+        reference = found->second;
+    }
+    if (!ValidName(reference.name) ||
+        offset > static_cast<std::uint64_t>(std::numeric_limits<off_t>::max())) {
+        return core::Result<StorageReadBuffer>::Failure(
+            Invalid("Storage entry name or read offset is invalid."));
+    }
+
+    auto opened = OpenDirectory(location);
+    if (!opened.ok()) return core::Result<StorageReadBuffer>::Failure(opened.error());
+    const auto handle = opened.value();
+    if (handle.mount_generation != reference.mount_generation) {
+        close(handle.fd);
+        return core::Result<StorageReadBuffer>::Failure(
+            {core::ErrorCode::kPreconditionFailed,
+             "Storage entry reference belongs to a previous mount generation.",
+             {}, false, false});
+    }
+
+    const int file_fd = openat(handle.fd, reference.name.c_str(),
+        O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    const int open_error = errno;
+    close(handle.fd);
+    if (file_fd < 0) {
+        return core::Result<StorageReadBuffer>::Failure(
+            open_error == ENOENT || open_error == ELOOP
+                ? Missing("Storage file no longer exists or is not safely openable.")
+                : Io("Could not open storage file for bounded reading."));
+    }
+
+    struct stat before {};
+    if (fstat(file_fd, &before) != 0 || !S_ISREG(before.st_mode) ||
+        before.st_size < 0 || offset > static_cast<std::uint64_t>(before.st_size)) {
+        close(file_fd);
+        return core::Result<StorageReadBuffer>::Failure(
+            Denied("Storage entry is not a regular file or the read offset is out of range."));
+    }
+
+    const auto available = static_cast<std::uint64_t>(before.st_size) - offset;
+    const auto wanted = static_cast<std::size_t>(
+        std::min<std::uint64_t>(available, length));
+    StorageReadBuffer bytes(wanted);
+    std::size_t completed = 0;
+    while (completed < wanted) {
+        const auto count = pread(file_fd, bytes.data() + completed,
+            wanted - completed, static_cast<off_t>(offset + completed));
+        if (count < 0 && errno == EINTR) continue;
+        if (count <= 0) {
+            close(file_fd);
+            return core::Result<StorageReadBuffer>::Failure(
+                Io("Storage file changed or ended during a bounded read."));
+        }
+        completed += static_cast<std::size_t>(count);
+    }
+
+    struct stat after {};
+    const bool stable = fstat(file_fd, &after) == 0 &&
+        before.st_dev == after.st_dev && before.st_ino == after.st_ino &&
+        before.st_size == after.st_size &&
+        before.st_mtime == after.st_mtime;
+    const int close_result = close(file_fd);
+    if (!stable || close_result != 0) {
+        return core::Result<StorageReadBuffer>::Failure(
+            {core::ErrorCode::kPreconditionFailed,
+             "Storage file changed while it was being read.", {}, false, false});
+    }
+    return core::Result<StorageReadBuffer>::Success(std::move(bytes));
 }
 
 core::Result<bool> PosixReadOnlyStorageProvider::Copy(
