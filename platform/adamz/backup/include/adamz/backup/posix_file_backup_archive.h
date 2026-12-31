@@ -61,6 +61,7 @@ private:
         std::string final_name;
         std::map<std::string, FileBackupRecord> entries;
         std::map<std::string, std::uint64_t> written_sizes;
+        bool failed{false};
     };
     static core::Result<int> OpenParent(int root_fd, const std::string& path,
                                         std::string* leaf, bool create);
