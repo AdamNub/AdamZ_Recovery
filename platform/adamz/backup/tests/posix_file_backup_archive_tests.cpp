@@ -257,6 +257,11 @@ int main(){
            thrown_chunk.error().code==core::ErrorCode::kRecoveryRequired);
     exception_locations.throw_open=false;
     assert(!exception_archive.Commit(exception_txn.value(),empty_manifest).ok());
+    exception_locations.throw_open=true;
+    auto thrown_abort=exception_archive.Abort(exception_txn.value());
+    assert(!thrown_abort.ok() &&
+           thrown_abort.error().code==core::ErrorCode::kRecoveryRequired);
+    exception_locations.throw_open=false;
     assert(exception_archive.Abort(exception_txn.value()).ok());
 
     // A reference-provider exception after publication must not be reported
