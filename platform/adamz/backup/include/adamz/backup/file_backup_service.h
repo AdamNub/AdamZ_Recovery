@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "adamz/core/types.h"
+#include "adamz/backup/streaming_backup_service.h"
 
 namespace adamz::backup {
 
@@ -25,6 +26,7 @@ struct FileBackupRecord {
     std::uint64_t size_bytes{0};
     std::uint32_t mode{0};
     std::int64_t modified_time_ns{0};
+    std::string content_digest;
 };
 
 struct FileBackupManifest {
@@ -86,7 +88,8 @@ struct FileBackupLimits {
 class FileBackupService final {
 public:
     FileBackupService(IFileBackupSource& source, IFileBackupArchive& archive,
-                      IFileBackupApprovalGate& approvals, FileBackupLimits limits = {});
+                      IFileBackupApprovalGate& approvals, IBackupDigestProvider& digests,
+                      FileBackupLimits limits = {});
     core::Result<std::string> Create(
         const std::string& destination_reference,
         const std::vector<std::string>& selected_entry_ids,
@@ -96,6 +99,7 @@ private:
     IFileBackupSource& source_;
     IFileBackupArchive& archive_;
     IFileBackupApprovalGate& approvals_;
+    IBackupDigestProvider& digests_;
     FileBackupLimits limits_;
 };
 
