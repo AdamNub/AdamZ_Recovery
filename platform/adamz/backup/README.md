@@ -182,3 +182,8 @@ The host tests cover callback/unregister races, deferred self-unregistration, co
 
 
 `BackupProductionRuntime` now composes the shared `RegisteredStorageDirectoryProvider`, `RegisteredBackupArchiveLocationProvider`, `RegisteredBackupMountLifecycle`, `FileBackupRuntime` and `BackupRuntime` into one lifetime-safe object graph. It injects the same trusted directory broker into file and partition archive paths, registers one TWRP runtime initializer, and supplies the verified mount lifecycle as the single mount gate. Recovery ports provide the actual `IBackupVerifiedMountSource`, partition source, one-time approval gates, clock, and production digest/token providers (BoringSSL implementations are already available in the Android build). All injected objects must outlive the composition. The generic composition and integration test are registered in both CMake and Soong; actual device identity verification and target-hardware validation remain port responsibilities.
+
+
+### Exception-safe archive directory enumeration
+
+Directory streams created from duplicated descriptors in the partition archive store, file-backup archive validation/removal/recovery, and file-restore cleanup/recovery are now owned by non-copyable scoped wrappers. Early returns and C++ exceptions close the DIR stream (and its owned descriptor) automatically, including recursive payload validation and cleanup paths. This is resource-lifetime hardening only: uncertain or unowned staging trees continue to be preserved, and no new recovery deletion behavior is enabled.
