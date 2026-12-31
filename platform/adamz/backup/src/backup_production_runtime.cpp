@@ -18,7 +18,9 @@ BackupProductionRuntime::BackupProductionRuntime(
       file_backup_(std::move(file_source_location), directories_, source_tokens_,
                    archive_locations_, archive_tokens, digests, file_approvals),
       runtime_(archive_locations_, archive_tokens, partitions, digests,
-               partition_approvals, clock, {}, &file_backup_, &mount_lifecycle_) {}
+               partition_approvals, clock,
+               std::vector<ConfiguredBackupMountDestinationResolver::Binding>{},
+               &file_backup_, &mount_lifecycle_) {}
 
 bool BackupProductionRuntime::RegisterTwrpRuntimeInitializer() {
     return runtime_.RegisterTwrpRuntimeInitializer();
