@@ -75,6 +75,15 @@ int main(){
     assert(!archive.Commit(prefix_collision_txn.value(), prefix_collision).ok());
     assert(archive.Abort(prefix_collision_txn.value()).ok());
 
+    auto directory_collision_txn=archive.Begin("dest"); assert(directory_collision_txn.ok());
+    const std::string injected_directory=std::string(root)+
+        "/.adamz-file-tmp-abc123/payload/Injected";
+    assert(mkdir(injected_directory.c_str(),0700)==0);
+    backup::FileBackupRecord injected{"Injected",backup::FileBackupEntryType::kDirectory,0,0755,1,0,{}};
+    assert(!archive.AddEntry(directory_collision_txn.value(),injected).ok());
+    assert(!archive.Commit(directory_collision_txn.value(),backup::FileBackupManifest{}).ok());
+    assert(archive.Abort(directory_collision_txn.value()).ok());
+
     auto poisoned_txn=archive.Begin("dest"); assert(poisoned_txn.ok());
     std::vector<std::uint8_t> partial_bytes{7,8};
     assert(archive.WriteChunk(poisoned_txn.value(),"partial.bin",0,partial_bytes).ok());
