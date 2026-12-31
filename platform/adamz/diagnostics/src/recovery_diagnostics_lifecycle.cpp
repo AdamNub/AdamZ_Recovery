@@ -22,6 +22,7 @@ extern "C" int adamz_diagnostics_notify_recovery_startup(void) {
     {
         std::lock_guard<std::mutex> lock(g_mutex);
         if (g_dispatched) return ADAMZ_DIAGNOSTICS_LIFECYCLE_NOT_HANDLED;
+        if (g_callback == nullptr) return ADAMZ_DIAGNOSTICS_LIFECYCLE_NOT_HANDLED;
         g_dispatched = true; context = g_context; callback = g_callback;
         g_context = nullptr; g_callback = nullptr;
     }
