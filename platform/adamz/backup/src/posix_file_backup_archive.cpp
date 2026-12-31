@@ -495,6 +495,75 @@ core::Result<bool> PosixFileBackupArchive::WriteChunk(
     return core::Result<bool>::Success(true);
 }
 
+core::Result<bool> PosixFileBackupArchive::VerifyStagedFile(
+    int root_fd, const FileBackupRecord& entry) {
+    if (root_fd < 0 || entry.type != FileBackupEntryType::kRegularFile ||
+        entry.content_digest.size() != 64) {
+        return core::Result<bool>::Failure(ArchiveError(
+            core::ErrorCode::kInvalidArgument, "Staged file verification request is invalid."));
+    }
+    try {
+        std::string leaf;
+        auto parent = OpenParent(root_fd, "payload/" + entry.relative_path, &leaf, false);
+        if (!parent.ok()) return core::Result<bool>::Failure(parent.error());
+        Fd parent_fd(parent.value());
+        const int raw = openat(parent_fd.value, leaf.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+        if (raw < 0) return core::Result<bool>::Failure(ArchiveError(
+            core::ErrorCode::kIntegrityFailure, "Open staged file for verification failed."));
+        Fd file(raw);
+        struct stat before {};
+        if (fstat(file.value, &before) != 0 || !S_ISREG(before.st_mode) ||
+            before.st_size < 0 || static_cast<std::uint64_t>(before.st_size) != entry.size_bytes) {
+            return core::Result<bool>::Failure(ArchiveError(
+                core::ErrorCode::kIntegrityFailure, "Staged file type or size differs from manifest."));
+        }
+
+        auto digest_result = digests_.CreateSha256();
+        if (!digest_result.ok()) return core::Result<bool>::Failure(digest_result.error());
+        auto digest = std::move(digest_result.value());
+        if (!digest) return core::Result<bool>::Failure(ArchiveError(
+            core::ErrorCode::kInternalError, "Digest provider returned no SHA-256 session."));
+
+        std::vector<std::uint8_t> buffer;
+        buffer.resize(kChunkLimit);
+        std::uint64_t offset = 0;
+        while (offset < entry.size_bytes) {
+            const auto amount = static_cast<std::size_t>(
+                std::min<std::uint64_t>(kChunkLimit, entry.size_bytes - offset));
+            std::size_t done = 0;
+            while (done < amount) {
+                const auto n = pread(file.value, buffer.data() + done, amount - done,
+                                     static_cast<off_t>(offset + done));
+                if (n < 0 && errno == EINTR) continue;
+                if (n <= 0) return core::Result<bool>::Failure(ArchiveError(
+                    core::ErrorCode::kIoFailure, "Read staged file for verification failed."));
+                done += static_cast<std::size_t>(n);
+            }
+            std::vector<std::uint8_t> chunk(buffer.begin(), buffer.begin() +
+                static_cast<std::ptrdiff_t>(amount));
+            auto updated = digest->Update(chunk);
+            if (!updated.ok()) return core::Result<bool>::Failure(updated.error());
+            if (!updated.value()) return core::Result<bool>::Failure(ArchiveError(
+                core::ErrorCode::kIntegrityFailure, "Staged file digest update was rejected."));
+            offset += amount;
+        }
+        struct stat after {};
+        if (fstat(file.value, &after) != 0 || !SameFileVersion(before, after)) {
+            return core::Result<bool>::Failure(ArchiveError(
+                core::ErrorCode::kPreconditionFailed, "Staged file changed during verification."));
+        }
+        auto finished = digest->Finish();
+        if (!finished.ok()) return core::Result<bool>::Failure(finished.error());
+        return core::Result<bool>::Success(finished.value() == entry.content_digest);
+    } catch (const std::bad_alloc&) {
+        return core::Result<bool>::Failure(ArchiveError(
+            core::ErrorCode::kIoFailure, "Allocation failed while verifying staged file."));
+    } catch (...) {
+        return core::Result<bool>::Failure(ArchiveError(
+            core::ErrorCode::kInternalError, "Unexpected exception while verifying staged file."));
+    }
+}
+
 core::Result<std::string> PosixFileBackupArchive::Commit(
     const std::string& txn,const FileBackupManifest& manifest) {
     std::lock_guard<std::mutex> lock(mutex_);
