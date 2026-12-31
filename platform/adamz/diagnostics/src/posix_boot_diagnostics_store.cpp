@@ -12,7 +12,6 @@
 namespace adamz::diagnostics {
 namespace {
 constexpr char kActive[] = "boot-diagnostics.bin";
-constexpr char kRotated[] = "boot-diagnostics.1.bin";
 constexpr char kLock[] = "boot-diagnostics.lock";
 constexpr char kMagic[] = {'A','Z','B','D'};
 constexpr std::uint32_t kMaxPayload = 1024;
@@ -209,19 +208,14 @@ bool PosixBootDiagnosticsStore::Append(const BootDiagnosticEvent& event) {
     struct stat st{};
     bool ok=fstat(file.value,&st)==0&&st.st_size>=0&&
             ValidateAndRepairFile(file.value,static_cast<std::uint64_t>(st.st_size));
-    if(ok&&static_cast<std::uint64_t>(st.st_size)+frame.size()>kMaxFileBytes) {
-        // Keep one previous generation. renameat is atomic within this directory.
-        ok=unlinkat(dir.value,kRotated,0)==0||errno==ENOENT;
-        if(ok) ok=renameat(dir.value,kActive,dir.value,kRotated)==0;
-        if(ok) ok=fsync(dir.value)==0;
-        file.Close(); // close the old inode before creating the new active file
-        if(ok) {
-            Fd fresh(OpenLog(dir.value));
-            if(fresh.value<0) ok=false;
-            else {
-                ok=WriteAll(fresh.value,frame.data(),frame.size())&&fdatasync(fresh.value)==0;
-            }
-        }
+    // Re-read size after validation because recovery may have truncated only
+    // an incomplete final frame. Never rotate or unlink diagnostic history:
+    // when the bounded store is full, stop accepting new records and preserve
+    // every complete record already committed.
+    if(ok) ok=fstat(file.value,&st)==0&&st.st_size>=0;
+    if(ok && static_cast<std::uint64_t>(st.st_size)+frame.size()>kMaxFileBytes) {
+        errno=ENOSPC;
+        ok=false;
     } else if(ok) {
         ok=WriteAll(file.value,frame.data(),frame.size())&&fdatasync(file.value)==0;
     }

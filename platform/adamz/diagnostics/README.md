@@ -7,8 +7,8 @@ previous-boot failure investigation.
 
 - `BootDiagnosticsRecorder`: session-scoped, sequenced metadata events.
 - `PosixBootDiagnosticsStore`: checksummed append-only records, owner-only
-  files, a 4 MiB active log and one rotated generation, plus bounded recent-event
-  retrieval.
+  files, a bounded 4 MiB active log, and bounded recent-event retrieval. It never
+  rotates or deletes committed diagnostic history; when full, appends fail closed.
 - `PosixPstoreCollector`: copies known Linux pstore/ramoops record files into
   an already-mounted private archive directory.
 - `DiagnosticLogQuery` and `DiagnosticLogService`: bounded severity/source/
@@ -28,9 +28,12 @@ previous-boot failure investigation.
 ## Persistent store and retrieval
 
 The POSIX store uses checksummed records, restrictive owner-only permissions,
-bounded active storage and one rotated generation. It validates records during
-reads and repairs only an incomplete/corrupt final frame at EOF; corruption
-before later records fails closed. Recent retrieval is capped at 1,000 events.
+and a bounded 4 MiB append-only file. It never rotates, unlinks, or overwrites
+committed diagnostic history. When capacity is exhausted, new appends fail
+closed so the caller can warn the user and pause capture; existing records
+remain intact. It validates records during reads and repairs only an incomplete
+final frame at EOF; corruption before later records fails closed. Recent
+retrieval is capped at 1,000 events.
 The query service reads only through this verified store path and clears output
 on invalid requests or read failures.
 
@@ -100,6 +103,6 @@ pending.
 ## Tests
 
 Host and Android test targets cover recorder validation, persistent-store
-integrity and rotation, torn-tail recovery, pstore file selection and bounded
+integrity and bounded-capacity preservation, torn-tail recovery, pstore file selection and bounded
 capture, filtering, export redaction/limits, query-service behavior, viewer
 presentation and startup coordination.

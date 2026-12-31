@@ -50,6 +50,37 @@ int main() {
         assert(reopened.ReadRecent(1, &recent));
         assert(recent.size() == 1 && recent[0].sequence == 2);
     }
+    // Fill the bounded store. Once full, appends must fail closed without
+    // rotating, unlinking, or replacing any previously committed record.
+    {
+        adamz::diagnostics::PosixBootDiagnosticsStore bounded(dir);
+        assert(bounded.Initialize());
+        adamz::diagnostics::BootDiagnosticEvent e;
+        e.boot_session_id="boot-capacity";
+        e.severity=adamz::diagnostics::DiagnosticSeverity::kWarning;
+        e.source=adamz::diagnostics::DiagnosticSource::kOther;
+        e.code="CAPACITY_TEST";
+        e.summary=std::string(480, 'x');
+        std::uint64_t sequence=3;
+        bool reached_capacity=false;
+        for (; sequence<20000; ++sequence) {
+            e.sequence=sequence;
+            e.timestamp_unix_seconds=1700001000+sequence;
+            if (!bounded.Append(e)) { reached_capacity=true; break; }
+        }
+        assert(reached_capacity);
+        struct stat before{};
+        assert(stat(active_path.c_str(), &before)==0);
+        assert(before.st_size <= 4*1024*1024);
+        assert(before.st_size > 0);
+        std::string rotated_path=std::string(dir)+"/boot-diagnostics.1.bin";
+        assert(access(rotated_path.c_str(), F_OK)!=0);
+        std::vector<adamz::diagnostics::BootDiagnosticEvent> preserved;
+        assert(bounded.ReadRecent(1000, &preserved));
+        assert(!preserved.empty());
+        assert(preserved.front().sequence==1);
+        assert(preserved.front().code=="PSTORE_CAPTURED");
+    }
     struct stat st{};
     std::string file=std::string(dir)+"/boot-diagnostics.bin";
     assert(stat(file.c_str(),&st)==0);
@@ -57,8 +88,6 @@ int main() {
     assert((st.st_mode&0077)==0);
     assert(st.st_size>0);
     assert(unlink(file.c_str())==0);
-    std::string rotated=std::string(dir)+"/boot-diagnostics.1.bin";
-    (void)unlink(rotated.c_str());
     std::string lock=std::string(dir)+"/boot-diagnostics.lock";
     assert(unlink(lock.c_str())==0);
     assert(rmdir(dir)==0);
