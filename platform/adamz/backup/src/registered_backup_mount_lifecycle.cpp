@@ -14,6 +14,10 @@ core::Error Failed(const char* message) {
     return {core::ErrorCode::kPreconditionFailed, message,
             "registered-backup-mount-lifecycle", false, false};
 }
+core::Error RecoveryRequired(const char* message) {
+    return {core::ErrorCode::kRecoveryRequired, message,
+            "registered-backup-mount-lifecycle", false, true};
+}
 }  // namespace
 
 core::Result<std::string>
@@ -33,7 +37,19 @@ RegisteredBackupMountLifecycle::RegisterVerifiedMount(
              "registered-backup-mount-lifecycle", false, false});
     }
 
-    auto acquired = source_.AcquireVerifiedMount(mount_point);
+    core::Result<VerifiedBackupMount> acquired =
+        core::Result<VerifiedBackupMount>::Failure(
+            {core::ErrorCode::kInternalError,
+             "Verified mount acquisition failed unexpectedly.",
+             "registered-backup-mount-lifecycle", false, false});
+    try {
+        acquired = source_.AcquireVerifiedMount(mount_point);
+    } catch (...) {
+        return core::Result<std::string>::Failure(
+            {core::ErrorCode::kInternalError,
+             "Verified mount source threw while acquiring a mount.",
+             "registered-backup-mount-lifecycle", false, false});
+    }
     if (!acquired.ok())
         return core::Result<std::string>::Failure(acquired.error());
 
@@ -70,15 +86,23 @@ RegisteredBackupMountLifecycle::RegisterVerifiedMount(
     try {
         destination = archive_locations_.MakeDestinationReference(
             mount.location, mount.mount_generation);
-    } catch (const std::bad_alloc&) {
-        directories_.Unregister(mount.location);
-        return core::Result<std::string>::Failure(
-            {core::ErrorCode::kIoFailure,
-             "Unable to allocate the verified destination reference.",
-             "registered-backup-mount-lifecycle", false, false});
+    } catch (...) {
+        bool rolled_back = false;
+        try { rolled_back = directories_.Unregister(mount.location); } catch (...) {}
+        return core::Result<std::string>::Failure(rolled_back
+            ? core::Error{core::ErrorCode::kInternalError,
+                          "Destination-reference provider threw; storage registration was rolled back.",
+                          "registered-backup-mount-lifecycle", false, false}
+            : RecoveryRequired(
+                "Destination-reference provider threw and storage registration rollback could not be confirmed."));
     }
     if (!destination.ok()) {
-        directories_.Unregister(mount.location);
+        bool rolled_back = false;
+        try { rolled_back = directories_.Unregister(mount.location); } catch (...) {}
+        if (!rolled_back) {
+            return core::Result<std::string>::Failure(
+                RecoveryRequired("Destination-reference creation failed and storage registration rollback could not be confirmed."));
+        }
         return core::Result<std::string>::Failure(destination.error());
     }
 
@@ -92,12 +116,15 @@ RegisteredBackupMountLifecycle::RegisterVerifiedMount(
                  "This mount point already has an active verified registration.",
                  "registered-backup-mount-lifecycle", false, false});
         }
-    } catch (const std::bad_alloc&) {
-        directories_.Unregister(mount.location);
-        return core::Result<std::string>::Failure(
-            {core::ErrorCode::kIoFailure,
-             "Unable to retain the verified mount registration.",
-             "registered-backup-mount-lifecycle", false, false});
+    } catch (...) {
+        bool rolled_back = false;
+        try { rolled_back = directories_.Unregister(mount.location); } catch (...) {}
+        return core::Result<std::string>::Failure(rolled_back
+            ? core::Error{core::ErrorCode::kInternalError,
+                          "Unable to retain the verified mount registration; storage registration was rolled back.",
+                          "registered-backup-mount-lifecycle", false, false}
+            : RecoveryRequired(
+                "Unable to retain the verified mount registration and storage rollback could not be confirmed."));
     }
     return core::Result<std::string>::Success(destination.value());
 }
