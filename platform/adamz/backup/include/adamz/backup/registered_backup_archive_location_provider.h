@@ -21,7 +21,7 @@ public:
         : directories_(directories) {}
 
     core::Result<std::string> MakeDestinationReference(
-        const storage::StorageLocation& location) const;
+        const storage::StorageLocation& location,\n        std::uint64_t mount_generation) const;
 
     core::Result<int> OpenDestinationDirectory(
         const std::string& destination_reference) override;
@@ -35,7 +35,7 @@ private:
     struct ParsedReference {
         storage::StorageLocation location;
         std::string archive_directory_name;
-        bool backup{false};
+        bool backup{false};\n        std::uint64_t mount_generation{0};
     };
 
     static bool ValidLocation(const storage::StorageLocation& location);
