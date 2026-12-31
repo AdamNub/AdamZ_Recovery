@@ -82,15 +82,17 @@ bool BackupMountLifecycleAdapter::Unregister() {
     return Shutdown();
 }
 
-void BackupMountLifecycleAdapter::DetachCallbacks() {
+bool BackupMountLifecycleAdapter::DetachCallbacks() {
     // The C bridge drains callback leases before returning. Do not hold either
     // adapter mutex while waiting, since an in-flight callback may need it.
     {
         std::lock_guard<std::mutex> lock(registration_mutex_);
-        if (!registered_) return;
-        registered_ = false;
+        if (!registered_) return true;
     }
-    adamz_backup_unregister_mount_lifecycle(this);
+    if (adamz_backup_unregister_mount_lifecycle(this) != 1) return false;
+    std::lock_guard<std::mutex> lock(registration_mutex_);
+    registered_ = false;
+    return true;
 }
 
 bool BackupMountLifecycleAdapter::Shutdown() {
@@ -112,8 +114,7 @@ bool BackupMountLifecycleAdapter::Shutdown() {
             if (OnUnmount(mount_point.c_str()) != ADAMZ_BACKUP_MOUNT_READY)
                 return false;
         }
-        DetachCallbacks();
-        return true;
+        return DetachCallbacks();
     } catch (...) {
         // Keep the C callback registered if any lock, allocation or provider
         // operation fails; TWRP must continue to refuse unsafe unmounts.
