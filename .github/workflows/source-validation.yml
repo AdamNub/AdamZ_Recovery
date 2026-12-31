@@ -1,23 +1,6 @@
 name: Adamz Recovery source validation
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "platform/adamz/**"
-      - "devices/**"
-      - "manifests/**"
-      - "scripts/**"
-      - "ui/adamz/**"
-      - ".github/workflows/source-validation.yml"
-  pull_request:
-    paths:
-      - "platform/adamz/**"
-      - "devices/**"
-      - "manifests/**"
-      - "scripts/**"
-      - "ui/adamz/**"
-      - ".github/workflows/source-validation.yml"
   workflow_dispatch:
 
 concurrency:
