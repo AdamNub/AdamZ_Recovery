@@ -76,9 +76,11 @@ public:
     backup::BackupManifest manifest;
     bool aborted{false};
     bool committed_ok{false};
+    int begin_calls{0};
 
     core::Result<std::string> Begin(const std::string&, const std::string&,
                                     std::uint64_t) override {
+        ++begin_calls;
         staged.clear();
         aborted = false;
         committed_ok = false;
@@ -129,10 +131,19 @@ class FakeApprovals final : public backup::IBackupApprovalGate {
 public:
     bool accept{true};
     int calls{0};
+    std::string hardware_id;
+    std::uint64_t catalog_generation{0};
+    std::vector<std::string> partitions;
+    std::string destination;
     core::Result<bool> ConsumeCreateApproval(const std::string& reference,
-        const std::string&, std::uint64_t, const std::vector<std::string>&,
-        const std::string&) override {
+        const std::string& hardware, std::uint64_t generation,
+        const std::vector<std::string>& selected,
+        const std::string& target) override {
         ++calls;
+        hardware_id = hardware;
+        catalog_generation = generation;
+        partitions = selected;
+        destination = target;
         return core::Result<bool>::Success(accept && reference == "approved-once");
     }
 };
@@ -166,6 +177,12 @@ int main() {
     auto created = service.Create(plan, "approved-once");
     assert(created.ok());
     assert(created.value() == "backup-1");
+    assert(approvals.calls == 1);
+    assert(approvals.hardware_id == "realme-rmx3085");
+    assert(approvals.catalog_generation == 42);
+    assert(approvals.partitions == std::vector<std::string>{"boot"});
+    assert(approvals.destination == "destination-1");
+    assert(archive.begin_calls == 1);
     assert(archive.committed_ok);
     assert(archive.committed["boot"] == source.data["boot"]);
     assert(archive.manifest.items.size() == 1);
@@ -206,5 +223,7 @@ int main() {
     auto rejected = rejected_service.Create(plan, "wrong-reference");
     assert(!rejected.ok());
     assert(!rejected_archive.committed_ok);
+    assert(rejected_archive.begin_calls == 0);
+    assert(rejecting_approvals.calls == 1);
     return 0;
 }
