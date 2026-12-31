@@ -73,7 +73,7 @@ int main() {
               "ready is published only after every mounted destination recovers");
         Check(!startup.Start({"/data/media"} ) || recovery.calls == 2,
               "repeated start is idempotent");
-        startup.Stop();
+        Check(startup.Stop(), "coordinator confirms callback and mount shutdown");
         Check(!startup.ready() &&
               adamz_backup_notify_mount_succeeded("/data/media") ==
                   ADAMZ_BACKUP_MOUNT_NOT_HANDLED,
@@ -99,7 +99,7 @@ int main() {
               "TWRP startup notification reconciles its mounted partition snapshot");
         Check(twrp_startup.ready() && twrp_recovery.calls == 2,
               "TWRP startup callback completes recovery before readiness");
-        twrp_startup.Stop();
+        Check(twrp_startup.Stop(), "TWRP startup hook fully detaches during Stop");
         Check(adamz_backup_notify_recovery_startup(mounted, 3) ==
                   ADAMZ_BACKUP_MOUNT_NOT_HANDLED,
               "stopping runtime unregisters TWRP startup callback");
