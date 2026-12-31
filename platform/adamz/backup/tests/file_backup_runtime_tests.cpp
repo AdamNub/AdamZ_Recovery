@@ -4,6 +4,7 @@
 
 #include <fcntl.h>
 #include <unistd.h>
+#include <sys/stat.h>
 
 #include <cstdlib>
 #include <memory>
@@ -47,30 +48,59 @@ public:
             {core::ErrorCode::kIoFailure, "open destination", {}, false, false}) :
             core::Result<int>::Success(fd);
     }
-    core::Result<int> OpenBackupDirectory(const std::string&) override {
-        return core::Result<int>::Failure(
-            {core::ErrorCode::kUnsupportedCapability, "unused", {}, false, false});
+    core::Result<int> OpenBackupDirectory(const std::string& ref) override {
+        if (ref.rfind("backup:", 0) != 0) return core::Result<int>::Failure(
+            {core::ErrorCode::kInvalidArgument, "bad backup reference", {}, false, false});
+        const std::string name = ref.substr(7);
+        if (name.empty() || name.find('/') != std::string::npos || name == "." || name == "..")
+            return core::Result<int>::Failure(
+                {core::ErrorCode::kInvalidArgument, "bad backup name", {}, false, false});
+        const int root = open(path_.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+        if (root < 0) return core::Result<int>::Failure(
+            {core::ErrorCode::kIoFailure, "open root", {}, false, false});
+        const int fd = openat(root, name.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+        close(root);
+        return fd < 0 ? core::Result<int>::Failure(
+            {core::ErrorCode::kIoFailure, "open backup", {}, false, false}) :
+            core::Result<int>::Success(fd);
     }
     core::Result<std::string> MakeBackupReference(
-        const std::string&, const std::string&) override {
-        return core::Result<std::string>::Failure(
-            {core::ErrorCode::kUnsupportedCapability, "unused", {}, false, false});
+        const std::string& destination, const std::string& name) override {
+        if (destination != "destination" || name.empty() || name.find('/') != std::string::npos)
+            return core::Result<std::string>::Failure(
+                {core::ErrorCode::kInvalidArgument, "bad backup name", {}, false, false});
+        return core::Result<std::string>::Success("backup:" + name);
     }
 private:
     std::string path_;
 };
+class DigestSession final : public backup::IBackupDigestSession {
+public:
+    core::Result<bool> Update(const std::vector<std::uint8_t>& bytes) override {
+        for (const auto byte : bytes) { value_ ^= byte; value_ *= 1099511628211ULL; }
+        return core::Result<bool>::Success(true);
+    }
+    core::Result<std::string> Finish() override {
+        std::string out(64, '0');
+        for (int i = 0; i < 16; ++i) out[63 - i] = "0123456789abcdef"[(value_ >> (i * 4)) & 15];
+        return core::Result<std::string>::Success(out);
+    }
+private:
+    std::uint64_t value_{1469598103934665603ULL};
+};
 class Digests final : public backup::IBackupDigestProvider {
 public:
     core::Result<std::unique_ptr<backup::IBackupDigestSession>> CreateSha256() override {
-        return core::Result<std::unique_ptr<backup::IBackupDigestSession>>::Failure(
-            {core::ErrorCode::kUnsupportedCapability, "unused", {}, false, false});
+        std::unique_ptr<backup::IBackupDigestSession> session(new DigestSession());
+        return core::Result<std::unique_ptr<backup::IBackupDigestSession>>::Success(std::move(session));
     }
 };
 class Approval final : public backup::IFileBackupApprovalGate {
 public:
-    core::Result<bool> ConsumeApproval(const std::string&, const std::string&,
-        const std::vector<std::string>&) override {
-        return core::Result<bool>::Success(false);
+    core::Result<bool> ConsumeApproval(const std::string& authorization,
+        const std::string& destination, const std::vector<std::string>& selection) override {
+        return core::Result<bool>::Success(authorization == "one-time-approval" &&
+            destination == "destination" && selection.size() == 1);
     }
 };
 class PartitionRecovery final : public backup::IBackupArchiveStartupRecovery {
@@ -116,6 +146,13 @@ int main() {
     char* destination = mkdtemp(destination_template);
     if (!source || !destination) return 1;
 
+    const int source_fd = open(source, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    if (source_fd < 0) return 10;
+    const int file_fd = openat(source_fd, "hello.txt", O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (file_fd < 0 || write(file_fd, "hello", 5) != 5) return 11;
+    close(file_fd);
+    close(source_fd);
+
     Directories directories(source);
     Tokens tokens;
     Locations locations(destination);
@@ -160,6 +197,21 @@ int main() {
         !runtime.IsDestinationReady("destination") ||
         !partition_gate.IsReady("destination") || partition_recovery.calls != 1)
         return 8;
+    std::string next_page;
+    auto root_entries = runtime.ListRoot({}, &next_page);
+    if (!root_entries.ok() || root_entries.value().size() != 1 ||
+        root_entries.value()[0].name != "hello.txt") return 10;
+    auto backup = runtime.Create("destination",
+        {root_entries.value()[0].opaque_entry_id}, "one-time-approval");
+    if (!backup.ok() || backup.value().rfind("backup:", 0) != 0) return 11;
+    const std::string archive_name = backup.value().substr(7);
+    const std::string archived_file = std::string(destination) + "/" + archive_name + "/payload/hello.txt";
+    const int archived_fd = open(archived_file.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (archived_fd < 0) return 12;
+    char archived_contents[5]{};
+    const ssize_t archived_size = read(archived_fd, archived_contents, sizeof(archived_contents));
+    close(archived_fd);
+    if (archived_size != 5 || std::string(archived_contents, 5) != "hello") return 13;
     coordinator.Stop();
     if (runtime.IsDestinationReady("destination") ||
         partition_gate.IsReady("destination")) return 9;
