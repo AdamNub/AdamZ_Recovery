@@ -9,6 +9,7 @@ Backup contracts, preflight validation and a streaming backup engine for the uni
 - Reads verified logical partitions in chunks no larger than 1 MiB.
 - Requires a verified device identity and current partition-catalog generation before starting.
 - Consumes a one-time approval bound by the adapter to the device, catalog generation, selected partition set and destination.
+- `AuthorizationBackupCreateApprovalGate` adapts partition-backup creation to `AuthorizationRegistry`. Its shared `BuildApprovalScope` binds grants to hardware identity, catalog generation, ordered unique partition selection and opaque destination. Trusted UI must register a short-lived grant only after `ITrustedUserPresenceVerifier` accepts one-time local-presence evidence. The adapter is implemented but not yet wired to a concrete recovery UI/provider composition.
 - Sends each chunk through an archive transaction and a SHA-256 digest session.
 - Rechecks device identity and catalog generation before atomic archive commit.
 - Aborts the archive transaction on read, digest, write, or stale-catalog failure.

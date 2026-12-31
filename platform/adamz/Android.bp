@@ -47,6 +47,7 @@ cc_library_static {
         "backup/src/posix_file_backup_archive.cpp",
         "backup/src/posix_file_restore_service.cpp",
         "backup/src/authorization_file_restore_approval_gate.cpp",
+        "backup/src/authorization_backup_create_approval_gate.cpp",
         "backup/src/registered_backup_archive_location_provider.cpp",
         "backup/src/registered_backup_mount_lifecycle.cpp",
         "backup/src/transactional_partition_restore_service.cpp",
@@ -386,6 +387,17 @@ cc_test {
         "core/include", "recovery-bridge/include", "security/include",
         "storage/include", "device-framework/include",
     ],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_authorization_backup_create_approval_gate_tests",
+    srcs: ["backup/tests/authorization_backup_create_approval_gate_tests.cpp"],
+    local_include_dirs: ["core/include", "backup/include", "security/include"],
     static_libs: ["libadamz_core"],
     recovery: true,
     test_suites: ["device-tests"],
