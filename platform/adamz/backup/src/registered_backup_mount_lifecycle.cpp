@@ -1,0 +1,112 @@
+#include "adamz/backup/registered_backup_mount_lifecycle.h"
+
+#include <unistd.h>
+
+namespace adamz::backup {
+namespace {
+core::Error Invalid(const char* message) {
+    return {core::ErrorCode::kInvalidArgument, message,
+            "registered-backup-mount-lifecycle", false, false};
+}
+core::Error Failed(const char* message) {
+    return {core::ErrorCode::kPreconditionFailed, message,
+            "registered-backup-mount-lifecycle", false, false};
+}
+}  // namespace
+
+core::Result<std::string>
+RegisteredBackupMountLifecycle::RegisterVerifiedMount(
+    const std::string& mount_point) {
+    if (mount_point.empty() || mount_point.size() > 512 ||
+        mount_point.front() != '/') {
+        return core::Result<std::string>::Failure(
+            Invalid("A validated absolute TWRP mount point is required."));
+    }
+
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (registrations_.find(mount_point) != registrations_.end()) {
+        return core::Result<std::string>::Failure(
+            {core::ErrorCode::kResourceBusy,
+             "This mount point already has an active verified registration.",
+             "registered-backup-mount-lifecycle", false, false});
+    }
+
+    auto acquired = source_.AcquireVerifiedMount(mount_point);
+    if (!acquired.ok())
+        return core::Result<std::string>::Failure(acquired.error());
+
+    const VerifiedBackupMount& mount = acquired.value();
+    if (mount.directory_fd < 0 || mount.mount_generation == 0 ||
+        mount.location.provider_id.empty() ||
+        mount.location.opaque_location_id.empty()) {
+        if (mount.directory_fd >= 0) close(mount.directory_fd);
+        return core::Result<std::string>::Failure(
+            Invalid("Verified mount source returned an invalid descriptor or identity."));
+    }
+
+    auto registered = directories_.Register(
+        mount.location, mount.directory_fd, mount.mount_generation);
+    close(mount.directory_fd);
+    if (!registered.ok())
+        return core::Result<std::string>::Failure(registered.error());
+
+    auto destination = archive_locations_.MakeDestinationReference(
+        mount.location, mount.mount_generation);
+    if (!destination.ok()) {
+        directories_.Unregister(mount.location);
+        return core::Result<std::string>::Failure(destination.error());
+    }
+
+    registrations_.emplace(mount_point, Registration{
+        mount.location, mount.mount_generation, destination.value(), false});
+    return core::Result<std::string>::Success(destination.value());
+}
+
+core::Result<bool> RegisteredBackupMountLifecycle::PrepareUnmount(
+    const std::string& mount_point, std::string* destination_reference) {
+    if (destination_reference == nullptr) {
+        return core::Result<bool>::Failure(
+            Invalid("A destination-reference output is required."));
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto found = registrations_.find(mount_point);
+    if (found == registrations_.end())
+        return core::Result<bool>::Success(false);
+
+    if (!found->second.quiesced) {
+        auto quiesced = source_.QuiesceVerifiedMount(
+            mount_point, found->second.location, found->second.generation);
+        if (!quiesced.ok())
+            return core::Result<bool>::Failure(quiesced.error());
+        if (!quiesced.value()) {
+            return core::Result<bool>::Failure(
+                Failed("Verified mount source did not confirm operation quiescence."));
+        }
+        found->second.quiesced = true;
+    }
+    *destination_reference = found->second.destination_reference;
+    return core::Result<bool>::Success(true);
+}
+
+core::Result<bool> RegisteredBackupMountLifecycle::ReleaseMount(
+    const std::string& mount_point, const std::string& destination_reference) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto found = registrations_.find(mount_point);
+    if (found == registrations_.end()) return core::Result<bool>::Success(false);
+    if (found->second.destination_reference != destination_reference) {
+        return core::Result<bool>::Failure(
+            Invalid("Mount release does not match its registered destination."));
+    }
+    if (!found->second.quiesced) {
+        return core::Result<bool>::Failure(
+            Failed("A mount cannot be unregistered before operations are quiesced."));
+    }
+    if (!directories_.Unregister(found->second.location)) {
+        return core::Result<bool>::Failure(
+            Failed("Trusted storage directory registration could not be released."));
+    }
+    registrations_.erase(found);
+    return core::Result<bool>::Success(true);
+}
+
+}  // namespace adamz::backup
