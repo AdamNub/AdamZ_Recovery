@@ -141,9 +141,18 @@ core::Result<std::string> TransactionalPartitionRestoreService::Restore(
         before_write.value(), checked.value().selected_partitions);
     if (!transaction.ok()) return core::Result<std::string>::Failure(transaction.error());
     if (transaction.value().empty() || transaction.value().size() > 512) {
+        // BeginRestore has already crossed the writer boundary. Even a
+        // malformed opaque reference may represent allocated staging state;
+        // make a best-effort abort and never silently abandon it.
+        auto aborted = writer_.AbortRestore(transaction.value());
+        if (!aborted.ok() || !aborted.value()) {
+            return core::Result<std::string>::Failure(Failure(
+                core::ErrorCode::kRecoveryRequired,
+                "Restore writer returned an invalid transaction reference and its staging could not be confirmed aborted."));
+        }
         return core::Result<std::string>::Failure(Failure(
             core::ErrorCode::kRecoveryRequired,
-            "Restore writer returned an invalid transaction reference."));
+            "Restore writer returned an invalid transaction reference; its staging was aborted."));
     }
 
     const auto abort_with = [&](const core::Error& error) {

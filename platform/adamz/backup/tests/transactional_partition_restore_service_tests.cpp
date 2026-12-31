@@ -93,13 +93,15 @@ public:
     bool began{false};
     bool committed{false};
     bool aborted{false};
+    bool invalid_reference{false};
     Bytes staged;
     core::Result<std::string> BeginRestore(
         const backup::BackupDeviceSnapshot&,
         const std::vector<std::string>& selected) override {
         began = true;
         assert(selected.size() == 1 && selected.front() == "boot");
-        return core::Result<std::string>::Success("restore-txn");
+        return core::Result<std::string>::Success(
+            invalid_reference ? std::string(513, 'x') : "restore-txn");
     }
     core::Result<bool> WriteChunk(const std::string&, const std::string& name,
                                   std::uint64_t offset, const Bytes& chunk) override {
@@ -183,6 +185,15 @@ int main() {
     auto failed = failing_service.Restore("archive-1", {"boot"}, "approved");
     assert(!failed.ok() && failing_writer.began && failing_writer.aborted &&
            !failing_writer.committed);
+
+    Writer malformed_writer;
+    malformed_writer.invalid_reference = true;
+    Approvals malformed_approval;
+    backup::TransactionalPartitionRestoreService malformed_service(
+        source, archive, digests, malformed_writer, malformed_approval);
+    auto malformed = malformed_service.Restore("archive-1", {"boot"}, "approved");
+    assert(!malformed.ok() && malformed_writer.began &&
+           malformed_writer.aborted && !malformed_writer.committed);
 
     Archive corrupt_archive;
     Configure(source, corrupt_archive);
