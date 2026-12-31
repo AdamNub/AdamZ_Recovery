@@ -26,6 +26,18 @@ public:
         const std::vector<std::string>& selected_paths) = 0;
 };
 
+// Separate enablement policy: an approval gate alone must never make restore
+// available. The device/storage port returns true only after its target mount
+// and filesystem have passed the required production validation gates.
+class IFileRestoreEnablementPolicy {
+public:
+    virtual ~IFileRestoreEnablementPolicy() = default;
+    virtual core::Result<bool> IsRestoreEnabled(
+        const storage::StorageLocation& target_location,
+        const std::string& target_reference,
+        std::uint64_t target_mount_generation) const = 0;
+};
+
 struct FileRestoreLimits {
     std::uint32_t chunk_bytes{1024U * 1024U};
     std::size_t max_entries{100000};
