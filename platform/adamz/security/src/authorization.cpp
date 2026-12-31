@@ -74,17 +74,22 @@ core::Result<bool> AuthorizationRegistry::RegisterApproval(
 core::Result<bool> AuthorizationRegistry::ConsumeApproval(
     const std::string& reference,
     const ApprovalScope& requested_scope) {
-    std::uint64_t now_monotonic_seconds = 0;
-    try { now_monotonic_seconds = clock_.NowSeconds(); }
-    catch (...) { return core::Result<bool>::Failure(
-        MakeError(core::ErrorCode::kInternalError, "Trusted monotonic clock failed.")); }
-    if (reference.empty() || now_monotonic_seconds == 0) {
+    if (reference.empty()) {
         return core::Result<bool>::Failure(
             MakeError(core::ErrorCode::kAuthorizationRequired,
                       "Approval reference and trusted current time are required."));
     }
 
     std::lock_guard<std::mutex> lock(mutex_);
+    std::uint64_t now_monotonic_seconds = 0;
+    try { now_monotonic_seconds = clock_.NowSeconds(); }
+    catch (...) { return core::Result<bool>::Failure(
+        MakeError(core::ErrorCode::kInternalError, "Trusted monotonic clock failed.")); }
+    if (now_monotonic_seconds == 0) {
+        return core::Result<bool>::Failure(
+            MakeError(core::ErrorCode::kAuthorizationRequired,
+                      "Approval reference and trusted current time are required."));
+    }
     const auto found = grants_.find(reference);
     if (found == grants_.end()) {
         return core::Result<bool>::Failure(
