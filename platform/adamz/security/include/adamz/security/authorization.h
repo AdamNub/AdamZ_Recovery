@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <map>
 #include <mutex>
+#include <set>
 #include <string>
 
 #include "adamz/core/types.h"
@@ -66,6 +67,7 @@ private:
     const ITrustedMonotonicClock& clock_;
     mutable std::mutex mutex_;
     std::map<std::string, ApprovalGrant> grants_;
+    std::set<std::string> pending_references_;
 };
 
 }  // namespace adamz::security

@@ -1,5 +1,7 @@
 #include "adamz/security/authorization.h"
 
+#include <set>
+
 namespace adamz::security {
 namespace {
 core::Error MakeError(core::ErrorCode code, const char* message) {
@@ -40,34 +42,48 @@ core::Result<bool> AuthorizationRegistry::RegisterApproval(
 
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (grants_.find(reference) != grants_.end()) {
+        if (grants_.find(reference) != grants_.end() ||
+            pending_references_.find(reference) != pending_references_.end()) {
             return core::Result<bool>::Failure(
                 MakeError(core::ErrorCode::kInvalidArgument,
-                          "Approval reference already exists."));
+                          "Approval reference already exists or is being registered."));
         }
+        pending_references_.insert(reference);
     }
 
-    // Verify outside the registry lock: platform authentication may block.
-    // The verifier contract requires evidence to be one-time and scope-bound.
+    const auto release_pending = [&]() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        pending_references_.erase(reference);
+    };
     core::Result<bool> verified = core::Result<bool>::Failure(
         MakeError(core::ErrorCode::kInternalError, "Trusted presence verification failed."));
-    try { verified = verifier_.VerifyAndConsume(scope, evidence_reference,
-                                                 now_monotonic_seconds); }
-    catch (...) { return core::Result<bool>::Failure(
-        MakeError(core::ErrorCode::kInternalError, "Trusted presence verifier failed.")); }
+    try {
+        verified = verifier_.VerifyAndConsume(scope, evidence_reference,
+                                               now_monotonic_seconds);
+    } catch (...) {
+        release_pending();
+        return core::Result<bool>::Failure(
+            MakeError(core::ErrorCode::kInternalError, "Trusted presence verifier failed."));
+    }
     if (!verified.ok() || !verified.value()) {
+        release_pending();
         return core::Result<bool>::Failure(
             MakeError(core::ErrorCode::kPolicyDenied,
                       "Trusted local user-presence verification failed."));
     }
 
     std::lock_guard<std::mutex> lock(mutex_);
-    if (grants_.find(reference) != grants_.end()) {
+    pending_references_.erase(reference);
+    try {
+        const auto inserted = grants_.emplace(reference, ApprovalGrant{reference, scope, false});
+        if (!inserted.second) {
+            return core::Result<bool>::Failure(
+                MakeError(core::ErrorCode::kInvalidArgument, "Approval reference already exists."));
+        }
+    } catch (...) {
         return core::Result<bool>::Failure(
-            MakeError(core::ErrorCode::kInvalidArgument,
-                      "Approval reference already exists."));
+            MakeError(core::ErrorCode::kInternalError, "Approval grant storage failed."));
     }
-    grants_.emplace(reference, ApprovalGrant{reference, scope, false});
     return core::Result<bool>::Success(true);
 }
 
