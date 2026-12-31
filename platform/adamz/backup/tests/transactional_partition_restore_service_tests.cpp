@@ -94,6 +94,7 @@ public:
     bool committed{false};
     bool aborted{false};
     bool invalid_reference{false};
+    bool abort_succeeds{true};
     Bytes staged;
     core::Result<std::string> BeginRestore(
         const backup::BackupDeviceSnapshot&,
@@ -119,6 +120,8 @@ public:
     }
     core::Result<bool> AbortRestore(const std::string&) override {
         aborted = true;
+        if (!abort_succeeds) return core::Result<bool>::Failure(
+            {core::ErrorCode::kIoFailure, "abort failed", {}, false, true});
         staged.clear();
         return core::Result<bool>::Success(true);
     }
@@ -194,6 +197,17 @@ int main() {
     auto malformed = malformed_service.Restore("archive-1", {"boot"}, "approved");
     assert(!malformed.ok() && malformed_writer.began &&
            malformed_writer.aborted && !malformed_writer.committed);
+
+    Writer uncleanable_writer;
+    uncleanable_writer.invalid_reference = true;
+    uncleanable_writer.abort_succeeds = false;
+    Approvals uncleanable_approval;
+    backup::TransactionalPartitionRestoreService uncleanable_service(
+        source, archive, digests, uncleanable_writer, uncleanable_approval);
+    auto uncleanable = uncleanable_service.Restore(
+        "archive-1", {"boot"}, "approved");
+    assert(!uncleanable.ok() && uncleanable_writer.aborted &&
+           uncleanable.error().code == core::ErrorCode::kRecoveryRequired);
 
     Archive corrupt_archive;
     Configure(source, corrupt_archive);
