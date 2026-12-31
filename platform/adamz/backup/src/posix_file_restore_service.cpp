@@ -530,9 +530,11 @@ PosixFileRestoreService::PosixFileRestoreService(
     IFileBackupArchiveReader& archive,
     IBackupDigestProvider& digests,
     IFileRestoreApprovalGate& approvals,
+    const IFileRestoreEnablementPolicy& enablement,
     FileRestoreLimits limits)
     : directories_(directories), tokens_(tokens), archive_(archive),
-      digests_(digests), approvals_(approvals), limits_(limits) {}
+      digests_(digests), approvals_(approvals), enablement_(enablement),
+      limits_(limits) {}
 
 core::Result<std::string> PosixFileRestoreService::Restore(
     const std::string& backup_reference,
@@ -585,6 +587,12 @@ core::Result<std::string> PosixFileRestoreService::Restore(
         return core::Result<std::string>::Failure(
             RestoreError(core::ErrorCode::kPreconditionFailed, "Restore target is not a trusted directory."));
     }
+    auto enabled = enablement_.IsRestoreEnabled(
+        target_location, target_reference, expected_mount_generation);
+    if (!enabled.ok()) return core::Result<std::string>::Failure(enabled.error());
+    if (!enabled.value()) return core::Result<std::string>::Failure(
+        RestoreError(core::ErrorCode::kUnsupportedCapability,
+                     "Target mount has not passed explicit file-restore enablement validation."));
 
     auto approved = approvals_.ConsumeRestoreApproval(
         authorization_reference, backup_reference, fingerprint.value(),
