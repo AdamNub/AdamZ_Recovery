@@ -1,0 +1,105 @@
+#include "adamz/backup/registered_backup_mount_lifecycle.h"
+
+#include <fcntl.h>
+#include <unistd.h>
+
+#include <cstdlib>
+#include <iostream>
+#include <string>
+
+using namespace adamz::backup;
+using namespace adamz::storage;
+namespace core = adamz::core;
+
+namespace {
+void Check(bool value, const char* message) {
+    if (!value) {
+        std::cerr << "FAIL: " << message << '\\n';
+        std::abort();
+    }
+}
+class VerifiedSource final : public IBackupVerifiedMountSource {
+public:
+    explicit VerifiedSource(std::string root) : root_(std::move(root)) {}
+    core::Result<VerifiedBackupMount> AcquireVerifiedMount(
+        const std::string& mount_point) override {
+        if (mount_point != "/test/mount")
+            return core::Result<VerifiedBackupMount>::Failure(
+                {core::ErrorCode::kTargetNotFound, "not a backup mount", {}, false, false});
+        const int fd = open(root_.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+        if (fd < 0) return core::Result<VerifiedBackupMount>::Failure(
+            {core::ErrorCode::kIoFailure, "open test root failed", {}, false, false});
+        return core::Result<VerifiedBackupMount>::Success(
+            {{ "test.provider", "opaque-volume" }, fd, generation});
+    }
+    core::Result<bool> QuiesceVerifiedMount(
+        const std::string& mount_point, const StorageLocation& location,
+        std::uint64_t mount_generation) override {
+        if (mount_point != "/test/mount" || location.opaque_location_id != "opaque-volume" ||
+            mount_generation != generation)
+            return core::Result<bool>::Failure(
+                {core::ErrorCode::kPreconditionFailed, "mount identity mismatch", {}, false, false});
+        ++quiesce_calls;
+        return core::Result<bool>::Success(quiesce_succeeds);
+    }
+    std::string root_;
+    std::uint64_t generation{1};
+    int quiesce_calls{0};
+    bool quiesce_succeeds{true};
+};
+}  // namespace
+
+int main() {
+    char root_template[] = "/tmp/adamz-verified-mount-XXXXXX";
+    char* root = mkdtemp(root_template);
+    if (root == nullptr) return 1;
+
+    RegisteredStorageDirectoryProvider directories;
+    RegisteredBackupArchiveLocationProvider archives(directories);
+    VerifiedSource source(root);
+    RegisteredBackupMountLifecycle lifecycle(source, directories, archives);
+
+    Check(!lifecycle.RegisterVerifiedMount("/unknown").ok(),
+          "unrecognized mount is not registered");
+    auto destination = lifecycle.RegisterVerifiedMount("/test/mount");
+    Check(destination.ok(), "verified mount is registered and receives opaque reference");
+    Check(!lifecycle.RegisterVerifiedMount("/test/mount").ok(),
+          "duplicate mount registration is rejected");
+
+    auto opened = archives.OpenDestinationDirectory(destination.value());
+    Check(opened.ok(), "generation-bound destination resolves through registered broker");
+    close(opened.value());
+
+    Check(!lifecycle.ReleaseMount("/test/mount", destination.value()).ok(),
+          "mount cannot be released before operation quiescence");
+    std::string prepared_destination;
+    source.quiesce_succeeds = false;
+    Check(!lifecycle.PrepareUnmount("/test/mount", &prepared_destination).ok(),
+          "failed operation drain prevents mount release");
+    Check(!lifecycle.ReleaseMount("/test/mount", destination.value()).ok(),
+          "failed quiescence keeps trusted registration pinned");
+
+    source.quiesce_succeeds = true;
+    Check(lifecycle.PrepareUnmount("/test/mount", &prepared_destination).ok() &&
+          prepared_destination == destination.value(),
+          "successful quiescence returns the exact registered destination");
+    Check(lifecycle.ReleaseMount("/test/mount", destination.value()).ok(),
+          "quiesced mount unregisters from trusted storage broker");
+    Check(!archives.OpenDestinationDirectory(destination.value()).ok(),
+          "released destination reference no longer resolves");
+
+    source.generation = 2;
+    auto remounted = lifecycle.RegisterVerifiedMount("/test/mount");
+    Check(remounted.ok() && remounted.value() != destination.value(),
+          "remount receives a fresh generation-bound destination reference");
+    Check(!archives.OpenDestinationDirectory(destination.value()).ok(),
+          "old generation remains invalid after remount");
+    Check(lifecycle.PrepareUnmount("/test/mount", &prepared_destination).ok(),
+          "second mount can be quiesced");
+    Check(lifecycle.ReleaseMount("/test/mount", remounted.value()).ok(),
+          "second mount registration is released");
+
+    Check(rmdir(root) == 0, "temporary mount root is removed");
+    std::cout << "Registered backup mount lifecycle tests passed\\n";
+    return 0;
+}
