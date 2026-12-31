@@ -98,4 +98,27 @@ The recursive file backup path now has a POSIX source adapter and a separate dir
 - The same adapter now loads and validates the bounded binary manifest, serves bounded no-follow file reads, verifies every file against its SHA-256 entry, and recovers orphaned `.adamz-file-tmp-*` staging trees while skipping active transactions.
 - The file archive is intentionally separate from the partition archive: arbitrary relative paths and large file/folder trees do not fit the partition archive's restricted flat partition-name manifest.
 
-This adds concrete POSIX source, archive writer, manifest inspection/verification and interrupted-stage recovery, but does not complete file/folder backup end to end yet. The runtime still needs to compose the source, archive location/token providers, digest provider and approval gate; end-to-end tests through the full `FileBackupService` plus POSIX adapters are still outstanding. Safe extraction/restore remains unavailable until descriptor-relative no-follow extraction, path-collision validation, staging and crash-safe publication are implemented.
+This adds concrete POSIX source, archive writer, manifest inspection/verification and interrupted-stage recovery. A new `adamz_posix_file_backup_integration_tests` target now composes the real POSIX source and archive adapters through `FileBackupService`, covering nested directories, regular and empty files, symlink exclusion, manifest inspection, content reads and archive verification. The integration test uses a deterministic fake digest strictly for test repeatability; production Android composition must inject `BoringSslBackupDigestProvider`. The runtime still needs to compose the source, archive location/token providers, production digest provider and approval gate. Safe extraction/restore remains unavailable until descriptor-relative no-follow extraction, path-collision validation, staging, rollback and crash-safe publication are implemented and validated.
+
+
+## Deferred capability register — do not expose until enabled gates pass
+
+This register is intentionally retained in the repository so deferred work is not lost between implementation sessions. A contract, UI control or orchestration class is not sufficient reason to advertise a capability as available. Runtime capability discovery must fail closed unless the required production adapter is registered and validated.
+
+| Capability | Current status | Required gate before enabling |
+|---|---|---|
+| File/folder backup creation | POSIX source/archive and orchestration implemented; end-to-end host test added; runtime composition and latest CI still pending | Compose trusted storage directory provider, CSPRNG archive token provider, BoringSSL SHA-256 provider and one-time approval gate in the universal runtime; pass CMake, Soong and fault-injection tests |
+| File/folder restore/extraction | Disabled; no production extractor | Descriptor-relative `openat`/`O_NOFOLLOW` extraction; reject traversal, duplicate/case/path collisions and unsafe metadata; extract into isolated staging; validate content; crash-safe publication/rollback and cleanup; approval bound to exact destination and selection; interruption/corruption/symlink tests; CI pass |
+| Partition restore | Disabled; orchestration only | Production transactional writer with proven staging and rollback for the target storage topology; revalidate hardware identity/catalog generation; fault-injection and power-loss tests; CI and target-hardware validation |
+| Encrypted backups | Disabled | Reviewed format using vetted BoringSSL AEAD and KDF; unique nonces; authenticated manifest/metadata; secure key derivation, wrapping, recovery and zeroization design; independent crypto review and test vectors. Never implement custom cryptography |
+| Backup management (list/inspect/verify/delete/retention) | Partial; file archive inspect/verify exist, full lifecycle is not complete | Trusted destination registry; safe archive enumeration; explicit authorization for deletion; no-follow recursive deletion; retention policy, free-space checks, interruption recovery and lifecycle tests |
+| Internal / SD card / USB OTG destinations | Adapter contracts exist; production destination coverage incomplete | Generic storage-provider registration with mount-generation checks, destination identity, capacity/free-space preflight, safe unmount handling and per-provider integration tests |
+| File copy, move and delete | Not enabled by the read-only storage provider | Dedicated write-capable adapter with descriptor-relative no-follow semantics, atomic staging where possible, exact-target approval and destructive-operation tests |
+| User-facing backup workflow | Not complete | Destination picker, default internal destination, free-space warning, warning that userdata formatting may erase internal backups, progress/cancel/recovery UX, and runtime capability gating |
+
+### Completion and enablement rules
+
+- Track each capability separately as **implemented**, **tested**, **runtime-integrated**, **enabled**, or **deferred**. Never collapse these states into a single “done”.
+- Keep unsupported actions hidden or disabled in UI and unavailable through service APIs; do not merely rely on UI hiding.
+- A passing host test does not establish Android Soong build success, recovery runtime integration or hardware safety. Require the applicable CI jobs and device validation before enabling destructive or restore capabilities.
+- Keep the core device-independent. Hardware-specific behavior belongs only in device profiles, capability interfaces and isolated adapters; the first target must not hardcode assumptions into universal backup services.
