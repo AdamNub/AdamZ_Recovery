@@ -1,6 +1,7 @@
 #pragma once
 
 #include <map>
+#include <memory>
 #include <mutex>
 #include <string>
 
@@ -8,9 +9,16 @@
 
 namespace adamz::backup {
 
+// An opened archive directory carries its mount-operation lease for as long as
+// the archive store uses the descriptor. The descriptor itself remains caller-owned.
+struct BackupArchiveDirectoryHandle {
+    int fd{-1};
+    std::shared_ptr<void> lifetime;
+};
+
 // Trusted adapters translate opaque user-facing storage references into
-// already-open directory file descriptors. The returned descriptor is owned
-// by the caller and must refer to a directory opened without symlink traversal.
+// already-open directory file descriptors. Production adapters should override
+// the handle methods so unmount can drain all in-flight descriptor users.
 class IBackupArchiveLocationProvider {
 public:
     virtual ~IBackupArchiveLocationProvider() = default;
@@ -18,6 +26,20 @@ public:
         const std::string& destination_reference) = 0;
     virtual core::Result<int> OpenBackupDirectory(
         const std::string& backup_reference) = 0;
+    virtual core::Result<BackupArchiveDirectoryHandle> OpenDestinationDirectoryHandle(
+        const std::string& reference) {
+        auto opened = OpenDestinationDirectory(reference);
+        if (!opened.ok())
+            return core::Result<BackupArchiveDirectoryHandle>::Failure(opened.error());
+        return core::Result<BackupArchiveDirectoryHandle>::Success({opened.value(), {}});
+    }
+    virtual core::Result<BackupArchiveDirectoryHandle> OpenBackupDirectoryHandle(
+        const std::string& reference) {
+        auto opened = OpenBackupDirectory(reference);
+        if (!opened.ok())
+            return core::Result<BackupArchiveDirectoryHandle>::Failure(opened.error());
+        return core::Result<BackupArchiveDirectoryHandle>::Success({opened.value(), {}});
+    }
     virtual core::Result<std::string> MakeBackupReference(
         const std::string& destination_reference,
         const std::string& archive_directory_name) = 0;
