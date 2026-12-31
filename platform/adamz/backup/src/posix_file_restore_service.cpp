@@ -24,7 +24,6 @@ constexpr std::uint32_t kMaximumChunk = 1024U * 1024U;
 constexpr std::size_t kMaximumManifestEntries = 100000;
 constexpr std::size_t kMaximumManifestBytes = 32U * 1024U * 1024U;
 constexpr const char* kStagePrefix = ".adamz-restore-tmp-";
-constexpr const char* kRestoreLock = ".adamz-restore.lock";
 
 core::Error RestoreError(core::ErrorCode code, const std::string& message,
                          bool retryable = false, bool partial = false) {
@@ -610,17 +609,13 @@ core::Result<std::string> PosixFileRestoreService::Restore(
     if (!approved.value()) return core::Result<std::string>::Failure(
         RestoreError(core::ErrorCode::kAuthorizationRequired, "Exact file restore approval was not granted."));
 
-    Fd lock_fd(openat(root.value, kRestoreLock,
-                      O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0600));
-    if (lock_fd.value < 0) return core::Result<std::string>::Failure(
-        RestoreError(core::ErrorCode::kIoFailure, "Unable to open restore coordination lock."));
-    struct stat lock_status {};
-    if (fstat(lock_fd.value, &lock_status) != 0 || !S_ISREG(lock_status.st_mode) ||
-        lock_status.st_uid != geteuid() || lock_status.st_nlink != 1 ||
-        lock_status.st_size != 0 || fchmod(lock_fd.value, 0600) != 0 ||
-        flock(lock_fd.value, LOCK_EX | LOCK_NB) != 0) {
+    // Lock the already-open target directory inode itself. A named lock file
+    // can be unlinked/replaced on writable external media, allowing another
+    // process to acquire a different inode and bypass serialization.
+    if (flock(root.value, LOCK_EX | LOCK_NB) != 0) {
         return core::Result<std::string>::Failure(
-            RestoreError(core::ErrorCode::kResourceBusy, "Restore target is unsafe or already locked.", true));
+            RestoreError(core::ErrorCode::kResourceBusy,
+                         "Restore target is already locked or does not support directory locking.", true));
     }
     if (!RecoverStaleStages(root.value)) return core::Result<std::string>::Failure(
         RestoreError(core::ErrorCode::kRecoveryRequired,
