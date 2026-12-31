@@ -149,7 +149,9 @@ template <typename Slot>
 class CallbackRelease final {
 public:
     explicit CallbackRelease(Slot& slot) : slot_(slot) {}
-    ~CallbackRelease() { slot_.Release(); }
+    ~CallbackRelease() {
+        try { slot_.Release(); } catch (...) {}
+    }
     CallbackRelease(const CallbackRelease&) = delete;
     CallbackRelease& operator=(const CallbackRelease&) = delete;
 private:
@@ -187,46 +189,56 @@ extern "C" int adamz_backup_register_mount_lifecycle(
         callbacks->context == nullptr ||
         callbacks->on_mount_succeeded == nullptr ||
         callbacks->on_unmount_started == nullptr) return 0;
-    return g_mount_slot.Register(callbacks->context, *callbacks) ? 1 : 0;
+    try {
+        return g_mount_slot.Register(callbacks->context, *callbacks) ? 1 : 0;
+    } catch (...) { return 0; }
 }
 
 extern "C" void adamz_backup_unregister_mount_lifecycle(void* context) {
-    g_mount_slot.Unregister(context);
+    try { g_mount_slot.Unregister(context); } catch (...) {}
 }
 
 extern "C" int adamz_backup_notify_mount_succeeded(const char* mount_point) {
-    return Notify(mount_point, true);
+    try { return Notify(mount_point, true); }
+    catch (...) { return ADAMZ_BACKUP_MOUNT_FAILED; }
 }
 
 extern "C" int adamz_backup_notify_unmount_started(const char* mount_point) {
-    return Notify(mount_point, false);
+    try { return Notify(mount_point, false); }
+    catch (...) { return ADAMZ_BACKUP_MOUNT_FAILED; }
 }
 
 extern "C" int adamz_backup_register_recovery_startup(
     void* context, AdamzBackupRecoveryStartupCallback callback) {
     if (context == nullptr || callback == nullptr) return 0;
-    return g_startup_slot.Register(context, StartupCallbacks{callback}) ? 1 : 0;
+    try {
+        return g_startup_slot.Register(context, StartupCallbacks{callback}) ? 1 : 0;
+    } catch (...) { return 0; }
 }
 
 extern "C" void adamz_backup_unregister_recovery_startup(void* context) {
-    g_startup_slot.Unregister(context);
+    try { g_startup_slot.Unregister(context); } catch (...) {}
 }
 
 extern "C" int adamz_backup_notify_recovery_startup(
     const char* const* mounted_mount_points, size_t count) {
     if ((mounted_mount_points == nullptr && count != 0) || count > 128)
         return ADAMZ_BACKUP_MOUNT_FAILED;
-    CallbackSlot<StartupCallbacks>::Snapshot snapshot;
-    if (!g_startup_slot.Acquire(&snapshot)) return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
-    CallbackRelease release(g_startup_slot);
-    for (size_t i = 0; i < count; ++i) {
-        if (!ValidMountPoint(mounted_mount_points[i]))
-            return ADAMZ_BACKUP_MOUNT_FAILED;
-    }
-    CallbackExecutionScope execution(&g_startup_slot);
     try {
-        return NormalizeCallbackResult(
-            snapshot.callbacks.callback(snapshot.context, mounted_mount_points, count));
+        CallbackSlot<StartupCallbacks>::Snapshot snapshot;
+        if (!g_startup_slot.Acquire(&snapshot)) return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
+        CallbackRelease release(g_startup_slot);
+        for (size_t i = 0; i < count; ++i) {
+            if (!ValidMountPoint(mounted_mount_points[i]))
+                return ADAMZ_BACKUP_MOUNT_FAILED;
+        }
+        CallbackExecutionScope execution(&g_startup_slot);
+        try {
+            return NormalizeCallbackResult(
+                snapshot.callbacks.callback(snapshot.context, mounted_mount_points, count));
+        } catch (...) {
+            return ADAMZ_BACKUP_MOUNT_FAILED;
+        }
     } catch (...) {
         return ADAMZ_BACKUP_MOUNT_FAILED;
     }
@@ -235,21 +247,27 @@ extern "C" int adamz_backup_notify_recovery_startup(
 extern "C" int adamz_backup_register_runtime_initializer(
     void* context, AdamzBackupRuntimeInitializeCallback callback) {
     if (context == nullptr || callback == nullptr) return 0;
-    return g_runtime_slot.Register(context, RuntimeCallbacks{callback}) ? 1 : 0;
+    try {
+        return g_runtime_slot.Register(context, RuntimeCallbacks{callback}) ? 1 : 0;
+    } catch (...) { return 0; }
 }
 
 extern "C" void adamz_backup_unregister_runtime_initializer(void* context) {
-    g_runtime_slot.Unregister(context);
+    try { g_runtime_slot.Unregister(context); } catch (...) {}
 }
 
 extern "C" int adamz_backup_initialize_runtime() {
-    CallbackSlot<RuntimeCallbacks>::Snapshot snapshot;
-    if (!g_runtime_slot.Acquire(&snapshot)) return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
-    CallbackRelease release(g_runtime_slot);
-    CallbackExecutionScope execution(&g_runtime_slot);
     try {
-        return NormalizeCallbackResult(
-            snapshot.callbacks.callback(snapshot.context));
+        CallbackSlot<RuntimeCallbacks>::Snapshot snapshot;
+        if (!g_runtime_slot.Acquire(&snapshot)) return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
+        CallbackRelease release(g_runtime_slot);
+        CallbackExecutionScope execution(&g_runtime_slot);
+        try {
+            return NormalizeCallbackResult(
+                snapshot.callbacks.callback(snapshot.context));
+        } catch (...) {
+            return ADAMZ_BACKUP_MOUNT_FAILED;
+        }
     } catch (...) {
         return ADAMZ_BACKUP_MOUNT_FAILED;
     }
