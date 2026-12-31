@@ -96,7 +96,7 @@ public:
                 context_ = nullptr;
                 callbacks_ = {};
                 unregister_pending_ = false;
-                closing_ = false;
+                if (unregister_waiters_ == 0) closing_ = false;
             }
             drained_.notify_all();
         }
@@ -114,15 +114,25 @@ public:
             unregister_pending_ = true;
             return 2;
         }
-        drained_.wait(lock, [this] { return active_ == 0; });
-        // A callback-triggered or concurrent unregister may have completed
-        // while this caller waited. Re-check ownership before clearing.
+        ++unregister_waiters_;
+        try {
+            drained_.wait(lock, [this] { return active_ == 0; });
+        } catch (...) {
+            --unregister_waiters_;
+            if (unregister_waiters_ == 0 && context_ == nullptr) closing_ = false;
+            drained_.notify_all();
+            throw;
+        }
+        // Keep registration closed until every concurrent unregister caller
+        // has observed the same drained state; otherwise a replacement context
+        // could register before an older waiter confirms detachment.
         if (context_ == context) {
             context_ = nullptr;
             callbacks_ = {};
         }
         unregister_pending_ = false;
-        closing_ = false;
+        --unregister_waiters_;
+        if (unregister_waiters_ == 0 && context_ == nullptr) closing_ = false;
         drained_.notify_all();
         return context_ == nullptr ? 1 : 0;
     }
@@ -135,6 +145,7 @@ private:
     size_t active_{0};
     bool closing_{false};
     bool unregister_pending_{false};
+    size_t unregister_waiters_{0};
 };
 
 struct StartupCallbacks {
