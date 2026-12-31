@@ -37,6 +37,13 @@ public:
     core::Result<bool> OnDestinationUnmounting(
         const std::string& destination_reference) override;
     bool InvalidateDestination(const std::string& destination_reference);
+    // Browse the currently mounted source through opaque, generation-bound IDs.
+    core::Result<std::vector<FileBackupEntry>> ListRoot(
+        const std::string& page_token, std::string* next_page_token);
+    core::Result<FileBackupEntry> Stat(const std::string& opaque_entry_id);
+    core::Result<std::vector<FileBackupEntry>> ListChildren(
+        const std::string& directory_entry_id, const std::string& page_token,
+        std::string* next_page_token);
     core::Result<std::string> Create(
         const std::string& destination_reference,
         const std::vector<std::string>& selected_entry_ids,
