@@ -25,6 +25,28 @@ paths, and dot-segment paths. The POSIX store independently checks the final
 directory and file types and permissions. These checks complement rather than
 replace the adapter's mount-identity and profile-trust checks.
 
+## Startup integration order
+
+The factory creates a runtime; it deliberately does not register a global TWRP
+callback as a side effect. The device integration owner must:
+
+1. Verify the active device profile and persistent destination.
+2. Create and retain the runtime with
+   `CreateRecoveryDiagnosticsRuntime(adapter, clock, boot_session_id)`.
+3. Call `runtime->RegisterTwrpStartupHook()` and check that it succeeds.
+4. Keep the runtime and clock alive through TWRP startup.
+5. Allow the TWRP startup patch to dispatch the callback after fstab partition
+   setup. The callback initializes diagnostics but must never block recovery
+   startup if diagnostics storage is unavailable.
+6. Unregister before destroying the runtime; the runtime destructor also
+   unregisters a still-pending callback.
+
+Registration must happen before TWRP calls
+`adamz_diagnostics_notify_recovery_startup()`. The lifecycle bridge is
+one-shot: after dispatch, a failed callback is not retried during that boot.
+A failed registration must be treated as diagnostics unavailable, not as
+permission to guess another path or mount a partition.
+
 ## nashc status
 
 The current nashc profile remains a source-audit draft and is not certified.
