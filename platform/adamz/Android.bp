@@ -40,6 +40,7 @@ cc_library_static {
         "storage/src/posix_read_only_storage_provider.cpp",
         "backup/src/backup_preflight.cpp",
         "backup/src/streaming_backup_service.cpp",
+        "backup/src/transactional_partition_restore_service.cpp",
         "backup/src/posix_backup_archive_store.cpp",
         "backup/src/backup_archive_startup_recovery.cpp",
         "backup/src/backup_mount_lifecycle.cpp",
@@ -797,6 +798,17 @@ cc_test {
     name: "adamz_boot_diagnostics_tests",
     srcs: ["diagnostics/tests/boot_diagnostics_tests.cpp"],
     local_include_dirs: ["diagnostics/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_transactional_partition_restore_service_tests",
+    srcs: ["backup/tests/transactional_partition_restore_service_tests.cpp"],
+    local_include_dirs: ["core/include", "recovery-bridge/include", "backup/include"],
     static_libs: ["libadamz_core"],
     recovery: true,
     test_suites: ["device-tests"],
