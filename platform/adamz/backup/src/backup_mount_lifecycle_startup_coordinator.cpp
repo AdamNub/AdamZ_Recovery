@@ -29,14 +29,20 @@ int BackupMountLifecycleStartupCoordinator::StartupThunk(
     void* context, const char* const* mount_points, size_t count) {
     if (context == nullptr || (mount_points == nullptr && count != 0) || count > 128)
         return ADAMZ_BACKUP_MOUNT_FAILED;
-    std::vector<std::string> mounted;
-    mounted.reserve(count);
-    for (size_t i = 0; i < count; ++i) {
-        if (mount_points[i] == nullptr) return ADAMZ_BACKUP_MOUNT_FAILED;
-        mounted.emplace_back(mount_points[i]);
+    try {
+        std::vector<std::string> mounted;
+        mounted.reserve(count);
+        for (size_t i = 0; i < count; ++i) {
+            if (mount_points[i] == nullptr) return ADAMZ_BACKUP_MOUNT_FAILED;
+            mounted.emplace_back(mount_points[i]);
+        }
+        return static_cast<BackupMountLifecycleStartupCoordinator*>(context)->Start(mounted)
+            ? ADAMZ_BACKUP_MOUNT_READY : ADAMZ_BACKUP_MOUNT_FAILED;
+    } catch (...) {
+        // This is a C ABI callback: no C++ exception, including allocation
+        // failures while copying TWRP's mount snapshot, may cross the boundary.
+        return ADAMZ_BACKUP_MOUNT_FAILED;
     }
-    return static_cast<BackupMountLifecycleStartupCoordinator*>(context)->Start(mounted)
-        ? ADAMZ_BACKUP_MOUNT_READY : ADAMZ_BACKUP_MOUNT_FAILED;
 }
 
 bool BackupMountLifecycleStartupCoordinator::Start(
