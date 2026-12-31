@@ -1,5 +1,7 @@
 #include "adamz/backup/backup_archive_startup_recovery.h"
 
+#include <new>
+
 namespace adamz::backup {
 namespace {
 core::Error Invalid(const char* message) {
@@ -133,7 +135,34 @@ core::Result<std::string> StartupGatedBackupArchiveStore::Begin(
     auto begun = recovery_.BeginIfReady(
         archive_, destination_reference, hardware_id, catalog_generation);
     if (!begun.ok()) return begun;
-    active_transactions_[begun.value()] = destination_reference;
+    if (begun.value().empty() || begun.value().size() > 512) {
+        return core::Result<std::string>::Failure(
+            {core::ErrorCode::kRecoveryRequired,
+             "Archive store returned an invalid transaction reference; transaction state needs reconciliation.",
+             "backup-startup-recovery", false, true});
+    }
+    try {
+        const auto inserted = active_transactions_.emplace(
+            begun.value(), destination_reference);
+        if (!inserted.second) {
+            return core::Result<std::string>::Failure(
+                {core::ErrorCode::kRecoveryRequired,
+                 "Archive store reused an active transaction reference; destination remains gated for reconciliation.",
+                 "backup-startup-recovery", false, true});
+        }
+    } catch (const std::bad_alloc&) {
+        auto aborted = archive_.Abort(begun.value());
+        if (!aborted.ok() || !aborted.value()) {
+            return core::Result<std::string>::Failure(
+                {core::ErrorCode::kRecoveryRequired,
+                 "Transaction tracking allocation failed and archive rollback could not be confirmed.",
+                 "backup-startup-recovery", false, true});
+        }
+        return core::Result<std::string>::Failure(
+            {core::ErrorCode::kIoFailure,
+             "Unable to register the active backup transaction.",
+             "backup-startup-recovery", true, false});
+    }
     return begun;
 }
 

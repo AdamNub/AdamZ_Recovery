@@ -75,6 +75,10 @@ int main() {
     Check(begun.ok() && archive.begin_calls == 1 &&
           archive.last_destination == "storage:usb",
           "ready destination is forwarded to the archive store");
+    auto duplicate_reference = gated.Begin("storage:usb", "device", 4);
+    Check(!duplicate_reference.ok() &&
+          duplicate_reference.error().code == core::ErrorCode::kRecoveryRequired,
+          "a reused active transaction reference is rejected without overwriting tracking");
     Check(gated.WriteChunk("txn:1", "boot", 0, {1, 2, 3}).ok() &&
           archive.write_calls == 1,
           "active transaction can write while its destination is mounted");
