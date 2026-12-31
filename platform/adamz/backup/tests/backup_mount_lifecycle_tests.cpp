@@ -1,8 +1,13 @@
 #include "adamz/backup/backup_mount_lifecycle.h"
 
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
+#include <mutex>
+#include <thread>
 
 namespace {
 void Check(bool value, const char* message) {
@@ -28,6 +33,21 @@ int OnUnmount(void* opaque, const char* path) {
     return fixture->unmount_result;
 }
 }
+struct BlockingFixture {
+    std::mutex mutex;
+    std::condition_variable condition;
+    bool entered{false};
+    bool release{false};
+};
+int BlockingMount(void* opaque, const char*) {
+    auto* fixture = static_cast<BlockingFixture*>(opaque);
+    std::unique_lock<std::mutex> lock(fixture->mutex);
+    fixture->entered = true;
+    fixture->condition.notify_all();
+    fixture->condition.wait(lock, [&] { return fixture->release; });
+    return 1;
+}
+int BlockingUnmount(void*, const char*) { return 1; }
 int main() {
     Check(adamz_backup_notify_mount_succeeded("/data") ==
           ADAMZ_BACKUP_MOUNT_NOT_HANDLED &&
