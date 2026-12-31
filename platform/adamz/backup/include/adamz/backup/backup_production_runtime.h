@@ -29,7 +29,8 @@ public:
         IBackupApprovalGate& partition_approvals,
         IFileBackupApprovalGate& file_approvals,
         const IBackupClock& clock,
-        IFileRestoreApprovalGate* file_restore_approvals = nullptr);
+        IFileRestoreApprovalGate* file_restore_approvals = nullptr,
+        const IFileRestoreEnablementPolicy* file_restore_enablement = nullptr);
 
     BackupProductionRuntime(const BackupProductionRuntime&) = delete;
     BackupProductionRuntime& operator=(const BackupProductionRuntime&) = delete;
