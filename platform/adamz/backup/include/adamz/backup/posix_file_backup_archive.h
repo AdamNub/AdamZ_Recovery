@@ -65,7 +65,7 @@ private:
     };
     static core::Result<int> OpenParent(int root_fd, const std::string& path,
                                         std::string* leaf, bool create);
-    static bool RemoveTree(int directory_fd);
+    static bool RemoveTree(int directory_fd, std::size_t depth = 0);
     core::Result<bool> VerifyStagedFile(int root_fd, const FileBackupRecord& entry);
 
     IBackupArchiveLocationProvider& locations_;

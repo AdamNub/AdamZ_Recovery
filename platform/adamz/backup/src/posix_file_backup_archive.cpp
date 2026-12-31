@@ -240,8 +240,8 @@ bool ReadAll(int fd,std::vector<std::uint8_t>* bytes) {
 bool ValidatePayloadTree(
     int directory_fd, const std::string& prefix,
     const std::map<std::string, FileBackupRecord>& expected,
-    std::set<std::string>* seen) {
-    if (directory_fd < 0 || seen == nullptr) return false;
+    std::set<std::string>* seen, std::size_t depth = 0) {
+    if (directory_fd < 0 || seen == nullptr || depth > 64) return false;
     const int copy = dup(directory_fd);
     if (copy < 0) return false;
     DIR* directory = fdopendir(copy);
@@ -285,7 +285,7 @@ bool ValidatePayloadTree(
             if (child.value < 0 || fstat(child.value, &opened) != 0 ||
                 !S_ISDIR(opened.st_mode) || opened.st_dev != named.st_dev ||
                 opened.st_ino != named.st_ino ||
-                !ValidatePayloadTree(child.value, relative, expected, seen)) {
+                !ValidatePayloadTree(child.value, relative, expected, seen, depth + 1)) {
                 valid = false;
                 break;
             }
@@ -339,7 +339,8 @@ core::Result<int> PosixFileBackupArchive::OpenParent(
         current=next; start=end+1;
     }
 }
-bool PosixFileBackupArchive::RemoveTree(int fd) {
+bool PosixFileBackupArchive::RemoveTree(int fd, std::size_t depth) {
+    if (depth > 64) return false;
     const int copy=dup(fd);
     if(copy<0) return false;
     DIR* dir=fdopendir(copy);
@@ -375,7 +376,7 @@ bool PosixFileBackupArchive::RemoveTree(int fd) {
             const bool same_directory=fstat(child,&opened)==0 &&
                 S_ISDIR(opened.st_mode) && before.st_dev==opened.st_dev &&
                 before.st_ino==opened.st_ino;
-            const bool removed=same_directory && RemoveTree(child);
+            const bool removed=same_directory && RemoveTree(child, depth + 1);
             close(child);
             if(!removed) { ok=false; break; }
 
