@@ -19,11 +19,13 @@ public:
         const std::string& destination) override {
         ++calls;
         last_destination = destination;
+        if (throw_on_recover) throw std::runtime_error("fixture recovery exception");
         if (!succeed) return core::Result<std::uint32_t>::Failure(
             {core::ErrorCode::kIoFailure, "fixture recovery failure", "", false, false});
         return core::Result<std::uint32_t>::Success(0);
     }
     bool succeed{true};
+    bool throw_on_recover{false};
     int calls{0};
     std::string last_destination;
 };
@@ -264,6 +266,29 @@ int main() {
         registration.broker_quiesce = true;
         Check(trusted_adapter.Shutdown() && registration.releases == 2,
               "shutdown can be retried until every verified mount is released");
+    }
+
+    // A provider exception after successful registration must not strand an
+    // untracked broker registration. The failed mount remains rollbackable.
+    Recovery throwing_recovery;
+    BackupArchiveStartupRecovery throwing_gate(throwing_recovery);
+    Archive throwing_archive;
+    StartupGatedBackupArchiveStore throwing_store(throwing_archive, throwing_gate);
+    RegistrationLifecycle throwing_registration;
+    throwing_registration.quiesce = true;
+    throwing_registration.broker_quiesce = true;
+    {
+        BackupMountLifecycleAdapter throwing_adapter(
+            throwing_store, unused_resolver, nullptr, &throwing_registration);
+        Check(throwing_adapter.Register(), "exception rollback adapter registers");
+        throwing_recovery.throw_on_recover = true;
+        Check(adamz_backup_notify_mount_succeeded("/verified/usb") ==
+                  ADAMZ_BACKUP_MOUNT_FAILED &&
+              throwing_registration.releases == 1,
+              "recovery exception triggers verified registration rollback");
+        throwing_recovery.throw_on_recover = false;
+        Check(throwing_adapter.Shutdown(),
+              "shutdown succeeds after exception rollback completed");
     }
     std::cout << "Backup mount lifecycle adapter tests passed\n";
     return 0;
