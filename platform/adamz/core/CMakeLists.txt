@@ -43,6 +43,7 @@ add_library(adamz_core
     ../backup/src/backup_preflight.cpp
     ../backup/src/streaming_backup_service.cpp
     ../backup/src/file_backup_service.cpp
+    ../backup/src/file_backup_runtime.cpp
     ../backup/src/posix_file_backup_source.cpp
     ../backup/src/posix_file_backup_archive.cpp
     ../backup/src/transactional_partition_restore_service.cpp
