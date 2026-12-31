@@ -134,6 +134,21 @@ This register is intentionally retained in the repository so deferred work is no
 - Backup directories are opened relative to the registered root with `openat(O_DIRECTORY | O_NOFOLLOW)`; symlinks, traversal components, malformed references and wrong reference types are rejected.
 - The provider returns owned descriptors and never accepts or exposes raw paths.
 
-The host test covers opaque identifier encoding, destination/backup reference separation, archive directory traversal, symlink rejection and stale-reference rejection after remount. This provider is an adapter, not a mount manager or trust authority: the device/recovery mount adapter must verify volume identity and mount state before registering the directory descriptor. It must unregister and invalidate active operations before unmount. The broker cannot revoke descriptors already handed to callers.
+The host test covers opaque identifier encoding, destination/backup reference separation, archive directory traversal, symlink rejection and stale-reference rejection after remount. This provider is an adapter, not a mount manager or trust authority: the device/recovery mount adapter must verify volume identity and mount state before registering the directory descriptor. It must unregister and invalidate active operations before unmount. The broker tracks leases on its returned handles; its Quiesce operation prevents new opens and waits for all tracked handles to be released. Raw descriptors handed out through legacy integer-only compatibility methods do not carry a lease; production archive code uses the leased handle APIs.
 
 The production recovery initializer still needs to compose the registered storage broker, mount identity provider, source registration lifecycle, archive token/digest providers and a one-time approval gate. File backup remains disabled until that composition and the full validation gates pass.
+
+
+## Verified mount registration and descriptor quiescence
+
+The mount lifecycle now has a universal production registration path:
+
+- IBackupVerifiedMountSource is the device-adapter boundary. It may return a directory descriptor only after verifying that it is the root of the exact requested mounted filesystem, together with an opaque StorageLocation and a nonzero, strictly increasing mount generation.
+- RegisteredBackupMountLifecycle registers that descriptor with RegisteredStorageDirectoryProvider, then creates a destination reference bound to the same generation through RegisteredBackupArchiveLocationProvider. It never converts a TWRP mount path into a storage path.
+- Before unmount, the verified source must stop admitting new operations and drain its own users. The broker then blocks new opens and waits for every outstanding StorageDirectoryHandle lease to be released. PosixBackupArchiveStore retains those leases for the full lifetime of each opened archive descriptor.
+- The lifecycle adapter invalidates file-backup and partition-backup admission before releasing the broker registration. If quiescence or invalidation fails, it retains the registration and reports failure. The TWRP patch now aborts the unmount when the lifecycle callback reports failure.
+- C ABI callback contexts are protected by active callback leases. Callback functions run without registry mutexes held; unregister waits for active calls to drain. Adapter mount/unmount transitions are serialized.
+
+The host tests cover callback/unregister races, broker quiescence while handles are outstanding, rejection of new opens during quiescence, generation-bound mount registration, stale-reference rejection, and refusing unmount after a failed drain.
+
+**Remaining production boundary:** the generic verified-mount lifecycle is implemented, but the device port must still provide IBackupVerifiedMountSource using authoritative mount/device identity evidence. Its QuiesceVerifiedMount implementation must actually stop new device-level operations and wait for outstanding users; the generic core cannot infer mount identity from a path. The runtime must be constructed with RegisteredBackupMountLifecycle and the same RegisteredStorageDirectoryProvider used by the archive and file-storage providers. No device capability should be enabled until that concrete adapter is integrated and validated on target hardware.
