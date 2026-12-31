@@ -75,6 +75,14 @@ int main(){
     assert(!archive.Commit(prefix_collision_txn.value(), prefix_collision).ok());
     assert(archive.Abort(prefix_collision_txn.value()).ok());
 
+    auto poisoned_txn=archive.Begin("dest"); assert(poisoned_txn.ok());
+    std::vector<std::uint8_t> partial_bytes{7,8};
+    assert(archive.WriteChunk(poisoned_txn.value(),"partial.bin",0,partial_bytes).ok());
+    assert(!archive.WriteChunk(poisoned_txn.value(),"partial.bin",0,partial_bytes).ok());
+    backup::FileBackupManifest empty_manifest;
+    assert(!archive.Commit(poisoned_txn.value(),empty_manifest).ok());
+    assert(archive.Abort(poisoned_txn.value()).ok());
+
     auto txn=archive.Begin("dest");assert(txn.ok());
     backup::FileBackupRecord unsafe{"CON.txt",backup::FileBackupEntryType::kDirectory,0,0755,1,0,{}};
     assert(!archive.AddEntry(txn.value(), unsafe).ok());
