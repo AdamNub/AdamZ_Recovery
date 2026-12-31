@@ -358,6 +358,25 @@ core::Result<FileBackupEntry> PosixFileBackupSource::Stat(const std::string& id)
         static_cast<std::int64_t>(st.st_ctim.tv_nsec)});
 }
 
+void PosixFileBackupSource::InvalidateMountGeneration(std::uint64_t generation) {
+    if (generation == 0) return;
+    std::lock_guard<std::mutex> lock(mutex_);
+    for (auto it = entries_.begin(); it != entries_.end();) {
+        if (it->second.generation == generation) it = entries_.erase(it);
+        else ++it;
+    }
+    for (auto it = pages_.begin(); it != pages_.end();) {
+        if (it->second.generation == generation) it = pages_.erase(it);
+        else ++it;
+    }
+}
+
+void PosixFileBackupSource::InvalidateAllReferences() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    entries_.clear();
+    pages_.clear();
+}
+
 core::Result<std::vector<std::uint8_t>> PosixFileBackupSource::Read(
     const std::string& id, std::uint64_t offset, std::uint32_t length) {
     if (length == 0 || length > limits_.max_read_bytes || length > 1024U * 1024U ||
