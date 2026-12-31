@@ -426,78 +426,51 @@ core::Result<bool> PosixFileBackupArchive::WriteChunk(
     std::lock_guard<std::mutex> lock(mutex_);
     auto it=transactions_.find(txn); if(it==transactions_.end()) return core::Result<bool>::Failure(
         ArchiveError(core::ErrorCode::kInvalidArgument,"Archive transaction is unknown."));
+    if (it->second.failed) return core::Result<bool>::Failure(ArchiveError(
+        core::ErrorCode::kRecoveryRequired, "Archive transaction is poisoned and must be aborted."));
+    auto fail = [&](core::ErrorCode code, const char* message) {
+        it->second.failed = true;
+        return core::Result<bool>::Failure(ArchiveError(code, message));
+    };
     auto written = it->second.written_sizes.find(path);
     if (offset == 0) {
         if (written != it->second.written_sizes.end())
-            return core::Result<bool>::Failure(ArchiveError(
-                core::ErrorCode::kPreconditionFailed, "File already has streamed content."));
+            return fail(core::ErrorCode::kPreconditionFailed, "File already has streamed content.");
         try {
             written = it->second.written_sizes.emplace(path, 0).first;
         } catch (const std::bad_alloc&) {
-            return core::Result<bool>::Failure(ArchiveError(
-                core::ErrorCode::kIoFailure, "Unable to reserve streamed-file state."));
+            return fail(core::ErrorCode::kIoFailure, "Unable to reserve streamed-file state.");
         }
     } else if (written == it->second.written_sizes.end() || written->second != offset) {
-        return core::Result<bool>::Failure(ArchiveError(
-            core::ErrorCode::kPreconditionFailed, "File chunk offset is not contiguous."));
+        return fail(core::ErrorCode::kPreconditionFailed, "File chunk offset is not contiguous.");
     }
     auto root=locations_.OpenDestinationDirectoryHandle(it->second.destination_reference);
-    if(!root.ok()) return core::Result<bool>::Failure(root.error()); Fd rootfd(root.value().fd);
+    if(!root.ok()) return fail(root.error().code, "Open archive destination failed.");
+    Fd rootfd(root.value().fd);
     int stage=openat(rootfd.value,it->second.staging_name.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
-    if(stage<0) return core::Result<bool>::Failure(ArchiveError(core::ErrorCode::kIoFailure,"Open staging directory failed."));
+    if(stage<0) return fail(core::ErrorCode::kIoFailure,"Open staging directory failed.");
     Fd stagedir(stage);
-    std::string leaf; auto parent=OpenParent(stagedir.value,"payload/"+path,&leaf,true);
-    if(!parent.ok()) return core::Result<bool>::Failure(parent.error()); Fd p(parent.value());
+    std::string leaf;
+    auto parent=OpenParent(stagedir.value,"payload/"+path,&leaf,true);
+    if(!parent.ok()) return fail(parent.error().code,"Open staged file parent failed.");
+    Fd p(parent.value());
     int flags=O_WRONLY|O_CLOEXEC|O_NOFOLLOW;
     if(offset==0) flags|=O_CREAT|O_EXCL;
     int raw=openat(p.value,leaf.c_str(),flags,0600);
-    if(raw<0) return core::Result<bool>::Failure(ArchiveError(core::ErrorCode::kIoFailure,"Open staged file failed."));
+    if(raw<0) return fail(core::ErrorCode::kIoFailure,"Open staged file failed.");
     Fd file(raw); struct stat st{};
     if(fstat(file.value,&st)!=0||!S_ISREG(st.st_mode)||st.st_size<0||
-       static_cast<std::uint64_t>(st.st_size)!=offset) return core::Result<bool>::Failure(
-        ArchiveError(core::ErrorCode::kPreconditionFailed,"File chunk offset is not contiguous."));
+       static_cast<std::uint64_t>(st.st_size)!=offset)
+        return fail(core::ErrorCode::kPreconditionFailed,"File chunk offset is not contiguous.");
     std::size_t done=0;
     while(done<bytes.size()) {
         auto n=pwrite(file.value,bytes.data()+done,bytes.size()-done,static_cast<off_t>(offset+done));
         if(n<0&&errno==EINTR) continue;
-        if(n<=0) return core::Result<bool>::Failure(ArchiveError(core::ErrorCode::kIoFailure,"Write staged file chunk failed."));
+        if(n<=0) return fail(core::ErrorCode::kIoFailure,"Write staged file chunk failed.");
         done+=static_cast<std::size_t>(n);
     }
-    if(fsync(file.value)!=0) return core::Result<bool>::Failure(ArchiveError(core::ErrorCode::kIoFailure,"Sync staged file failed."));
+    if(fsync(file.value)!=0) return fail(core::ErrorCode::kIoFailure,"Sync staged file failed.");
     written->second = offset + bytes.size();
-    return core::Result<bool>::Success(true);
-}
-
-core::Result<bool> PosixFileBackupArchive::VerifyStagedFile(int root_fd,const FileBackupRecord& entry) {
-    std::string leaf; auto parent=OpenParent(root_fd,"payload/"+entry.relative_path,&leaf,false);
-    if(!parent.ok()) return core::Result<bool>::Failure(parent.error()); Fd p(parent.value());
-    int raw=openat(p.value,leaf.c_str(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
-    if(raw<0) return core::Result<bool>::Failure(ArchiveError(core::ErrorCode::kIoFailure,"Open staged file for verification failed."));
-    Fd file(raw); struct stat st{};
-    if(fstat(file.value,&st)!=0||!S_ISREG(st.st_mode)||st.st_size<0||
-       static_cast<std::uint64_t>(st.st_size)!=entry.size_bytes) return core::Result<bool>::Failure(
-        ArchiveError(core::ErrorCode::kIntegrityFailure,"Staged file size or type is invalid."));
-    auto session=digests_.CreateSha256(); if(!session.ok()) return core::Result<bool>::Failure(session.error());
-    if(!session.value()) return core::Result<bool>::Failure(ArchiveError(core::ErrorCode::kInternalError,"Digest session is null."));
-    std::vector<std::uint8_t> buf(1024U*1024U); std::uint64_t offset=0;
-    while(offset<entry.size_bytes) {
-        const auto amount=static_cast<std::size_t>(std::min<std::uint64_t>(buf.size(),entry.size_bytes-offset));
-        std::size_t done=0;
-        while(done<amount) {
-            auto n=pread(file.value,buf.data()+done,amount-done,static_cast<off_t>(offset+done));
-            if(n<0&&errno==EINTR) continue;
-            if(n<=0) return core::Result<bool>::Failure(ArchiveError(core::ErrorCode::kIoFailure,"Read staged file for verification failed."));
-            done+=static_cast<std::size_t>(n);
-        }
-        std::vector<std::uint8_t> chunk(buf.begin(),buf.begin()+static_cast<std::ptrdiff_t>(amount));
-        auto updated=session.value()->Update(chunk);
-        if(!updated.ok()||!updated.value()) return core::Result<bool>::Failure(updated.ok()?
-            ArchiveError(core::ErrorCode::kIntegrityFailure,"Digest update failed."):updated.error());
-        offset+=amount;
-    }
-    auto digest=session.value()->Finish(); if(!digest.ok()) return core::Result<bool>::Failure(digest.error());
-    if(digest.value()!=entry.content_digest) return core::Result<bool>::Failure(
-        ArchiveError(core::ErrorCode::kIntegrityFailure,"Staged file SHA-256 does not match manifest."));
     return core::Result<bool>::Success(true);
 }
 
@@ -506,6 +479,8 @@ core::Result<std::string> PosixFileBackupArchive::Commit(
     std::lock_guard<std::mutex> lock(mutex_);
     auto it=transactions_.find(txn); if(it==transactions_.end()) return core::Result<std::string>::Failure(
         ArchiveError(core::ErrorCode::kInvalidArgument,"Archive transaction is unknown."));
+    if(it->second.failed) return core::Result<std::string>::Failure(
+        ArchiveError(core::ErrorCode::kRecoveryRequired,"Archive transaction is poisoned and must be aborted."));
     if(manifest.entries.size()!=it->second.entries.size()) return core::Result<std::string>::Failure(
         ArchiveError(core::ErrorCode::kIntegrityFailure,"Manifest does not match staged entry set."));
     for(const auto& entry:manifest.entries) {
