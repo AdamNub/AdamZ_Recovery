@@ -57,7 +57,7 @@ bool adamz::backup::ConfiguredBackupMountDestinationResolver::ResolveOpaqueDesti
 namespace adamz::backup {
 
 BackupMountLifecycleAdapter::~BackupMountLifecycleAdapter() {
-    Unregister();
+    Shutdown();
 }
 
 bool BackupMountLifecycleAdapter::Register() {
@@ -84,6 +84,21 @@ void BackupMountLifecycleAdapter::Unregister() {
     adamz_backup_unregister_mount_lifecycle(this);
 }
 
+void BackupMountLifecycleAdapter::Shutdown() {
+    Unregister();
+    // Once detached, no new mount callbacks can race this drain. OnUnmount
+    // serializes with itself and retains failed destinations for safe retry.
+    for (;;) {
+        std::string mount_point;
+        {
+            std::lock_guard<std::mutex> lock(callback_mutex_);
+            if (active_mounts_.empty()) break;
+            mount_point = active_mounts_.begin()->first;
+        }
+        if (OnUnmount(mount_point.c_str()) != ADAMZ_BACKUP_MOUNT_READY) break;
+    }
+}
+
 int BackupMountLifecycleAdapter::MountThunk(void* context, const char* mount_point) {
     if (context == nullptr) return ADAMZ_BACKUP_MOUNT_FAILED;
     return static_cast<BackupMountLifecycleAdapter*>(context)->OnMount(mount_point);
@@ -98,6 +113,8 @@ int BackupMountLifecycleAdapter::OnMount(const char* mount_point) {
     if (mount_point == nullptr) return ADAMZ_BACKUP_MOUNT_FAILED;
     std::lock_guard<std::mutex> callback_lock(callback_mutex_);
     const std::string mount(mount_point);
+    const auto active = active_mounts_.find(mount);
+    if (active != active_mounts_.end()) return ADAMZ_BACKUP_MOUNT_READY;
     std::string destination_reference;
 
     if (registration_ != nullptr) {
@@ -137,6 +154,7 @@ int BackupMountLifecycleAdapter::OnMount(const char* mount_point) {
             return ADAMZ_BACKUP_MOUNT_FAILED;
         }
     }
+    active_mounts_[mount] = destination_reference;
     return ADAMZ_BACKUP_MOUNT_READY;
 }
 
@@ -183,6 +201,7 @@ int BackupMountLifecycleAdapter::OnUnmount(const char* mount_point) {
         if (!released.ok() || !released.value())
             return ADAMZ_BACKUP_MOUNT_FAILED;
     }
+    active_mounts_.erase(mount);
     return ADAMZ_BACKUP_MOUNT_READY;
 }
 
