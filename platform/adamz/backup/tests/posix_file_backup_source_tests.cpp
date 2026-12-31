@@ -31,12 +31,19 @@ public:
     }
     int next{0};
 };
+class ConstantTokens final : public storage::IStorageOpaqueTokenProvider {
+public:
+    core::Result<std::string> GenerateToken() override {
+        return core::Result<std::string>::Success("same-token");
+    }
+};
 }
 int main() {
     char temp[]="/tmp/adamz-file-source-XXXXXX";
     char* root=mkdtemp(temp); assert(root);
     const std::string base(root);
     assert(mkdir((base+"/folder").c_str(),0700)==0);
+    assert(mkdir((base+"/folder2").c_str(),0700)==0);
     {std::ofstream f(base+"/folder/data.txt");f<<"recursive-data";}
     assert(symlink("folder/data.txt",(base+"/link").c_str())==0);
     {std::ofstream lock(base+"/.adamz-restore.lock");}
@@ -44,6 +51,18 @@ int main() {
     assert(mkdir((base+"/.adamz-file-tmp-stale").c_str(),0700)==0);
     assert(mkdir((base+"/.adamz-tmp-stale").c_str(),0700)==0);
     Directories dirs(base); Tokens tokens;
+    // Page tokens share a namespace with entry tokens. A collision must
+    // reject the page without publishing any partial references.
+    ConstantTokens constant_tokens;
+    backup::PosixFileBackupSourceLimits collision_limits;
+    collision_limits.page_entries = 1;
+    backup::PosixFileBackupSource collision_source(
+        {"test","root"}, dirs, constant_tokens, collision_limits);
+    std::string collision_next;
+    auto collision_page = collision_source.ListRoot({}, &collision_next);
+    assert(!collision_page.ok());
+    assert(collision_next.empty());
+
     backup::PosixFileBackupSource source({"test","root"},dirs,tokens);
     std::string next;
     auto root_entries=source.ListRoot({},&next);
@@ -67,6 +86,7 @@ int main() {
     assert(rmdir((base+"/.adamz-tmp-stale").c_str())==0);
     assert(unlink((base+"/folder/data.txt").c_str())==0);
     assert(rmdir((base+"/folder").c_str())==0);
+    assert(rmdir((base+"/folder2").c_str())==0);
     assert(rmdir(base.c_str())==0);
     return 0;
 }
