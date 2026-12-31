@@ -1,6 +1,7 @@
 #pragma once
 
 #include "adamz/diagnostics/recovery_diagnostics_startup.h"
+#include "adamz/diagnostics/recovery_diagnostics_lifecycle.h"
 
 namespace adamz::diagnostics {
 
