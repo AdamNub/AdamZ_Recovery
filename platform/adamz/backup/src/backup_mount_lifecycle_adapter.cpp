@@ -2,6 +2,8 @@
 
 #include "adamz/backup/backup_mount_lifecycle.h"
 
+#include <exception>
+
 namespace {
 bool ValidMountPoint(const std::string& value) {
     if (value.empty() || value.size() > 512 || value.front() != '/' ||
@@ -57,7 +59,9 @@ bool adamz::backup::ConfiguredBackupMountDestinationResolver::ResolveOpaqueDesti
 namespace adamz::backup {
 
 BackupMountLifecycleAdapter::~BackupMountLifecycleAdapter() {
-    Shutdown();
+    // A failed drain leaves a live C callback and trusted mount registration.
+    // Destroying this context would create a dangling callback; fail closed.
+    if (!Shutdown()) std::terminate();
 }
 
 bool BackupMountLifecycleAdapter::Register() {
