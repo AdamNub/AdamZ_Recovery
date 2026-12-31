@@ -201,6 +201,11 @@ core::Result<FileBackupManifest> Decode(const std::vector<std::uint8_t>& bytes) 
     if(pos!=bytes.size()||computed!=manifest.total_bytes)
         return core::Result<FileBackupManifest>::Failure(
             ArchiveError(core::ErrorCode::kIntegrityFailure,"File backup manifest has trailing data or wrong total size."));
+    auto safe_manifest = EncodeManifest(manifest);
+    if (!safe_manifest.ok())
+        return core::Result<FileBackupManifest>::Failure(
+            ArchiveError(core::ErrorCode::kIntegrityFailure,
+                         "File backup manifest violates archive/restore path invariants."));
     return core::Result<FileBackupManifest>::Success(std::move(manifest));
 }
 bool ReadAll(int fd,std::vector<std::uint8_t>* bytes) {
