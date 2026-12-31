@@ -124,7 +124,7 @@ int main() {
         return 4;
     }
 
-    runtime.Stop();
+    if (!runtime.Stop()) { rmdir(created); return 5; }
     if (runtime.initialized() || runtime.ready() || file_backup.unmounts != 1 ||
         adamz_backup_notify_recovery_startup(mounted, 2) !=
             ADAMZ_BACKUP_MOUNT_NOT_HANDLED ||
