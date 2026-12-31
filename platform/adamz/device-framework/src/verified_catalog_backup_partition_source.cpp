@@ -1,6 +1,7 @@
 #include "adamz/device/verified_catalog_backup_partition_source.h"
 
 #include <algorithm>
+#include <chrono>
 #include <utility>
 
 namespace adamz::device {
@@ -148,6 +149,31 @@ VerifiedCatalogBackupPartitionSource::Read(
         {core::ErrorCode::kInternalError,
          "Partition catalog, mapping, or read-only region provider threw during backup read.",
          "verified-catalog-backup-source", false, false});
+}
+
+core::Result<std::uint32_t>
+VerifiedCatalogBackupPartitionSource::OnDestinationMounted(
+    const std::string& destination_reference) {
+    if (destination_reference.empty() || destination_reference.size() > 512 ||
+        !ResumeReads()) {
+        return core::Result<std::uint32_t>::Failure(Denied(
+            "Partition read gate could not be opened for the mounted destination."));
+    }
+    return core::Result<std::uint32_t>::Success(1);
+}
+
+core::Result<bool>
+VerifiedCatalogBackupPartitionSource::OnDestinationUnmounting(
+    const std::string& destination_reference) {
+    if (destination_reference.empty() || destination_reference.size() > 512) {
+        return core::Result<bool>::Failure(Invalid(
+            "Partition lifecycle destination reference is invalid."));
+    }
+    if (!CloseAndDrainReads(std::chrono::seconds(5))) {
+        return core::Result<bool>::Failure(Denied(
+            "Active partition reads did not drain; partition resources must remain pinned."));
+    }
+    return core::Result<bool>::Success(true);
 }
 
 }  // namespace adamz::device
