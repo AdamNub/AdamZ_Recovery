@@ -122,7 +122,7 @@ int main() {
 
     auto manifest = archive.LoadManifest(created.value());
     assert(manifest.ok());
-    assert(manifest.value().entries.size() == 4);
+    assert(manifest.value().entries.size() == 5);
     assert(manifest.value().total_bytes == 16);
     auto verified = archive.Verify(created.value());
     assert(verified.ok() && verified.value());
