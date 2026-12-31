@@ -44,6 +44,7 @@ add_library(adamz_core
     ../backup/src/streaming_backup_service.cpp
     ../backup/src/file_backup_service.cpp
     ../backup/src/posix_file_backup_source.cpp
+    ../backup/src/posix_file_backup_archive.cpp
     ../backup/src/transactional_partition_restore_service.cpp
     ../backup/src/posix_backup_archive_store.cpp
     ../backup/src/backup_archive_startup_recovery.cpp
@@ -239,6 +240,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_streaming_backup_service_tests ../backup/tests/streaming_backup_service_tests.cpp)
     target_link_libraries(adamz_streaming_backup_service_tests PRIVATE adamz_core)
     add_test(NAME adamz_streaming_backup_service_tests COMMAND adamz_streaming_backup_service_tests)
+
+    add_executable(adamz_posix_file_backup_archive_tests ../backup/tests/posix_file_backup_archive_tests.cpp)
+    target_link_libraries(adamz_posix_file_backup_archive_tests PRIVATE adamz_core)
+    add_test(NAME adamz_posix_file_backup_archive_tests COMMAND adamz_posix_file_backup_archive_tests)
 
     add_executable(adamz_posix_file_backup_source_tests ../backup/tests/posix_file_backup_source_tests.cpp)
     target_link_libraries(adamz_posix_file_backup_source_tests PRIVATE adamz_core)
