@@ -1,6 +1,7 @@
 #pragma once
 
 #include <map>
+#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -78,6 +79,8 @@ private:
     const IBackupMountDestinationResolver& resolver_;
     IBackupDestinationLifecycleParticipant* participant_{nullptr};
     IBackupMountRegistrationLifecycle* registration_{nullptr};
+    std::mutex callback_mutex_;
+    std::mutex registration_mutex_;
     bool registered_{false};
 };
 
