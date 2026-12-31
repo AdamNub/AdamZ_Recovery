@@ -35,8 +35,9 @@ public:
 };
 class Presence final : public security::ITrustedUserPresenceVerifier {
 public:
- bool throw_on_verify{false};
+ bool throw_on_verify{false}; int calls{0};
  core::Result<bool> VerifyAndConsume(const security::ApprovalScope& scope,const std::string& evidence,std::uint64_t now) override {
+  ++calls;
   if(throw_on_verify) throw 1;
   assert(scope.caller_id=="adamz.partition-backup");
   assert(scope.operation_type=="partition-backup-create");
@@ -58,13 +59,18 @@ int main() {
  auto dest=gate.BuildApprovalScope("verified-device",7,names,"storage:two");
  auto part=gate.BuildApprovalScope("verified-device",7,{"boot","vendor_booT"},"storage:one");
  auto device=gate.BuildApprovalScope("verified-devicf",7,names,"storage:one");
- assert(dest.ok()&&part.ok()&&device.ok());
+ auto generation=gate.BuildApprovalScope("verified-device",8,names,"storage:one");
+ assert(dest.ok()&&part.ok()&&device.ok()&&generation.ok());
  assert(scope.value().parameters_fingerprint!=dest.value().parameters_fingerprint);
  assert(scope.value().parameters_fingerprint!=part.value().parameters_fingerprint);
  assert(scope.value().parameters_fingerprint!=device.value().parameters_fingerprint);
+ assert(scope.value().parameters_fingerprint!=generation.value().parameters_fingerprint);
  assert(scope.value().target!=dest.value().target);
  scope.value().expires_at_monotonic_seconds=20;
  assert(registry.RegisterApproval("grant-1",scope.value(),"trusted-evidence").ok());
+ const int verifier_calls_after_registration = presence.calls;
+ assert(!registry.RegisterApproval("grant-1",scope.value(),"second-evidence").ok());
+ assert(presence.calls == verifier_calls_after_registration);
  assert(!gate.ConsumeCreateApproval("grant-1","verified-device",8,names,"storage:one").ok());
  assert(!gate.ConsumeCreateApproval("grant-1","verified-device",7,names,"storage:two").ok());
  assert(!gate.ConsumeCreateApproval("grant-1","verified-device",7,{"boot","vendor_booT"},"storage:one").ok());

@@ -25,3 +25,25 @@ This is not yet a production authorization system. Approval references are still
 `SecurityAuditLog` emits bounded, sequenced metadata events to an injected append-only sink. It propagates sink failure and advances its sequence only after a successful append. The event schema intentionally excludes free-form payloads. Callers must use opaque references and stable reason codes; credentials, tokens, keys and file contents must never be logged.
 
 This is not a durable or tamper-evident audit implementation. The sink, trusted clock, protected storage, integrity chaining/signing, retention policy and recovery after interrupted writes remain platform integrations requiring review.
+
+
+## Partition-backup approval scope hardening
+
+`AuthorizationBackupCreateApprovalGate` constructs a versioned, length-prefixed
+request encoding and fingerprints the verified hardware ID, catalog generation,
+destination reference and ordered, duplicate-free partition selection with the
+injected SHA-256 provider. The registry compares caller, operation, destination
+target and fingerprint, consumes a grant once, and checks expiry against the
+injected monotonic clock. Mismatched attempts do not consume the still-valid
+grant; replay and expired grants are rejected. Exceptions from the digest,
+trusted-presence verifier and monotonic clock boundaries are converted to
+fail-closed errors. Duplicate grant references are rejected before invoking
+trusted-presence verification (with a second check after verification for races).
+
+The host approval-gate test uses a deterministic non-cryptographic fake digest
+only to test scope-binding behavior; production must use the existing vetted
+BoringSSL SHA-256 provider. No production TWRP local-confirmation provider,
+trusted evidence format, secure opaque-reference generator, or recovery
+composition wiring exists yet. Consequently partition backup creation remains
+disabled and this source integration must not be described as production
+authorization or hardware-tested.
