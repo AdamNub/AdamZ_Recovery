@@ -408,6 +408,21 @@ core::Result<bool> PosixFileBackupArchive::WriteChunk(
     std::lock_guard<std::mutex> lock(mutex_);
     auto it=transactions_.find(txn); if(it==transactions_.end()) return core::Result<bool>::Failure(
         ArchiveError(core::ErrorCode::kInvalidArgument,"Archive transaction is unknown."));
+    auto written = it->second.written_sizes.find(path);
+    if (offset == 0) {
+        if (written != it->second.written_sizes.end())
+            return core::Result<bool>::Failure(ArchiveError(
+                core::ErrorCode::kPreconditionFailed, "File already has streamed content."));
+        try {
+            written = it->second.written_sizes.emplace(path, 0).first;
+        } catch (const std::bad_alloc&) {
+            return core::Result<bool>::Failure(ArchiveError(
+                core::ErrorCode::kIoFailure, "Unable to reserve streamed-file state."));
+        }
+    } else if (written == it->second.written_sizes.end() || written->second != offset) {
+        return core::Result<bool>::Failure(ArchiveError(
+            core::ErrorCode::kPreconditionFailed, "File chunk offset is not contiguous."));
+    }
     auto root=locations_.OpenDestinationDirectoryHandle(it->second.destination_reference);
     if(!root.ok()) return core::Result<bool>::Failure(root.error()); Fd rootfd(root.value().fd);
     int stage=openat(rootfd.value,it->second.staging_name.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
@@ -431,7 +446,7 @@ core::Result<bool> PosixFileBackupArchive::WriteChunk(
         done+=static_cast<std::size_t>(n);
     }
     if(fsync(file.value)!=0) return core::Result<bool>::Failure(ArchiveError(core::ErrorCode::kIoFailure,"Sync staged file failed."));
-    it->second.written_sizes[path]=offset+bytes.size();
+    written->second = offset + bytes.size();
     return core::Result<bool>::Success(true);
 }
 
