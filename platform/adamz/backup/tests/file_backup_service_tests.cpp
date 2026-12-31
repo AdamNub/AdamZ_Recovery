@@ -48,6 +48,27 @@ public:
     }
 };
 
+class Digest final : public backup::IBackupDigestSession {
+public:
+    std::uint64_t value{1469598103934665603ULL};
+    core::Result<bool> Update(const Bytes& bytes) override {
+        for (auto b : bytes) { value ^= b; value *= 1099511628211ULL; }
+        return core::Result<bool>::Success(true);
+    }
+    core::Result<std::string> Finish() override {
+        std::string s(64, '0');
+        for (int i = 0; i < 16; ++i) s[63-i] = "0123456789abcdef"[(value >> (i*4)) & 15];
+        return core::Result<std::string>::Success(s);
+    }
+};
+class Digests final : public backup::IBackupDigestProvider {
+public:
+    core::Result<std::unique_ptr<backup::IBackupDigestSession>> CreateSha256() override {
+        std::unique_ptr<backup::IBackupDigestSession> p(new Digest());
+        return core::Result<std::unique_ptr<backup::IBackupDigestSession>>::Success(std::move(p));
+    }
+};
+
 class Approval final : public backup::IFileBackupApprovalGate {
 public:
     bool accept{true};
@@ -112,7 +133,8 @@ int main() {
     Configure(source);
     Archive archive;
     Approval approval;
-    backup::FileBackupService service(source, archive, approval);
+    Digests digests;
+    backup::FileBackupService service(source, archive, approval, digests);
     auto created = service.Create("internal", {"root"}, "approved");
     assert(created.ok() && created.value() == "backup");
     assert(archive.committed && !archive.aborted);
@@ -126,7 +148,7 @@ int main() {
     Archive failed_archive;
     failed_archive.fail_write = true;
     Approval accepted;
-    backup::FileBackupService failed_service(changed, failed_archive, accepted);
+    backup::FileBackupService failed_service(changed, failed_archive, accepted, digests);
     auto failed = failed_service.Create("internal", {"root"}, "approved");
     assert(!failed.ok() && failed_archive.aborted && !failed_archive.committed);
 
@@ -135,7 +157,7 @@ int main() {
     unsafe.entries["file"].name = "../escape";
     Archive unsafe_archive;
     Approval unsafe_approval;
-    backup::FileBackupService unsafe_service(unsafe, unsafe_archive, unsafe_approval);
+    backup::FileBackupService unsafe_service(unsafe, unsafe_archive, unsafe_approval, digests);
     auto rejected = unsafe_service.Create("internal", {"root"}, "approved");
     assert(!rejected.ok() && unsafe_archive.aborted);
     return 0;
