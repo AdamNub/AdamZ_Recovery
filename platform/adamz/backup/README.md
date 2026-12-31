@@ -122,3 +122,18 @@ This register is intentionally retained in the repository so deferred work is no
 - Keep unsupported actions hidden or disabled in UI and unavailable through service APIs; do not merely rely on UI hiding.
 - A passing host test does not establish Android Soong build success, recovery runtime integration or hardware safety. Require the applicable CI jobs and device validation before enabling destructive or restore capabilities.
 - Keep the core device-independent. Hardware-specific behavior belongs only in device profiles, capability interfaces and isolated adapters; the first target must not hardcode assumptions into universal backup services.
+
+
+## Registered backup archive location provider 0.1
+
+`RegisteredBackupArchiveLocationProvider` connects the POSIX archive implementations to the trusted storage directory broker without introducing filesystem paths into backup APIs:
+
+- The mount adapter creates an opaque destination reference from a registered `StorageLocation` and its exact mount generation.
+- Destination references encode the provider/location identifiers and generation; backup references additionally bind one validated archive directory name.
+- Every open resolves the opaque location through `IStorageDirectoryProvider` and rejects a mount-generation mismatch, so references from a previous mount cannot silently resolve against a replacement volume.
+- Backup directories are opened relative to the registered root with `openat(O_DIRECTORY | O_NOFOLLOW)`; symlinks, traversal components, malformed references and wrong reference types are rejected.
+- The provider returns owned descriptors and never accepts or exposes raw paths.
+
+The host test covers opaque identifier encoding, destination/backup reference separation, archive directory traversal, symlink rejection and stale-reference rejection after remount. This provider is an adapter, not a mount manager or trust authority: the device/recovery mount adapter must verify volume identity and mount state before registering the directory descriptor. It must unregister and invalidate active operations before unmount. The broker cannot revoke descriptors already handed to callers.
+
+The production recovery initializer still needs to compose the registered storage broker, mount identity provider, source registration lifecycle, archive token/digest providers and a one-time approval gate. File backup remains disabled until that composition and the full validation gates pass.
