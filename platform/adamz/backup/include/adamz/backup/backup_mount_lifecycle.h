@@ -31,7 +31,10 @@ typedef struct AdamzBackupMountLifecycleCallbacks {
 // they must map configured destinations to opaque references before touching
 // the archive store. Return NOT_HANDLED for unrelated mount points, READY when
 // the lifecycle action completed, and FAILED to keep backup access disabled.
-// Registration/unregistration must not be called recursively from a callback.
+// A callback may unregister its own context; detachment is deferred until
+// its callback lease is released. External unregister waits for all in-flight
+// callbacks to finish. Registering a replacement from inside a callback is not
+// supported; register only after the previous unregister has completed.
 int adamz_backup_register_mount_lifecycle(
     const AdamzBackupMountLifecycleCallbacks* callbacks);
 void adamz_backup_unregister_mount_lifecycle(void* context);
