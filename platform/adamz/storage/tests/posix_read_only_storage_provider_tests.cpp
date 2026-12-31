@@ -108,6 +108,24 @@ int main() {
           "directory metadata never advertises file-content readability");
 
 
+    const std::string original_path = path + "/alpha.txt";
+    const std::string replacement_path = path + "/alpha.old";
+    Check(rename(original_path.c_str(), replacement_path.c_str()) == 0,
+          "move original file aside for replacement test");
+    {
+        std::ofstream replacement(original_path);
+        replacement << "replacement";
+    }
+    auto replaced_stat = provider.Stat(
+        location, first.value().entries.front().opaque_entry_id);
+    auto replaced_read = provider.Read(
+        location, first.value().entries.front().opaque_entry_id, 0, 4);
+    Check(!replaced_stat.ok() && !replaced_read.ok(),
+          "opaque entry references reject same-name file replacement");
+    Check(unlink(original_path.c_str()) == 0, "remove replacement file");
+    Check(rename(replacement_path.c_str(), original_path.c_str()) == 0,
+          "restore original file after replacement test");
+
     auto cross_location = provider.Stat(
         {"posix-ro", "location:other"}, first.value().entries.front().opaque_entry_id);
     Check(!cross_location.ok(), "entry tokens cannot cross storage locations");
