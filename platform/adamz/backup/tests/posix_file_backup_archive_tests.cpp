@@ -149,6 +149,15 @@ int main(){
     auto corrupted=archive.Verify(committed.value()); assert(corrupted.ok() && !corrupted.value());
     int restore=open((std::string(root)+"/FileBackup-abc123/payload/Folder/data.bin").c_str(),O_WRONLY|O_CLOEXEC);
     assert(restore>=0); assert(pwrite(restore,bytes.data(),bytes.size(),0)==static_cast<ssize_t>(bytes.size())); close(restore);
+    // Commit rejects payload files that are not represented in the manifest.
+    auto extra_payload_txn=archive.Begin("dest"); assert(extra_payload_txn.ok());
+    const std::string extra_path=std::string(root)+
+        "/.adamz-file-tmp-abc123/payload/untracked.bin";
+    int extra=open(extra_path.c_str(),O_CREAT|O_WRONLY|O_CLOEXEC,0600);
+    assert(extra>=0); assert(write(extra,"x",1)==1); close(extra);
+    assert(!archive.Commit(extra_payload_txn.value(),backup::FileBackupManifest{}).ok());
+    assert(archive.Abort(extra_payload_txn.value()).ok());
+
     auto active=archive.Begin("dest"); assert(active.ok());
     auto skipped=archive.RecoverStaleTransactions("dest");
     assert(skipped.ok() && skipped.value()==0);

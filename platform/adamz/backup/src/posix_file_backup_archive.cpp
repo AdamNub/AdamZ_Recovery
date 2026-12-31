@@ -237,6 +237,73 @@ bool ReadAll(int fd,std::vector<std::uint8_t>* bytes) {
     return true;
 }
 
+bool ValidatePayloadTree(
+    int directory_fd, const std::string& prefix,
+    const std::map<std::string, FileBackupRecord>& expected,
+    std::set<std::string>* seen) {
+    if (directory_fd < 0 || seen == nullptr) return false;
+    const int copy = dup(directory_fd);
+    if (copy < 0) return false;
+    DIR* directory = fdopendir(copy);
+    if (directory == nullptr) {
+        close(copy);
+        return false;
+    }
+    bool valid = true;
+    for (;;) {
+        errno = 0;
+        auto* item = readdir(directory);
+        if (item == nullptr) {
+            if (errno != 0) valid = false;
+            break;
+        }
+        const std::string name(item->d_name);
+        if (name == "." || name == "..") continue;
+        const std::string relative = prefix.empty() ? name : prefix + "/" + name;
+        if (!PosixFileBackupArchive::ValidRelativePath(relative)) {
+            valid = false;
+            break;
+        }
+        const auto found = expected.find(relative);
+        if (found == expected.end() || !seen->insert(relative).second) {
+            valid = false;
+            break;
+        }
+        struct stat named {};
+        if (fstatat(directory_fd, name.c_str(), &named, AT_SYMLINK_NOFOLLOW) != 0) {
+            valid = false;
+            break;
+        }
+        if (found->second.type == FileBackupEntryType::kDirectory) {
+            if (!S_ISDIR(named.st_mode)) {
+                valid = false;
+                break;
+            }
+            Fd child(openat(directory_fd, name.c_str(),
+                            O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+            struct stat opened {};
+            if (child.value < 0 || fstat(child.value, &opened) != 0 ||
+                !S_ISDIR(opened.st_mode) || opened.st_dev != named.st_dev ||
+                opened.st_ino != named.st_ino ||
+                !ValidatePayloadTree(child.value, relative, expected, seen)) {
+                valid = false;
+                break;
+            }
+        } else if (found->second.type == FileBackupEntryType::kRegularFile) {
+            if (!S_ISREG(named.st_mode) || named.st_size < 0 ||
+                static_cast<std::uint64_t>(named.st_size) != found->second.size_bytes) {
+                valid = false;
+                break;
+            }
+        } else {
+            valid = false;
+            break;
+        }
+    }
+    closedir(directory);
+    return valid;
+}
+
 } // namespace
 
 bool PosixFileBackupArchive::ValidRelativePath(const std::string& path) {
@@ -649,6 +716,12 @@ core::Result<std::string> PosixFileBackupArchive::Commit(
         ArchiveError(core::ErrorCode::kRecoveryRequired,"Archive transaction is poisoned and must be aborted."));
     if(manifest.entries.size()!=it->second.entries.size()) return core::Result<std::string>::Failure(
         ArchiveError(core::ErrorCode::kIntegrityFailure,"Manifest does not match staged entry set."));
+    std::map<std::string, FileBackupRecord> expected_payload;
+    for (const auto& entry : manifest.entries) {
+        if (!expected_payload.emplace(entry.relative_path, entry).second)
+            return core::Result<std::string>::Failure(ArchiveError(
+                core::ErrorCode::kIntegrityFailure, "Manifest contains duplicate payload paths."));
+    }
     for(const auto& entry:manifest.entries) {
         auto found=it->second.entries.find(entry.relative_path);
         if(found==it->second.entries.end()||found->second.type!=entry.type||
@@ -667,6 +740,13 @@ core::Result<std::string> PosixFileBackupArchive::Commit(
     if(payload<0) return core::Result<std::string>::Failure(ArchiveError(
         core::ErrorCode::kIntegrityFailure,"Staged payload directory is missing or unsafe."));
     Fd payloadfd(payload);
+    std::set<std::string> seen_payload;
+    if (!ValidatePayloadTree(payloadfd.value, {}, expected_payload, &seen_payload) ||
+        seen_payload.size() != expected_payload.size()) {
+        return core::Result<std::string>::Failure(ArchiveError(
+            core::ErrorCode::kIntegrityFailure,
+            "Staged payload contains missing, extra, unsafe, or type-mismatched entries."));
+    }
     if(fsync(payloadfd.value)!=0) return core::Result<std::string>::Failure(
         ArchiveError(core::ErrorCode::kIoFailure,"Sync staged payload directory failed."));
     for(const auto& entry:manifest.entries) {
