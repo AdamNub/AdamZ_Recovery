@@ -21,7 +21,8 @@ public:
                   const IBackupClock& clock,
                   const std::vector<ConfiguredBackupMountDestinationResolver::Binding>&
                       destination_bindings,
-                  IBackupDestinationLifecycleParticipant* file_backup = nullptr);
+                  IBackupDestinationLifecycleParticipant* file_backup = nullptr,
+                  IBackupMountRegistrationLifecycle* mount_registration = nullptr);
     ~BackupRuntime();
 
     BackupRuntime(const BackupRuntime&) = delete;
@@ -50,6 +51,7 @@ private:
     StreamingBackupService service_;
     bool initialized_{false};
     bool runtime_initializer_registered_{false};
+    IBackupMountRegistrationLifecycle* mount_registration_{nullptr};
     static int InitializeThunk(void* context);
 };
 
