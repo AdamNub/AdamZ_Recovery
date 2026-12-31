@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <map>
 #include <string>
+#include <stdexcept>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <utility>
@@ -20,6 +21,7 @@ public:
     explicit FakeLocations(std::string root) : root_(std::move(root)) {}
 
     core::Result<int> OpenDestinationDirectory(const std::string& reference) override {
+        if (throw_open) throw std::runtime_error("injected destination-open failure");
         if (reference != "destination-1") {
             return core::Result<int>::Failure(
                 {core::ErrorCode::kPolicyDenied, "unknown destination", "", false, false});
@@ -49,6 +51,7 @@ public:
 
     core::Result<std::string> MakeBackupReference(
         const std::string& destination, const std::string& archive_name) override {
+        if (throw_reference) throw std::runtime_error("injected backup-reference failure");
         if (destination != "destination-1") {
             return core::Result<std::string>::Failure(
                 {core::ErrorCode::kPolicyDenied, "bad destination", "", false, false});
@@ -56,6 +59,9 @@ public:
         archives_["backup-1"] = archive_name;
         return core::Result<std::string>::Success("backup-1");
     }
+
+    bool throw_open{false};
+    bool throw_reference{false};
 
 private:
     std::string root_;
@@ -209,5 +215,44 @@ int main() {
 
     close(root_fd);
     std::filesystem::remove_all(root);
+
+    // Provider exceptions must be converted into typed failures at the
+    // archive boundary; a partially written transaction must remain abortable.
+    std::string exception_path = "/tmp/adamz-archive-exception-XXXXXX";
+    std::vector<char> exception_writable(exception_path.begin(), exception_path.end());
+    exception_writable.push_back('\0');
+    const char* exception_root = mkdtemp(exception_writable.data());
+    assert(exception_root != nullptr);
+    FakeLocations exception_locations(exception_root);
+    FakeTokens exception_tokens;
+    backup::PosixBackupArchiveStore exception_archive(exception_locations, exception_tokens);
+
+    exception_locations.throw_open = true;
+    auto begin_exception = exception_archive.Begin("destination-1", "realme-rmx3085", 42);
+    assert(!begin_exception.ok());
+    exception_locations.throw_open = false;
+
+    auto exception_txn = exception_archive.Begin("destination-1", "realme-rmx3085", 42);
+    assert(exception_txn.ok());
+    exception_locations.throw_open = true;
+    auto write_exception = exception_archive.WriteChunk(
+        exception_txn.value(), "boot", 0, first);
+    assert(!write_exception.ok());
+    exception_locations.throw_open = false;
+    assert(exception_archive.Abort(exception_txn.value()).ok());
+
+    auto reference_txn = exception_archive.Begin("destination-1", "realme-rmx3085", 42);
+    assert(reference_txn.ok());
+    assert(exception_archive.WriteChunk(reference_txn.value(), "boot", 0, first).ok());
+    backup::BackupManifest exception_manifest;
+    exception_manifest.device_identity = "realme-rmx3085";
+    exception_manifest.created_at_utc = "2026-12-29T08:00:00Z";
+    exception_manifest.items.push_back({"boot", 4, std::string(64, 'a')});
+    exception_locations.throw_reference = true;
+    auto reference_exception = exception_archive.Commit(reference_txn.value(), exception_manifest);
+    assert(!reference_exception.ok() &&
+           reference_exception.error().code == core::ErrorCode::kRecoveryRequired);
+    exception_locations.throw_reference = false;
+    std::filesystem::remove_all(exception_root);
     return 0;
 }
