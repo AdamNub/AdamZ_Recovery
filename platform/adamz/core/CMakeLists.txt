@@ -273,6 +273,10 @@ if(ADAMZ_BUILD_TESTS)
     target_link_libraries(adamz_registered_backup_archive_location_provider_tests PRIVATE adamz_core)
     add_test(NAME adamz_registered_backup_archive_location_provider_tests COMMAND adamz_registered_backup_archive_location_provider_tests)
 
+    add_executable(adamz_registered_backup_mount_lifecycle_tests ../backup/tests/registered_backup_mount_lifecycle_tests.cpp)
+    target_link_libraries(adamz_registered_backup_mount_lifecycle_tests PRIVATE adamz_core)
+    add_test(NAME adamz_registered_backup_mount_lifecycle_tests COMMAND adamz_registered_backup_mount_lifecycle_tests)
+
     add_executable(adamz_transactional_partition_restore_service_tests ../backup/tests/transactional_partition_restore_service_tests.cpp)
     target_link_libraries(adamz_transactional_partition_restore_service_tests PRIVATE adamz_core)
     add_test(NAME adamz_transactional_partition_restore_service_tests COMMAND adamz_transactional_partition_restore_service_tests)
