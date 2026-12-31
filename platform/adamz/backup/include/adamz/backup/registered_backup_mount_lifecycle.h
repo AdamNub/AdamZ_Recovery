@@ -1,0 +1,73 @@
+#pragma once
+
+#include <cstdint>
+#include <map>
+#include <mutex>
+#include <string>
+
+#include "adamz/backup/backup_mount_lifecycle_adapter.h"
+#include "adamz/backup/registered_backup_archive_location_provider.h"
+#include "adamz/storage/registered_storage_directory_provider.h"
+
+namespace adamz::backup {
+
+// A device adapter may return this only after verifying that directory_fd is
+// the root of the requested mounted filesystem (not merely an arbitrary path).
+// The descriptor is owned by the caller and is duplicated by the broker.
+struct VerifiedBackupMount {
+    storage::StorageLocation location;
+    int directory_fd{-1};
+    std::uint64_t mount_generation{0};
+};
+
+class IBackupVerifiedMountSource {
+public:
+    virtual ~IBackupVerifiedMountSource() = default;
+    virtual core::Result<VerifiedBackupMount> AcquireVerifiedMount(
+        const std::string& mount_point) = 0;
+
+    // Must stop admitting new storage operations for this mount incarnation
+    // and wait until all operations holding descriptors from it have drained.
+    virtual core::Result<bool> QuiesceVerifiedMount(
+        const std::string& mount_point,
+        const storage::StorageLocation& location,
+        std::uint64_t mount_generation) = 0;
+};
+
+// Universal bridge from TWRP mount events to the trusted descriptor broker.
+// Device-specific identity verification stays inside IBackupVerifiedMountSource.
+class RegisteredBackupMountLifecycle final
+    : public IBackupMountRegistrationLifecycle {
+public:
+    RegisteredBackupMountLifecycle(
+        IBackupVerifiedMountSource& source,
+        storage::RegisteredStorageDirectoryProvider& directories,
+        RegisteredBackupArchiveLocationProvider& archive_locations)
+        : source_(source), directories_(directories),
+          archive_locations_(archive_locations) {}
+
+    core::Result<std::string> RegisterVerifiedMount(
+        const std::string& mount_point) override;
+    core::Result<bool> PrepareUnmount(
+        const std::string& mount_point,
+        std::string* destination_reference) override;
+    core::Result<bool> ReleaseMount(
+        const std::string& mount_point,
+        const std::string& destination_reference) override;
+
+private:
+    struct Registration {
+        storage::StorageLocation location;
+        std::uint64_t generation{0};
+        std::string destination_reference;
+        bool quiesced{false};
+    };
+
+    IBackupVerifiedMountSource& source_;
+    storage::RegisteredStorageDirectoryProvider& directories_;
+    RegisteredBackupArchiveLocationProvider& archive_locations_;
+    std::mutex mutex_;
+    std::map<std::string, Registration> registrations_;
+};
+
+}  // namespace adamz::backup
