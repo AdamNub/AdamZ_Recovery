@@ -11,6 +11,7 @@
 #include <cstring>
 #include <limits>
 #include <iterator>
+#include <map>
 #include <set>
 #include <utility>
 
