@@ -26,7 +26,8 @@ public:
 
     core::Result<bool> Register(const StorageLocation& location,
                                 int directory_fd,
-                                std::uint64_t mount_generation);
+                                std::uint64_t mount_generation,
+                                StorageMountIdentity mount_identity = {});
     // Stops new opens and waits until every previously returned handle is
     // released. The mount adapter must call this after blocking new operations.
     bool Quiesce(const StorageLocation& location, std::uint64_t mount_generation,
