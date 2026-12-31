@@ -64,7 +64,8 @@ RegisteredBackupMountLifecycle::RegisterVerifiedMount(
 
 core::Result<bool> RegisteredBackupMountLifecycle::PrepareUnmount(
     const std::string& mount_point, std::string* destination_reference) {
-    if (destination_reference == nullptr) {
+    if (destination_reference == nullptr ||
+        quiesce_timeout_ <= std::chrono::milliseconds::zero()) {
         return core::Result<bool>::Failure(
             Invalid("A destination-reference output is required."));
     }
@@ -78,14 +79,16 @@ core::Result<bool> RegisteredBackupMountLifecycle::PrepareUnmount(
     *destination_reference = found->second.destination_reference;
     if (!found->second.quiesced) {
         auto quiesced = source_.QuiesceVerifiedMount(
-            mount_point, found->second.location, found->second.generation);
+            mount_point, found->second.location, found->second.generation,
+            quiesce_timeout_);
         if (!quiesced.ok())
             return core::Result<bool>::Failure(quiesced.error());
         if (!quiesced.value()) {
             return core::Result<bool>::Failure(
                 Failed("Verified mount source did not confirm operation quiescence."));
         }
-        if (!directories_.Quiesce(found->second.location, found->second.generation)) {
+        if (!directories_.Quiesce(found->second.location, found->second.generation,
+                                 quiesce_timeout_)) {
             return core::Result<bool>::Failure(
                 Failed("Trusted storage broker could not drain all open directory handles."));
         }
