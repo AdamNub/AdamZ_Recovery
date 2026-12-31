@@ -44,6 +44,7 @@ private:
         std::uint64_t mount_generation{0};
         std::size_t active_handles{0};
         bool accepting{true};
+        StorageMountIdentity mount_identity;
     };
 
     static bool ValidLocation(const StorageLocation& location);
