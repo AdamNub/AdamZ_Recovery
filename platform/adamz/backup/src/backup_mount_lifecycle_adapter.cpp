@@ -124,6 +124,7 @@ int BackupMountLifecycleAdapter::OnMount(const char* mount_point) {
                 ? ADAMZ_BACKUP_MOUNT_NOT_HANDLED : ADAMZ_BACKUP_MOUNT_FAILED;
         }
         destination_reference = registered.value();
+        active_mounts_[mount] = destination_reference;
     } else if (!resolver_.ResolveOpaqueDestination(mount, &destination_reference)) {
         return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
     }
@@ -133,8 +134,10 @@ int BackupMountLifecycleAdapter::OnMount(const char* mount_point) {
         if (registration_ != nullptr) {
             std::string ignored;
             auto prepared = registration_->PrepareUnmount(mount, &ignored);
-            if (prepared.ok() && prepared.value())
-                registration_->ReleaseMount(mount, destination_reference);
+            if (prepared.ok() && prepared.value()) {
+                auto released = registration_->ReleaseMount(mount, destination_reference);
+                if (released.ok() && released.value()) active_mounts_.erase(mount);
+            }
         }
         return ADAMZ_BACKUP_MOUNT_FAILED;
     }
@@ -148,8 +151,10 @@ int BackupMountLifecycleAdapter::OnMount(const char* mount_point) {
             if (registration_ != nullptr) {
                 std::string ignored;
                 auto prepared = registration_->PrepareUnmount(mount, &ignored);
-                if (prepared.ok() && prepared.value())
-                    registration_->ReleaseMount(mount, destination_reference);
+                if (prepared.ok() && prepared.value()) {
+                    auto released = registration_->ReleaseMount(mount, destination_reference);
+                    if (released.ok() && released.value()) active_mounts_.erase(mount);
+                }
             }
             return ADAMZ_BACKUP_MOUNT_FAILED;
         }
