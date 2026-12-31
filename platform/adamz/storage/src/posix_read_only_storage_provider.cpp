@@ -259,7 +259,9 @@ core::Result<StoragePage> PosixReadOnlyStorageProvider::List(
         if (!token.ok()) return core::Result<StoragePage>::Failure(token.error());
         page.entries.push_back(MakeEntry(token.value(), entry.name, entry.info));
         new_entries.push_back(
-            {token.value(), {location.opaque_location_id, handle.mount_generation, entry.name}});
+            {token.value(), {location.opaque_location_id, handle.mount_generation,
+             static_cast<std::uint64_t>(entry.info.st_dev),
+             static_cast<std::uint64_t>(entry.info.st_ino), entry.name}});
     }
 
     const bool has_more = available > count;
@@ -344,7 +346,9 @@ core::Result<StorageEntry> PosixReadOnlyStorageProvider::Stat(
     const int result = fstatat(handle.fd, reference.name.c_str(),
                                &info, AT_SYMLINK_NOFOLLOW);
     close(handle.fd);
-    if (result != 0 || !IsSupportedNode(info)) {
+    if (result != 0 || !IsSupportedNode(info) ||
+        static_cast<std::uint64_t>(info.st_dev) != reference.device_id ||
+        static_cast<std::uint64_t>(info.st_ino) != reference.inode_id) {
         return core::Result<StorageEntry>::Failure(
             Missing("Storage entry no longer exists or is not a supported file type."));
     }
@@ -403,6 +407,8 @@ core::Result<StorageReadBuffer> PosixReadOnlyStorageProvider::Read(
 
     struct stat before {};
     if (fstat(file_fd, &before) != 0 || !S_ISREG(before.st_mode) ||
+        static_cast<std::uint64_t>(before.st_dev) != reference.device_id ||
+        static_cast<std::uint64_t>(before.st_ino) != reference.inode_id ||
         before.st_size < 0 || offset > static_cast<std::uint64_t>(before.st_size)) {
         close(file_fd);
         return core::Result<StorageReadBuffer>::Failure(
