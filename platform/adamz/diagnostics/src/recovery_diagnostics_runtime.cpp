@@ -1,4 +1,5 @@
 #include "adamz/diagnostics/recovery_diagnostics_runtime.h"
+#include "adamz/diagnostics/recovery_diagnostics_lifecycle.h"
 
 namespace adamz::diagnostics {
 
