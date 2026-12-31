@@ -48,6 +48,7 @@ add_library(adamz_core
     ../backup/src/posix_file_backup_source.cpp
     ../backup/src/posix_file_backup_archive.cpp
     ../backup/src/registered_backup_archive_location_provider.cpp
+    ../backup/src/registered_backup_mount_lifecycle.cpp
     ../backup/src/transactional_partition_restore_service.cpp
     ../backup/src/posix_backup_archive_store.cpp
     ../backup/src/backup_archive_startup_recovery.cpp
