@@ -412,15 +412,25 @@ bool ConvertTimestamp(std::int64_t nanoseconds, timespec* output) {
     return true;
 }
 
-bool ApplyFileMetadata(int fd, const FileBackupRecord& entry) {
+bool ApplyFileMetadata(int fd, const FileBackupRecord& entry,
+                        uid_t target_uid, gid_t target_gid) {
     const mode_t mode = static_cast<mode_t>(entry.mode & 0777U);
+    struct stat before {};
+    if (fstat(fd, &before) != 0) return false;
+    if ((before.st_uid != target_uid || before.st_gid != target_gid) &&
+        fchown(fd, target_uid, target_gid) != 0) return false;
     timespec times[2]{};
     times[0].tv_nsec = UTIME_OMIT;
-    if (!ConvertTimestamp(entry.modified_time_ns, &times[1])) return false;
-    return fchmod(fd, mode) == 0 && futimens(fd, times) == 0 && fsync(fd) == 0;
+    if (!ConvertTimestamp(entry.modified_time_ns, &times[1]) ||
+        fchmod(fd, mode) != 0 || futimens(fd, times) != 0) return false;
+    struct stat after {};
+    return fstat(fd, &after) == 0 && after.st_uid == target_uid &&
+           after.st_gid == target_gid && (after.st_mode & 0777) == mode &&
+           fsync(fd) == 0;
 }
 
-bool ApplyDirectoryMetadata(int root_fd, const FileBackupRecord& entry) {
+bool ApplyDirectoryMetadata(int root_fd, const FileBackupRecord& entry,
+                            uid_t target_uid, gid_t target_gid) {
     auto parent = OpenParent(root_fd, ParentPath(entry.relative_path));
     if (!parent.ok()) return false;
     Fd parent_fd(parent.value());
@@ -428,11 +438,19 @@ bool ApplyDirectoryMetadata(int root_fd, const FileBackupRecord& entry) {
                         O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
     if (directory.value < 0) return false;
     const mode_t mode = static_cast<mode_t>(entry.mode & 0777U);
+    struct stat before {};
+    if (fstat(directory.value, &before) != 0) return false;
+    if ((before.st_uid != target_uid || before.st_gid != target_gid) &&
+        fchown(directory.value, target_uid, target_gid) != 0) return false;
     timespec times[2]{};
     times[0].tv_nsec = UTIME_OMIT;
-    if (!ConvertTimestamp(entry.modified_time_ns, &times[1])) return false;
-    return fchmod(directory.value, mode) == 0 &&
-           futimens(directory.value, times) == 0 && fsync(directory.value) == 0;
+    if (!ConvertTimestamp(entry.modified_time_ns, &times[1]) ||
+        fchmod(directory.value, mode) != 0 || futimens(directory.value, times) != 0)
+        return false;
+    struct stat after {};
+    return fstat(directory.value, &after) == 0 && after.st_uid == target_uid &&
+           after.st_gid == target_gid && (after.st_mode & 0777) == mode &&
+           fsync(directory.value) == 0;
 }
 
 int RenameNoReplace(int old_directory, const char* old_name,
@@ -656,7 +674,7 @@ core::Result<std::string> PosixFileRestoreService::Restore(
         if (!actual_digest.ok()) return fail_and_cleanup(actual_digest.error());
         if (actual_digest.value() != entry.content_digest) return fail_and_cleanup(RestoreError(
             core::ErrorCode::kIntegrityFailure, "Restored file digest does not match the approved manifest."));
-        if (!ApplyFileMetadata(output.value, entry)) return fail_and_cleanup(RestoreError(
+        if (!ApplyFileMetadata(output.value, entry, root_status.st_uid, root_status.st_gid)) return fail_and_cleanup(RestoreError(
             core::ErrorCode::kIoFailure, "Applying safe file metadata or syncing staged data failed.", true));
     }
 
@@ -669,11 +687,26 @@ core::Result<std::string> PosixFileRestoreService::Restore(
                std::count(b.relative_path.begin(), b.relative_path.end(), '/');
     });
     for (const auto& entry : directories) {
-        if (!ApplyDirectoryMetadata(stage.value, entry)) return fail_and_cleanup(RestoreError(
+        if (!ApplyDirectoryMetadata(stage.value, entry, root_status.st_uid, root_status.st_gid)) return fail_and_cleanup(RestoreError(
             core::ErrorCode::kIoFailure, "Applying safe directory metadata or syncing failed.", true));
     }
-    if (fsync(stage.value) != 0) return fail_and_cleanup(RestoreError(
-        core::ErrorCode::kIoFailure, "Syncing complete restore staging directory failed.", true));
+    struct stat stage_owner {};
+    if (fstat(stage.value, &stage_owner) != 0 ||
+        ((stage_owner.st_uid != root_status.st_uid || stage_owner.st_gid != root_status.st_gid) &&
+         fchown(stage.value, root_status.st_uid, root_status.st_gid) != 0) ||
+        fchmod(stage.value, 0755) != 0) {
+        return fail_and_cleanup(RestoreError(
+            core::ErrorCode::kIoFailure, "Applying target-owner metadata to published restore root failed.", true));
+    }
+    struct stat published_root {};
+    if (fstat(stage.value, &published_root) != 0 ||
+        published_root.st_uid != root_status.st_uid ||
+        published_root.st_gid != root_status.st_gid ||
+        (published_root.st_mode & 0777) != 0755 || fsync(stage.value) != 0) {
+        return fail_and_cleanup(RestoreError(
+            core::ErrorCode::kUnsupportedCapability,
+            "Target filesystem cannot persist safe restore-root ownership and permissions."));
+    }
 
     stage.Close();
     if (RenameNoReplace(root.value, stage_name.c_str(), root.value,
