@@ -3,6 +3,7 @@
 
 #include <cstdlib>
 #include <iostream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -69,6 +70,7 @@ class RegistrationLifecycle final : public IBackupMountRegistrationLifecycle {
 public:
     core::Result<std::string> RegisterVerifiedMount(const std::string& mount) override {
         ++registers;
+        if (throw_on_register) throw std::runtime_error("fixture registration exception");
         if (mount != "/verified/usb") return core::Result<std::string>::Failure(
             {core::ErrorCode::kTargetNotFound, "not managed", "", false, false});
         return core::Result<std::string>::Success("trusted:usb:g7");
@@ -98,6 +100,7 @@ public:
     }
     bool quiesce{false};
     bool broker_quiesce{false};
+    bool throw_on_register{false};
     int registers{0};
     int prepares{0};
     int broker_quiesces{0};
@@ -219,6 +222,11 @@ int main() {
         BackupMountLifecycleAdapter trusted_adapter(
             trusted_store, unused_resolver, nullptr, &registration);
         Check(trusted_adapter.Register(), "verified mount adapter registers");
+        registration.throw_on_register = true;
+        Check(adamz_backup_notify_mount_succeeded("/verified/usb") ==
+                  ADAMZ_BACKUP_MOUNT_FAILED,
+              "exceptions from mount providers are contained at the C callback boundary");
+        registration.throw_on_register = false;
         Check(adamz_backup_notify_mount_succeeded("/unlisted/path") ==
                   ADAMZ_BACKUP_MOUNT_NOT_HANDLED,
               "verified source may decline unrelated mount points");
