@@ -12,11 +12,13 @@ BackupProductionRuntime::BackupProductionRuntime(
     IBackupPartitionSource& partitions,
     IBackupApprovalGate& partition_approvals,
     IFileBackupApprovalGate& file_approvals,
-    const IBackupClock& clock)
+    const IBackupClock& clock,
+    IFileRestoreApprovalGate* file_restore_approvals)
     : archive_locations_(directories_),
       mount_lifecycle_(verified_mount_source, directories_, archive_locations_),
       file_backup_(std::move(file_source_location), directories_, source_tokens_,
-                   archive_locations_, archive_tokens, digests, file_approvals),
+                   archive_locations_, archive_tokens, digests, file_approvals,
+                   FileBackupLimits{}, file_restore_approvals),
       runtime_(archive_locations_, archive_tokens, partitions, digests,
                partition_approvals, clock,
                std::vector<ConfiguredBackupMountDestinationResolver::Binding>{},
