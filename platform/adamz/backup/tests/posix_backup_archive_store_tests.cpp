@@ -242,6 +242,24 @@ int main() {
     assert(unlinkat(root_fd, "outside-hardlink", 0) == 0);
     assert(archive.Abort(hardlink_transaction.value()).ok());
 
+    // A FIFO masquerading as a manifest-listed partition must be rejected
+    // without blocking while the archive validates staged entries.
+    auto fifo_transaction = archive.Begin("destination-1", "realme-rmx3085", 42);
+    assert(fifo_transaction.ok());  // token-009
+    const int fifo_stage = openat(root_fd, ".adamz-tmp-token-009",
+        O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    assert(fifo_stage >= 0);
+    assert(mkfifoat(fifo_stage, "boot", 0600) == 0);
+    close(fifo_stage);
+    backup::BackupManifest fifo_manifest;
+    fifo_manifest.device_identity = "realme-rmx3085";
+    fifo_manifest.created_at_utc = "2026-12-29T08:00:00Z";
+    fifo_manifest.items.push_back({"boot", 4, std::string(64, 'a')});
+    auto fifo_commit = archive.Commit(fifo_transaction.value(), fifo_manifest);
+    assert(!fifo_commit.ok() &&
+           fifo_commit.error().code == core::ErrorCode::kIntegrityFailure);
+    assert(archive.Abort(fifo_transaction.value()).ok());
+
     close(root_fd);
     std::filesystem::remove_all(root);
 
