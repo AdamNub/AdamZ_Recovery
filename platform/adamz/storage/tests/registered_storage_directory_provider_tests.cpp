@@ -15,6 +15,16 @@
 using namespace adamz::storage;
 
 namespace {
+class FailingMountIdentityVerifier final : public IStorageMountIdentityVerifier {
+public:
+    core::Result<bool> Verify(
+        int, const StorageMountIdentity&) const override {
+        return core::Result<bool>::Failure(
+            {core::ErrorCode::kIoFailure, "fixture identity evidence unavailable",
+             "fixture-mount-verifier", true, false});
+    }
+};
+
 void Check(bool condition, const char* message) {
     if (!condition) {
         std::cerr << "FAIL: " << message << std::endl;
@@ -56,6 +66,23 @@ int main() {
     Check(!provider.Register(location, directory_fd, 1,
               {"fixture-id", 7, 9, true}).ok(),
           "restart-stable identity is rejected when no platform verifier is injected");
+
+    struct stat root_info {};
+    Check(fstat(directory_fd, &root_info) == 0,
+          "fixture root descriptor metadata is available");
+    FailingMountIdentityVerifier failing_verifier;
+    RegisteredStorageDirectoryProvider failing_provider(&failing_verifier);
+    auto verifier_error = failing_provider.Register(
+        location, directory_fd, 1,
+        {"fixture-filesystem-id",
+         static_cast<std::uint64_t>(root_info.st_dev),
+         static_cast<std::uint64_t>(root_info.st_ino), true});
+    Check(!verifier_error.ok() &&
+          verifier_error.error().code == core::ErrorCode::kIoFailure &&
+          verifier_error.error().message == "fixture identity evidence unavailable" &&
+          verifier_error.error().source == "fixture-mount-verifier" &&
+          verifier_error.error().retryable,
+          "platform verifier errors are propagated without being converted to acceptance");
 
     auto registered = provider.Register(location, directory_fd, 1);
     Check(registered.ok() && registered.value(),
