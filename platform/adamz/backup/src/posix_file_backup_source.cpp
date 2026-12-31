@@ -294,16 +294,6 @@ core::Result<std::vector<FileBackupEntry>> PosixFileBackupSource::ListDirectory(
         }
         entries_.merge(pending_entries);
         pages_.merge(pending_pages);
-        if (!pending_entries.empty() || !pending_pages.empty()) {
-            // A collision appeared despite the locked preflight only if the
-            // map comparator/allocator contract is violated; fail closed.
-            for (const auto& item : pending_entries) {
-                (void)item;
-            }
-            return core::Result<std::vector<FileBackupEntry>>::Failure(
-                SourceError(core::ErrorCode::kInternalError,
-                            "Opaque reference cache publication was incomplete."));
-        }
     }
     *next_page_token = std::move(new_page);
     return core::Result<std::vector<FileBackupEntry>>::Success(std::move(result));
