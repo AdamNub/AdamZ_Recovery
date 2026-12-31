@@ -2,7 +2,9 @@
 
 #include <dirent.h>
 #include <fcntl.h>
+#include <linux/fs.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -58,6 +60,21 @@ bool SameFileVersion(const struct stat& a,const struct stat& b) {
         a.st_mtim.tv_sec==b.st_mtim.tv_sec&&a.st_mtim.tv_nsec==b.st_mtim.tv_nsec&&
         a.st_ctim.tv_sec==b.st_ctim.tv_sec&&a.st_ctim.tv_nsec==b.st_ctim.tv_nsec;
 }
+int RenameNoReplace(int old_directory, const char* old_name,
+                    int new_directory, const char* new_name) {
+#if defined(SYS_renameat2) && defined(RENAME_NOREPLACE)
+    return static_cast<int>(syscall(SYS_renameat2, old_directory, old_name,
+                                    new_directory, new_name, RENAME_NOREPLACE));
+#else
+    (void)old_directory;
+    (void)old_name;
+    (void)new_directory;
+    (void)new_name;
+    errno = ENOTSUP;
+    return -1;
+#endif
+}
+
 bool WriteAll(int fd, const std::uint8_t* data, std::size_t size) {
     std::size_t done = 0;
     while (done < size) {
@@ -541,8 +558,10 @@ core::Result<std::string> PosixFileBackupArchive::Commit(
     const std::string destination=it->second.destination_reference;
     const std::string final_name=it->second.final_name;
     const std::string stage_name=it->second.staging_name;
-    if(renameat(rootfd.value,stage_name.c_str(),rootfd.value,final_name.c_str())!=0)
-        return core::Result<std::string>::Failure(ArchiveError(core::ErrorCode::kIoFailure,"Publish file backup directory failed."));
+    if(RenameNoReplace(rootfd.value,stage_name.c_str(),rootfd.value,final_name.c_str())!=0)
+        return core::Result<std::string>::Failure(ArchiveError(
+            errno == EEXIST ? core::ErrorCode::kPreconditionFailed : core::ErrorCode::kIoFailure,
+            "Publish file backup directory without replacement failed."));
     transactions_.erase(it);
     if(fsync(rootfd.value)!=0) return core::Result<std::string>::Failure(
         {core::ErrorCode::kRecoveryRequired,"File backup was published but destination directory sync failed.","posix-file-backup-archive",false,true});
