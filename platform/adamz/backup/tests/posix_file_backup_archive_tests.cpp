@@ -55,6 +55,22 @@ int main(){
     char temp[]="/tmp/adamz-file-archive-XXXXXX";char* root=mkdtemp(temp);assert(root);
     Locations loc(root);Tokens tokens;Digests digests;
     backup::PosixFileBackupArchive archive(loc,tokens,digests);
+    auto case_collision_txn = archive.Begin("dest"); assert(case_collision_txn.ok());
+    backup::FileBackupRecord upper_dir{"Folder",backup::FileBackupEntryType::kDirectory,0,0755,1,0,{}};
+    backup::FileBackupRecord lower_dir{"folder",backup::FileBackupEntryType::kDirectory,0,0755,1,0,{}};
+    backup::FileBackupManifest case_collision;
+    case_collision.entries = {upper_dir, lower_dir};
+    assert(!archive.Commit(case_collision_txn.value(), case_collision).ok());
+    assert(archive.Abort(case_collision_txn.value()).ok());
+
+    auto prefix_collision_txn = archive.Begin("dest"); assert(prefix_collision_txn.ok());
+    backup::FileBackupRecord parent_file{"node",backup::FileBackupEntryType::kRegularFile,0,0644,1,0,Digest({})};
+    backup::FileBackupRecord child_file{"node/child",backup::FileBackupEntryType::kRegularFile,0,0644,1,0,Digest({})};
+    backup::FileBackupManifest prefix_collision;
+    prefix_collision.entries = {parent_file, child_file};
+    assert(!archive.Commit(prefix_collision_txn.value(), prefix_collision).ok());
+    assert(archive.Abort(prefix_collision_txn.value()).ok());
+
     auto txn=archive.Begin("dest");assert(txn.ok());
     backup::FileBackupRecord unsafe{"CON.txt",backup::FileBackupEntryType::kDirectory,0,0755,1,0,{}};
     assert(!archive.AddEntry(txn.value(), unsafe).ok());
