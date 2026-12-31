@@ -94,7 +94,7 @@ core::Result<std::string> FileBackupService::Create(
     std::set<std::string> paths;
     std::uint64_t total_bytes = 0;
 
-    struct PendingDirectory { std::string id; std::string path; std::size_t depth; };
+    struct PendingDirectory { FileBackupEntry entry; std::string path; std::size_t depth; };
     std::vector<PendingDirectory> directories;
 
     const auto add_file = [&](const FileBackupEntry& entry, const std::string& path)
@@ -194,7 +194,7 @@ core::Result<std::string> FileBackupService::Create(
         if (entry.type == FileBackupEntryType::kDirectory) {
             auto added = add_directory(entry, path);
             if (!added.ok()) return added;
-            directories.push_back({entry.opaque_entry_id, path, depth});
+            directories.push_back({entry, path, depth});
             return core::Result<bool>::Success(true);
         }
         return add_file(entry, path);
@@ -212,12 +212,13 @@ core::Result<std::string> FileBackupService::Create(
         while (!directories.empty()) {
             auto directory = std::move(directories.back());
             directories.pop_back();
+            const std::string directory_id = directory.entry.opaque_entry_id;
             std::string page_token;
             std::set<std::string> page_tokens;
             bool finished = false;
             for (std::size_t page = 0; page < limits_.max_pages_per_directory; ++page) {
                 std::string next;
-                auto children = source_.ListChildren(directory.id, page_token, &next);
+                auto children = source_.ListChildren(directory_id, page_token, &next);
                 if (!children.ok()) return abort_with(children.error());
                 if (children.value().size() > limits_.max_page_entries) {
                     return abort_with(Error(core::ErrorCode::kIntegrityFailure, "Directory source returned an oversized page."));
@@ -238,6 +239,12 @@ core::Result<std::string> FileBackupService::Create(
             }
             if (!finished) {
                 return abort_with(Error(core::ErrorCode::kResourceBusy, "Directory exceeded the maximum page count."));
+            }
+            auto after_walk = source_.Stat(directory_id);
+            if (!after_walk.ok()) return abort_with(after_walk.error());
+            if (!SameEntry(directory.entry, after_walk.value())) {
+                return abort_with(Error(core::ErrorCode::kPreconditionFailed,
+                    "Directory changed while its descendants were being backed up."));
             }
         }
     }
