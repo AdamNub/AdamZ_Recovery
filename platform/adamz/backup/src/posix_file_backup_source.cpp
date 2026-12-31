@@ -249,7 +249,7 @@ core::Result<std::vector<FileBackupEntry>> PosixFileBackupSource::ListDirectory(
     std::vector<std::pair<std::string, EntryReference>> additions;
     std::string new_page;
     try {
-    
+        for (std::size_t i = 0; i < count; ++i) {
             const auto& item = *(begin + static_cast<std::ptrdiff_t>(i));
             auto token = NewToken();
             if (!token.ok()) return core::Result<std::vector<FileBackupEntry>>::Failure(token.error());
@@ -264,6 +264,13 @@ core::Result<std::vector<FileBackupEntry>> PosixFileBackupSource::ListDirectory(
                 static_cast<std::int64_t>(item.info.st_ctim.tv_nsec)});
             additions.push_back({token.value(), {child_path, generation,
                 static_cast<std::uint64_t>(item.info.st_dev), static_cast<std::uint64_t>(item.info.st_ino), type}});
+        }
+        *next_page_token = {};
+        const bool more = std::distance(begin, items.end()) > static_cast<std::ptrdiff_t>(count);
+        if (more && count != 0) {
+            auto token = NewToken();
+            if (!token.ok()) return core::Result<std::vector<FileBackupEntry>>::Failure(token.error());
+            new_page = token.value();
         }
     } catch (const std::bad_alloc&) {
         return core::Result<std::vector<FileBackupEntry>>::Failure(
