@@ -74,10 +74,8 @@ core::Result<bool> RegisteredBackupMountLifecycle::PrepareUnmount(
     if (found == registrations_.end())
         return core::Result<bool>::Success(false);
 
-    // Return the identity even when quiescence fails so the lifecycle adapter
-    // can immediately invalidate backup admission before refusing TWRP unmount.
     *destination_reference = found->second.destination_reference;
-    if (!found->second.quiesced) {
+    if (!found->second.source_quiesced) {
         auto quiesced = source_.QuiesceVerifiedMount(
             mount_point, found->second.location, found->second.generation,
             quiesce_timeout_);
@@ -87,12 +85,28 @@ core::Result<bool> RegisteredBackupMountLifecycle::PrepareUnmount(
             return core::Result<bool>::Failure(
                 Failed("Verified mount source did not confirm operation quiescence."));
         }
+        found->second.source_quiesced = true;
+    }
+    return core::Result<bool>::Success(true);
+}
+
+core::Result<bool> RegisteredBackupMountLifecycle::QuiesceMount(
+    const std::string& mount_point, const std::string& destination_reference) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto found = registrations_.find(mount_point);
+    if (found == registrations_.end()) return core::Result<bool>::Success(false);
+    if (found->second.destination_reference != destination_reference ||
+        !found->second.source_quiesced) {
+        return core::Result<bool>::Failure(
+            Failed("Broker quiescence requires the exact source-quiesced mount."));
+    }
+    if (!found->second.broker_quiesced) {
         if (!directories_.Quiesce(found->second.location, found->second.generation,
-                                 quiesce_timeout_)) {
+                                  quiesce_timeout_)) {
             return core::Result<bool>::Failure(
                 Failed("Trusted storage broker could not drain all open directory handles."));
         }
-        found->second.quiesced = true;
+        found->second.broker_quiesced = true;
     }
     return core::Result<bool>::Success(true);
 }
@@ -106,9 +120,9 @@ core::Result<bool> RegisteredBackupMountLifecycle::ReleaseMount(
         return core::Result<bool>::Failure(
             Invalid("Mount release does not match its registered destination."));
     }
-    if (!found->second.quiesced) {
+    if (!found->second.broker_quiesced) {
         return core::Result<bool>::Failure(
-            Failed("A mount cannot be unregistered before operations are quiesced."));
+            Failed("A mount cannot be unregistered before broker descriptor drain."));
     }
     if (!directories_.Unregister(found->second.location)) {
         return core::Result<bool>::Failure(
