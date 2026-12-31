@@ -32,6 +32,10 @@ public:
         const std::string& mount_point) = 0;
     virtual core::Result<bool> PrepareUnmount(
         const std::string& mount_point, std::string* destination_reference) = 0;
+    // Called only after archive and participant admission has been invalidated;
+    // blocks broker opens and drains every leased directory descriptor.
+    virtual core::Result<bool> QuiesceMount(
+        const std::string& mount_point, const std::string& destination_reference) = 0;
     virtual core::Result<bool> ReleaseMount(
         const std::string& mount_point, const std::string& destination_reference) = 0;
 };
