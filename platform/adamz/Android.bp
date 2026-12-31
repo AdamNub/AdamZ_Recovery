@@ -42,6 +42,7 @@ cc_library_static {
         "backup/src/streaming_backup_service.cpp",
         "backup/src/file_backup_service.cpp",
         "backup/src/posix_file_backup_source.cpp",
+        "backup/src/posix_file_backup_archive.cpp",
         "backup/src/transactional_partition_restore_service.cpp",
         "backup/src/posix_backup_archive_store.cpp",
         "backup/src/backup_archive_startup_recovery.cpp",
@@ -541,6 +542,17 @@ cc_test {
     name: "adamz_live_linux_device_discovery_recovery_tests",
     srcs: ["device-framework/tests/live_linux_device_discovery_tests.cpp"],
     local_include_dirs: ["core/include", "recovery-bridge/include", "device-framework/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_posix_file_backup_archive_tests",
+    srcs: ["backup/tests/posix_file_backup_archive_tests.cpp"],
+    local_include_dirs: ["core/include", "backup/include"],
     static_libs: ["libadamz_core"],
     recovery: true,
     test_suites: ["device-tests"],
