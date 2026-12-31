@@ -272,24 +272,82 @@ core::Result<int> PosixFileBackupArchive::OpenParent(
     }
 }
 bool PosixFileBackupArchive::RemoveTree(int fd) {
-    const int copy=dup(fd); if(copy<0) return false;
-    DIR* dir=fdopendir(copy); if(!dir){close(copy);return false;}
-    bool ok=true; errno=0;
-    while(auto* item=readdir(dir)) {
-        std::string name(item->d_name); if(name=="."||name=="..") continue;
-        struct stat st{};
-        if(fstatat(fd,name.c_str(),&st,AT_SYMLINK_NOFOLLOW)!=0){ok=false;break;}
-        if(S_ISDIR(st.st_mode)) {
-            int child=openat(fd,name.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
-            if(child<0){ok=false;break;}
-            const bool removed=RemoveTree(child); close(child);
-            if(!removed || unlinkat(fd,name.c_str(),AT_REMOVEDIR)!=0){ok=false;break;}
-        } else if(S_ISREG(st.st_mode)) {
-            if(unlinkat(fd,name.c_str(),0)!=0){ok=false;break;}
-        } else { errno=ELOOP; ok=false; break; }
+    const int copy=dup(fd);
+    if(copy<0) return false;
+    DIR* dir=fdopendir(copy);
+    if(!dir) { close(copy); return false; }
+
+    bool ok=true;
+    for(;;) {
+        // readdir() is the only operation whose errno determines whether the
+        // enumeration ended normally. Operations below may leave errno set
+        // even when a later readdir() succeeds.
+        errno=0;
+        dirent* item=readdir(dir);
+        if(!item) {
+            if(errno!=0) ok=false;
+            break;
+        }
+
+        const std::string name(item->d_name);
+        if(name=="."||name=="..") continue;
+
+        struct stat before{};
+        if(fstatat(fd,name.c_str(),&before,AT_SYMLINK_NOFOLLOW)!=0) {
+            ok=false;
+            break;
+        }
+
+        if(S_ISDIR(before.st_mode)) {
+            const int child=openat(fd,name.c_str(),
+                O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
+            if(child<0) { ok=false; break; }
+
+            struct stat opened{};
+            const bool same_directory=fstat(child,&opened)==0 &&
+                S_ISDIR(opened.st_mode) && before.st_dev==opened.st_dev &&
+                before.st_ino==opened.st_ino;
+            const bool removed=same_directory && RemoveTree(child);
+            close(child);
+            if(!removed) { ok=false; break; }
+
+            // Confirm the name still identifies the directory we traversed
+            // before removing the now-empty directory entry.
+            struct stat current{};
+            if(fstatat(fd,name.c_str(),&current,AT_SYMLINK_NOFOLLOW)!=0 ||
+               !S_ISDIR(current.st_mode) || current.st_dev!=before.st_dev ||
+               current.st_ino!=before.st_ino ||
+               unlinkat(fd,name.c_str(),AT_REMOVEDIR)!=0) {
+                ok=false;
+                break;
+            }
+        } else if(S_ISREG(before.st_mode)) {
+            // Refuse files whose identity changed during the inspection.
+            const int file=openat(fd,name.c_str(),
+                O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK);
+            if(file<0) { ok=false; break; }
+            struct stat opened{};
+            const bool same_file=fstat(file,&opened)==0 &&
+                S_ISREG(opened.st_mode) && before.st_dev==opened.st_dev &&
+                before.st_ino==opened.st_ino;
+            close(file);
+            struct stat current{};
+            if(!same_file ||
+               fstatat(fd,name.c_str(),&current,AT_SYMLINK_NOFOLLOW)!=0 ||
+               !S_ISREG(current.st_mode) || current.st_dev!=before.st_dev ||
+               current.st_ino!=before.st_ino ||
+               unlinkat(fd,name.c_str(),0)!=0) {
+                ok=false;
+                break;
+            }
+        } else {
+            errno=ELOOP;
+            ok=false;
+            break;
+        }
     }
-    if(errno!=0) ok=false;
-    closedir(dir); return ok;
+    closedir(dir);
+    return ok;
 }
 
 core::Result<std::string> PosixFileBackupArchive::Begin(const std::string& destination) {
