@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "adamz/backup/backup_archive_startup_recovery.h"
+#include "adamz/backup/backup_destination_lifecycle_participant.h"
 
 namespace adamz::backup {
 
@@ -38,8 +39,9 @@ private:
 class BackupMountLifecycleAdapter final {
 public:
     BackupMountLifecycleAdapter(StartupGatedBackupArchiveStore& archive,
-                                const IBackupMountDestinationResolver& resolver)
-        : archive_(archive), resolver_(resolver) {}
+                                const IBackupMountDestinationResolver& resolver,
+                                IBackupDestinationLifecycleParticipant* participant = nullptr)
+        : archive_(archive), resolver_(resolver), participant_(participant) {}
     ~BackupMountLifecycleAdapter();
 
     BackupMountLifecycleAdapter(const BackupMountLifecycleAdapter&) = delete;
@@ -56,6 +58,7 @@ private:
 
     StartupGatedBackupArchiveStore& archive_;
     const IBackupMountDestinationResolver& resolver_;
+    IBackupDestinationLifecycleParticipant* participant_{nullptr};
     bool registered_{false};
 };
 
