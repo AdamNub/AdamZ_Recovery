@@ -29,6 +29,30 @@ The production Android build includes `BoringSslBackupDigestProvider`, which use
 
 This is the device-independent bridge to the read-only block adapter, not proof that the nashc runtime has supplied trustworthy mapping evidence or that the full service is composed in recovery.
 
+## Transactional partition restore orchestration
+
+`TransactionalPartitionRestoreService` now provides the universal restore
+orchestrator behind two injected contracts:
+
+- `IBackupRestoreApprovalGate` consumes a one-time approval bound to the exact
+  archive, verified hardware identity, partition-catalog generation and selected
+  partition set. Backup-create approval is not accepted as restore approval.
+- `ITransactionalPartitionWriter` stages writes privately and must atomically
+  publish the selected set on commit, or restore the previous contents before
+  reporting a failed commit.
+- Selected archive data is SHA-256 verified before any writer transaction starts.
+  The service re-reads and hashes each chunk while staging, checks device identity
+  and catalog generation again before commit, and aborts on read, write, digest or
+  stale-catalog failure.
+- I/O is streamed in chunks capped at 1 MiB. Corrupt selected data is rejected
+  before approval is consumed or partition writes begin.
+
+This is the universal orchestration contract and host-testable service, not a
+claim that a production block-device writer exists. Restore must remain
+unavailable in runtime capability discovery until a device adapter proves the
+transactional writer contract for its storage topology. A raw in-place block
+writer that cannot stage or roll back must not implement this interface.
+
 ## POSIX archive store
 
 `PosixBackupArchiveStore` now provides a directory-backed archive implementation:
@@ -48,7 +72,7 @@ The Android build includes a BoringSSL RAND_bytes token provider. The location p
 - A production nashc runtime composition for the catalog, mapping evidence, block reader, archive location provider, CSPRNG token provider, approval gate and clock is not yet wired. The generic `BackupRuntime` composition and TWRP initializer seam are implemented; device-specific providers must be supplied by the port.
 - The pinned TWRP patch now emits mount-success and unmount-start events from `TWPartition::Mount` and `TWPartition::UnMount`, including the early-success filesystem paths. It links a small C ABI callback bridge into the recovery executable. `BackupMountLifecycleAdapter` connects that bridge to `StartupGatedBackupArchiveStore`; an `IBackupMountDestinationResolver` must map only explicitly configured TWRP mount points to opaque destination references. `ConfiguredBackupMountDestinationResolver` now provides an immutable exact-match allowlist: duplicate entries, traversal paths, malformed mount points and path-like destination IDs invalidate the entire configuration. Host tests cover registration, recovery after mount, invalidation/abort before unmount, and fail-closed behavior after recovery errors. `BackupMountLifecycleStartupCoordinator` now owns adapter registration and reconciles a caller-supplied snapshot of already-mounted allowlisted destinations before publishing readiness. If any recovery fails, it invalidates previously recovered destinations and unregisters; stopping it invalidates its reconciled destinations before unregistering. Host tests exercise full success, partial-failure rollback, invalid configuration and stop behavior. The fifth pinned TWRP patch now calls `adamz_backup_notify_recovery_startup` immediately after `Setup_Fstab_Partitions` and before GUI resources load. It passes TWRP's actual mounted-partition snapshot (`Get_Partition_List("mount")`, selected entries only); the runtime callback filters through the explicit resolver allowlist and recovers each mounted destination before reporting ready. `BackupMountLifecycleStartupCoordinator::RegisterTwrpStartupHook` installs that callback. `BackupRuntime` now owns the universal object graph: POSIX archive store, startup recovery gate, mount allowlist, lifecycle coordinator and streaming service. It accepts injected location, token, partition, digest, approval and clock providers. A device runtime registers it with `RegisterTwrpRuntimeInitializer()` before TWRP startup. The TWRP patch calls `adamz_backup_initialize_runtime()` before `Setup_Fstab_Partitions`, then sends the actual mounted-partition snapshot through the startup callback before GUI resources load. If no initializer is registered, or initialization/reconciliation fails, TWRP logs the condition and backup remains unavailable. The generic composition and bootstrap are host-tested; a concrete nashc/device provider set and device-runtime registration are still required.
 - Encrypted backup remains disabled pending a reviewed Vault format, KDF, key wrapping and recovery-key design.
-- Restore, partition writes and erase operations remain disabled pending a transactional, generation-checked writer and hardware validation.
+- No production partition-writer adapter is currently registered. The generic restore orchestrator is implemented, but restore remains unavailable until a device adapter demonstrates staging/rollback semantics, passes fault-injection tests and is validated on its target hardware. Partition erase remains a separate, explicitly authorized operation.
 - A passing host test does not prove recovery Soong compilation or device operation.
 
 ## Preflight
