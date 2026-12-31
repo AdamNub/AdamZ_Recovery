@@ -28,7 +28,8 @@ public:
                       IBackupDigestProvider& digests,
                       IFileBackupApprovalGate& approvals,
                       FileBackupLimits limits = {},
-                      IFileRestoreApprovalGate* restore_approvals = nullptr);
+                      IFileRestoreApprovalGate* restore_approvals = nullptr,
+                      const IFileRestoreEnablementPolicy* restore_enablement = nullptr);
 
     FileBackupRuntime(const FileBackupRuntime&) = delete;
     FileBackupRuntime& operator=(const FileBackupRuntime&) = delete;
@@ -69,6 +70,7 @@ private:
     PosixFileBackupArchive archive_;
     FileBackupService service_;
     std::unique_ptr<PosixFileRestoreService> restore_service_;
+    const IFileRestoreEnablementPolicy* restore_enablement_{nullptr};
     mutable std::mutex mutex_;
     std::set<std::string> ready_destinations_;
 };
