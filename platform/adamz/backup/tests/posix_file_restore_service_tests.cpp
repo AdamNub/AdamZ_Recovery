@@ -1,0 +1,281 @@
+#include "adamz/backup/posix_file_restore_service.h"
+
+#include <dirent.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <cassert>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace {
+using namespace adamz;
+
+core::Error Error(core::ErrorCode code, const std::string& message) {
+    return {code, message, "restore-test", false, false};
+}
+
+std::string Digest(const std::string& bytes) {
+    std::uint64_t value = 1469598103934665603ULL;
+    for (const unsigned char byte : bytes) {
+        value ^= byte;
+        value *= 1099511628211ULL;
+    }
+    std::string result(64, '0');
+    for (int i = 0; i < 16; ++i)
+        result[63 - i] = "0123456789abcdef"[(value >> (i * 4)) & 15];
+    return result;
+}
+
+class DigestSession final : public backup::IBackupDigestSession {
+public:
+    std::uint64_t value{1469598103934665603ULL};
+    core::Result<bool> Update(const std::vector<std::uint8_t>& bytes) override {
+        for (const auto byte : bytes) {
+            value ^= byte;
+            value *= 1099511628211ULL;
+        }
+        return core::Result<bool>::Success(true);
+    }
+    core::Result<std::string> Finish() override {
+        std::string result(64, '0');
+        for (int i = 0; i < 16; ++i)
+            result[63 - i] = "0123456789abcdef"[(value >> (i * 4)) & 15];
+        return core::Result<std::string>::Success(result);
+    }
+};
+
+class Digests final : public backup::IBackupDigestProvider {
+public:
+    core::Result<std::unique_ptr<backup::IBackupDigestSession>> CreateSha256() override {
+        std::unique_ptr<backup::IBackupDigestSession> value(new DigestSession());
+        return core::Result<std::unique_ptr<backup::IBackupDigestSession>>::Success(std::move(value));
+    }
+};
+
+class DirectoryProvider final : public storage::IStorageDirectoryProvider {
+public:
+    explicit DirectoryProvider(std::string path) : path_(std::move(path)) {}
+    core::Result<storage::StorageDirectoryHandle> OpenLocationDirectory(
+        const storage::StorageLocation& location) override {
+        if (location.provider_id != "test-provider" || location.location_id != "target")
+            return core::Result<storage::StorageDirectoryHandle>::Failure(
+                Error(core::ErrorCode::kTargetNotFound, "unknown target"));
+        const int fd = open(path_.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+        if (fd < 0) return core::Result<storage::StorageDirectoryHandle>::Failure(
+            Error(core::ErrorCode::kIoFailure, "open target failed"));
+        return core::Result<storage::StorageDirectoryHandle>::Success(
+            {fd, 7, std::make_shared<int>(7)});
+    }
+private:
+    std::string path_;
+};
+
+class Tokens final : public storage::IStorageOpaqueTokenProvider {
+public:
+    core::Result<std::string> GenerateToken() override {
+        return core::Result<std::string>::Success("restore-token-" + std::to_string(++next_));
+    }
+private:
+    unsigned int next_{0};
+};
+
+class Archive final : public backup::IFileBackupArchiveReader {
+public:
+    backup::FileBackupManifest manifest;
+    std::string payload{"hello"};
+    bool verified{true};
+    bool fail_read{false};
+    bool corrupt_read{false};
+    int verify_calls{0};
+
+    core::Result<backup::FileBackupManifest> LoadManifest(const std::string& ref) override {
+        if (ref != "backup-ref") return core::Result<backup::FileBackupManifest>::Failure(
+            Error(core::ErrorCode::kTargetNotFound, "unknown backup"));
+        return core::Result<backup::FileBackupManifest>::Success(manifest);
+    }
+    core::Result<std::vector<std::uint8_t>> ReadChunk(
+        const std::string& ref, const std::string& path,
+        std::uint64_t offset, std::uint32_t length) override {
+        if (ref != "backup-ref" || path != "docs/hello.txt" ||
+            offset > payload.size() || length > payload.size() - offset || fail_read) {
+            return core::Result<std::vector<std::uint8_t>>::Failure(
+                Error(core::ErrorCode::kIoFailure, "injected archive read failure"));
+        }
+        std::string bytes = payload.substr(static_cast<std::size_t>(offset), length);
+        if (corrupt_read && !bytes.empty()) bytes[0] ^= 1;
+        return core::Result<std::vector<std::uint8_t>>::Success(
+            std::vector<std::uint8_t>(bytes.begin(), bytes.end()));
+    }
+    core::Result<bool> Verify(const std::string& ref) override {
+        ++verify_calls;
+        if (ref != "backup-ref") return core::Result<bool>::Failure(
+            Error(core::ErrorCode::kTargetNotFound, "unknown backup"));
+        return core::Result<bool>::Success(verified);
+    }
+};
+
+class Approval final : public backup::IFileRestoreApprovalGate {
+public:
+    bool allow{true};
+    int calls{0};
+    std::string seen_fingerprint;
+    core::Result<bool> ConsumeRestoreApproval(
+        const std::string& authorization, const std::string& backup,
+        const std::string& fingerprint, const std::string& target,
+        std::uint64_t generation, const std::string& name,
+        const std::vector<std::string>& selection) override {
+        ++calls;
+        seen_fingerprint = fingerprint;
+        return core::Result<bool>::Success(
+            allow && authorization == "one-time-approval" && backup == "backup-ref" &&
+            !fingerprint.empty() && target == "target-ref" && generation == 7 &&
+            name == "Restored" && selection == std::vector<std::string>{"docs"});
+    }
+};
+
+bool Exists(const std::string& path) {
+    struct stat st {};
+    return lstat(path.c_str(), &st) == 0;
+}
+
+bool HasStaging(const std::string& root) {
+    const int fd = open(root.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    assert(fd >= 0);
+    DIR* directory = fdopendir(fd);
+    assert(directory != nullptr);
+    bool found = false;
+    while (auto* item = readdir(directory)) {
+        if (std::string(item->d_name).rfind(".adamz-restore-tmp-", 0) == 0)
+            found = true;
+    }
+    closedir(directory);
+    return found;
+}
+
+std::string ReadFile(const std::string& path) {
+    const int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    assert(fd >= 0);
+    char bytes[32]{};
+    const auto n = read(fd, bytes, sizeof(bytes));
+    close(fd);
+    assert(n >= 0);
+    return std::string(bytes, static_cast<std::size_t>(n));
+}
+
+void RemoveTree(const std::string& path) {
+    const std::string file = path + "/Restored/docs/hello.txt";
+    (void)unlink(file.c_str());
+    (void)rmdir((path + "/Restored/docs").c_str());
+    (void)rmdir((path + "/Restored").c_str());
+    (void)unlink((path + "/Restored").c_str());
+    (void)unlink((path + "/.adamz-restore.lock").c_str());
+    (void)rmdir(path.c_str());
+}
+}  // namespace
+
+int main() {
+    char target_template[] = "/tmp/adamz-file-restore-test-XXXXXX";
+    char* target = mkdtemp(target_template);
+    assert(target != nullptr);
+    const std::string root(target);
+
+    DirectoryProvider directories(root);
+    Tokens tokens;
+    Digests digests;
+    Archive archive;
+    archive.manifest.format_version = 1;
+    archive.manifest.total_bytes = 5;
+    backup::FileBackupRecord directory;
+    directory.relative_path = "docs";
+    directory.type = backup::FileBackupEntryType::kDirectory;
+    directory.mode = 0700;
+    backup::FileBackupRecord file;
+    file.relative_path = "docs/hello.txt";
+    file.type = backup::FileBackupEntryType::kRegularFile;
+    file.size_bytes = 5;
+    file.mode = 0644;
+    file.content_digest = Digest("hello");
+    archive.manifest.entries = {directory, file};
+
+    Approval approvals;
+    backup::PosixFileRestoreService service(directories, tokens, archive, digests, approvals);
+    const storage::StorageLocation location{"test-provider", "target"};
+
+    auto restored = service.Restore("backup-ref", location, "target-ref", 7,
+                                    "Restored", {"docs"}, "one-time-approval");
+    assert(restored.ok() && restored.value() == "Restored");
+    assert(ReadFile(root + "/Restored/docs/hello.txt") == "hello");
+    assert(approvals.calls == 1 && !approvals.seen_fingerprint.empty());
+    assert(!HasStaging(root));
+
+    // Existing targets are never overwritten, even when they are symlinks.
+    assert(symlink("/tmp", (root + "/Occupied").c_str()) == 0);
+    auto occupied = service.Restore("backup-ref", location, "target-ref", 7,
+                                    "Occupied", {"docs"}, "one-time-approval");
+    assert(!occupied.ok());
+    struct stat occupied_status {};
+    assert(lstat((root + "/Occupied").c_str(), &occupied_status) == 0 &&
+           S_ISLNK(occupied_status.st_mode));
+    assert(!HasStaging(root));
+    assert(unlink((root + "/Occupied").c_str()) == 0);
+
+    // A target from another mount incarnation is rejected before approval.
+    const int approvals_before_generation = approvals.calls;
+    auto wrong_generation = service.Restore("backup-ref", location, "target-ref", 8,
+        "WrongGeneration", {"docs"}, "one-time-approval");
+    assert(!wrong_generation.ok() && approvals.calls == approvals_before_generation);
+
+    // Approval denial leaves no staging tree or published output.
+    approvals.allow = false;
+    auto denied = service.Restore("backup-ref", location, "target-ref", 7,
+        "Denied", {"docs"}, "one-time-approval");
+    assert(!denied.ok() && !Exists(root + "/Denied") && !HasStaging(root));
+    approvals.allow = true;
+
+    // The archive must verify before approval and before any target mutation.
+    archive.verified = false;
+    const int approvals_before_verify = approvals.calls;
+    auto bad_archive = service.Restore("backup-ref", location, "target-ref", 7,
+        "BadArchive", {"docs"}, "one-time-approval");
+    assert(!bad_archive.ok() && approvals.calls == approvals_before_verify);
+    assert(!Exists(root + "/BadArchive") && !HasStaging(root));
+    archive.verified = true;
+
+    // Re-check each streamed file against the manifest after archive Verify.
+    archive.corrupt_read = true;
+    auto corrupt = service.Restore("backup-ref", location, "target-ref", 7,
+        "Corrupt", {"docs"}, "one-time-approval");
+    assert(!corrupt.ok() && !Exists(root + "/Corrupt") && !HasStaging(root));
+    archive.corrupt_read = false;
+
+    // Simulated interruption/read failure must remove private staging.
+    archive.fail_read = true;
+    auto interrupted = service.Restore("backup-ref", location, "target-ref", 7,
+        "Interrupted", {"docs"}, "one-time-approval");
+    assert(!interrupted.ok() && !Exists(root + "/Interrupted") && !HasStaging(root));
+    archive.fail_read = false;
+
+    // Case-fold collisions and traversal in a manifest are rejected pre-approval.
+    auto original = archive.manifest;
+    auto collision = directory;
+    collision.relative_path = "DOCS";
+    archive.manifest.entries.push_back(collision);
+    const int approvals_before_collision = approvals.calls;
+    auto bad_collision = service.Restore("backup-ref", location, "target-ref", 7,
+        "Collision", {"docs"}, "one-time-approval");
+    assert(!bad_collision.ok() && approvals.calls == approvals_before_collision);
+    archive.manifest = original;
+    archive.manifest.entries[1].relative_path = "../escape";
+    auto traversal = service.Restore("backup-ref", location, "target-ref", 7,
+        "Traversal", {"docs"}, "one-time-approval");
+    assert(!traversal.ok() && !Exists(root + "/Traversal") && !HasStaging(root));
+
+    RemoveTree(root);
+    return 0;
+}
