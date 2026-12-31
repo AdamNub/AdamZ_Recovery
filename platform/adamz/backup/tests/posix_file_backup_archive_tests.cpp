@@ -134,6 +134,14 @@ int main(){
     assert(orphan_file>=0); const char partial[]="partial"; assert(write(orphan_file,partial,sizeof(partial))==static_cast<ssize_t>(sizeof(partial))); close(orphan_file);
     auto recovered=archive.RecoverStaleTransactions("dest");
     assert(recovered.ok() && recovered.value()==1 && access(orphan.c_str(),F_OK)!=0);
+    const std::string unsafe_orphan=std::string(root)+"/.adamz-file-tmp-unsafe";
+    assert(mkdir(unsafe_orphan.c_str(),0755)==0);
+    auto rejected_orphan=archive.RecoverStaleTransactions("dest");
+    assert(!rejected_orphan.ok() && access(unsafe_orphan.c_str(),F_OK)==0);
+    assert(chmod(unsafe_orphan.c_str(),0700)==0);
+    auto cleaned_orphan=archive.RecoverStaleTransactions("dest");
+    assert(cleaned_orphan.ok() && cleaned_orphan.value()==1 &&
+           access(unsafe_orphan.c_str(),F_OK)!=0);
     assert(unlink((std::string(root)+"/FileBackup-abc123/manifest.bin").c_str())==0);
     assert(unlink((std::string(root)+"/FileBackup-abc123/payload/Folder/data.bin").c_str())==0);
     assert(rmdir((std::string(root)+"/FileBackup-abc123/payload/Folder").c_str())==0);
