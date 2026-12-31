@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
 project(adamz_core VERSION 0.1.0 LANGUAGES CXX)
 
+find_package(Threads REQUIRED)
+
 option(ADAMZ_BUILD_TESTS "Build Adamz Core unit tests" ON)
 option(ADAMZ_BUILD_FUZZERS "Build Clang libFuzzer targets" OFF)
 
@@ -243,7 +245,7 @@ if(ADAMZ_BUILD_TESTS)
     add_test(NAME adamz_registered_storage_directory_provider_tests COMMAND adamz_registered_storage_directory_provider_tests)
 
     add_executable(adamz_partition_read_operation_gate_tests ../backup/tests/partition_read_operation_gate_tests.cpp)
-    target_link_libraries(adamz_partition_read_operation_gate_tests PRIVATE adamz_core)
+    target_link_libraries(adamz_partition_read_operation_gate_tests PRIVATE adamz_core Threads::Threads)
     add_test(NAME adamz_partition_read_operation_gate_tests COMMAND adamz_partition_read_operation_gate_tests)
 
     add_executable(adamz_backup_preflight_tests ../backup/tests/backup_preflight_tests.cpp)
