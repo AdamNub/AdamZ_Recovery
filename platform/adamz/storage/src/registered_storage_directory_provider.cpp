@@ -5,6 +5,9 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <algorithm>
+#include <new>
+
 namespace adamz::storage {
 namespace {
 
@@ -18,6 +21,11 @@ core::Error Missing() {
 core::Error IoFailure(const char* message) {
     return {core::ErrorCode::kIoFailure, message, "", true, false};
 }
+core::Error Busy() {
+    return {core::ErrorCode::kResourceBusy,
+            "The requested storage location is quiescing and no longer accepts opens.",
+            "", false, false};
+}
 bool HasControl(const std::string& value) {
     for (unsigned char c : value) {
         if (c < 0x20 || c == 0x7f) return true;
@@ -28,10 +36,16 @@ bool HasControl(const std::string& value) {
 }  // namespace
 
 RegisteredStorageDirectoryProvider::~RegisteredStorageDirectoryProvider() {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::unique_lock<std::mutex> lock(mutex_);
+    for (auto& item : registrations_) item.second.accepting = false;
+    handles_drained_.wait(lock, [this] {
+        return std::all_of(registrations_.begin(), registrations_.end(),
+            [](const auto& item) { return item.second.active_handles == 0; });
+    });
     for (const auto& item : registrations_) {
         if (item.second.directory_fd >= 0) close(item.second.directory_fd);
     }
+    registrations_.clear();
 }
 
 bool RegisteredStorageDirectoryProvider::ValidLocation(
@@ -83,20 +97,52 @@ core::Result<bool> RegisteredStorageDirectoryProvider::Register(
              "A remounted location must use a strictly newer generation.", "", false, false});
     }
 
-    registrations_.emplace(key, Registration{retained_fd, mount_generation});
+    registrations_.emplace(key, Registration{retained_fd, mount_generation, 0, true});
     last_generations_[key] = mount_generation;
     return core::Result<bool>::Success(true);
+}
+
+bool RegisteredStorageDirectoryProvider::Quiesce(
+    const StorageLocation& location, std::uint64_t mount_generation) {
+    if (!ValidLocation(location) || mount_generation == 0) return false;
+    const LocationKey key{location.provider_id, location.opaque_location_id};
+    std::unique_lock<std::mutex> lock(mutex_);
+    const auto found = registrations_.find(key);
+    if (found == registrations_.end() ||
+        found->second.mount_generation != mount_generation) return false;
+    found->second.accepting = false;
+    handles_drained_.wait(lock, [&] {
+        const auto current = registrations_.find(key);
+        return current == registrations_.end() ||
+            current->second.mount_generation != mount_generation ||
+            current->second.active_handles == 0;
+    });
+    const auto current = registrations_.find(key);
+    return current != registrations_.end() &&
+        current->second.mount_generation == mount_generation &&
+        current->second.active_handles == 0;
 }
 
 bool RegisteredStorageDirectoryProvider::Unregister(
     const StorageLocation& location) {
     if (!ValidLocation(location)) return false;
     const LocationKey key{location.provider_id, location.opaque_location_id};
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::unique_lock<std::mutex> lock(mutex_);
     const auto found = registrations_.find(key);
     if (found == registrations_.end()) return false;
-    close(found->second.directory_fd);
-    registrations_.erase(found);
+    const std::uint64_t generation = found->second.mount_generation;
+    found->second.accepting = false;
+    handles_drained_.wait(lock, [&] {
+        const auto current = registrations_.find(key);
+        return current == registrations_.end() ||
+            current->second.mount_generation != generation ||
+            current->second.active_handles == 0;
+    });
+    const auto current = registrations_.find(key);
+    if (current == registrations_.end() ||
+        current->second.mount_generation != generation) return false;
+    if (current->second.directory_fd >= 0) close(current->second.directory_fd);
+    registrations_.erase(current);
     return true;
 }
 
@@ -108,25 +154,63 @@ RegisteredStorageDirectoryProvider::OpenLocationDirectory(
             Invalid("A valid opaque storage location is required."));
     }
     const LocationKey key{location.provider_id, location.opaque_location_id};
-    std::lock_guard<std::mutex> lock(mutex_);
-    const auto found = registrations_.find(key);
-    if (found == registrations_.end()) {
-        return core::Result<StorageDirectoryHandle>::Failure(Missing());
+    int caller_fd = -1;
+    std::uint64_t generation = 0;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const auto found = registrations_.find(key);
+        if (found == registrations_.end()) {
+            return core::Result<StorageDirectoryHandle>::Failure(Missing());
+        }
+        if (!found->second.accepting) {
+            return core::Result<StorageDirectoryHandle>::Failure(Busy());
+        }
+
+        caller_fd = fcntl(found->second.directory_fd, F_DUPFD_CLOEXEC, 0);
+        if (caller_fd < 0) {
+            return core::Result<StorageDirectoryHandle>::Failure(
+                IoFailure("Unable to duplicate registered storage directory."));
+        }
+        struct stat info {};
+        if (fstat(caller_fd, &info) != 0 || !S_ISDIR(info.st_mode)) {
+            close(caller_fd);
+            return core::Result<StorageDirectoryHandle>::Failure(
+                IoFailure("Registered storage descriptor is no longer a directory."));
+        }
+        generation = found->second.mount_generation;
+        ++found->second.active_handles;
     }
 
-    const int caller_fd = fcntl(found->second.directory_fd, F_DUPFD_CLOEXEC, 0);
-    if (caller_fd < 0) {
-        return core::Result<StorageDirectoryHandle>::Failure(
-            IoFailure("Unable to duplicate registered storage directory."));
-    }
-    struct stat info {};
-    if (fstat(caller_fd, &info) != 0 || !S_ISDIR(info.st_mode)) {
+    std::shared_ptr<void> lifetime;
+    try {
+        lifetime = std::shared_ptr<void>(nullptr,
+            [this, key, generation](void*) {
+                std::lock_guard<std::mutex> lock(mutex_);
+                const auto found = registrations_.find(key);
+                if (found != registrations_.end() &&
+                    found->second.mount_generation == generation &&
+                    found->second.active_handles != 0) {
+                    --found->second.active_handles;
+                    if (found->second.active_handles == 0)
+                        handles_drained_.notify_all();
+                }
+            });
+    } catch (const std::bad_alloc&) {
         close(caller_fd);
+        std::lock_guard<std::mutex> lock(mutex_);
+        const auto found = registrations_.find(key);
+        if (found != registrations_.end() &&
+            found->second.mount_generation == generation &&
+            found->second.active_handles != 0) {
+            --found->second.active_handles;
+            if (found->second.active_handles == 0) handles_drained_.notify_all();
+        }
         return core::Result<StorageDirectoryHandle>::Failure(
-            IoFailure("Registered storage descriptor is no longer a directory."));
+            IoFailure("Unable to allocate a storage operation lease."));
     }
+
     return core::Result<StorageDirectoryHandle>::Success(
-        {caller_fd, found->second.mount_generation});
+        {caller_fd, generation, std::move(lifetime)});
 }
 
 }  // namespace adamz::storage
