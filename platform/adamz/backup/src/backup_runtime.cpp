@@ -70,13 +70,10 @@ void BackupRuntime::Stop() {
     {
         std::lock_guard<std::mutex> lock(runtime_mutex_);
         stopping_ = true;
+        initialized_ = false;
     }
     UnregisterTwrpRuntimeInitializer();
     coordinator_.Stop();
-    {
-        std::lock_guard<std::mutex> lock(runtime_mutex_);
-        initialized_ = false;
-    }
 }
 
 bool BackupRuntime::initialized() const {
