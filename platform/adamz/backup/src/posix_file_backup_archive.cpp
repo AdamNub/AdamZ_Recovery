@@ -394,12 +394,26 @@ core::Result<bool> PosixFileBackupArchive::AddEntry(
             auto parent=OpenParent(stagedir.value,"payload/"+entry.relative_path,&leaf,true);
             if(!parent.ok()) return core::Result<bool>::Failure(parent.error());
             Fd p(parent.value());
-            if(mkdirat(p.value,leaf.c_str(),0700)!=0 && errno!=EEXIST)
-                return core::Result<bool>::Failure(ArchiveError(core::ErrorCode::kIoFailure,"Create archived directory failed."));
+            if(mkdirat(p.value,leaf.c_str(),0700)!=0) {
+                it->second.failed=true;
+                return core::Result<bool>::Failure(ArchiveError(
+                    errno==EEXIST?core::ErrorCode::kPreconditionFailed:core::ErrorCode::kIoFailure,
+                    "Create archived directory failed or collided with an existing entry; transaction must be aborted."));
+            }
             int check=openat(p.value,leaf.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
-            if(check<0) return core::Result<bool>::Failure(ArchiveError(
-                core::ErrorCode::kIntegrityFailure,"Archive directory path conflicts with a non-directory."));
+            if(check<0) {
+                it->second.failed=true;
+                return core::Result<bool>::Failure(ArchiveError(
+                    core::ErrorCode::kIntegrityFailure,"New archive directory could not be safely reopened; transaction must be aborted."));
+            }
             Fd checked(check);
+            struct stat directory_status{};
+            if(fstat(checked.value,&directory_status)!=0||!S_ISDIR(directory_status.st_mode)||
+               directory_status.st_uid!=geteuid()||(directory_status.st_mode&0777)!=0700) {
+                it->second.failed=true;
+                return core::Result<bool>::Failure(ArchiveError(
+                    core::ErrorCode::kIntegrityFailure,"New archive directory ownership or permissions are unsafe; transaction must be aborted."));
+            }
         } else if(entry.type==FileBackupEntryType::kRegularFile) {
             auto size=it->second.written_sizes.find(entry.relative_path);
             const std::uint64_t written = size == it->second.written_sizes.end() ? 0 : size->second;
