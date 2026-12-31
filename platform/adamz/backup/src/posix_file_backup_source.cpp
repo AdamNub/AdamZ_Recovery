@@ -247,29 +247,27 @@ core::Result<std::vector<FileBackupEntry>> PosixFileBackupSource::ListDirectory(
         static_cast<std::size_t>(std::distance(begin, items.end())));
     std::vector<FileBackupEntry> result;
     std::vector<std::pair<std::string, EntryReference>> additions;
-    for (std::size_t i = 0; i < count; ++i) {
-        const auto& item = *(begin + static_cast<std::ptrdiff_t>(i));
-        auto token = NewToken();
-        if (!token.ok()) return core::Result<std::vector<FileBackupEntry>>::Failure(token.error());
-        const auto child_path = relative_path.empty() ? item.name : relative_path + "/" + item.name;
-        const auto type = S_ISDIR(item.info.st_mode) ? FileBackupEntryType::kDirectory :
-            FileBackupEntryType::kRegularFile;
-        result.push_back({token.value(), item.name, type,
-            type == FileBackupEntryType::kDirectory ? 0U :
-            static_cast<std::uint64_t>(std::max<off_t>(0, item.info.st_size)),
-            static_cast<std::uint32_t>(item.info.st_mode & 07777), MtimeNs(item.info),
-            static_cast<std::int64_t>(item.info.st_ctim.tv_sec) * 1000000000LL +
-            static_cast<std::int64_t>(item.info.st_ctim.tv_nsec)});
-        additions.push_back({token.value(), {child_path, generation,
-            static_cast<std::uint64_t>(item.info.st_dev), static_cast<std::uint64_t>(item.info.st_ino), type}});
-    }
-    *next_page_token = {};
-    const bool more = std::distance(begin, items.end()) > static_cast<std::ptrdiff_t>(count);
     std::string new_page;
-    if (more && count != 0) {
-        auto token = NewToken();
-        if (!token.ok()) return core::Result<std::vector<FileBackupEntry>>::Failure(token.error());
-        new_page = token.value();
+    try {
+    
+            const auto& item = *(begin + static_cast<std::ptrdiff_t>(i));
+            auto token = NewToken();
+            if (!token.ok()) return core::Result<std::vector<FileBackupEntry>>::Failure(token.error());
+            const auto child_path = relative_path.empty() ? item.name : relative_path + "/" + item.name;
+            const auto type = S_ISDIR(item.info.st_mode) ? FileBackupEntryType::kDirectory :
+                FileBackupEntryType::kRegularFile;
+            result.push_back({token.value(), item.name, type,
+                type == FileBackupEntryType::kDirectory ? 0U :
+                static_cast<std::uint64_t>(std::max<off_t>(0, item.info.st_size)),
+                static_cast<std::uint32_t>(item.info.st_mode & 07777), MtimeNs(item.info),
+                static_cast<std::int64_t>(item.info.st_ctim.tv_sec) * 1000000000LL +
+                static_cast<std::int64_t>(item.info.st_ctim.tv_nsec)});
+            additions.push_back({token.value(), {child_path, generation,
+                static_cast<std::uint64_t>(item.info.st_dev), static_cast<std::uint64_t>(item.info.st_ino), type}});
+        }
+    } catch (const std::bad_alloc&) {
+        return core::Result<std::vector<FileBackupEntry>>::Failure(
+            SourceError(core::ErrorCode::kIoFailure, "Unable to allocate backup directory page."));
     }
     // Allocate all map nodes before mutating the live caches. std::map::merge
     // transfers the prepared nodes without allocating, so a bad_alloc cannot
