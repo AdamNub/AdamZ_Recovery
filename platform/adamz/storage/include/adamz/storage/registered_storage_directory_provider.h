@@ -11,6 +11,17 @@
 
 namespace adamz::storage {
 
+// Platform adapters implement this verifier using qualified mount and
+// filesystem evidence. A restart-stable identity assertion is never accepted
+// by the generic broker without an injected verifier checking it against the
+// exact already-open root descriptor.
+class IStorageMountIdentityVerifier {
+public:
+    virtual ~IStorageMountIdentityVerifier() = default;
+    virtual core::Result<bool> Verify(
+        int directory_fd, const StorageMountIdentity& identity) const = 0;
+};
+
 // Trusted mount brokers register already-open directory descriptors against
 // opaque locations. The broker retains a CLOEXEC duplicate; callers never
 // provide filesystem paths. Every mount incarnation must use a strictly
@@ -18,7 +29,9 @@ namespace adamz::storage {
 // Quiesce blocks new opens and waits until all handle leases are released.
 class RegisteredStorageDirectoryProvider final : public IStorageDirectoryProvider {
 public:
-    RegisteredStorageDirectoryProvider() = default;
+    explicit RegisteredStorageDirectoryProvider(
+        const IStorageMountIdentityVerifier* identity_verifier = nullptr)
+        : identity_verifier_(identity_verifier) {}
     ~RegisteredStorageDirectoryProvider() override;
 
     RegisteredStorageDirectoryProvider(const RegisteredStorageDirectoryProvider&) = delete;
@@ -49,6 +62,7 @@ private:
 
     static bool ValidLocation(const StorageLocation& location);
 
+    const IStorageMountIdentityVerifier* identity_verifier_{nullptr};
     std::mutex mutex_;
     std::condition_variable handles_drained_;
     std::map<LocationKey, Registration> registrations_;
