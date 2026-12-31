@@ -57,6 +57,22 @@ core::Result<bool> FileBackupRuntime::OnDestinationUnmounting(
     return core::Result<bool>::Success(true);
 }
 
+core::Result<std::vector<FileBackupEntry>> FileBackupRuntime::ListRoot(
+    const std::string& page_token, std::string* next_page_token) {
+    return source_.ListRoot(page_token, next_page_token);
+}
+
+core::Result<FileBackupEntry> FileBackupRuntime::Stat(
+    const std::string& opaque_entry_id) {
+    return source_.Stat(opaque_entry_id);
+}
+
+core::Result<std::vector<FileBackupEntry>> FileBackupRuntime::ListChildren(
+    const std::string& directory_entry_id, const std::string& page_token,
+    std::string* next_page_token) {
+    return source_.ListChildren(directory_entry_id, page_token, next_page_token);
+}
+
 core::Result<std::string> FileBackupRuntime::Create(
     const std::string& destination_reference,
     const std::vector<std::string>& selected_entry_ids,
