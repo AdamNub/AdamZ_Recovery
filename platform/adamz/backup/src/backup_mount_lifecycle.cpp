@@ -1,19 +1,11 @@
 #include "adamz/backup/backup_mount_lifecycle.h"
 
+#include <condition_variable>
 #include <cstddef>
-#include <string.h>
+#include <cstring>
 #include <mutex>
 
 namespace {
-std::mutex g_callbacks_mutex;
-AdamzBackupMountLifecycleCallbacks g_callbacks{};
-bool g_registered = false;
-std::mutex g_startup_mutex;
-void* g_startup_context = nullptr;
-AdamzBackupRecoveryStartupCallback g_startup_callback = nullptr;
-std::mutex g_runtime_initializer_mutex;
-void* g_runtime_initializer_context = nullptr;
-AdamzBackupRuntimeInitializeCallback g_runtime_initializer = nullptr;
 
 bool ValidMountPoint(const char* value) {
     if (value == nullptr || value[0] != '/') return false;
@@ -38,22 +30,108 @@ bool ValidMountPoint(const char* value) {
     return true;
 }
 
+// A callback lease pins its context until the callback returns. No registry
+// mutex is held while external recovery code executes.
+template <typename Callbacks>
+class CallbackSlot final {
+public:
+    struct Snapshot {
+        void* context{nullptr};
+        Callbacks callbacks{};
+    };
+
+    bool Register(void* context, const Callbacks& callbacks) {
+        if (context == nullptr) return false;
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (context_ != nullptr || closing_) return false;
+        context_ = context;
+        callbacks_ = callbacks;
+        return true;
+    }
+
+    bool Acquire(Snapshot* snapshot) {
+        if (snapshot == nullptr) return false;
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (context_ == nullptr || closing_) return false;
+        ++active_;
+        snapshot->context = context_;
+        snapshot->callbacks = callbacks_;
+        return true;
+    }
+
+    void Release() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (active_ != 0) --active_;
+        if (active_ == 0) drained_.notify_all();
+    }
+
+    void Unregister(void* context) {
+        std::unique_lock<std::mutex> lock(mutex_);
+        if (context_ == nullptr || context_ != context) return;
+        closing_ = true;
+        drained_.wait(lock, [this] { return active_ == 0; });
+        // A second concurrent unregister may have completed while this one
+        // waited. Re-check ownership before clearing the slot.
+        if (context_ == context) {
+            context_ = nullptr;
+            callbacks_ = {};
+        }
+        closing_ = false;
+        drained_.notify_all();
+    }
+
+private:
+    std::mutex mutex_;
+    std::condition_variable drained_;
+    void* context_{nullptr};
+    Callbacks callbacks_{};
+    size_t active_{0};
+    bool closing_{false};
+};
+
+struct StartupCallbacks {
+    AdamzBackupRecoveryStartupCallback callback{nullptr};
+};
+struct RuntimeCallbacks {
+    AdamzBackupRuntimeInitializeCallback callback{nullptr};
+};
+
+CallbackSlot<AdamzBackupMountLifecycleCallbacks> g_mount_slot;
+CallbackSlot<StartupCallbacks> g_startup_slot;
+CallbackSlot<RuntimeCallbacks> g_runtime_slot;
+
+template <typename Slot>
+class CallbackRelease final {
+public:
+    explicit CallbackRelease(Slot& slot) : slot_(slot) {}
+    ~CallbackRelease() { slot_.Release(); }
+    CallbackRelease(const CallbackRelease&) = delete;
+    CallbackRelease& operator=(const CallbackRelease&) = delete;
+private:
+    Slot& slot_;
+};
+
+int NormalizeCallbackResult(int result) {
+    if (result > 0) return ADAMZ_BACKUP_MOUNT_READY;
+    if (result == 0) return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
+    return ADAMZ_BACKUP_MOUNT_FAILED;
+}
+
 int Notify(const char* mount_point, bool is_mount) {
-    std::lock_guard<std::mutex> lock(g_callbacks_mutex);
-    if (!g_registered) return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
     if (!ValidMountPoint(mount_point)) return ADAMZ_BACKUP_MOUNT_FAILED;
-    const AdamzBackupMountCallback callback = is_mount
-        ? g_callbacks.on_mount_succeeded : g_callbacks.on_unmount_started;
+    CallbackSlot<AdamzBackupMountLifecycleCallbacks>::Snapshot snapshot;
+    if (!g_mount_slot.Acquire(&snapshot)) return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
+    CallbackRelease release(g_mount_slot);
+    const auto callback = is_mount ? snapshot.callbacks.on_mount_succeeded
+                                   : snapshot.callbacks.on_unmount_started;
     if (callback == nullptr) return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
     try {
-        const int result = callback(g_callbacks.context, mount_point);
-        if (result > 0) return ADAMZ_BACKUP_MOUNT_READY;
-        if (result == 0) return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
-        return ADAMZ_BACKUP_MOUNT_FAILED;
+        return NormalizeCallbackResult(callback(snapshot.context, mount_point));
     } catch (...) {
         return ADAMZ_BACKUP_MOUNT_FAILED;
     }
 }
+
 }  // namespace
 
 extern "C" int adamz_backup_register_mount_lifecycle(
@@ -62,22 +140,12 @@ extern "C" int adamz_backup_register_mount_lifecycle(
         callbacks->abi_version != ADAMZ_BACKUP_MOUNT_LIFECYCLE_ABI ||
         callbacks->context == nullptr ||
         callbacks->on_mount_succeeded == nullptr ||
-        callbacks->on_unmount_started == nullptr) {
-        return 0;
-    }
-    std::lock_guard<std::mutex> lock(g_callbacks_mutex);
-    if (g_registered) return 0;
-    g_callbacks = *callbacks;
-    g_registered = true;
-    return 1;
+        callbacks->on_unmount_started == nullptr) return 0;
+    return g_mount_slot.Register(callbacks->context, *callbacks) ? 1 : 0;
 }
 
 extern "C" void adamz_backup_unregister_mount_lifecycle(void* context) {
-    std::lock_guard<std::mutex> lock(g_callbacks_mutex);
-    if (g_registered && g_callbacks.context == context) {
-        g_callbacks = {};
-        g_registered = false;
-    }
+    g_mount_slot.Unregister(context);
 }
 
 extern "C" int adamz_backup_notify_mount_succeeded(const char* mount_point) {
@@ -91,33 +159,27 @@ extern "C" int adamz_backup_notify_unmount_started(const char* mount_point) {
 extern "C" int adamz_backup_register_recovery_startup(
     void* context, AdamzBackupRecoveryStartupCallback callback) {
     if (context == nullptr || callback == nullptr) return 0;
-    std::lock_guard<std::mutex> lock(g_startup_mutex);
-    if (g_startup_callback != nullptr) return 0;
-    g_startup_context = context;
-    g_startup_callback = callback;
-    return 1;
+    return g_startup_slot.Register(context, StartupCallbacks{callback}) ? 1 : 0;
 }
 
 extern "C" void adamz_backup_unregister_recovery_startup(void* context) {
-    std::lock_guard<std::mutex> lock(g_startup_mutex);
-    if (g_startup_context == context) {
-        g_startup_context = nullptr;
-        g_startup_callback = nullptr;
-    }
+    g_startup_slot.Unregister(context);
 }
 
 extern "C" int adamz_backup_notify_recovery_startup(
     const char* const* mounted_mount_points, size_t count) {
     if ((mounted_mount_points == nullptr && count != 0) || count > 128)
         return ADAMZ_BACKUP_MOUNT_FAILED;
-    std::lock_guard<std::mutex> lock(g_startup_mutex);
-    if (g_startup_callback == nullptr) return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
     for (size_t i = 0; i < count; ++i) {
         if (!ValidMountPoint(mounted_mount_points[i]))
             return ADAMZ_BACKUP_MOUNT_FAILED;
     }
+    CallbackSlot<StartupCallbacks>::Snapshot snapshot;
+    if (!g_startup_slot.Acquire(&snapshot)) return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
+    CallbackRelease release(g_startup_slot);
     try {
-        return g_startup_callback(g_startup_context, mounted_mount_points, count);
+        return NormalizeCallbackResult(
+            snapshot.callbacks.callback(snapshot.context, mounted_mount_points, count));
     } catch (...) {
         return ADAMZ_BACKUP_MOUNT_FAILED;
     }
@@ -126,29 +188,20 @@ extern "C" int adamz_backup_notify_recovery_startup(
 extern "C" int adamz_backup_register_runtime_initializer(
     void* context, AdamzBackupRuntimeInitializeCallback callback) {
     if (context == nullptr || callback == nullptr) return 0;
-    std::lock_guard<std::mutex> lock(g_runtime_initializer_mutex);
-    if (g_runtime_initializer != nullptr) return 0;
-    g_runtime_initializer_context = context;
-    g_runtime_initializer = callback;
-    return 1;
+    return g_runtime_slot.Register(context, RuntimeCallbacks{callback}) ? 1 : 0;
 }
 
 extern "C" void adamz_backup_unregister_runtime_initializer(void* context) {
-    std::lock_guard<std::mutex> lock(g_runtime_initializer_mutex);
-    if (g_runtime_initializer_context == context) {
-        g_runtime_initializer_context = nullptr;
-        g_runtime_initializer = nullptr;
-    }
+    g_runtime_slot.Unregister(context);
 }
 
 extern "C" int adamz_backup_initialize_runtime() {
-    std::lock_guard<std::mutex> lock(g_runtime_initializer_mutex);
-    if (g_runtime_initializer == nullptr) return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
+    CallbackSlot<RuntimeCallbacks>::Snapshot snapshot;
+    if (!g_runtime_slot.Acquire(&snapshot)) return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
+    CallbackRelease release(g_runtime_slot);
     try {
-        const int result = g_runtime_initializer(g_runtime_initializer_context);
-        if (result > 0) return ADAMZ_BACKUP_MOUNT_READY;
-        if (result == 0) return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
-        return ADAMZ_BACKUP_MOUNT_FAILED;
+        return NormalizeCallbackResult(
+            snapshot.callbacks.callback(snapshot.context));
     } catch (...) {
         return ADAMZ_BACKUP_MOUNT_FAILED;
     }
