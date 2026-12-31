@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 
 #include "adamz/backup/posix_backup_archive_store.h"
@@ -21,7 +22,8 @@ public:
         : directories_(directories) {}
 
     core::Result<std::string> MakeDestinationReference(
-        const storage::StorageLocation& location,\n        std::uint64_t mount_generation) const;
+        const storage::StorageLocation& location,
+        std::uint64_t mount_generation) const;
 
     core::Result<int> OpenDestinationDirectory(
         const std::string& destination_reference) override;
@@ -35,7 +37,8 @@ private:
     struct ParsedReference {
         storage::StorageLocation location;
         std::string archive_directory_name;
-        bool backup{false};\n        std::uint64_t mount_generation{0};
+        bool backup{false};
+        std::uint64_t mount_generation{0};
     };
 
     static bool ValidLocation(const storage::StorageLocation& location);
