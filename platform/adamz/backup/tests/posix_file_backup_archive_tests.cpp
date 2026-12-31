@@ -19,8 +19,17 @@ public:
         int fd=open(root_.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC);
         return fd<0?core::Result<int>::Failure({core::ErrorCode::kIoFailure,"open",{},true,false}):core::Result<int>::Success(fd);
     }
-    core::Result<int> OpenBackupDirectory(const std::string&) override {
-        return core::Result<int>::Failure({core::ErrorCode::kUnsupportedCapability,"unused",{},false,false});
+    core::Result<int> OpenBackupDirectory(const std::string& reference) override {
+        const std::string prefix="backup:";
+        if(reference.rfind(prefix,0)!=0) return core::Result<int>::Failure(
+            {core::ErrorCode::kInvalidArgument,"bad ref",{},false,false});
+        const std::string name=reference.substr(prefix.size());
+        if(name.empty()||name.find('/')!=std::string::npos||name=="."||name=="..")
+            return core::Result<int>::Failure({core::ErrorCode::kInvalidArgument,"bad name",{},false,false});
+        const std::string path=root_+"/"+name;
+        int fd=open(path.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
+        return fd<0?core::Result<int>::Failure({core::ErrorCode::kIoFailure,"open backup",{},true,false}):
+            core::Result<int>::Success(fd);
     }
     core::Result<std::string> MakeBackupReference(const std::string&,const std::string& name) override {
         return core::Result<std::string>::Success("backup:"+name);
@@ -57,6 +66,16 @@ int main(){
     auto committed=archive.Commit(txn.value(),manifest);assert(committed.ok());
     assert(access((std::string(root)+"/FileBackup-abc123/payload/Folder/data.bin").c_str(),F_OK)==0);
     assert(access((std::string(root)+"/FileBackup-abc123/manifest.bin").c_str(),F_OK)==0);
+    auto loaded=archive.LoadManifest(committed.value());
+    assert(loaded.ok() && loaded.value().entries.size()==2 && loaded.value().total_bytes==4);
+    auto read=archive.ReadChunk(committed.value(),"Folder/data.bin",1,2);
+    assert(read.ok() && read.value()==std::vector<std::uint8_t>({2,3}));
+    assert(archive.Verify(committed.value()).ok() && archive.Verify(committed.value()).value());
+    int corrupt=open((std::string(root)+"/FileBackup-abc123/payload/Folder/data.bin").c_str(),O_WRONLY|O_CLOEXEC);
+    assert(corrupt>=0); const std::uint8_t bad=9; assert(pwrite(corrupt,&bad,1,0)==1); close(corrupt);
+    auto corrupted=archive.Verify(committed.value()); assert(corrupted.ok() && !corrupted.value());
+    int restore=open((std::string(root)+"/FileBackup-abc123/payload/Folder/data.bin").c_str(),O_WRONLY|O_CLOEXEC);
+    assert(restore>=0); assert(pwrite(restore,bytes.data(),bytes.size(),0)==static_cast<ssize_t>(bytes.size())); close(restore);
     assert(unlink((std::string(root)+"/FileBackup-abc123/manifest.bin").c_str())==0);
     assert(unlink((std::string(root)+"/FileBackup-abc123/payload/Folder/data.bin").c_str())==0);
     assert(rmdir((std::string(root)+"/FileBackup-abc123/payload/Folder").c_str())==0);
