@@ -73,6 +73,9 @@ core::Result<bool> RegisteredBackupMountLifecycle::PrepareUnmount(
     if (found == registrations_.end())
         return core::Result<bool>::Success(false);
 
+    // Return the identity even when quiescence fails so the lifecycle adapter
+    // can immediately invalidate backup admission before refusing TWRP unmount.
+    *destination_reference = found->second.destination_reference;
     if (!found->second.quiesced) {
         auto quiesced = source_.QuiesceVerifiedMount(
             mount_point, found->second.location, found->second.generation);
@@ -84,7 +87,6 @@ core::Result<bool> RegisteredBackupMountLifecycle::PrepareUnmount(
         }
         found->second.quiesced = true;
     }
-    *destination_reference = found->second.destination_reference;
     return core::Result<bool>::Success(true);
 }
 
