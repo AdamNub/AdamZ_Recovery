@@ -8,9 +8,9 @@
 
 namespace adamz::backup {
 
-// Owns the mount callback adapter and performs startup reconciliation for every
-// currently mounted, allowlisted destination. Ready is published only after all
-// required recovery calls succeed.
+// Owns the mount callback adapter and reconciles the startup mount snapshot.
+// It supports either an exact-match allowlist or a verified mount registrar.
+// Ready is published only after all managed destinations recover successfully.
 class BackupMountLifecycleStartupCoordinator final {
 public:
     BackupMountLifecycleStartupCoordinator(
