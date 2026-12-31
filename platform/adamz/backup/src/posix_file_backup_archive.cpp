@@ -1129,4 +1129,64 @@ core::Result<bool> PosixFileBackupArchive::Verify(const std::string& backup_refe
     return core::Result<bool>::Success(true);
 }
 
+
+core::Result<std::uint32_t> PosixFileBackupArchive::RecoverStaleTransactions(
+    const std::string& destination_reference) {
+    if(destination_reference.empty()||destination_reference.size()>512)
+        return core::Result<std::uint32_t>::Failure(
+            ArchiveError(core::ErrorCode::kInvalidArgument,"Destination reference is invalid."));
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto opened=locations_.OpenDestinationDirectory(destination_reference);
+    if(!opened.ok()) return core::Result<std::uint32_t>::Failure(opened.error());
+    Fd root(opened.value()); struct stat st{};
+    if(root.value<0||fstat(root.value,&st)!=0||!S_ISDIR(st.st_mode))
+        return core::Result<std::uint32_t>::Failure(
+            ArchiveError(core::ErrorCode::kInvalidArgument,"Destination is not an opened directory."));
+    int duplicate=dup(root.value);
+    if(duplicate<0) return core::Result<std::uint32_t>::Failure(
+        ArchiveError(core::ErrorCode::kIoFailure,"Duplicate destination descriptor failed."));
+    DIR* dir=fdopendir(duplicate);
+    if(!dir){close(duplicate);return core::Result<std::uint32_t>::Failure(
+        ArchiveError(core::ErrorCode::kIoFailure,"Enumerate destination failed."));}
+    constexpr char prefix[]=".adamz-file-tmp-";
+    std::uint32_t removed=0; bool failed=false; int scan_error=0;
+    while(true) {
+        errno=0; auto* item=readdir(dir);
+        if(!item){scan_error=errno;break;}
+        const std::string name(item->d_name);
+        if(name.compare(0,sizeof(prefix)-1,prefix)!=0) continue;
+        const std::string token=name.substr(sizeof(prefix)-1);
+        if(!SafeToken(token)){failed=true;errno=EINVAL;break;}
+        bool active=false;
+        for(const auto& txn:transactions_) {
+            if(txn.second.destination_reference==destination_reference&&txn.second.staging_name==name) {
+                active=true;break;
+            }
+        }
+        if(active) continue;
+        struct stat entry{};
+        if(fstatat(root.value,name.c_str(),&entry,AT_SYMLINK_NOFOLLOW)!=0||!S_ISDIR(entry.st_mode)) {
+            failed=true;if(errno==0)errno=ELOOP;break;
+        }
+        int stage=openat(root.value,name.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
+        if(stage<0){failed=true;break;}
+        Fd stagedir(stage);
+        if(!RemoveTree(stagedir.value)){failed=true;break;}
+        stagedir.Close();
+        if(unlinkat(root.value,name.c_str(),AT_REMOVEDIR)!=0){failed=true;break;}
+        ++removed;
+    }
+    closedir(dir);
+    if(scan_error!=0) failed=true;
+    if(failed) return core::Result<std::uint32_t>::Failure(
+        {core::ErrorCode::kRecoveryRequired,
+         "File backup stale-stage recovery stopped at an unsafe or incomplete entry.",
+         "posix-file-backup-archive",false,removed>0});
+    if(removed>0&&fsync(root.value)!=0) return core::Result<std::uint32_t>::Failure(
+        {core::ErrorCode::kRecoveryRequired,
+         "Stale file backup stages were removed but destination sync failed.",
+         "posix-file-backup-archive",false,true});
+    return core::Result<std::uint32_t>::Success(removed);
+}
+
 } // namespace adamz::backup
