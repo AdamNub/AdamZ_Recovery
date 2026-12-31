@@ -43,6 +43,7 @@ public:
         const std::string& backup_reference, const std::string& relative_path,
         std::uint64_t offset, std::uint32_t length) override;
     core::Result<bool> Verify(const std::string& backup_reference) override;
+    core::Result<std::uint32_t> RecoverStaleTransactions(const std::string& destination_reference);
 
 private:
     struct Transaction {
