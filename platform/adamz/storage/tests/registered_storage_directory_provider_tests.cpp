@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <string>
+#include <stdexcept>
 #include <thread>
 
 using namespace adamz::storage;
@@ -23,6 +24,14 @@ public:
         return core::Result<bool>::Failure(
             {core::ErrorCode::kIoFailure, "fixture identity evidence unavailable",
              "fixture-mount-verifier", true, false});
+    }
+};
+
+class ThrowingMountIdentityVerifier final : public IStorageMountIdentityVerifier {
+public:
+    core::Result<bool> Verify(
+        int, const StorageMountIdentity&) const override {
+        throw std::runtime_error("fixture verifier exception");
     }
 };
 
@@ -84,6 +93,17 @@ int main() {
           verifier_error.error().diagnostic_reference == "fixture-mount-verifier" &&
           verifier_error.error().retryable,
           "platform verifier errors are propagated without being converted to acceptance");
+
+    ThrowingMountIdentityVerifier throwing_verifier;
+    RegisteredStorageDirectoryProvider throwing_provider(&throwing_verifier);
+    auto thrown_verifier = throwing_provider.Register(
+        location, directory_fd, 1,
+        {"fixture-filesystem-id",
+         static_cast<std::uint64_t>(root_info.st_dev),
+         static_cast<std::uint64_t>(root_info.st_ino), true});
+    Check(!thrown_verifier.ok() &&
+          thrown_verifier.error().code == core::ErrorCode::kInternalError,
+          "exceptions from platform identity verifiers fail closed");
 
     auto registered = provider.Register(location, directory_fd, 1);
     Check(registered.ok() && registered.value(),
