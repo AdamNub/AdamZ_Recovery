@@ -54,6 +54,7 @@ cc_library_static {
         "backup/src/backup_mount_lifecycle_adapter.cpp",
         "backup/src/backup_mount_lifecycle_startup_coordinator.cpp",
         "backup/src/backup_runtime.cpp",
+        "backup/src/backup_production_runtime.cpp",
         "backup/src/boringssl_backup_archive_token_provider.cpp",
         "backup/src/boringssl_backup_digest_provider.cpp",
         "install/src/install_preflight.cpp",
