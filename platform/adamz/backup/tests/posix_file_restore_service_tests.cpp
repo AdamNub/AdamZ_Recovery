@@ -1,4 +1,5 @@
 #include "adamz/backup/posix_file_restore_service.h"
+#include "adamz/backup/authorization_file_restore_approval_gate.h"
 
 #include <dirent.h>
 #include <fcntl.h>
@@ -120,6 +121,21 @@ public:
     }
 };
 
+class PresenceVerifier final : public security::ITrustedUserPresenceVerifier {
+public:
+    core::Result<bool> VerifyAndConsume(
+        const security::ApprovalScope&, const std::string& evidence,
+        std::uint64_t now) override {
+        ++calls;
+        return core::Result<bool>::Success(allow && evidence == "presence-evidence" && now == 100);
+    }
+    bool allow{true};
+    int calls{0};
+};
+class MonotonicClock final : public security::ITrustedMonotonicClock {
+public:
+    std::uint64_t NowSeconds() const override { return 100; }
+};
 class Approval final : public backup::IFileRestoreApprovalGate {
 public:
     bool allow{true};
@@ -275,6 +291,40 @@ int main() {
     auto traversal = service.Restore("backup-ref", location, "target-ref", 7,
         "Traversal", {"docs"}, "one-time-approval");
     assert(!traversal.ok() && !Exists(root + "/Traversal") && !HasStaging(root));
+
+    // The production authorization adapter shares an exact scope builder
+    // with the trusted UI and consumes each registered grant only once.
+    PresenceVerifier presence;
+    MonotonicClock monotonic_clock;
+    security::AuthorizationRegistry registry(presence, monotonic_clock);
+    backup::AuthorizationFileRestoreApprovalGate authorization_gate(registry, digests);
+    const std::string manifest_fingerprint(64, 'a');
+    auto approval_scope = authorization_gate.BuildApprovalScope(
+        "backup-ref", manifest_fingerprint, "target-ref", 7, "Restored", {"docs"});
+    assert(approval_scope.ok());
+    approval_scope.value().expires_at_monotonic_seconds = 200;
+    auto registered = registry.RegisterApproval(
+        "restore-grant", approval_scope.value(), "presence-evidence");
+    assert(registered.ok() && registered.value() && presence.calls == 1);
+    auto consumed = authorization_gate.ConsumeRestoreApproval(
+        "restore-grant", "backup-ref", manifest_fingerprint, "target-ref", 7,
+        "Restored", {"docs"});
+    assert(consumed.ok() && consumed.value());
+    auto replay = authorization_gate.ConsumeRestoreApproval(
+        "restore-grant", "backup-ref", manifest_fingerprint, "target-ref", 7,
+        "Restored", {"docs"});
+    assert(!replay.ok());
+
+    auto mismatched_scope = authorization_gate.BuildApprovalScope(
+        "backup-ref", manifest_fingerprint, "other-target", 7, "Restored", {"docs"});
+    assert(mismatched_scope.ok());
+    mismatched_scope.value().expires_at_monotonic_seconds = 200;
+    assert(registry.RegisterApproval(
+        "wrong-target-grant", mismatched_scope.value(), "presence-evidence").ok());
+    auto wrong_target = authorization_gate.ConsumeRestoreApproval(
+        "wrong-target-grant", "backup-ref", manifest_fingerprint, "target-ref", 7,
+        "Restored", {"docs"});
+    assert(!wrong_target.ok());
 
     RemoveTree(root);
     return 0;
