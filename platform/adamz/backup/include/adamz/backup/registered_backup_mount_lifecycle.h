@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <map>
 #include <mutex>
@@ -31,7 +32,8 @@ public:
     virtual core::Result<bool> QuiesceVerifiedMount(
         const std::string& mount_point,
         const storage::StorageLocation& location,
-        std::uint64_t mount_generation) = 0;
+        std::uint64_t mount_generation,
+        std::chrono::milliseconds timeout) = 0;
 };
 
 // Universal bridge from TWRP mount events to the trusted descriptor broker.
@@ -42,9 +44,11 @@ public:
     RegisteredBackupMountLifecycle(
         IBackupVerifiedMountSource& source,
         storage::RegisteredStorageDirectoryProvider& directories,
-        RegisteredBackupArchiveLocationProvider& archive_locations)
+        RegisteredBackupArchiveLocationProvider& archive_locations,
+        std::chrono::milliseconds quiesce_timeout = std::chrono::seconds(5))
         : source_(source), directories_(directories),
-          archive_locations_(archive_locations) {}
+          archive_locations_(archive_locations),
+          quiesce_timeout_(quiesce_timeout) {}
 
     core::Result<std::string> RegisterVerifiedMount(
         const std::string& mount_point) override;
@@ -66,6 +70,7 @@ private:
     IBackupVerifiedMountSource& source_;
     storage::RegisteredStorageDirectoryProvider& directories_;
     RegisteredBackupArchiveLocationProvider& archive_locations_;
+    std::chrono::milliseconds quiesce_timeout_;
     std::mutex mutex_;
     std::map<std::string, Registration> registrations_;
 };
