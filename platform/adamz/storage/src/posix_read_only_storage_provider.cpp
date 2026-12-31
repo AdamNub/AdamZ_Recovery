@@ -219,25 +219,37 @@ core::Result<StoragePage> PosixReadOnlyStorageProvider::List(
     };
     std::vector<ListedEntry> entries;
     int scan_error = 0;
-    while (true) {
-        errno = 0;
-        const auto* item = readdir(directory);
-        if (item == nullptr) {
-            scan_error = errno;
-            break;
+    try {
+        while (true) {
+            errno = 0;
+            const auto* item = readdir(directory);
+            if (item == nullptr) {
+                scan_error = errno;
+                break;
+            }
+            const std::string name(item->d_name);
+            if (name == "." || name == ".." || !ValidName(name)) continue;
+            struct stat info {};
+            if (fstatat(root_fd, name.c_str(), &info, AT_SYMLINK_NOFOLLOW) != 0 ||
+                !IsSupportedNode(info)) continue;
+            entries.push_back({name, info});
+            if (entries.size() > limits_.max_directory_entries) {
+                closedir(directory);
+                close(root_fd);
+                return core::Result<StoragePage>::Failure(
+                    Busy("Storage directory exceeds the configured enumeration limit."));
+            }
         }
-        const std::string name(item->d_name);
-        if (name == "." || name == ".." || !ValidName(name)) continue;
-        struct stat info {};
-        if (fstatat(root_fd, name.c_str(), &info, AT_SYMLINK_NOFOLLOW) != 0 ||
-            !IsSupportedNode(info)) continue;
-        entries.push_back({name, info});
-        if (entries.size() > limits_.max_directory_entries) {
-            closedir(directory);
-            close(root_fd);
-            return core::Result<StoragePage>::Failure(
-                Busy("Storage directory exceeds the configured enumeration limit."));
-        }
+    } catch (...) {
+        // Directory names and vector entries allocate while scanning. Keep
+        // both raw descriptors closed if an allocation or library operation
+        // throws before the normal cleanup path is reached.
+        closedir(directory);
+        close(root_fd);
+        return core::Result<StoragePage>::Failure(
+            {core::ErrorCode::kInternalError,
+             "Storage directory enumeration failed while retaining entry metadata.",
+             {}, false, false});
     }
     closedir(directory);
     if (scan_error != 0 || close(root_fd) != 0) {
