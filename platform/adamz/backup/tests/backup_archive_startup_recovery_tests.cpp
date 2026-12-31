@@ -102,6 +102,7 @@ int main() {
           "raw traversal-like references are rejected by the recovery gate");
     Check(!gate.RecoverDestination(std::string(513, 'x')).ok(),
           "oversized opaque references are rejected");
+    recovery.succeed = true;
     const std::string registered_reference = "adb-dest-v1/74657374/766f6c756d65/7";
     auto registered_recovery = gate.RecoverDestination(registered_reference);
     Check(registered_recovery.ok() && gate.IsReady(registered_reference),
