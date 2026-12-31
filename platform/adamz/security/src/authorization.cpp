@@ -75,6 +75,23 @@ core::Result<bool> AuthorizationRegistry::RegisterApproval(
                       "Trusted local user-presence verification failed."));
     }
 
+    // Authentication may take time. Do not publish a grant whose expiry
+    // elapsed while the trusted verifier was running.
+    try {
+        const auto verified_at = clock_.NowSeconds();
+        if (verified_at == 0 || verified_at >= scope.expires_at_monotonic_seconds) {
+            release_pending();
+            return core::Result<bool>::Failure(
+                MakeError(core::ErrorCode::kAuthorizationExpired,
+                          "Approval expired during trusted presence verification."));
+        }
+    } catch (...) {
+        release_pending();
+        return core::Result<bool>::Failure(
+            MakeError(core::ErrorCode::kInternalError,
+                      "Trusted monotonic clock failed after presence verification."));
+    }
+
     std::lock_guard<std::mutex> lock(mutex_);
     pending_references_.erase(reference);
     try {
