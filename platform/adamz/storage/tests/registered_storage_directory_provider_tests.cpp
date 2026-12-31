@@ -13,6 +13,7 @@
 #include <thread>
 
 using namespace adamz::storage;
+namespace core = adamz::core;
 
 namespace {
 class FailingMountIdentityVerifier final : public IStorageMountIdentityVerifier {
