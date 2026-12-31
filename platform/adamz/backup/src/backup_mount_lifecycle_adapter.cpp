@@ -134,16 +134,23 @@ int BackupMountLifecycleAdapter::OnMount(const char* mount_point) {
         return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
     }
 
+    auto cleanup_registered = [&]() {
+        if (registration_ == nullptr) return;
+        std::string ignored;
+        auto prepared = registration_->PrepareUnmount(mount, &ignored);
+        if (!prepared.ok() || !prepared.value()) return;
+        if (participant_ != nullptr)
+            participant_->OnDestinationUnmounting(destination_reference);
+        archive_.InvalidateDestination(destination_reference);
+        auto quiesced = registration_->QuiesceMount(mount, destination_reference);
+        if (!quiesced.ok() || !quiesced.value()) return;
+        auto released = registration_->ReleaseMount(mount, destination_reference);
+        if (released.ok() && released.value()) active_mounts_.erase(mount);
+    };
+
     const auto recovered = archive_.RecoverDestination(destination_reference);
     if (!recovered.ok()) {
-        if (registration_ != nullptr) {
-            std::string ignored;
-            auto prepared = registration_->PrepareUnmount(mount, &ignored);
-            if (prepared.ok() && prepared.value()) {
-                auto released = registration_->ReleaseMount(mount, destination_reference);
-                if (released.ok() && released.value()) active_mounts_.erase(mount);
-            }
-        }
+        cleanup_registered();
         return ADAMZ_BACKUP_MOUNT_FAILED;
     }
 
@@ -153,14 +160,7 @@ int BackupMountLifecycleAdapter::OnMount(const char* mount_point) {
         if (!participant_recovered.ok()) {
             participant_->OnDestinationUnmounting(destination_reference);
             archive_.InvalidateDestination(destination_reference);
-            if (registration_ != nullptr) {
-                std::string ignored;
-                auto prepared = registration_->PrepareUnmount(mount, &ignored);
-                if (prepared.ok() && prepared.value()) {
-                    auto released = registration_->ReleaseMount(mount, destination_reference);
-                    if (released.ok() && released.value()) active_mounts_.erase(mount);
-                }
-            }
+            cleanup_registered();
             return ADAMZ_BACKUP_MOUNT_FAILED;
         }
     }
@@ -177,9 +177,8 @@ int BackupMountLifecycleAdapter::OnUnmount(const char* mount_point) {
     if (registration_ != nullptr) {
         auto prepared = registration_->PrepareUnmount(mount, &destination_reference);
         if (!prepared.ok()) {
-            // The registration supplies its identity before attempting the
-            // drain. Even when draining fails, revoke backup admission and
-            // ask TWRP to abort the unmount; keep the broker registration pinned.
+            // Source quiescence failed. Still close backup admission and settle
+            // active archive transactions while the broker can open descriptors.
             if (!destination_reference.empty()) {
                 if (participant_ != nullptr)
                     participant_->OnDestinationUnmounting(destination_reference);
@@ -192,8 +191,8 @@ int BackupMountLifecycleAdapter::OnUnmount(const char* mount_point) {
         return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
     }
 
-    // The verified mount source has already stopped new operations and drained
-    // descriptor users. Invalidate all consumers before releasing its broker FD.
+    // First stop backup admission and abort active transactions while the
+    // broker is still allowed to open descriptors for safe cleanup.
     bool participant_ok = true;
     if (participant_ != nullptr) {
         const auto invalidated = participant_->OnDestinationUnmounting(destination_reference);
@@ -201,12 +200,15 @@ int BackupMountLifecycleAdapter::OnUnmount(const char* mount_point) {
     }
     const auto invalidated = archive_.InvalidateDestination(destination_reference);
     if (!participant_ok || !invalidated.ok()) {
-        // Keep the verified registration pinned. TWRP must abort this unmount;
-        // a retry can finish invalidation and release the exact same generation.
         return ADAMZ_BACKUP_MOUNT_FAILED;
     }
 
+    // Only after archive/participant cleanup has finished may the broker reject
+    // new descriptor opens and drain outstanding leases.
     if (registration_ != nullptr) {
+        auto quiesced = registration_->QuiesceMount(mount, destination_reference);
+        if (!quiesced.ok() || !quiesced.value())
+            return ADAMZ_BACKUP_MOUNT_FAILED;
         auto released = registration_->ReleaseMount(mount, destination_reference);
         if (!released.ok() || !released.value())
             return ADAMZ_BACKUP_MOUNT_FAILED;
