@@ -65,6 +65,35 @@ public:
         return true;
     }
 };
+class RegistrationLifecycle final : public IBackupMountRegistrationLifecycle {
+public:
+    core::Result<std::string> RegisterVerifiedMount(const std::string& mount) override {
+        ++registers;
+        if (mount != "/verified/usb") return core::Result<std::string>::Failure(
+            {core::ErrorCode::kTargetNotFound, "not managed", "", false, false});
+        return core::Result<std::string>::Success("trusted:usb:g7");
+    }
+    core::Result<bool> PrepareUnmount(
+        const std::string& mount, std::string* destination) override {
+        ++prepares;
+        if (mount != "/verified/usb" || destination == nullptr)
+            return core::Result<bool>::Failure(
+                {core::ErrorCode::kInvalidArgument, "bad mount", "", false, false});
+        *destination = "trusted:usb:g7";
+        if (!quiesce) return core::Result<bool>::Failure(
+            {core::ErrorCode::kPreconditionFailed, "operations still active", "", false, false});
+        return core::Result<bool>::Success(true);
+    }
+    core::Result<bool> ReleaseMount(
+        const std::string&, const std::string& destination) override {
+        ++releases;
+        return core::Result<bool>::Success(destination == "trusted:usb:g7");
+    }
+    bool quiesce{false};
+    int registers{0};
+    int prepares{0};
+    int releases{0};
+};
 class Participant final : public IBackupDestinationLifecycleParticipant {
 public:
     core::Result<std::uint32_t> OnDestinationMounted(
@@ -165,6 +194,37 @@ int main() {
         Check(adamz_backup_notify_mount_succeeded("/storage/usb") ==
               ADAMZ_BACKUP_MOUNT_NOT_HANDLED,
               "unregister detaches runtime callbacks");
+    }
+    // Production registration path: destinations come only from a
+    // verified-mount registrar, and failed quiescence blocks TWRP unmount.
+    Recovery trusted_recovery;
+    BackupArchiveStartupRecovery trusted_gate(trusted_recovery);
+    Archive trusted_archive;
+    StartupGatedBackupArchiveStore trusted_store(trusted_archive, trusted_gate);
+    Resolver unused_resolver;
+    RegistrationLifecycle registration;
+    {
+        BackupMountLifecycleAdapter trusted_adapter(
+            trusted_store, unused_resolver, nullptr, &registration);
+        Check(trusted_adapter.Register(), "verified mount adapter registers");
+        Check(adamz_backup_notify_mount_succeeded("/unlisted/path") ==
+                  ADAMZ_BACKUP_MOUNT_NOT_HANDLED,
+              "verified source may decline unrelated mount points");
+        Check(adamz_backup_notify_mount_succeeded("/verified/usb") ==
+                  ADAMZ_BACKUP_MOUNT_READY &&
+              trusted_gate.IsReady("trusted:usb:g7"),
+              "verified registration supplies the generation-bound destination");
+        Check(adamz_backup_notify_unmount_started("/verified/usb") ==
+                  ADAMZ_BACKUP_MOUNT_FAILED &&
+              !trusted_gate.IsReady("trusted:usb:g7") &&
+              registration.releases == 0,
+              "failed quiescence invalidates backup admission and refuses release");
+        registration.quiesce = true;
+        Check(adamz_backup_notify_unmount_started("/verified/usb") ==
+                  ADAMZ_BACKUP_MOUNT_READY &&
+              registration.releases == 1,
+              "successful quiescence invalidates and releases the registered mount");
+        trusted_adapter.Unregister();
     }
     std::cout << "Backup mount lifecycle adapter tests passed\n";
     return 0;
