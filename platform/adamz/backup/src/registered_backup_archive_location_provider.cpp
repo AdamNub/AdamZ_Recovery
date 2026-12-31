@@ -270,6 +270,15 @@ RegisteredBackupArchiveLocationProvider::OpenBackupDirectory(
 }
 
 core::Result<std::string>
+RegisteredBackupArchiveLocationProvider::DestinationReferenceForBackup(
+    const std::string& backup_reference) {
+    auto parsed = ParseReference(backup_reference, true);
+    if (!parsed.ok()) return core::Result<std::string>::Failure(parsed.error());
+    return MakeDestinationReference(
+        parsed.value().location, parsed.value().mount_generation);
+}
+
+core::Result<std::string>
 RegisteredBackupArchiveLocationProvider::MakeBackupReference(
     const std::string& destination_reference,
     const std::string& archive_directory_name) {
