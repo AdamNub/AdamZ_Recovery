@@ -46,17 +46,21 @@ AuthorizationFileRestoreApprovalGate::BuildApprovalScope(
     }
 
     std::vector<std::uint8_t> parameters;
+    std::size_t selection_bytes = 0;
+    for (const auto& path : selected_paths) {
+        if (path.empty() || path.size() > 4096 ||
+            path.size() > 4U * 1024U * 1024U - selection_bytes) {
+            return core::Result<security::ApprovalScope>::Failure(
+                Invalid("Restore selection exceeds its encoded-size limit."));
+        }
+        selection_bytes += path.size();
+    }
+
     parameters.insert(parameters.end(), {'A','D','A','M','Z','F','R','A'});
     AppendString(parameters, backup_reference);
     AppendString(parameters, manifest_digest);
     AppendU64(parameters, static_cast<std::uint64_t>(selected_paths.size()));
-    for (const auto& path : selected_paths) {
-        if (path.empty() || path.size() > 4096) {
-            return core::Result<security::ApprovalScope>::Failure(
-                Invalid("Restore selection contains an invalid relative path."));
-        }
-        AppendString(parameters, path);
-    }
+    for (const auto& path : selected_paths) AppendString(parameters, path);
 
     auto session = digests_.CreateSha256();
     if (!session.ok()) return core::Result<security::ApprovalScope>::Failure(session.error());
