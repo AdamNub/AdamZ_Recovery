@@ -268,7 +268,8 @@ RegisteredBackupArchiveLocationProvider::MakeBackupReference(
     if (!opened.ok()) return core::Result<std::string>::Failure(opened.error());
     const int root_fd = opened.value().fd;
     struct stat root_info {};
-    if (root_fd < 0 || opened.value().mount_generation == 0 ||
+    if (root_fd < 0 ||
+        opened.value().mount_generation != parsed.value().mount_generation ||
         fstat(root_fd, &root_info) != 0 || !S_ISDIR(root_info.st_mode)) {
         if (root_fd >= 0) close(root_fd);
         return core::Result<std::string>::Failure(
