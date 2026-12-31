@@ -87,7 +87,16 @@ core::Result<bool> RegisteredStorageDirectoryProvider::Register(
                  "Persistent mount identity requires a qualified platform verifier.",
                  "registered-storage-directory-provider", false, false});
         }
-        auto verified = identity_verifier_->Verify(directory_fd, mount_identity);
+        core::Result<bool> verified = [&]() {
+            try {
+                return identity_verifier_->Verify(directory_fd, mount_identity);
+            } catch (...) {
+                return core::Result<bool>::Failure(
+                    {core::ErrorCode::kInternalError,
+                     "Platform mount identity verifier threw an exception.",
+                     "registered-storage-directory-provider", false, false});
+            }
+        }();
         if (!verified.ok())
             return core::Result<bool>::Failure(verified.error());
         if (!verified.value()) {
