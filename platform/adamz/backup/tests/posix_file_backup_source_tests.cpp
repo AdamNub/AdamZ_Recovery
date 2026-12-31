@@ -39,6 +39,10 @@ int main() {
     assert(mkdir((base+"/folder").c_str(),0700)==0);
     {std::ofstream f(base+"/folder/data.txt");f<<"recursive-data";}
     assert(symlink("folder/data.txt",(base+"/link").c_str())==0);
+    {std::ofstream lock(base+"/.adamz-restore.lock");}
+    assert(mkdir((base+"/.adamz-restore-tmp-stale").c_str(),0700)==0);
+    assert(mkdir((base+"/.adamz-file-tmp-stale").c_str(),0700)==0);
+    assert(mkdir((base+"/.adamz-tmp-stale").c_str(),0700)==0);
     Directories dirs(base); Tokens tokens;
     backup::PosixFileBackupSource source({"test","root"},dirs,tokens);
     std::string next;
@@ -57,6 +61,10 @@ int main() {
     dirs.generation++;
     assert(!source.Stat(file.opaque_entry_id).ok());
     assert(unlink((base+"/link").c_str())==0);
+    assert(unlink((base+"/.adamz-restore.lock").c_str())==0);
+    assert(rmdir((base+"/.adamz-restore-tmp-stale").c_str())==0);
+    assert(rmdir((base+"/.adamz-file-tmp-stale").c_str())==0);
+    assert(rmdir((base+"/.adamz-tmp-stale").c_str())==0);
     assert(unlink((base+"/folder/data.txt").c_str())==0);
     assert(rmdir((base+"/folder").c_str())==0);
     assert(rmdir(base.c_str())==0);
