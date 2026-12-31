@@ -6,6 +6,8 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cstdint>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -104,8 +106,7 @@ RegisteredBackupArchiveLocationProvider::ParseReference(
         return core::Result<ParsedReference>::Failure(
             Invalid("Opaque archive reference is empty or exceeds its limit."));
     }
-    const bool is_backup = reference.compare(0, sizeof(kBackupPrefix) - 1,
-                                             kBackupPrefix) == 0;
+    const bool is_backup = reference.compare(0, sizeof(kBackupPrefix) - 1,\n                                             kBackupPrefix) == 0;
     const bool is_destination = reference.compare(
         0, sizeof(kDestinationPrefix) - 1, kDestinationPrefix) == 0;
     if ((require_backup && !is_backup) || (!require_backup && !is_destination)) {
@@ -123,7 +124,7 @@ RegisteredBackupArchiveLocationProvider::ParseReference(
         if (end == std::string::npos) break;
         start = end + 1;
     }
-    if (fields.size() != (is_backup ? 3U : 2U)) {
+    if (fields.size() != (is_backup ? 4U : 3U)) {
         return core::Result<ParsedReference>::Failure(
             Invalid("Opaque archive reference has an invalid field count."));
     }
@@ -132,30 +133,50 @@ RegisteredBackupArchiveLocationProvider::ParseReference(
     parsed.backup = is_backup;
     if (!DecodeHex(fields[0], &parsed.location.provider_id) ||
         !DecodeHex(fields[1], &parsed.location.opaque_location_id) ||
-        !ValidLocation(parsed.location)) {
+        !ValidLocation(parsed.location) ||
+        fields[2].empty() || fields[2].size() > 20 ||
+        !std::all_of(fields[2].begin(), fields[2].end(), [](unsigned char c) {
+            return c >= '0' && c <= '9';
+        })) {
         return core::Result<ParsedReference>::Failure(
             Invalid("Opaque archive reference contains an invalid storage location."));
     }
+    std::uint64_t generation = 0;
+    for (unsigned char c : fields[2]) {
+        const std::uint64_t digit = static_cast<std::uint64_t>(c - '0');
+        if (generation > (std::numeric_limits<std::uint64_t>::max() - digit) / 10) {
+            return core::Result<ParsedReference>::Failure(
+                Invalid("Mount generation overflows."));
+        }
+        generation = generation * 10 + digit;
+    }
+    if (generation == 0 || (fields[2].size() > 1 && fields[2][0] == '0')) {
+        return core::Result<ParsedReference>::Failure(
+            Invalid("Mount generation is invalid."));
+    }
+    parsed.mount_generation = generation;
     if (is_backup) {
-        if (!ValidArchiveDirectoryName(fields[2])) {
+        if (!ValidArchiveDirectoryName(fields[3])) {
             return core::Result<ParsedReference>::Failure(
                 Invalid("Backup directory identifier is invalid."));
         }
-        parsed.archive_directory_name = fields[2];
+        parsed.archive_directory_name = fields[3];
     }
     return core::Result<ParsedReference>::Success(std::move(parsed));
 }
 
 core::Result<std::string>
 RegisteredBackupArchiveLocationProvider::MakeDestinationReference(
-    const storage::StorageLocation& location) const {
-    if (!ValidLocation(location)) {
+    const storage::StorageLocation& location,
+    std::uint64_t mount_generation) const {
+    if (!ValidLocation(location) || mount_generation == 0) {
         return core::Result<std::string>::Failure(
             Invalid("A valid opaque storage location is required."));
     }
     return core::Result<std::string>::Success(
         std::string(kDestinationPrefix) + EncodeHex(location.provider_id) +
-        "/" + EncodeHex(location.opaque_location_id));
+        "/" + EncodeHex(location.opaque_location_id) + "/" +
+        std::to_string(mount_generation));
 }
 
 core::Result<int>
@@ -173,7 +194,7 @@ RegisteredBackupArchiveLocationProvider::OpenDestinationDirectory(
     }
     const int fd = opened.value().fd;
     struct stat info {};
-    if (fd < 0 || opened.value().mount_generation == 0 ||
+    if (fd < 0 || opened.value().mount_generation != parsed.value().mount_generation ||
         fstat(fd, &info) != 0 || !S_ISDIR(info.st_mode)) {
         if (fd >= 0) close(fd);
         return core::Result<int>::Failure(
@@ -197,7 +218,7 @@ RegisteredBackupArchiveLocationProvider::OpenBackupDirectory(
     }
     const int root_fd = opened.value().fd;
     struct stat root_info {};
-    if (root_fd < 0 || opened.value().mount_generation == 0 ||
+    if (root_fd < 0 || opened.value().mount_generation != parsed.value().mount_generation ||
         fstat(root_fd, &root_info) != 0 || !S_ISDIR(root_info.st_mode)) {
         if (root_fd >= 0) close(root_fd);
         return core::Result<int>::Failure(
@@ -271,6 +292,7 @@ RegisteredBackupArchiveLocationProvider::MakeBackupReference(
     return core::Result<std::string>::Success(
         std::string(kBackupPrefix) + EncodeHex(parsed.value().location.provider_id) +
         "/" + EncodeHex(parsed.value().location.opaque_location_id) +
+        "/" + std::to_string(parsed.value().mount_generation) +
         "/" + archive_directory_name);
 }
 
