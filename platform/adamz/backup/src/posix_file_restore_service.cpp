@@ -352,10 +352,21 @@ bool RemoveTreeContents(int directory_fd) {
     return ok;
 }
 
-bool RemoveStage(int root_fd, const std::string& stage_name) {
+bool RemoveStage(int root_fd, const std::string& stage_name, bool require_private) {
+    struct stat named_status {};
+    if (fstatat(root_fd, stage_name.c_str(), &named_status, AT_SYMLINK_NOFOLLOW) != 0)
+        return errno == ENOENT;
+    if (!S_ISDIR(named_status.st_mode) || named_status.st_uid != geteuid() ||
+        (require_private && (named_status.st_mode & 0777) != 0700)) return false;
     Fd stage(openat(root_fd, stage_name.c_str(),
                     O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
-    if (stage.value < 0) return errno == ENOENT;
+    if (stage.value < 0) return false;
+    struct stat opened_status {};
+    if (fstat(stage.value, &opened_status) != 0 ||
+        opened_status.st_dev != named_status.st_dev ||
+        opened_status.st_ino != named_status.st_ino ||
+        opened_status.st_uid != geteuid() ||
+        (require_private && (opened_status.st_mode & 0777) != 0700)) return false;
     if (!RemoveTreeContents(stage.value) || fsync(stage.value) != 0) return false;
     stage.Close();
     return unlinkat(root_fd, stage_name.c_str(), AT_REMOVEDIR) == 0 && fsync(root_fd) == 0;
@@ -455,7 +466,8 @@ bool RecoverStaleStages(int root_fd) {
         if (fstatat(root_fd, name.c_str(), &status, AT_SYMLINK_NOFOLLOW) != 0) {
             ok = false; break;
         }
-        if (!S_ISDIR(status.st_mode) || !RemoveStage(root_fd, name)) {
+        if (!S_ISDIR(status.st_mode) || status.st_uid != geteuid() ||
+            (status.st_mode & 0777) != 0700 || !RemoveStage(root_fd, name, true)) {
             ok = false; break;
         }
         errno = 0;
@@ -542,6 +554,8 @@ core::Result<std::string> PosixFileRestoreService::Restore(
         RestoreError(core::ErrorCode::kIoFailure, "Unable to open restore coordination lock."));
     struct stat lock_status {};
     if (fstat(lock_fd.value, &lock_status) != 0 || !S_ISREG(lock_status.st_mode) ||
+        lock_status.st_uid != geteuid() || lock_status.st_nlink != 1 ||
+        lock_status.st_size != 0 || fchmod(lock_fd.value, 0600) != 0 ||
         flock(lock_fd.value, LOCK_EX | LOCK_NB) != 0) {
         return core::Result<std::string>::Failure(
             RestoreError(core::ErrorCode::kResourceBusy, "Restore target is unsafe or already locked.", true));
@@ -567,10 +581,19 @@ core::Result<std::string> PosixFileRestoreService::Restore(
         return core::Result<std::string>::Failure(
             RestoreError(core::ErrorCode::kIoFailure, "Unable to open private restore staging directory."));
     }
+    struct stat stage_status {};
+    if (fchmod(stage.value, 0700) != 0 || fstat(stage.value, &stage_status) != 0 ||
+        stage_status.st_uid != geteuid() || (stage_status.st_mode & 0777) != 0700) {
+        stage.Close();
+        (void)RemoveStage(root.value, stage_name, false);
+        return core::Result<std::string>::Failure(
+            RestoreError(core::ErrorCode::kUnsupportedCapability,
+                         "Target filesystem cannot provide private restore staging."));
+    }
 
     auto fail_and_cleanup = [&](core::Error error) {
         stage.Close();
-        if (!RemoveStage(root.value, stage_name)) {
+        if (!RemoveStage(root.value, stage_name, false)) {
             return core::Result<std::string>::Failure(
                 RestoreError(core::ErrorCode::kRecoveryRequired,
                              "Restore failed and staging cleanup needs recovery: " + error.message,
