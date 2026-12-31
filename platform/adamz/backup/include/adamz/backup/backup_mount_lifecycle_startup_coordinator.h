@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -15,8 +16,10 @@ public:
     BackupMountLifecycleStartupCoordinator(
         StartupGatedBackupArchiveStore& archive,
         const ConfiguredBackupMountDestinationResolver& resolver,
-        IBackupDestinationLifecycleParticipant* participant = nullptr)
-        : resolver_(resolver), adapter_(archive, resolver, participant) {}
+        IBackupDestinationLifecycleParticipant* participant = nullptr,
+        IBackupMountRegistrationLifecycle* registration = nullptr)
+        : resolver_(resolver), adapter_(archive, resolver, participant, registration),
+          registration_(registration) {}
 
     BackupMountLifecycleStartupCoordinator(
         const BackupMountLifecycleStartupCoordinator&) = delete;
@@ -29,7 +32,7 @@ public:
     void UnregisterTwrpStartupHook();
     bool Start(const std::vector<std::string>& currently_mounted_mount_points);
     void Stop();
-    bool ready() const { return ready_; }
+    bool ready() const;
 
 private:
     const ConfiguredBackupMountDestinationResolver& resolver_;
@@ -37,6 +40,9 @@ private:
     std::vector<std::string> reconciled_mount_points_;
     bool ready_{false};
     bool startup_hook_registered_{false};
+    IBackupMountRegistrationLifecycle* registration_{nullptr};
+    mutable std::mutex state_mutex_;
+    std::mutex hook_mutex_;
     static int StartupThunk(void* context, const char* const* mount_points, size_t count);
 };
 
