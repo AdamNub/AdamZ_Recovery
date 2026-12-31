@@ -145,11 +145,13 @@ public:
 class Enablement final : public backup::IFileRestoreEnablementPolicy {
 public:
     core::Result<bool> IsRestoreEnabled(
+        const std::string& backup_reference, const std::string& manifest_fingerprint,
         const std::string& backup_destination,
         const storage::StorageLocation& location, const std::string& target,
         std::uint64_t generation) const override {
         return core::Result<bool>::Success(
-            allow && backup_destination == "destination" &&
+            allow && backup_reference == "backup-ref" && !manifest_fingerprint.empty() &&
+            backup_destination == "destination" &&
             location.provider_id == "test-provider" &&
             location.opaque_location_id == "target" && target == "target-ref" &&
             generation == 7);
