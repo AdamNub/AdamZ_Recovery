@@ -1,4 +1,5 @@
 #include <cassert>
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -14,6 +15,17 @@ public:
         const adamz::storage::StorageLocation&, const std::string& id) override {
         return adamz::core::Result<adamz::storage::StorageEntry>::Success(
             {stat_id.empty() ? id : stat_id, "package.zip", 42, false, true, false});
+    }
+    adamz::core::Result<adamz::storage::StorageReadBuffer> Read(
+        const adamz::storage::StorageLocation&, const std::string&,
+        std::uint64_t offset, std::uint32_t length) override {
+        const std::string value = "package-content";
+        if (offset > value.size()) return adamz::core::Result<adamz::storage::StorageReadBuffer>::Failure(
+            {adamz::core::ErrorCode::kInvalidArgument, "offset", {}, false, false});
+        const auto count = std::min<std::size_t>(length, value.size() - offset);
+        return adamz::core::Result<adamz::storage::StorageReadBuffer>::Success(
+            adamz::storage::StorageReadBuffer(value.begin() + offset,
+                                               value.begin() + offset + count));
     }
     adamz::core::Result<bool> Copy(
         const adamz::storage::StorageLocation&, const std::string&,
@@ -44,6 +56,13 @@ int main() {
     auto metadata = engine.GetMetadata(root, "entry-1");
     assert(metadata.ok());
     assert(metadata.value().size_bytes == 42);
+
+    auto content = engine.ReadRange(root, "entry-1", 0, 7);
+    assert(content.ok());
+    assert(std::string(content.value().begin(), content.value().end()) == "package");
+    auto oversized_read = engine.ReadRange(root, "entry-1", 0, 1024U * 1024U + 1U);
+    assert(!oversized_read.ok());
+
 
     auto bad_location = engine.ListPage({"local.files", "../etc"});
     assert(bad_location.ok()); // Opaque identifiers are not interpreted as paths.
