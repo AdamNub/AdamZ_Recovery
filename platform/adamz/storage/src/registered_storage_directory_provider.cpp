@@ -98,12 +98,19 @@ core::Result<bool> RegisteredStorageDirectoryProvider::Register(
         }
     }
 
+    LocationKey key;
+    try {
+        key = {location.provider_id, location.opaque_location_id};
+    } catch (const std::bad_alloc&) {
+        return core::Result<bool>::Failure(
+            IoFailure("Unable to allocate the registered storage location key."));
+    }
+
     const int retained_fd = fcntl(directory_fd, F_DUPFD_CLOEXEC, 0);
     if (retained_fd < 0) {
         return core::Result<bool>::Failure(IoFailure("Unable to retain registered directory descriptor."));
     }
 
-    const LocationKey key{location.provider_id, location.opaque_location_id};
     std::lock_guard<std::mutex> lock(mutex_);
     if (registrations_.find(key) != registrations_.end()) {
         close(retained_fd);
@@ -120,9 +127,32 @@ core::Result<bool> RegisteredStorageDirectoryProvider::Register(
              "A remounted location must use a strictly newer generation.", "", false, false});
     }
 
-    registrations_.emplace(key, Registration{retained_fd, mount_generation, 0, true,
-                                            std::move(mount_identity)});
-    last_generations_[key] = mount_generation;
+    bool registration_inserted = false;
+    try {
+        const auto inserted = registrations_.emplace(
+            key, Registration{retained_fd, mount_generation, 0, true,
+                              std::move(mount_identity)});
+        if (!inserted.second) {
+            close(retained_fd);
+            return core::Result<bool>::Failure(
+                {core::ErrorCode::kResourceBusy,
+                 "The storage location is already registered.", "", false, false});
+        }
+        registration_inserted = true;
+
+        if (previous != last_generations_.end()) {
+            previous->second = mount_generation;
+        } else {
+            last_generations_.emplace(key, mount_generation);
+        }
+    } catch (const std::bad_alloc&) {
+        // Keep Register transactional even if either map allocation fails.
+        // The registration owns no descriptor until this function returns.
+        if (registration_inserted) registrations_.erase(key);
+        close(retained_fd);
+        return core::Result<bool>::Failure(
+            IoFailure("Unable to retain the storage registration metadata."));
+    }
     return core::Result<bool>::Success(true);
 }
 
