@@ -70,6 +70,24 @@ class Clock final : public IBackupClock {
 public:
     std::string NowUtc() const override { return "2026-12-29T00:00:00Z"; }
 };
+class Participant final : public IBackupDestinationLifecycleParticipant {
+public:
+    adamz::core::Result<std::uint32_t> OnDestinationMounted(
+        const std::string& destination) override {
+        ++mounts;
+        last_destination = destination;
+        return adamz::core::Result<std::uint32_t>::Success(0);
+    }
+    adamz::core::Result<bool> OnDestinationUnmounting(
+        const std::string& destination) override {
+        ++unmounts;
+        last_destination = destination;
+        return adamz::core::Result<bool>::Success(true);
+    }
+    int mounts{0};
+    int unmounts{0};
+    std::string last_destination;
+};
 }  // namespace
 
 int main() {
@@ -83,8 +101,9 @@ int main() {
     Digests digests;
     Approvals approvals;
     Clock clock;
+    Participant file_backup;
     BackupRuntime runtime(locations, tokens, partitions, digests, approvals, clock,
-                          {{"/data", "backup:data"}});
+                          {{"/data", "backup:data"}}, &file_backup);
     if (!runtime.RegisterTwrpRuntimeInitializer() || runtime.initialized()) {
         rmdir(created);
         return 2;
@@ -98,14 +117,15 @@ int main() {
 
     const char* mounted[] = {"/data", "/system"};
     const int startup = adamz_backup_notify_recovery_startup(mounted, 2);
-    if (startup != ADAMZ_BACKUP_MOUNT_READY || !runtime.ready()) {
+    if (startup != ADAMZ_BACKUP_MOUNT_READY || !runtime.ready() ||
+        file_backup.mounts != 1 || file_backup.last_destination != "backup:data") {
         runtime.Stop();
         rmdir(created);
         return 4;
     }
 
     runtime.Stop();
-    if (runtime.initialized() || runtime.ready() ||
+    if (runtime.initialized() || runtime.ready() || file_backup.unmounts != 1 ||
         adamz_backup_notify_recovery_startup(mounted, 2) !=
             ADAMZ_BACKUP_MOUNT_NOT_HANDLED ||
         adamz_backup_initialize_runtime() != ADAMZ_BACKUP_MOUNT_NOT_HANDLED) {
