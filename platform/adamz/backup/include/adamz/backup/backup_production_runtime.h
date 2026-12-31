@@ -48,9 +48,6 @@ public:
         const storage::StorageLocation& location, std::uint64_t mount_generation) {
         return archive_locations_.MakeDestinationReference(location, mount_generation);
     }
-    storage::RegisteredStorageDirectoryProvider& storage_directories() {
-        return directories_;
-    }
 
 private:
     storage::RegisteredStorageDirectoryProvider directories_;
