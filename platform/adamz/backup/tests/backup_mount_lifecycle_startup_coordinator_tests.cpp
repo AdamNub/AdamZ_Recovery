@@ -87,6 +87,13 @@ int main() {
         Check(twrp_startup.RegisterTwrpStartupHook(),
               "runtime registers TWRP startup callback");
         const char* mounted[] = {"/data/media", "/storage/usb1", "/system"};
+        Check(adamz_backup_notify_recovery_startup(nullptr, 1) ==
+                  ADAMZ_BACKUP_MOUNT_FAILED,
+              "startup bridge rejects a null mount snapshot");
+        const char* too_many_mounts[129]{};
+        Check(adamz_backup_notify_recovery_startup(too_many_mounts, 129) ==
+                  ADAMZ_BACKUP_MOUNT_FAILED,
+              "startup bridge rejects an oversized mount snapshot");
         Check(adamz_backup_notify_recovery_startup(mounted, 3) ==
                   ADAMZ_BACKUP_MOUNT_READY,
               "TWRP startup notification reconciles its mounted partition snapshot");
