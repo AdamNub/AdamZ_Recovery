@@ -37,13 +37,14 @@ typedef struct AdamzBackupMountLifecycleCallbacks {
 // supported; register only after the previous unregister has completed.
 int adamz_backup_register_mount_lifecycle(
     const AdamzBackupMountLifecycleCallbacks* callbacks);
-void adamz_backup_unregister_mount_lifecycle(void* context);
+// 1 = detached, 2 = deferred until this callback lease returns, 0 = failure.
+int adamz_backup_unregister_mount_lifecycle(void* context);
 
 // Optional startup hook installed by the production recovery runtime. TWRP calls
 // notify once after fstab partitions are initialized and before exposing actions.
 int adamz_backup_register_recovery_startup(
     void* context, AdamzBackupRecoveryStartupCallback callback);
-void adamz_backup_unregister_recovery_startup(void* context);
+int adamz_backup_unregister_recovery_startup(void* context);
 int adamz_backup_notify_recovery_startup(
     const char* const* mounted_mount_points, size_t count);
 
@@ -51,7 +52,7 @@ int adamz_backup_notify_recovery_startup(
 // no registered initializer means backup remains unavailable.
 int adamz_backup_register_runtime_initializer(
     void* context, AdamzBackupRuntimeInitializeCallback callback);
-void adamz_backup_unregister_runtime_initializer(void* context);
+int adamz_backup_unregister_runtime_initializer(void* context);
 int adamz_backup_initialize_runtime();
 
 // Safe to call when no runtime is registered; returns NOT_HANDLED.
