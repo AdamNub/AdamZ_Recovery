@@ -136,7 +136,7 @@ PosixPstoreCollector::PosixPstoreCollector(std::string pstore_directory,
       archive_directory_(std::move(archive_directory)) {}
 
 PstoreCaptureReport PosixPstoreCollector::Capture(
-        std::uint64_t capture_timestamp) const {
+        std::uint64_t capture_timestamp) const try {
     PstoreCaptureReport report;
     if (capture_timestamp == 0 || pstore_directory_.empty() ||
         archive_directory_.empty()) return report;
@@ -195,5 +195,9 @@ PstoreCaptureReport PosixPstoreCollector::Capture(
         ++index;
     }
     return report;
+} catch (...) {
+    // The collector is best-effort and must never propagate allocation or
+    // library exceptions into recovery startup.
+    return {};
 }
 }  // namespace adamz::diagnostics

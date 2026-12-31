@@ -171,7 +171,7 @@ int OpenLog(int dirfd) {
 PosixBootDiagnosticsStore::PosixBootDiagnosticsStore(std::string path)
     : directory_path_(std::move(path)) {}
 
-bool PosixBootDiagnosticsStore::Initialize() {
+bool PosixBootDiagnosticsStore::Initialize() try {
     std::lock_guard<std::mutex> lock(mutex_);
     initialized_=false;
     if(directory_path_.empty()) return false;
@@ -190,9 +190,12 @@ bool PosixBootDiagnosticsStore::Initialize() {
     (void)flock(lockfd.value,LOCK_UN);
     initialized_=ok;
     return ok;
+} catch (...) {
+    initialized_=false;
+    return false;
 }
 
-bool PosixBootDiagnosticsStore::Append(const BootDiagnosticEvent& event) {
+bool PosixBootDiagnosticsStore::Append(const BootDiagnosticEvent& event) try {
     std::lock_guard<std::mutex> lock(mutex_);
     if(!initialized_) return false;
     std::vector<std::uint8_t> frame;
@@ -220,10 +223,13 @@ bool PosixBootDiagnosticsStore::Append(const BootDiagnosticEvent& event) {
     (void)flock(lockfd.value,LOCK_UN);
     if(!ok) initialized_=false;
     return ok;
+} catch (...) {
+    initialized_=false;
+    return false;
 }
 
 bool PosixBootDiagnosticsStore::ReadRecent(
-        std::size_t max_events, std::vector<BootDiagnosticEvent>* events) {
+        std::size_t max_events, std::vector<BootDiagnosticEvent>* events) try {
     if (events == nullptr) return false;
     events->clear();
     if (max_events == 0) return true;
@@ -278,6 +284,9 @@ bool PosixBootDiagnosticsStore::ReadRecent(
     if (events->size() > max_events)
         events->erase(events->begin(), events->end() - static_cast<std::ptrdiff_t>(max_events));
     return true;
+} catch (...) {
+    if (events != nullptr) events->clear();
+    return false;
 }
 
 }  // namespace adamz::diagnostics

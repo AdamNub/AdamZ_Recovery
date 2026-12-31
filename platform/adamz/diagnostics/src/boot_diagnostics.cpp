@@ -45,7 +45,13 @@ bool BootDiagnosticsRecorder::Record(DiagnosticSeverity severity,
     event.code = code;
     event.summary = summary;
     if (event.timestamp_unix_seconds == 0) return false;
-    if (!store_.Append(event)) {
+    bool appended = false;
+    try {
+        appended = store_.Append(event);
+    } catch (...) {
+        appended = false;
+    }
+    if (!appended) {
         // A failed durable append may mean the bounded store is full or the
         // persistent destination is unavailable. Stop this session rather
         // than repeatedly attempting writes or silently dropping later events.

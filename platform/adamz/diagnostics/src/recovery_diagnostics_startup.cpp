@@ -5,7 +5,7 @@
 namespace adamz::diagnostics {
 
 RecoveryDiagnosticsStartupReport RecoveryDiagnosticsStartup::Start(
-        std::uint64_t timestamp_unix_seconds) {
+        std::uint64_t timestamp_unix_seconds) try {
     RecoveryDiagnosticsStartupReport report;
     if (timestamp_unix_seconds == 0 || boot_session_id_.empty()) return report;
 
@@ -35,6 +35,9 @@ RecoveryDiagnosticsStartupReport RecoveryDiagnosticsStartup::Start(
             DiagnosticSource::kPstore, "pstore.capture", summary);
     }
     return report;
+} catch (...) {
+    // Diagnostics are best-effort and must never prevent recovery startup.
+    return {};
 }
 
 }  // namespace adamz::diagnostics

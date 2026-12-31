@@ -1,5 +1,6 @@
 #include <cassert>
 #include <string>
+#include <stdexcept>
 #include <vector>
 
 #include "adamz/diagnostics/boot_diagnostics.h"
@@ -14,11 +15,13 @@ public:
 class Store final : public adamz::diagnostics::IBootDiagnosticsStore {
 public:
     bool Append(const adamz::diagnostics::BootDiagnosticEvent& event) override {
+        if (throw_on_append) throw std::runtime_error("fixture append exception");
         if (fail) return false;
         events.push_back(event);
         return true;
     }
     bool fail{false};
+    bool throw_on_append{false};
     std::vector<adamz::diagnostics::BootDiagnosticEvent> events;
 };
 }  // namespace
@@ -62,6 +65,14 @@ int main() {
                             DiagnosticSource::kMount, "MOUNT_RETRY",
                             "must remain paused"));
     assert(store.events.size() == 1);
+
+    // Exceptions at the store boundary also pause this session.
+    assert(recorder.BeginSession("boot-throw"));
+    store.throw_on_append = true;
+    assert(!recorder.Record(DiagnosticSeverity::kError, DiagnosticSource::kOther,
+                            "STORE_THROW", "fixture throws"));
+    assert(!recorder.active());
+    store.throw_on_append = false;
 
     // A new boot/session can resume capture after the storage condition has
     // been repaired; the failed append did not consume a sequence number.
