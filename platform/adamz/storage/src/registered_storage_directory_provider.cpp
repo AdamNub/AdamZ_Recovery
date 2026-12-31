@@ -60,7 +60,7 @@ bool RegisteredStorageDirectoryProvider::ValidLocation(
 
 core::Result<bool> RegisteredStorageDirectoryProvider::Register(
     const StorageLocation& location, int directory_fd,
-    std::uint64_t mount_generation) {
+    std::uint64_t mount_generation, StorageMountIdentity mount_identity) {
     if (!ValidLocation(location) || directory_fd < 0 || mount_generation == 0) {
         return core::Result<bool>::Failure(
             Invalid("A valid opaque location, directory descriptor and nonzero generation are required."));
@@ -97,7 +97,8 @@ core::Result<bool> RegisteredStorageDirectoryProvider::Register(
              "A remounted location must use a strictly newer generation.", "", false, false});
     }
 
-    registrations_.emplace(key, Registration{retained_fd, mount_generation, 0, true});
+    registrations_.emplace(key, Registration{retained_fd, mount_generation, 0, true,
+                                            std::move(mount_identity)});
     last_generations_[key] = mount_generation;
     return core::Result<bool>::Success(true);
 }
@@ -159,6 +160,7 @@ RegisteredStorageDirectoryProvider::OpenLocationDirectory(
     const LocationKey key{location.provider_id, location.opaque_location_id};
     int caller_fd = -1;
     std::uint64_t generation = 0;
+    StorageMountIdentity mount_identity;
     {
         std::lock_guard<std::mutex> lock(mutex_);
         const auto found = registrations_.find(key);
@@ -179,6 +181,13 @@ RegisteredStorageDirectoryProvider::OpenLocationDirectory(
             close(caller_fd);
             return core::Result<StorageDirectoryHandle>::Failure(
                 IoFailure("Registered storage descriptor is no longer a directory."));
+        }
+        try {
+            mount_identity = found->second.mount_identity;
+        } catch (const std::bad_alloc&) {
+            close(caller_fd);
+            return core::Result<StorageDirectoryHandle>::Failure(
+                IoFailure("Unable to copy verified storage identity evidence."));
         }
         generation = found->second.mount_generation;
         ++found->second.active_handles;
@@ -213,7 +222,7 @@ RegisteredStorageDirectoryProvider::OpenLocationDirectory(
     }
 
     return core::Result<StorageDirectoryHandle>::Success(
-        {caller_fd, generation, std::move(lifetime)});
+        {caller_fd, generation, std::move(lifetime), std::move(mount_identity)});
 }
 
 }  // namespace adamz::storage
