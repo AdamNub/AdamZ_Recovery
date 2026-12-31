@@ -111,3 +111,8 @@ Opaque token provider exceptions are converted to typed internal errors rather t
 ### Atomic pagination reference publication
 
 The POSIX read-only provider now builds replacement entry/page-token maps before publishing a page. A cache allocation failure or token collision leaves the previous live cache unchanged. A fresh listing invalidates older references for that location only when the replacement page has been fully prepared and can be committed atomically. This is an in-process cache guarantee; it does not make opaque references persistent across process restart.
+
+
+### Exception-safe storage metadata and reads
+
+Directory-provider exceptions are converted to typed internal failures at the POSIX provider boundary. Metadata lookup and bounded reads also contain allocation and provider exceptions. Open directory and file descriptors are held by scoped owners so early returns and exceptions close them; the directory handle's operation-lifetime lease remains alive for the duration of the operation. Reads continue to use no-follow, nonblocking file opens and verify file identity and version before returning bytes. These guarantees are covered by injected directory-provider exception tests; platform-specific mount behavior still requires adapter qualification.
