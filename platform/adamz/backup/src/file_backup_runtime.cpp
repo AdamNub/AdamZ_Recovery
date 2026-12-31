@@ -19,10 +19,17 @@ FileBackupRuntime::FileBackupRuntime(
     IBackupArchiveTokenProvider& archive_tokens,
     IBackupDigestProvider& digests,
     IFileBackupApprovalGate& approvals,
-    FileBackupLimits limits)
+    FileBackupLimits limits,
+    IFileRestoreApprovalGate* restore_approvals)
     : source_(std::move(source_location), source_directories, source_tokens),
       archive_(archive_locations, archive_tokens, digests),
-      service_(source_, archive_, approvals, digests, limits) {}
+      service_(source_, archive_, approvals, digests, limits) {
+    if (restore_approvals != nullptr) {
+        restore_service_.reset(new PosixFileRestoreService(
+            source_directories, source_tokens, archive_, digests,
+            *restore_approvals));
+    }
+}
 
 core::Result<std::uint32_t> FileBackupRuntime::RecoverDestination(
     const std::string& destination_reference) {
@@ -85,6 +92,26 @@ core::Result<std::string> FileBackupRuntime::Create(
     }
     return service_.Create(destination_reference, selected_entry_ids,
                            authorization_reference);
+}
+
+core::Result<std::string> FileBackupRuntime::Restore(
+    const std::string& backup_reference,
+    const storage::StorageLocation& target_location,
+    const std::string& target_reference,
+    std::uint64_t expected_mount_generation,
+    const std::string& new_directory_name,
+    const std::vector<std::string>& selected_paths,
+    const std::string& authorization_reference) {
+    if (restore_service_ == nullptr) {
+        return core::Result<std::string>::Failure(
+            {core::ErrorCode::kUnsupportedCapability,
+             "File/folder restore is disabled because no production restore approval gate is registered.",
+             "file-backup-runtime", false, false});
+    }
+    return restore_service_->Restore(
+        backup_reference, target_location, target_reference,
+        expected_mount_generation, new_directory_name, selected_paths,
+        authorization_reference);
 }
 
 bool FileBackupRuntime::IsDestinationReady(
