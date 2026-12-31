@@ -66,7 +66,10 @@ core::Result<std::vector<std::uint8_t>> Encode(const FileBackupManifest& m) {
         if (!PosixFileBackupArchive::ValidRelativePath(e.relative_path) ||
             !paths.insert(e.relative_path).second ||
             (e.type == FileBackupEntryType::kRegularFile &&
-             (e.content_digest.size()!=64 || e.size_bytes > m.total_bytes)) ||
+             (e.content_digest.size()!=64 || e.size_bytes > m.total_bytes ||
+              !std::all_of(e.content_digest.begin(), e.content_digest.end(), [](unsigned char c) {
+                  return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+              }))) ||
             (e.type == FileBackupEntryType::kDirectory && (e.size_bytes!=0 || !e.content_digest.empty())))
             return core::Result<std::vector<std::uint8_t>>::Failure(
                 ArchiveError(core::ErrorCode::kInvalidArgument, "File backup manifest entry is invalid."));
@@ -273,6 +276,7 @@ core::Result<std::string> PosixFileBackupArchive::Commit(
         if(found==it->second.entries.end()||found->second.type!=entry.type||
            found->second.size_bytes!=entry.size_bytes||found->second.mode!=entry.mode||
            found->second.modified_time_ns!=entry.modified_time_ns||
+           found->second.change_time_ns!=entry.change_time_ns||
            found->second.content_digest!=entry.content_digest)
             return core::Result<std::string>::Failure(ArchiveError(core::ErrorCode::kIntegrityFailure,"Manifest entry differs from staged metadata."));
     }
