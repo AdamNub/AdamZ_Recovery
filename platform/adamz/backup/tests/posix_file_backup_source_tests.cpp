@@ -101,8 +101,24 @@ int main() {
     assert(bytes.ok() && std::string(bytes.value().begin(),bytes.value().end())=="recursive-data");
     auto stat=source.Stat(file.opaque_entry_id);
     assert(stat.ok() && stat.value().modified_time_ns==file.modified_time_ns);
+
+    backup::PosixFileBackupSourceLimits paging_limits;
+    paging_limits.page_entries = 1;
+    backup::PosixFileBackupSource paging_source({"test","root"}, dirs, tokens, paging_limits);
+    std::string paging_token;
+    auto first_page = paging_source.ListRoot({}, &paging_token);
+    assert(first_page.ok() && !paging_token.empty());
+    const auto stale_entry_id = first_page.value().front().opaque_entry_id;
+    paging_source.InvalidateMountGeneration(dirs.generation);
+    assert(!paging_source.Stat(stale_entry_id).ok());
+    std::string stale_next;
+    assert(!paging_source.ListRoot(paging_token, &stale_next).ok());
+    assert(stale_next.empty());
+
     dirs.generation++;
     assert(!source.Stat(file.opaque_entry_id).ok());
+    source.InvalidateMountGeneration(1);
+    source.InvalidateAllReferences();
     assert(unlink((base+"/link").c_str())==0);
     assert(unlink((base+"/.adamz-restore.lock").c_str())==0);
     assert(rmdir((base+"/.adamz-restore-tmp-stale").c_str())==0);
