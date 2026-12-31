@@ -98,3 +98,8 @@ This is a concrete read-only directory adapter, not a complete filesystem implem
 Unregistration closes the retained descriptor and makes future opens fail closed. A location cannot be registered twice concurrently, and every remount must use a strictly newer generation, preventing old opaque source references from becoming valid again after a remount. Callers must still invalidate active backup operations before unmount and must register only directories whose mount identity and access policy they have independently verified.
 
 This adapter is generic infrastructure, not a mount manager: it does not mount volumes, inspect kernel mount tables, decide whether a volume is trusted, or revoke descriptors already returned to callers. It also leaves `StorageDirectoryHandle::mount_identity` unknown; its process-local generation is not persistent filesystem identity and must never be used to recover a transaction after restart. A separately reviewed platform mount adapter must supply qualified, re-establishable filesystem/root evidence before any crash-recovery feature can rely on it. The host tests cover descriptor type validation, duplicate registration, CLOEXEC ownership, unregistration, generation monotonicity and the default-unknown persistent identity behavior.
+
+
+### Retryable directory unregister
+
+A timed-out `Unregister` leaves the registration present but permanently closed to new opens. The caller must retain the provider and mount dependencies, release outstanding handle leases, and retry unregister; the retained descriptor is closed only after the final lease drains. This prevents a timeout from silently reopening a mount or discarding a live registration.

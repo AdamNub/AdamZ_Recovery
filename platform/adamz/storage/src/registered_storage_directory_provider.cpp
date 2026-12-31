@@ -170,7 +170,12 @@ bool RegisteredStorageDirectoryProvider::Quiesce(
     std::chrono::milliseconds timeout) {
     if (!ValidLocation(location) || mount_generation == 0 ||
         timeout <= std::chrono::milliseconds::zero()) return false;
-    const LocationKey key{location.provider_id, location.opaque_location_id};
+    LocationKey key;
+    try {
+        key = {location.provider_id, location.opaque_location_id};
+    } catch (const std::bad_alloc&) {
+        return false;
+    }
     std::unique_lock<std::mutex> lock(mutex_);
     const auto found = registrations_.find(key);
     if (found == registrations_.end() ||
@@ -219,7 +224,13 @@ RegisteredStorageDirectoryProvider::OpenLocationDirectory(
         return core::Result<StorageDirectoryHandle>::Failure(
             Invalid("A valid opaque storage location is required."));
     }
-    const LocationKey key{location.provider_id, location.opaque_location_id};
+    LocationKey key;
+    try {
+        key = {location.provider_id, location.opaque_location_id};
+    } catch (const std::bad_alloc&) {
+        return core::Result<StorageDirectoryHandle>::Failure(
+            IoFailure("Unable to allocate the storage location key."));
+    }
     int caller_fd = -1;
     std::uint64_t generation = 0;
     StorageMountIdentity mount_identity;

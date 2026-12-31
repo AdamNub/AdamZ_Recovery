@@ -159,9 +159,16 @@ int main() {
     auto remounted = provider.OpenLocationDirectory(location);
     Check(remounted.ok() && remounted.value().mount_generation == 2,
           "reopened location exposes only the new mount generation");
+    Check(!provider.Unregister(location, std::chrono::milliseconds(20)),
+          "unregister timeout fails closed while a directory handle is leased");
+    Check(!provider.OpenLocationDirectory(location).ok(),
+          "timed-out unregister keeps the location closed to new opens");
     close(remounted.value().fd);
     remounted.value().lifetime.reset();
-    Check(provider.Unregister(location), "second unregistration succeeds");
+    Check(provider.Unregister(location),
+          "unregister can be retried after the final directory lease is released");
+    Check(!provider.OpenLocationDirectory(location).ok(),
+          "successful retry removes the registration");
 
     close(file_fd);
     close(directory_fd);
