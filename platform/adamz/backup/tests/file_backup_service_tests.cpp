@@ -19,11 +19,17 @@ public:
     std::map<std::string, Bytes> contents;
     std::map<std::string, std::vector<std::string>> children;
     std::map<std::string, int> reads;
+    std::map<std::string, int> stats;
+    std::map<std::string, int> mutate_on_stat;
 
     core::Result<Entry> Stat(const std::string& id) override {
         auto it = entries.find(id);
         if (it == entries.end()) return core::Result<Entry>::Failure(
             {core::ErrorCode::kTargetNotFound, "missing", "", false, false});
+        const int call = ++stats[id];
+        const auto mutation = mutate_on_stat.find(id);
+        if (mutation != mutate_on_stat.end() && mutation->second == call)
+            ++it->second.modified_time_ns;
         return core::Result<Entry>::Success(it->second);
     }
     core::Result<std::vector<Entry>> ListChildren(
@@ -180,5 +186,19 @@ int main() {
     backup::FileBackupService unsafe_service(unsafe, unsafe_archive, unsafe_approval, digests);
     auto rejected = unsafe_service.Create("internal", {"root"}, "approved");
     assert(!rejected.ok() && unsafe_archive.aborted);
+
+    // Empty files do not issue Read(), but their metadata must still be
+    // revalidated immediately before the manifest entry is staged.
+    Source empty_changed;
+    empty_changed.entries["empty"] = {
+        "empty", "empty.txt", Type::kRegularFile, 0, 0600, 20};
+    empty_changed.contents["empty"] = {};
+    empty_changed.mutate_on_stat["empty"] = 4;
+    Archive empty_archive;
+    Approval empty_approval;
+    backup::FileBackupService empty_service(
+        empty_changed, empty_archive, empty_approval, digests);
+    auto empty_rejected = empty_service.Create("internal", {"empty"}, "approved");
+    assert(!empty_rejected.ok() && empty_archive.aborted && !empty_archive.committed);
     return 0;
 }
