@@ -276,7 +276,7 @@ bool ValidateStagedFiles(int directory_fd, const BackupManifest& manifest) {
     for (const auto& item : manifest.items) {
         expected.insert(item.logical_partition);
         const int raw = openat(directory_fd, item.logical_partition.c_str(),
-                               O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+                               O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
         if (raw < 0) return false;
         ScopedFd file(raw);
         struct stat info {};
@@ -450,7 +450,7 @@ core::Result<bool> PosixBackupArchiveStore::WriteChunk(
     }
     ScopedFd directory(raw_directory);
 
-    int flags = O_WRONLY | O_CLOEXEC | O_NOFOLLOW;
+    int flags = O_WRONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW;
     if (offset == 0) flags |= O_CREAT | O_EXCL;
     const int raw_file = openat(directory.fd, logical_partition.c_str(), flags, 0600);
     if (raw_file < 0) {
@@ -842,7 +842,7 @@ core::Result<std::vector<std::uint8_t>> PosixBackupArchiveStore::ReadChunk(
         return core::Result<std::vector<std::uint8_t>>::Failure(Invalid("Backup provider returned a non-directory descriptor."));
     }
     const int raw_file = openat(directory.fd, logical_partition.c_str(),
-        O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+        O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
     if (raw_file < 0) {
         return core::Result<std::vector<std::uint8_t>>::Failure(IoError("open backup partition"));
     }
