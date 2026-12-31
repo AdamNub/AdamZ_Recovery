@@ -252,6 +252,7 @@ bool PosixBootDiagnosticsStore::ReadRecent(
         }
         struct stat st{};
         if (fstat(file.value, &st) != 0 || !S_ISREG(st.st_mode) ||
+            st.st_uid != geteuid() || st.st_nlink != 1 ||
             (st.st_mode & 0077) != 0 || st.st_size < 0 ||
             !ValidateAndRepairFile(file.value, static_cast<std::uint64_t>(st.st_size)) ||
             fstat(file.value, &st) != 0 || st.st_size < 0) {

@@ -33,8 +33,8 @@ committed diagnostic history. When capacity is exhausted, new appends fail
 closed so the caller can warn the user and pause capture; existing records
 remain intact. It validates records during reads and repairs only an incomplete
 final frame at EOF; a complete frame with a checksum failure always fails
-closed and is never truncated. Recent
-retrieval is capped at 1,000 events.
+closed and is never truncated. Recent retrieval is capped at 1,000 events. The reader revalidates owner,
+single-link regular-file type and restrictive permissions before reading.
 The query service reads only through this verified store path and clears output
 on invalid requests or read failures.
 

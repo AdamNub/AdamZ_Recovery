@@ -55,6 +55,10 @@ RegisteredStorageDirectoryProvider::~RegisteredStorageDirectoryProvider() {
         }
     }
     state->registrations.clear();
+    // Wake any concurrent Quiesce/Unregister waiter: removal of the
+    // registration satisfies its drain predicate even when outstanding
+    // duplicated descriptors remain owned by their callers.
+    state->handles_drained.notify_all();
 }
 
 bool RegisteredStorageDirectoryProvider::ValidLocation(
