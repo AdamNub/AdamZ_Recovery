@@ -1,0 +1,49 @@
+#pragma once
+
+#include <mutex>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "adamz/backup/file_backup_service.h"
+#include "adamz/backup/posix_file_backup_archive.h"
+#include "adamz/backup/posix_file_backup_source.h"
+
+namespace adamz::backup {
+
+// Owns the universal recursive file-backup pipeline. Device ports inject only
+// trusted storage/archive providers and a one-time approval implementation.
+// A destination must complete stale-transaction recovery after every mount
+// before Create() is admitted; InvalidateDestination() is called before unmount.
+class FileBackupRuntime final {
+public:
+    FileBackupRuntime(storage::StorageLocation source_location,
+                      storage::IStorageDirectoryProvider& source_directories,
+                      storage::IStorageOpaqueTokenProvider& source_tokens,
+                      IBackupArchiveLocationProvider& archive_locations,
+                      IBackupArchiveTokenProvider& archive_tokens,
+                      IBackupDigestProvider& digests,
+                      IFileBackupApprovalGate& approvals,
+                      FileBackupLimits limits = {});
+
+    FileBackupRuntime(const FileBackupRuntime&) = delete;
+    FileBackupRuntime& operator=(const FileBackupRuntime&) = delete;
+
+    core::Result<std::uint32_t> RecoverDestination(
+        const std::string& destination_reference);
+    bool InvalidateDestination(const std::string& destination_reference);
+    core::Result<std::string> Create(
+        const std::string& destination_reference,
+        const std::vector<std::string>& selected_entry_ids,
+        const std::string& authorization_reference);
+    bool IsDestinationReady(const std::string& destination_reference) const;
+
+private:
+    PosixFileBackupSource source_;
+    PosixFileBackupArchive archive_;
+    FileBackupService service_;
+    mutable std::mutex mutex_;
+    std::set<std::string> ready_destinations_;
+};
+
+}  // namespace adamz::backup
