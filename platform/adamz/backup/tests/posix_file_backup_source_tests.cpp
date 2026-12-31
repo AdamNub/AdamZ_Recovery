@@ -76,6 +76,17 @@ int main() {
     assert(!collision_page.ok());
     assert(collision_next.empty());
 
+    Tokens bounded_tokens;
+    backup::PosixFileBackupSourceLimits bounded_limits;
+    bounded_limits.page_entries = 1;
+    bounded_limits.max_cached_references = 1;
+    backup::PosixFileBackupSource bounded_source(
+        {"test","root"}, dirs, bounded_tokens, bounded_limits);
+    std::string bounded_next;
+    auto bounded_page = bounded_source.ListRoot({}, &bounded_next);
+    assert(!bounded_page.ok());
+    assert(bounded_next.empty());
+
     backup::PosixFileBackupSource source({"test","root"},dirs,tokens);
     std::string next;
     auto root_entries=source.ListRoot({},&next);
