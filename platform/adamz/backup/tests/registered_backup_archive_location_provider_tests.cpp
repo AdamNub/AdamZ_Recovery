@@ -52,6 +52,9 @@ int main() {
           "create test archive directory");
     auto backup = archives.MakeBackupReference(destination.value(), "FileBackup-test_01");
     Check(backup.ok(), "backup reference is issued for an existing archive directory");
+    auto backup_destination = archives.DestinationReferenceForBackup(backup.value());
+    Check(backup_destination.ok() && backup_destination.value() == destination.value(),
+          "backup reference resolves to its exact generation-bound destination");
     auto opened_backup = archives.OpenBackupDirectory(backup.value());
     Check(opened_backup.ok() && opened_backup.value() >= 0,
           "backup reference opens only its child directory");
