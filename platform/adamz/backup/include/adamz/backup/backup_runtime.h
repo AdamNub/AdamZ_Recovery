@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mutex>
 #include <vector>
 
 #include "adamz/backup/backup_mount_lifecycle_startup_coordinator.h"
@@ -34,8 +35,8 @@ public:
     void UnregisterTwrpRuntimeInitializer();
     bool Initialize();
     void Stop();
-    bool initialized() const { return initialized_; }
-    bool ready() const { return initialized_ && coordinator_.ready(); }
+    bool initialized() const;
+    bool ready() const;
 
     StreamingBackupService& service() { return service_; }
     const ConfiguredBackupMountDestinationResolver& destination_resolver() const {
@@ -49,8 +50,10 @@ private:
     ConfiguredBackupMountDestinationResolver resolver_;
     BackupMountLifecycleStartupCoordinator coordinator_;
     StreamingBackupService service_;
+    mutable std::mutex runtime_mutex_;
     bool initialized_{false};
     bool runtime_initializer_registered_{false};
+    bool stopping_{false};
     IBackupMountRegistrationLifecycle* mount_registration_{nullptr};
     static int InitializeThunk(void* context);
 };
