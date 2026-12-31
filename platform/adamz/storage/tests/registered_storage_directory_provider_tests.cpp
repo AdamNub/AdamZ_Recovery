@@ -53,6 +53,9 @@ int main() {
     Check(!provider.Register(location, directory_fd, 1,
               {"fixture-id", 7, 9, false}).ok(),
           "identity fields cannot be supplied without restart-stability qualification");
+    Check(!provider.Register(location, directory_fd, 1,
+              {"fixture-id", 7, 9, true}).ok(),
+          "restart-stable identity is rejected when no platform verifier is injected");
 
     auto registered = provider.Register(location, directory_fd, 1);
     Check(registered.ok() && registered.value(),
