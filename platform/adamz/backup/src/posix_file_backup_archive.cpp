@@ -585,7 +585,13 @@ core::Result<FileBackupManifest> PosixFileBackupArchive::LoadManifest(const std:
     if(fstat(file.value,&before)!=0||!S_ISREG(before.st_mode)||before.st_size<=0||
        static_cast<std::uint64_t>(before.st_size)>kManifestLimit)
         return core::Result<FileBackupManifest>::Failure(ArchiveError(core::ErrorCode::kIntegrityFailure,"Manifest type or size is invalid."));
-    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(before.st_size));
+    std::vector<std::uint8_t> bytes;
+    try {
+        bytes.resize(static_cast<std::size_t>(before.st_size));
+    } catch (const std::bad_alloc&) {
+        return core::Result<FileBackupManifest>::Failure(
+            ArchiveError(core::ErrorCode::kIoFailure, "Unable to allocate bounded manifest buffer."));
+    }
     if(!ReadAll(file.value,&bytes)) return core::Result<FileBackupManifest>::Failure(
         ArchiveError(core::ErrorCode::kIoFailure,"Read file backup manifest failed."));
     struct stat after{};
@@ -629,7 +635,14 @@ core::Result<std::vector<std::uint8_t>> PosixFileBackupArchive::ReadChunk(
        static_cast<std::uint64_t>(before.st_size)!=item->size_bytes)
         return core::Result<std::vector<std::uint8_t>>::Failure(
             ArchiveError(core::ErrorCode::kIntegrityFailure,"Archived file size or type differs from manifest."));
-    std::vector<std::uint8_t> bytes(length); std::size_t done=0;
+    std::vector<std::uint8_t> bytes;
+    try {
+        bytes.resize(length);
+    } catch (const std::bad_alloc&) {
+        return core::Result<std::vector<std::uint8_t>>::Failure(
+            ArchiveError(core::ErrorCode::kIoFailure, "Unable to allocate bounded archive read buffer."));
+    }
+    std::size_t done=0;
     while(done<bytes.size()) {
         auto n=pread(file.value,bytes.data()+done,bytes.size()-done,static_cast<off_t>(offset+done));
         if(n<0&&errno==EINTR) continue;
