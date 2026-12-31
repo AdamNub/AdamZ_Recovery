@@ -39,8 +39,9 @@ struct BlockingFixture {
     bool entered{false};
     bool release{false};
 };
-int BlockingMount(void* opaque, const char*) {
+int BlockingMount(void* opaque, const char* mount_point) {
     auto* fixture = static_cast<BlockingFixture*>(opaque);
+    if (std::strcmp(mount_point, "/block") != 0) return 1;
     std::unique_lock<std::mutex> lock(fixture->mutex);
     fixture->entered = true;
     fixture->condition.notify_all();
@@ -91,6 +92,55 @@ int main() {
     Check(adamz_backup_notify_mount_succeeded("/storage/usb") ==
           ADAMZ_BACKUP_MOUNT_NOT_HANDLED,
           "unregister disables callbacks");
+    // A blocked callback must not hold the global callback registry lock:
+    // another callback can enter, while unregister still waits for both leases.
+    BlockingFixture blocking;
+    AdamzBackupMountLifecycleCallbacks blocking_callbacks{
+        ADAMZ_BACKUP_MOUNT_LIFECYCLE_ABI, &blocking,
+        BlockingMount, BlockingUnmount};
+    Check(adamz_backup_register_mount_lifecycle(&blocking_callbacks),
+          "blocking callback fixture registers");
+    int notify_result = ADAMZ_BACKUP_MOUNT_FAILED;
+    std::thread notifier([&] {
+        notify_result = adamz_backup_notify_mount_succeeded("/block");
+    });
+    {
+        std::unique_lock<std::mutex> lock(blocking.mutex);
+        blocking.condition.wait(lock, [&] { return blocking.entered; });
+    }
+    std::atomic<bool> concurrent_callback_finished{false};
+    std::thread concurrent_notifier([&] {
+        concurrent_callback_finished.store(
+            adamz_backup_notify_mount_succeeded("/fast") == ADAMZ_BACKUP_MOUNT_READY);
+    });
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    Check(concurrent_callback_finished.load(),
+          "callback execution does not hold the global registry mutex");
+    concurrent_notifier.join();
+
+    std::atomic<bool> unregister_started{false};
+    std::atomic<bool> unregister_finished{false};
+    std::thread unregisterer([&] {
+        unregister_started.store(true);
+        adamz_backup_unregister_mount_lifecycle(&blocking);
+        unregister_finished.store(true);
+    });
+    while (!unregister_started.load()) std::this_thread::yield();
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    Check(!unregister_finished.load(),
+          "unregister waits for an in-flight callback lease");
+    {
+        std::lock_guard<std::mutex> lock(blocking.mutex);
+        blocking.release = true;
+    }
+    blocking.condition.notify_all();
+    notifier.join();
+    unregisterer.join();
+    Check(notify_result == ADAMZ_BACKUP_MOUNT_READY &&
+          unregister_finished.load() &&
+          adamz_backup_notify_mount_succeeded("/fast") ==
+              ADAMZ_BACKUP_MOUNT_NOT_HANDLED,
+          "unregister returns only after callback completion and detaches context");
     std::cout << "Backup mount lifecycle bridge tests passed\n";
     return 0;
 }
