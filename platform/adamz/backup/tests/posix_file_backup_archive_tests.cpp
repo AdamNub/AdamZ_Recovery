@@ -172,6 +172,12 @@ int main(){
     assert(rmdir((std::string(root)+"/FileBackup-abc123/payload/Folder").c_str())==0);
     assert(rmdir((std::string(root)+"/FileBackup-abc123/payload").c_str())==0);
     assert(rmdir((std::string(root)+"/FileBackup-abc123").c_str())==0);
+    // Recovery deliberately preserves orphan-looking stages. The test owns
+    // these fixtures and removes them explicitly after asserting preservation.
+    assert(unlink((orphan+"/payload/partial.bin").c_str())==0);
+    assert(rmdir((orphan+"/payload").c_str())==0);
+    assert(rmdir(orphan.c_str())==0);
+    assert(rmdir(unsafe_orphan.c_str())==0);
     assert(rmdir(root)==0);
     return 0;
 }

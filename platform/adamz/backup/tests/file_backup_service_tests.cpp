@@ -85,6 +85,7 @@ public:
     bool aborted{false};
     bool committed{false};
     bool fail_write{false};
+    bool fail_commit_after_publish{false};
     backup::FileBackupManifest manifest;
     std::map<std::string, Bytes> files;
     core::Result<std::string> Begin(const std::string&) override {
@@ -107,6 +108,9 @@ public:
         const backup::FileBackupManifest& value) override {
         manifest = value;
         committed = true;
+        if (fail_commit_after_publish) return core::Result<std::string>::Failure(
+            {core::ErrorCode::kRecoveryRequired, "published but final sync failed",
+             "fake-archive", false, true});
         return core::Result<std::string>::Success("backup");
     }
     core::Result<bool> Abort(const std::string&) override {
@@ -151,6 +155,21 @@ int main() {
     backup::FileBackupService failed_service(changed, failed_archive, accepted, digests);
     auto failed = failed_service.Create("internal", {"root"}, "approved");
     assert(!failed.ok() && failed_archive.aborted && !failed_archive.committed);
+
+    // A recovery-required Commit result can mean the archive was already
+    // atomically published. The service must surface that state and must not
+    // issue Abort against a transaction that may no longer exist.
+    Source post_publish_source;
+    Configure(post_publish_source);
+    Archive post_publish_archive;
+    post_publish_archive.fail_commit_after_publish = true;
+    Approval post_publish_approval;
+    backup::FileBackupService post_publish_service(
+        post_publish_source, post_publish_archive, post_publish_approval, digests);
+    auto post_publish = post_publish_service.Create("internal", {"root"}, "approved");
+    assert(!post_publish.ok());
+    assert(post_publish.error().recovery_required);
+    assert(post_publish_archive.committed && !post_publish_archive.aborted);
 
     Source unsafe;
     Configure(unsafe);
