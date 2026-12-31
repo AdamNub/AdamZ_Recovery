@@ -55,7 +55,7 @@ bool SafeToken(const std::string& token) {
 bool SafeComponent(const std::string& name) {
     if (name.empty() || name.size() > 255 || name == "." || name == ".." ||
         name.back() == '.' || name.back() == ' ' ||
-        name == kRestoreLock || name == "manifest.bin" || name == "manifest.tmp" ||
+        name == ".adamz-restore.lock" || name == "manifest.bin" || name == "manifest.tmp" ||
         name.rfind(kStagePrefix, 0) == 0 ||
         name.rfind(".adamz-file-tmp-", 0) == 0 ||
         name.rfind(".adamz-tmp-", 0) == 0) return false;
