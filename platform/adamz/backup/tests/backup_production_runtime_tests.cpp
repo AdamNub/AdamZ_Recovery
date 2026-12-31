@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <string>
 #include <vector>
+#include <utility>
 
 using namespace adamz::backup;
 using namespace adamz::storage;
