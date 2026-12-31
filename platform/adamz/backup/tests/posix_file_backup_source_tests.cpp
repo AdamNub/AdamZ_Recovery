@@ -7,6 +7,7 @@
 #include <cassert>
 #include <fstream>
 #include <string>
+#include <stdexcept>
 #include <utility>
 
 namespace {
@@ -37,6 +38,12 @@ public:
         return core::Result<std::string>::Success("same-token");
     }
 };
+class ThrowingTokens final : public storage::IStorageOpaqueTokenProvider {
+public:
+    core::Result<std::string> GenerateToken() override {
+        throw std::runtime_error("token provider failure");
+    }
+};
 }
 int main() {
     char temp[]="/tmp/adamz-file-source-XXXXXX";
@@ -51,6 +58,12 @@ int main() {
     assert(mkdir((base+"/.adamz-file-tmp-stale").c_str(),0700)==0);
     assert(mkdir((base+"/.adamz-tmp-stale").c_str(),0700)==0);
     Directories dirs(base); Tokens tokens;
+    ThrowingTokens throwing_tokens;
+    backup::PosixFileBackupSource throwing_source({"test","root"}, dirs, throwing_tokens);
+    std::string throwing_next;
+    auto throwing_page = throwing_source.ListRoot({}, &throwing_next);
+    assert(!throwing_page.ok());
+    assert(throwing_next.empty());
     // Page tokens share a namespace with entry tokens. A collision must
     // reject the page without publishing any partial references.
     ConstantTokens constant_tokens;
