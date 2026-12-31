@@ -27,8 +27,9 @@ public:
     virtual core::Result<VerifiedBackupMount> AcquireVerifiedMount(
         const std::string& mount_point) = 0;
 
-    // Must stop admitting new storage operations for this mount incarnation
-    // and wait until all operations holding descriptors from it have drained.
+    // Must stop admitting new device/source operations for this mount
+    // incarnation and drain those operations. Broker descriptor leases are
+    // drained separately, after archive transactions have been invalidated.
     virtual core::Result<bool> QuiesceVerifiedMount(
         const std::string& mount_point,
         const storage::StorageLocation& location,
@@ -64,7 +65,8 @@ private:
         storage::StorageLocation location;
         std::uint64_t generation{0};
         std::string destination_reference;
-        bool quiesced{false};
+        bool source_quiesced{false};
+        bool broker_quiesced{false};
     };
 
     IBackupVerifiedMountSource& source_;
