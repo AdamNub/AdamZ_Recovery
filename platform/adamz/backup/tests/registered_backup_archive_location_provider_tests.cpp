@@ -1,0 +1,99 @@
+#include "adamz/backup/registered_backup_archive_location_provider.h"
+#include "adamz/storage/registered_storage_directory_provider.h"
+
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <cstdio>
+#include <cstdlib>
+#include <iostream>
+#include <string>
+
+using namespace adamz::backup;
+using namespace adamz::storage;
+
+namespace {
+void Check(bool condition, const char* message) {
+    if (!condition) {
+        std::cerr << "FAIL: " << message << std::endl;
+        std::abort();
+    }
+}
+}  // namespace
+
+int main() {
+    char first_template[] = "/tmp/adamz-archive-locations-a-XXXXXX";
+    char second_template[] = "/tmp/adamz-archive-locations-b-XXXXXX";
+    char* first_root = mkdtemp(first_template);
+    char* second_root = mkdtemp(second_template);
+    if (!first_root || !second_root) return 1;
+
+    const int first_fd = open(first_root, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    const int second_fd = open(second_root, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    if (first_fd < 0 || second_fd < 0) return 2;
+
+    const StorageLocation location{"portable.provider", "volume:opaque/one"};
+    RegisteredStorageDirectoryProvider directories;
+    RegisteredBackupArchiveLocationProvider archives(directories);
+
+    Check(!archives.MakeDestinationReference(location, 0).ok(),
+          "zero mount generation cannot create a destination reference");
+    Check(directories.Register(location, first_fd, 1).ok(),
+          "trusted first mount descriptor registers");
+    auto destination = archives.MakeDestinationReference(location, 1);
+    Check(destination.ok(), "opaque destination reference is created");
+    auto opened_root = archives.OpenDestinationDirectory(destination.value());
+    Check(opened_root.ok() && opened_root.value() >= 0,
+          "destination reference resolves to an owned directory descriptor");
+    close(opened_root.value());
+
+    Check(mkdirat(first_fd, "FileBackup-test_01", 0700) == 0,
+          "create test archive directory");
+    auto backup = archives.MakeBackupReference(destination.value(), "FileBackup-test_01");
+    Check(backup.ok(), "backup reference is issued for an existing archive directory");
+    auto opened_backup = archives.OpenBackupDirectory(backup.value());
+    Check(opened_backup.ok() && opened_backup.value() >= 0,
+          "backup reference opens only its child directory");
+    close(opened_backup.value());
+
+    Check(!archives.OpenDestinationDirectory(backup.value()).ok(),
+          "backup references cannot be used as destination references");
+    Check(!archives.OpenBackupDirectory(destination.value()).ok(),
+          "destination references cannot be used as backup references");
+    Check(!archives.MakeBackupReference(destination.value(), "../escape").ok(),
+          "archive directory traversal is rejected");
+    Check(!archives.OpenBackupDirectory(
+              "adb-backup-v1/706f727461626c652e70726f7669646572/"
+              "766f6c756d653a6f70617175652f6f6e65/1/../escape").ok(),
+          "encoded backup path traversal is rejected");
+
+    Check(symlinkat("FileBackup-test_01", first_fd, "FileBackup-link") == 0,
+          "create symlink archive fixture");
+    Check(!archives.OpenBackupDirectory(
+              "adb-backup-v1/706f727461626c652e70726f7669646572/"
+              "766f6c756d653a6f70617175652f6f6e65/1/FileBackup-link").ok(),
+          "archive directory symlinks are never followed");
+
+    Check(directories.Unregister(location), "first mount unregisters");
+    Check(directories.Register(location, second_fd, 2).ok(),
+          "new mount registers with strictly newer generation");
+    Check(!archives.OpenDestinationDirectory(destination.value()).ok(),
+          "destination references are invalid after mount generation changes");
+    Check(!archives.OpenBackupDirectory(backup.value()).ok(),
+          "backup references are invalid after mount generation changes");
+
+    auto second_destination = archives.MakeDestinationReference(location, 2);
+    Check(second_destination.ok() &&
+          archives.OpenDestinationDirectory(second_destination.value()).ok(),
+          "new generation receives a fresh destination reference");
+
+    Check(directories.Unregister(location), "second mount unregisters");
+    close(first_fd);
+    close(second_fd);
+    unlinkat(first_fd, "FileBackup-link", 0);
+    unlinkat(first_fd, "FileBackup-test_01", AT_REMOVEDIR);
+    Check(rmdir(first_root) == 0, "first temporary directory removed");
+    Check(rmdir(second_root) == 0, "second temporary directory removed");
+    return 0;
+}
