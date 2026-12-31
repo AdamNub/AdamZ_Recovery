@@ -70,7 +70,7 @@ int main(){
     assert(loaded.ok() && loaded.value().entries.size()==2 && loaded.value().total_bytes==4);
     auto read=archive.ReadChunk(committed.value(),"Folder/data.bin",1,2);
     assert(read.ok() && read.value()==std::vector<std::uint8_t>({2,3}));
-    assert(archive.Verify(committed.value()).ok() && archive.Verify(committed.value()).value());
+    auto verified=archive.Verify(committed.value()); assert(verified.ok() && verified.value());
     int corrupt=open((std::string(root)+"/FileBackup-abc123/payload/Folder/data.bin").c_str(),O_WRONLY|O_CLOEXEC);
     assert(corrupt>=0); const std::uint8_t bad=9; assert(pwrite(corrupt,&bad,1,0)==1); close(corrupt);
     auto corrupted=archive.Verify(committed.value()); assert(corrupted.ok() && !corrupted.value());
