@@ -775,7 +775,8 @@ core::Result<std::string> PosixFileRestoreService::Restore(
     if (RenameNoReplace(root.value, stage_name.c_str(), root.value,
                         new_directory_name.c_str()) != 0) {
         const auto code = errno == EEXIST ? core::ErrorCode::kResourceBusy :
-                          errno == ENOSYS || errno == EINVAL ? core::ErrorCode::kUnsupportedCapability :
+                          errno == ENOSYS || errno == EINVAL || errno == EOPNOTSUPP ||
+                          errno == ENOTSUP ? core::ErrorCode::kUnsupportedCapability :
                           core::ErrorCode::kIoFailure;
         return fail_and_cleanup(RestoreError(
             code, "Atomic no-overwrite restore publication failed.", true));

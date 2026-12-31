@@ -777,18 +777,26 @@ core::Result<std::string> PosixFileBackupArchive::Commit(
     if(!WriteAll(manifestfd.value,encoded.value().data(),encoded.value().size())||fsync(manifestfd.value)!=0)
         return core::Result<std::string>::Failure(ArchiveError(core::ErrorCode::kIoFailure,"Write or sync file backup manifest failed."));
     manifestfd.Close();
-    if(RenameNoReplace(stagedir.value,"manifest.tmp",stagedir.value,"manifest.bin")!=0||
-       fsync(stagedir.value)!=0)
+    if(RenameNoReplace(stagedir.value,"manifest.tmp",stagedir.value,"manifest.bin")!=0) {
+        const auto code = errno == EEXIST ? core::ErrorCode::kIntegrityFailure :
+            (errno == ENOSYS || errno == EINVAL || errno == EOPNOTSUPP || errno == ENOTSUP)
+                ? core::ErrorCode::kUnsupportedCapability : core::ErrorCode::kIoFailure;
         return core::Result<std::string>::Failure(ArchiveError(
-            errno == EEXIST ? core::ErrorCode::kIntegrityFailure : core::ErrorCode::kIoFailure,
-            "Publish file backup manifest without replacement failed."));
+            code, "Publish file backup manifest without replacement failed."));
+    }
+    if (fsync(stagedir.value) != 0)
+        return core::Result<std::string>::Failure(ArchiveError(
+            core::ErrorCode::kIoFailure, "Sync published file backup manifest failed."));
     const std::string destination=it->second.destination_reference;
     const std::string final_name=it->second.final_name;
     const std::string stage_name=it->second.staging_name;
-    if(RenameNoReplace(rootfd.value,stage_name.c_str(),rootfd.value,final_name.c_str())!=0)
+    if(RenameNoReplace(rootfd.value,stage_name.c_str(),rootfd.value,final_name.c_str())!=0) {
+        const auto code = errno == EEXIST ? core::ErrorCode::kPreconditionFailed :
+            (errno == ENOSYS || errno == EINVAL || errno == EOPNOTSUPP || errno == ENOTSUP)
+                ? core::ErrorCode::kUnsupportedCapability : core::ErrorCode::kIoFailure;
         return core::Result<std::string>::Failure(ArchiveError(
-            errno == EEXIST ? core::ErrorCode::kPreconditionFailed : core::ErrorCode::kIoFailure,
-            "Publish file backup directory without replacement failed."));
+            code, "Publish file backup directory without replacement failed."));
+    }
     transactions_.erase(it);
     if(fsync(rootfd.value)!=0) return core::Result<std::string>::Failure(
         {core::ErrorCode::kRecoveryRequired,"File backup was published but destination directory sync failed.","posix-file-backup-archive",false,true});
