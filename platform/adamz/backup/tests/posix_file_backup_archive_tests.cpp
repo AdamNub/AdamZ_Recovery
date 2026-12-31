@@ -99,6 +99,16 @@ int main(){
     assert(loaded.ok() && loaded.value().entries.size()==2 && loaded.value().total_bytes==4);
     auto read=archive.ReadChunk(committed.value(),"Folder/data.bin",1,2);
     assert(read.ok() && read.value()==std::vector<std::uint8_t>({2,3}));
+    // Reusing a token after commit must not replace the already-published
+    // backup directory, even though its final name is an existing directory.
+    auto duplicate_final=archive.Begin("dest"); assert(duplicate_final.ok());
+    assert(archive.AddEntry(duplicate_final.value(),dir).ok());
+    assert(archive.WriteChunk(duplicate_final.value(),"Folder/data.bin",0,bytes).ok());
+    assert(archive.AddEntry(duplicate_final.value(),file).ok());
+    assert(!archive.Commit(duplicate_final.value(),manifest).ok());
+    assert(archive.Abort(duplicate_final.value()).ok());
+    auto preserved=archive.ReadChunk(committed.value(),"Folder/data.bin",0,4);
+    assert(preserved.ok() && preserved.value()==bytes);
     auto verified=archive.Verify(committed.value()); assert(verified.ok() && verified.value());
     int corrupt=open((std::string(root)+"/FileBackup-abc123/payload/Folder/data.bin").c_str(),O_WRONLY|O_CLOEXEC);
     assert(corrupt>=0); const std::uint8_t bad=9; assert(pwrite(corrupt,&bad,1,0)==1); close(corrupt);
