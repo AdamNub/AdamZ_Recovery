@@ -1,6 +1,9 @@
 #pragma once
 
+#include "adamz/backup/partition_read_operation_gate.h"
 #include "adamz/backup/streaming_backup_service.h"
+
+#include <chrono>
 #include "adamz/device/current_catalog_block_device_resolver.h"
 #include "adamz/device/profiled_boot_control_source.h"
 
@@ -15,8 +18,17 @@ public:
     VerifiedCatalogBackupPartitionSource(
         PartitionCatalog& catalog,
         IPartitionMappingEvidenceSource& mappings,
-        IReadOnlyPartitionRegionReader& reader)
-        : catalog_(catalog), mappings_(mappings), reader_(reader) {}
+        IReadOnlyPartitionRegionReader& reader,
+        backup::PartitionReadOperationGate& operation_gate)
+        : catalog_(catalog), mappings_(mappings), reader_(reader),
+          operation_gate_(operation_gate) {}
+
+    // Device lifecycle adapters must call CloseAndDrainReads before releasing
+    // partition resources; a timeout keeps admission closed for a safe retry.
+    bool CloseAndDrainReads(std::chrono::milliseconds timeout) {
+        return operation_gate_.CloseAndDrain(timeout);
+    }
+    bool ResumeReads() { return operation_gate_.Open(); }
 
     core::Result<backup::BackupDeviceSnapshot> Snapshot() override;
     core::Result<std::vector<std::uint8_t>> Read(
@@ -32,6 +44,7 @@ private:
     PartitionCatalog& catalog_;
     IPartitionMappingEvidenceSource& mappings_;
     IReadOnlyPartitionRegionReader& reader_;
+    backup::PartitionReadOperationGate& operation_gate_;
     PartitionMappingVerifier verifier_;
 };
 

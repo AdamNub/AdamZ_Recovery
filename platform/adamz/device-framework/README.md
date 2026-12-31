@@ -225,3 +225,20 @@ This is a concrete runtime composition layer, not proof of successful hardware o
 `PosixLinuxBlockMappingProbe` no longer treats a matching sysfs `DEVNAME` as sufficient to return a canonical device-node path. After rescanning `/sys/block` and confirming the same catalog generation, logical name, major/minor, node name and capacity, it asks an injected `IBlockDeviceNodeInspector` to inspect the exact `/dev/block/DEVNAME` path. The production POSIX inspector uses `stat(2)` (following the kernel-managed `/dev/block` symlink) and requires a block-special file whose `st_rdev` major/minor exactly match the live sysfs record. It does not open the node; the downstream read-only region reader still independently opens and verifies the descriptor and capacity.
 
 The inspector is injectable for host tests. Tests cover matching nodes, a path resolving to a non-block file, and a block node with mismatched major/minor. This closes a path-identity gap between sysfs mapping evidence and the node handed to the read-only reader. It does not authenticate sysfs or `/dev`, prove resistance to a privileged attacker changing nodes concurrently, or enable writes. Android Soong and physical-device validation remain outstanding.
+
+
+### Partition backup read admission and teardown
+
+`VerifiedCatalogBackupPartitionSource` requires a shared
+`PartitionReadOperationGate` supplied by the device runtime. Both catalog
+snapshots and block-region reads hold a lease. Before a device adapter closes
+or releases the underlying partition reader, it must call
+`CloseAndDrainReads(timeout)`. This first rejects new snapshots/reads and
+then waits for all existing leases. If the timeout expires, admission remains
+closed and the device resources must remain pinned; retry the drain after the
+outstanding operation exits. Call `ResumeReads()` only after the same
+verified partition resources are ready again. The universal source exposes
+this lifecycle boundary but does not assume a particular kernel, block-device
+or mount API; the device profile/runtime must wire it to its actual teardown
+path. This host-testable gate is not by itself proof of hardware adapter
+quiescence.

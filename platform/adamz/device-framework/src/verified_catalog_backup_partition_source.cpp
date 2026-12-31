@@ -36,6 +36,11 @@ VerifiedCatalogBackupPartitionSource::CurrentMappings(
 
 core::Result<backup::BackupDeviceSnapshot>
 VerifiedCatalogBackupPartitionSource::Snapshot() try {
+    auto lease = operation_gate_.TryAcquire();
+    if (!lease) {
+        return core::Result<backup::BackupDeviceSnapshot>::Failure(
+            Denied("Partition operations are quiescing or unavailable."));
+    }
     auto current = catalog_.Snapshot();
     if (!current.ok()) {
         return core::Result<backup::BackupDeviceSnapshot>::Failure(current.error());
@@ -76,6 +81,11 @@ core::Result<std::vector<std::uint8_t>>
 VerifiedCatalogBackupPartitionSource::Read(
     const std::string& logical_partition, std::uint64_t catalog_generation,
     std::uint64_t offset, std::uint32_t length) try {
+    auto lease = operation_gate_.TryAcquire();
+    if (!lease) {
+        return core::Result<std::vector<std::uint8_t>>::Failure(
+            Denied("Partition operations are quiescing or unavailable."));
+    }
     if (logical_partition.empty() || logical_partition.size() > 128 ||
         length == 0 || length > kMaximumBackupReadBytes) {
         return core::Result<std::vector<std::uint8_t>>::Failure(

@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <chrono>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
@@ -66,7 +67,8 @@ int main() {
         reader.bytes.push_back(static_cast<std::uint8_t>(i % 251));
     }
 
-    device::VerifiedCatalogBackupPartitionSource source(catalog, mappings, reader);
+    backup::PartitionReadOperationGate operation_gate;
+    device::VerifiedCatalogBackupPartitionSource source(catalog, mappings, reader, operation_gate);
     auto snapshot = source.Snapshot();
     assert(snapshot.ok());
     assert(snapshot.value().identity.hardware_id == "realme-rmx3085");
@@ -79,6 +81,11 @@ int main() {
     assert(reader.largest_read <= 4096);
     assert(bytes.value().front() == reader.bytes[100]);
     assert(bytes.value().back() == reader.bytes[8599]);
+
+    assert(source.CloseAndDrainReads(std::chrono::milliseconds(10)));
+    assert(!source.Snapshot().ok());
+    assert(!source.Read("boot", 1, 0, 10).ok());
+    assert(source.ResumeReads());
 
     auto stale = source.Read("boot", 99, 0, 10);
     assert(!stale.ok());
