@@ -218,7 +218,11 @@ core::Result<std::vector<FileBackupEntry>> PosixFileBackupSource::ListDirectory(
             FileBackupEntryType::kRegularFile;
         result.push_back({token.value(), item.name, type == FileBackupEntryType::kDirectory ? 0U :
             static_cast<std::uint64_t>(std::max<off_t>(0, item.info.st_size)),
-            type, static_cast<std::uint32_t>(item.info.st_mode & 07777), MtimeNs(item.info)});
+            type, type == FileBackupEntryType::kDirectory ? 0U :
+            static_cast<std::uint64_t>(std::max<off_t>(0, item.info.st_size)),
+            static_cast<std::uint32_t>(item.info.st_mode & 07777), MtimeNs(item.info),
+            static_cast<std::int64_t>(item.info.st_ctim.tv_sec) * 1000000000LL +
+            static_cast<std::int64_t>(item.info.st_ctim.tv_nsec)});
         additions.push_back({token.value(), {child_path, generation,
             static_cast<std::uint64_t>(item.info.st_dev), static_cast<std::uint64_t>(item.info.st_ino), type}});
     }
@@ -282,7 +286,9 @@ core::Result<FileBackupEntry> PosixFileBackupSource::Stat(const std::string& id)
     return core::Result<FileBackupEntry>::Success({id, name, ref.type,
         ref.type == FileBackupEntryType::kDirectory ? 0U :
         static_cast<std::uint64_t>(std::max<off_t>(0, st.st_size)),
-        static_cast<std::uint32_t>(st.st_mode & 07777), MtimeNs(st)});
+        static_cast<std::uint32_t>(st.st_mode & 07777), MtimeNs(st),
+        static_cast<std::int64_t>(st.st_ctim.tv_sec) * 1000000000LL +
+        static_cast<std::int64_t>(st.st_ctim.tv_nsec)});
 }
 
 core::Result<std::vector<std::uint8_t>> PosixFileBackupSource::Read(
