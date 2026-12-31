@@ -39,7 +39,8 @@ public:
         std::uint32_t length) override;
 
     // Purges opaque entry and pagination references for an invalidated mount
-    // incarnation. Call before releasing the corresponding storage mount.
+    // incarnation. The caller must first stop new source operations and drain
+    // in-flight operations, then invalidate before releasing the mount.
     void InvalidateMountGeneration(std::uint64_t generation);
     void InvalidateAllReferences();
 
