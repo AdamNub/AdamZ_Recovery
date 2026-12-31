@@ -43,6 +43,7 @@ add_library(adamz_core
     ../storage/src/filesystem_management_service.cpp
     ../storage/src/posix_read_only_storage_provider.cpp
     ../storage/src/registered_storage_directory_provider.cpp
+    ../backup/src/backup_destination_lifecycle_participant.cpp
     ../backup/src/partition_read_operation_gate.cpp
     ../backup/src/backup_preflight.cpp
     ../backup/src/streaming_backup_service.cpp
