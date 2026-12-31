@@ -1,6 +1,7 @@
 #include "adamz/storage/file_engine.h"
 
 #include <utility>
+#include <algorithm>
 
 namespace adamz::storage {
 namespace {
@@ -86,6 +87,43 @@ core::Result<StorageEntry> StorageFileEngine::GetMetadata(
         !ValidEntry(result.value())) {
         return core::Result<StorageEntry>::Failure(
             Integrity("Storage provider returned mismatched or invalid metadata."));
+    }
+    return result;
+}
+
+
+core::Result<StorageReadBuffer> StorageFileEngine::ReadRange(
+    const StorageLocation& location, const std::string& opaque_entry_id,
+    std::uint64_t offset, std::uint32_t length) const {
+    if (!ValidLocation(location) || opaque_entry_id.empty() ||
+        opaque_entry_id.size() > limits_.max_identifier_bytes ||
+        HasControlCharacter(opaque_entry_id) || length == 0 ||
+        limits_.max_read_bytes == 0 || limits_.max_read_bytes > 1024U * 1024U ||
+        length > limits_.max_read_bytes) {
+        return core::Result<StorageReadBuffer>::Failure(
+            Invalid("Storage read request is invalid or exceeds the configured bound."));
+    }
+
+    auto metadata = service_.Stat(location, opaque_entry_id);
+    if (!metadata.ok()) return core::Result<StorageReadBuffer>::Failure(metadata.error());
+    if (metadata.value().opaque_entry_id != opaque_entry_id ||
+        !ValidEntry(metadata.value()) || metadata.value().directory ||
+        !metadata.value().readable) {
+        return core::Result<StorageReadBuffer>::Failure(
+            Integrity("Storage provider did not return a readable regular-file entry."));
+    }
+    if (offset > metadata.value().size_bytes) {
+        return core::Result<StorageReadBuffer>::Failure(
+            Invalid("Storage read offset exceeds the file size."));
+    }
+
+    auto result = service_.Read(location, opaque_entry_id, offset, length);
+    if (!result.ok()) return result;
+    const auto maximum = static_cast<std::size_t>(
+        std::min<std::uint64_t>(length, metadata.value().size_bytes - offset));
+    if (result.value().size() > maximum) {
+        return core::Result<StorageReadBuffer>::Failure(
+            Integrity("Storage provider returned more bytes than the requested range."));
     }
     return result;
 }
