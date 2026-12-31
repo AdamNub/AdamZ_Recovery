@@ -73,6 +73,13 @@ public:
                 {core::ErrorCode::kInvalidArgument, "bad backup name", {}, false, false});
         return core::Result<std::string>::Success("backup:" + name);
     }
+    core::Result<std::string> DestinationReferenceForBackup(
+        const std::string& reference) override {
+        if (reference.rfind("backup:", 0) != 0)
+            return core::Result<std::string>::Failure(
+                {core::ErrorCode::kInvalidArgument, "bad backup reference", {}, false, false});
+        return core::Result<std::string>::Success("destination");
+    }
 private:
     std::string path_;
 };
