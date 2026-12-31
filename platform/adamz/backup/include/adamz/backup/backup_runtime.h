@@ -33,7 +33,7 @@ public:
     // Call before TWRP Setup_Fstab_Partitions. The TWRP startup patch then
     // reconciles the actual mounted-partition snapshot before GUI readiness.
     bool RegisterTwrpRuntimeInitializer();
-    void UnregisterTwrpRuntimeInitializer();
+    bool UnregisterTwrpRuntimeInitializer();
     bool Initialize();
     // False means mount/descriptor cleanup is incomplete; keep this object and
     // all injected dependencies alive, then retry Stop().
