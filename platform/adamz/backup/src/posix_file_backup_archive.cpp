@@ -449,7 +449,19 @@ core::Result<std::string> PosixFileBackupArchive::Begin(const std::string& desti
         return core::Result<std::string>::Failure(
             ArchiveError(core::ErrorCode::kResourceBusy, "Archive transaction token collision detected."));
 
-    auto opened = locations_.OpenDestinationDirectoryHandle(destination);
+    auto opened = [&]() -> core::Result<int> {
+        try {
+            return locations_.OpenDestinationDirectoryHandle(destination);
+        } catch (const std::bad_alloc&) {
+            return core::Result<int>::Failure(ArchiveError(
+                core::ErrorCode::kIoFailure,
+                "Allocation failed while opening the backup destination."));
+        } catch (...) {
+            return core::Result<int>::Failure(ArchiveError(
+                core::ErrorCode::kInternalError,
+                "Destination provider raised an exception while opening the backup destination."));
+        }
+    }();
     if (!opened.ok()) return core::Result<std::string>::Failure(opened.error());
     Fd root(opened.value().fd);
     struct stat st {};
