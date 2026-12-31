@@ -297,7 +297,6 @@ int main() {
         unlink((std::string(source) + "/hello.txt").c_str()) != 0 ||
         unlink(restored_file.c_str()) != 0 ||
         rmdir((std::string(source) + "/Restored").c_str()) != 0 ||
-        unlink((std::string(source) + "/.adamz-restore.lock").c_str()) != 0 ||
         rmdir(source) != 0 || rmdir(destination) != 0) return 14;
     return 0;
 }
