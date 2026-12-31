@@ -180,49 +180,51 @@ RegisteredBackupArchiveLocationProvider::MakeDestinationReference(
         std::to_string(mount_generation));
 }
 
-core::Result<int>
-RegisteredBackupArchiveLocationProvider::OpenDestinationDirectory(
+core::Result<BackupArchiveDirectoryHandle>
+RegisteredBackupArchiveLocationProvider::OpenDestinationDirectoryHandle(
     const std::string& destination_reference) {
     auto parsed = ParseReference(destination_reference, false);
-    if (!parsed.ok()) return core::Result<int>::Failure(parsed.error());
+    if (!parsed.ok())
+        return core::Result<BackupArchiveDirectoryHandle>::Failure(parsed.error());
 
     auto opened = directories_.OpenLocationDirectory(parsed.value().location);
     if (!opened.ok()) {
-        if (opened.error().code == core::ErrorCode::kTargetNotFound) {
-            return core::Result<int>::Failure(Missing());
-        }
-        return core::Result<int>::Failure(opened.error());
+        if (opened.error().code == core::ErrorCode::kTargetNotFound)
+            return core::Result<BackupArchiveDirectoryHandle>::Failure(Missing());
+        return core::Result<BackupArchiveDirectoryHandle>::Failure(opened.error());
     }
     const int fd = opened.value().fd;
     struct stat info {};
     if (fd < 0 || opened.value().mount_generation != parsed.value().mount_generation ||
         fstat(fd, &info) != 0 || !S_ISDIR(info.st_mode)) {
         if (fd >= 0) close(fd);
-        return core::Result<int>::Failure(
+        return core::Result<BackupArchiveDirectoryHandle>::Failure(
             IoFailure("Trusted storage broker returned an invalid directory descriptor."));
     }
-    return core::Result<int>::Success(fd);
+    return core::Result<BackupArchiveDirectoryHandle>::Success(
+        {fd, opened.value().lifetime});
 }
 
-core::Result<int>
-RegisteredBackupArchiveLocationProvider::OpenBackupDirectory(
+core::Result<BackupArchiveDirectoryHandle>
+RegisteredBackupArchiveLocationProvider::OpenBackupDirectoryHandle(
     const std::string& backup_reference) {
     auto parsed = ParseReference(backup_reference, true);
-    if (!parsed.ok()) return core::Result<int>::Failure(parsed.error());
+    if (!parsed.ok())
+        return core::Result<BackupArchiveDirectoryHandle>::Failure(parsed.error());
 
     auto opened = directories_.OpenLocationDirectory(parsed.value().location);
     if (!opened.ok()) {
-        if (opened.error().code == core::ErrorCode::kTargetNotFound) {
-            return core::Result<int>::Failure(Missing());
-        }
-        return core::Result<int>::Failure(opened.error());
+        if (opened.error().code == core::ErrorCode::kTargetNotFound)
+            return core::Result<BackupArchiveDirectoryHandle>::Failure(Missing());
+        return core::Result<BackupArchiveDirectoryHandle>::Failure(opened.error());
     }
     const int root_fd = opened.value().fd;
     struct stat root_info {};
-    if (root_fd < 0 || opened.value().mount_generation != parsed.value().mount_generation ||
+    if (root_fd < 0 ||
+        opened.value().mount_generation != parsed.value().mount_generation ||
         fstat(root_fd, &root_info) != 0 || !S_ISDIR(root_info.st_mode)) {
         if (root_fd >= 0) close(root_fd);
-        return core::Result<int>::Failure(
+        return core::Result<BackupArchiveDirectoryHandle>::Failure(
             IoFailure("Trusted storage broker returned an invalid destination descriptor."));
     }
 
@@ -233,22 +235,38 @@ RegisteredBackupArchiveLocationProvider::OpenBackupDirectory(
     close(root_fd);
     if (backup_fd < 0) {
         if (open_error == ENOENT) {
-            return core::Result<int>::Failure(
+            return core::Result<BackupArchiveDirectoryHandle>::Failure(
                 {core::ErrorCode::kTargetNotFound,
                  "The requested backup archive does not exist.",
                  "registered-backup-location-provider", false, false});
         }
-        return core::Result<int>::Failure(IoFailure(
+        return core::Result<BackupArchiveDirectoryHandle>::Failure(IoFailure(
             "Unable to open backup archive directory without following symlinks."));
     }
     struct stat backup_info {};
-    if (fstat(backup_fd, &backup_info) != 0 ||
-        !S_ISDIR(backup_info.st_mode)) {
+    if (fstat(backup_fd, &backup_info) != 0 || !S_ISDIR(backup_info.st_mode)) {
         close(backup_fd);
-        return core::Result<int>::Failure(
+        return core::Result<BackupArchiveDirectoryHandle>::Failure(
             IoFailure("Opened backup archive is not a directory."));
     }
-    return core::Result<int>::Success(backup_fd);
+    return core::Result<BackupArchiveDirectoryHandle>::Success(
+        {backup_fd, opened.value().lifetime});
+}
+
+core::Result<int>
+RegisteredBackupArchiveLocationProvider::OpenDestinationDirectory(
+    const std::string& destination_reference) {
+    auto opened = OpenDestinationDirectoryHandle(destination_reference);
+    if (!opened.ok()) return core::Result<int>::Failure(opened.error());
+    return core::Result<int>::Success(opened.value().fd);
+}
+
+core::Result<int>
+RegisteredBackupArchiveLocationProvider::OpenBackupDirectory(
+    const std::string& backup_reference) {
+    auto opened = OpenBackupDirectoryHandle(backup_reference);
+    if (!opened.ok()) return core::Result<int>::Failure(opened.error());
+    return core::Result<int>::Success(opened.value().fd);
 }
 
 core::Result<std::string>
