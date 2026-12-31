@@ -66,6 +66,11 @@ int SelfUnregisterStartup(void* context, const char* const*, size_t) {
     g_self_startup_unregister_result = adamz_backup_unregister_recovery_startup(context);
     return 1;
 }
+int g_self_runtime_unregister_result = 0;
+int SelfUnregisterRuntime(void* context) {
+    g_self_runtime_unregister_result = adamz_backup_unregister_runtime_initializer(context);
+    return 1;
+}
 int main() {
     Check(adamz_backup_notify_mount_succeeded("/data") ==
           ADAMZ_BACKUP_MOUNT_NOT_HANDLED &&
@@ -226,6 +231,15 @@ int main() {
           adamz_backup_notify_recovery_startup(startup_mounts, 1) ==
               ADAMZ_BACKUP_MOUNT_NOT_HANDLED,
           "startup callback can unregister itself without deadlock and detaches after lease release");
+
+    int self_unregister_runtime_context = 0;
+    Check(adamz_backup_register_runtime_initializer(
+              &self_unregister_runtime_context, SelfUnregisterRuntime),
+          "runtime initializer self-unregister fixture registers");
+    Check(adamz_backup_initialize_runtime() == ADAMZ_BACKUP_MOUNT_READY &&
+          g_self_runtime_unregister_result == 2 &&
+          adamz_backup_initialize_runtime() == ADAMZ_BACKUP_MOUNT_NOT_HANDLED,
+          "runtime initializer self-unregister is deferred until its callback lease returns");
     std::cout << "Backup mount lifecycle bridge tests passed\n";
     return 0;
 }
