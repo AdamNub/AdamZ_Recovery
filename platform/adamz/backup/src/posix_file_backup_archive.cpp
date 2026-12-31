@@ -378,42 +378,63 @@ core::Result<bool> PosixFileBackupArchive::AddEntry(
     std::lock_guard<std::mutex> lock(mutex_);
     auto it=transactions_.find(txn); if(it==transactions_.end()) return core::Result<bool>::Failure(
         ArchiveError(core::ErrorCode::kInvalidArgument,"Archive transaction is unknown."));
+    if(it->second.failed) return core::Result<bool>::Failure(ArchiveError(
+        core::ErrorCode::kRecoveryRequired,"Archive transaction is poisoned and must be aborted."));
     if(it->second.entries.size()>=kEntryLimit||it->second.entries.count(entry.relative_path))
         return core::Result<bool>::Failure(ArchiveError(core::ErrorCode::kInvalidArgument,"Duplicate or excessive archive entry."));
-    auto root=locations_.OpenDestinationDirectoryHandle(it->second.destination_reference);
-    if(!root.ok()) return core::Result<bool>::Failure(root.error()); Fd rootfd(root.value().fd);
-    int stage=openat(rootfd.value,it->second.staging_name.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
-    if(stage<0) return core::Result<bool>::Failure(ArchiveError(core::ErrorCode::kIoFailure,"Open staging directory failed."));
-    Fd stagedir(stage);
-    if(entry.type==FileBackupEntryType::kDirectory) {
-        std::string leaf; auto parent=OpenParent(stagedir.value,"payload/"+entry.relative_path,&leaf,true);
-        if(!parent.ok()) return core::Result<bool>::Failure(parent.error()); Fd p(parent.value());
-        if(mkdirat(p.value,leaf.c_str(),0700)!=0 && errno!=EEXIST) return core::Result<bool>::Failure(
-            ArchiveError(core::ErrorCode::kIoFailure,"Create archived directory failed."));
-        int check=openat(p.value,leaf.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
-        if(check<0) return core::Result<bool>::Failure(ArchiveError(core::ErrorCode::kIntegrityFailure,"Archive directory path conflicts with a non-directory."));
-        close(check);
-    } else {
-        auto size=it->second.written_sizes.find(entry.relative_path);
-        const std::uint64_t written = size == it->second.written_sizes.end() ? 0 : size->second;
-        if(written!=entry.size_bytes) return core::Result<bool>::Failure(
-            ArchiveError(core::ErrorCode::kIntegrityFailure,"Archived file size does not match streamed bytes."));
-        if(size==it->second.written_sizes.end()) {
+    try {
+        auto root=locations_.OpenDestinationDirectoryHandle(it->second.destination_reference);
+        if(!root.ok()) return core::Result<bool>::Failure(root.error());
+        Fd rootfd(root.value().fd);
+        int stage=openat(rootfd.value,it->second.staging_name.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
+        if(stage<0) return core::Result<bool>::Failure(ArchiveError(core::ErrorCode::kIoFailure,"Open staging directory failed."));
+        Fd stagedir(stage);
+        if(entry.type==FileBackupEntryType::kDirectory) {
             std::string leaf;
             auto parent=OpenParent(stagedir.value,"payload/"+entry.relative_path,&leaf,true);
             if(!parent.ok()) return core::Result<bool>::Failure(parent.error());
             Fd p(parent.value());
-            int empty=openat(p.value,leaf.c_str(),O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC|O_NOFOLLOW,0600);
-            if(empty<0) return core::Result<bool>::Failure(
-                ArchiveError(core::ErrorCode::kIoFailure,"Create empty staged file failed."));
-            Fd empty_file(empty);
-            if(fsync(empty_file.value)!=0) return core::Result<bool>::Failure(
-                ArchiveError(core::ErrorCode::kIoFailure,"Sync empty staged file failed."));
-            it->second.written_sizes[entry.relative_path]=0;
+            if(mkdirat(p.value,leaf.c_str(),0700)!=0 && errno!=EEXIST)
+                return core::Result<bool>::Failure(ArchiveError(core::ErrorCode::kIoFailure,"Create archived directory failed."));
+            int check=openat(p.value,leaf.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
+            if(check<0) return core::Result<bool>::Failure(ArchiveError(
+                core::ErrorCode::kIntegrityFailure,"Archive directory path conflicts with a non-directory."));
+            Fd checked(check);
+        } else if(entry.type==FileBackupEntryType::kRegularFile) {
+            auto size=it->second.written_sizes.find(entry.relative_path);
+            const std::uint64_t written = size == it->second.written_sizes.end() ? 0 : size->second;
+            if(written!=entry.size_bytes) return core::Result<bool>::Failure(
+                ArchiveError(core::ErrorCode::kIntegrityFailure,"Archived file size does not match streamed bytes."));
+            if(size==it->second.written_sizes.end()) {
+                std::string leaf;
+                auto parent=OpenParent(stagedir.value,"payload/"+entry.relative_path,&leaf,true);
+                if(!parent.ok()) return core::Result<bool>::Failure(parent.error());
+                Fd p(parent.value());
+                int empty=openat(p.value,leaf.c_str(),O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC|O_NOFOLLOW,0600);
+                if(empty<0) return core::Result<bool>::Failure(
+                    ArchiveError(core::ErrorCode::kIoFailure,"Create empty staged file failed."));
+                Fd empty_file(empty);
+                if(fsync(empty_file.value)!=0) return core::Result<bool>::Failure(
+                    ArchiveError(core::ErrorCode::kIoFailure,"Sync empty staged file failed."));
+                it->second.written_sizes.emplace(entry.relative_path,0);
+            }
+        } else {
+            return core::Result<bool>::Failure(ArchiveError(
+                core::ErrorCode::kInvalidArgument,"Archive entry type is unsupported."));
         }
+        const auto inserted=it->second.entries.emplace(entry.relative_path,entry);
+        if(!inserted.second) return core::Result<bool>::Failure(ArchiveError(
+            core::ErrorCode::kInvalidArgument,"Duplicate archive entry."));
+        return core::Result<bool>::Success(true);
+    } catch (const std::bad_alloc&) {
+        it->second.failed=true;
+        return core::Result<bool>::Failure(ArchiveError(
+            core::ErrorCode::kIoFailure,"Allocation failed while staging archive metadata; transaction must be aborted."));
+    } catch (...) {
+        it->second.failed=true;
+        return core::Result<bool>::Failure(ArchiveError(
+            core::ErrorCode::kInternalError,"Unexpected exception while staging archive metadata; transaction must be aborted."));
     }
-    it->second.entries.emplace(entry.relative_path,entry);
-    return core::Result<bool>::Success(true);
 }
 
 core::Result<bool> PosixFileBackupArchive::WriteChunk(
