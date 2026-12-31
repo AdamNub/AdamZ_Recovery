@@ -119,8 +119,7 @@ int main() {
         if (adamz_backup_notify_recovery_startup(mounted, 2) !=
                 ADAMZ_BACKUP_MOUNT_READY || !runtime.ready()) { std::cerr << "production runtime test failed at stage 4\\n"; return 4; }
 
-        RegisteredBackupArchiveLocationProvider references(runtime.storage_directories());
-        auto destination = references.MakeDestinationReference(source_location, 1);
+        auto destination = runtime.MakeDestinationReference(source_location, 1);
         if (!destination.ok() ||
             !runtime.file_backup().IsDestinationReady(destination.value())) { std::cerr << "production runtime test failed at stage 5\\n"; return 5; }
 
