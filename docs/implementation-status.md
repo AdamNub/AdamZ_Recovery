@@ -123,3 +123,8 @@ Plugin Runtime/SDK 0.1, structured Security Audit 0.1, and Developer Studio task
 ## Android data encryption architecture
 
 A universal FBE/FDE architecture specification is documented in `docs/android-data-encryption-architecture.md`. It defines capability states, credential-session boundaries, DE/CE distinction, legacy FDE compatibility, device-profile adapter isolation, secret-redaction requirements, fail-closed behavior, and validation gates. This is documentation only: production decryption, credential UI, Android vold/fscrypt integration, hardware-backed KeyMint/Keymaster/Gatekeeper adapters, startup wiring, Soong/device validation, and real-hardware tests are not implemented. FBE/FDE capabilities remain disabled and must not be reported as supported or decrypted.
+
+
+## File restore crash consistency
+
+The current POSIX restore service uses private staging, file/directory fsync, atomic no-replace rename, and post-publication root ownership/mode verification. A crash after rename but before finalization can leave a published private directory requiring manual inspection; automatic durable transaction recovery is not implemented. The required transaction states, durability ordering, fail-closed recovery rules, and fault-injection matrix are documented in `docs/file-restore-crash-consistency.md`. This is a design specification only. Restore remains disabled pending durable transaction records, startup recovery integration, fault-injection/restart tests, CI, Android Soong validation, and real-filesystem power-loss qualification.
