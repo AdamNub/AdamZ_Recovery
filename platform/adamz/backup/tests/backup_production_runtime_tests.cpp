@@ -86,11 +86,14 @@ public:
                 {core::ErrorCode::kPreconditionFailed, "verified mount mismatch", "", false, false});
         }
         ++quiesce_calls;
+        if (fail_quiesce) return core::Result<bool>::Failure(
+            {core::ErrorCode::kTimeout, "injected verified-mount drain timeout", "", true, false});
         return core::Result<bool>::Success(true);
     }
     std::string root_;
     std::uint64_t generation{1};
     int quiesce_calls{0};
+    bool fail_quiesce{false};
 };
 }
 
@@ -130,13 +133,26 @@ int main() {
             restore_disabled.error().code != core::ErrorCode::kUnsupportedCapability)
             { std::cerr << "production runtime unexpectedly enabled restore\n"; return 9; }
 
+        // A failed verified-source drain must propagate through the entire
+        // production runtime and keep TWRP's unmount callback installed.
+        verified_mounts.fail_quiesce = true;
+        if (runtime.Stop() || runtime.ready() ||
+            runtime.file_backup().IsDestinationReady(destination.value()) ||
+            adamz_backup_notify_mount_succeeded("/storage/test") !=
+                ADAMZ_BACKUP_MOUNT_FAILED ||
+            adamz_backup_notify_unmount_started("/storage/test") !=
+                ADAMZ_BACKUP_MOUNT_FAILED) {
+            std::cerr << "production runtime did not fail closed on drain timeout\n";
+            return 6;
+        }
+
+        verified_mounts.fail_quiesce = false;
         if (adamz_backup_notify_unmount_started("/storage/test") !=
                 ADAMZ_BACKUP_MOUNT_READY ||
-            runtime.file_backup().IsDestinationReady(destination.value()) ||
-            verified_mounts.quiesce_calls != 1) { std::cerr << "production runtime test failed at stage 6\n"; return 6; }
-
-        if (!runtime.Stop() || runtime.ready()) {
-            std::cerr << "production runtime test failed at stage 7\n"; return 7;
+            verified_mounts.quiesce_calls != 3 ||
+            !runtime.Stop() || runtime.ready()) {
+            std::cerr << "production runtime shutdown retry failed\n";
+            return 7;
         }
     }
 
