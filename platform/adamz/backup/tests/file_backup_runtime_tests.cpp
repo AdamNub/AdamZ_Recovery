@@ -24,7 +24,8 @@ public:
         const int fd = open(path_.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
         if (fd < 0) return core::Result<storage::StorageDirectoryHandle>::Failure(
             {core::ErrorCode::kIoFailure, "open source", {}, false, false});
-        return core::Result<storage::StorageDirectoryHandle>::Success({fd, 7});
+        return core::Result<storage::StorageDirectoryHandle>::Success(
+            {fd, 7, std::make_shared<int>(7)});
     }
 private:
     std::string path_;
@@ -104,6 +105,19 @@ public:
             destination == "destination" && selection.size() == 1);
     }
 };
+class RestoreApproval final : public backup::IFileRestoreApprovalGate {
+public:
+    core::Result<bool> ConsumeRestoreApproval(
+        const std::string& authorization, const std::string& backup,
+        const std::string& fingerprint, const std::string& target,
+        std::uint64_t generation, const std::string& name,
+        const std::vector<std::string>& selection) override {
+        return core::Result<bool>::Success(
+            authorization == "one-time-restore" && backup.rfind("backup:", 0) == 0 &&
+            !fingerprint.empty() && target == "source-target" && generation == 7 &&
+            name == "Restored" && selection == std::vector<std::string>{"hello.txt"});
+    }
+};
 class PartitionRecovery final : public backup::IBackupArchiveStartupRecovery {
 public:
     core::Result<std::uint32_t> RecoverStaleTransactions(
@@ -159,8 +173,10 @@ int main() {
     Locations locations(destination);
     Digests digests;
     Approval approvals;
+    RestoreApproval restore_approvals;
     backup::FileBackupRuntime runtime(
-        {"test", "source"}, directories, tokens, locations, tokens, digests, approvals);
+        {"test", "source"}, directories, tokens, locations, tokens, digests,
+        approvals, backup::FileBackupLimits{}, &restore_approvals);
 
     if (runtime.IsDestinationReady("destination")) return 2;
     auto blocked = runtime.Create("destination", {"entry"}, "approval");
@@ -213,6 +229,18 @@ int main() {
     const ssize_t archived_size = read(archived_fd, archived_contents, sizeof(archived_contents));
     close(archived_fd);
     if (archived_size != 5 || std::string(archived_contents, 5) != "hello") return 13;
+    auto restored = runtime.Restore(
+        backup.value(), {"test", "source"}, "source-target", 7,
+        "Restored", {"hello.txt"}, "one-time-restore");
+    if (!restored.ok() || restored.value() != "Restored") return 15;
+    const std::string restored_file = std::string(source) + "/Restored/hello.txt";
+    const int restored_fd = open(restored_file.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (restored_fd < 0) return 16;
+    char restored_contents[5]{};
+    const ssize_t restored_size = read(restored_fd, restored_contents, sizeof(restored_contents));
+    close(restored_fd);
+    if (restored_size != 5 || std::string(restored_contents, 5) != "hello") return 17;
+
     coordinator.Stop();
     if (runtime.IsDestinationReady("destination") ||
         partition_gate.IsReady("destination")) return 9;
@@ -223,6 +251,9 @@ int main() {
         rmdir((archive_dir + "/payload").c_str()) != 0 ||
         rmdir(archive_dir.c_str()) != 0 ||
         unlink((std::string(source) + "/hello.txt").c_str()) != 0 ||
+        unlink(restored_file.c_str()) != 0 ||
+        rmdir((std::string(source) + "/Restored").c_str()) != 0 ||
+        unlink((std::string(source) + "/.adamz-restore.lock").c_str()) != 0 ||
         rmdir(source) != 0 || rmdir(destination) != 0) return 14;
     return 0;
 }
