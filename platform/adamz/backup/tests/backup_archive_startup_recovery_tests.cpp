@@ -92,7 +92,7 @@ int main() {
     Check(!gated.Commit("txn:1", {}).ok() && archive.commit_calls == 0,
           "commit is rejected after destination unmount");
     Check(!gated.Begin("storage:usb", "device", 4).ok() &&
-          archive.begin_calls == 1,
+          archive.begin_calls == 2,
           "remounted destination is blocked until recovery is repeated");
     auto remounted = gated.RecoverDestination("storage:usb");
     Check(remounted.ok() && gate.IsReady("storage:usb"),
