@@ -64,7 +64,7 @@ public:
     explicit DirectoryProvider(std::string path) : path_(std::move(path)) {}
     core::Result<storage::StorageDirectoryHandle> OpenLocationDirectory(
         const storage::StorageLocation& location) override {
-        if (location.provider_id != "test-provider" || location.location_id != "target")
+        if (location.provider_id != "test-provider" || location.opaque_location_id != "target")
             return core::Result<storage::StorageDirectoryHandle>::Failure(
                 Error(core::ErrorCode::kTargetNotFound, "unknown target"));
         const int fd = open(path_.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
