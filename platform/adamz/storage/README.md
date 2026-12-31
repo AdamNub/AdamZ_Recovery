@@ -103,3 +103,6 @@ This adapter is generic infrastructure, not a mount manager: it does not mount v
 ### Retryable directory unregister
 
 A timed-out `Unregister` leaves the registration present but permanently closed to new opens. The caller must retain the provider and mount dependencies, release outstanding handle leases, and retry unregister; the retained descriptor is closed only after the final lease drains. This prevents a timeout from silently reopening a mount or discarding a live registration.
+
+
+Opaque token provider exceptions are converted to typed internal errors rather than escaping the storage service boundary. Temporary directory scan descriptors are duplicated with close-on-exec semantics.

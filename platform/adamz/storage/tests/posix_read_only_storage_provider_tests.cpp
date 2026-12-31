@@ -10,6 +10,7 @@
 #include <string>
 #include <iostream>
 #include <utility>
+#include <stdexcept>
 
 using namespace adamz::storage;
 
@@ -40,6 +41,12 @@ public:
     }
 private:
     int next_{0};
+};
+class ThrowingTokens final : public IStorageOpaqueTokenProvider {
+public:
+    adamz::core::Result<std::string> GenerateToken() override {
+        throw std::runtime_error("fixture token provider exception");
+    }
 };
 void Check(bool value, const char* message) {
     if (!value) {
@@ -75,6 +82,14 @@ int main() {
     Check(first.ok() && first.value().entries.size() == 1 &&
           !first.value().next_page_token.empty(),
           "first bounded page is returned with continuation token");
+
+    ThrowingTokens throwing_tokens;
+    PosixReadOnlyStorageProvider throwing_provider(
+        "posix-ro", directories, throwing_tokens, {1, 64, 32});
+    auto token_exception = throwing_provider.List(location);
+    Check(!token_exception.ok() &&
+          token_exception.error().code == adamz::core::ErrorCode::kInternalError,
+          "exceptions from opaque token providers become typed failures");
     auto first_stat = provider.Stat(location, first.value().entries.front().opaque_entry_id);
     Check(first_stat.ok() && !first_stat.value().writable &&
           first_stat.value().readable,

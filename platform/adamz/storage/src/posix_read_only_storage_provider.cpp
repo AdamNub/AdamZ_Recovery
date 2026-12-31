@@ -132,7 +132,17 @@ core::Result<StorageDirectoryHandle> PosixReadOnlyStorageProvider::OpenDirectory
 }
 
 core::Result<std::string> PosixReadOnlyStorageProvider::NewToken() const {
-    auto generated = tokens_.GenerateToken();
+    core::Result<std::string> generated =
+        core::Result<std::string>::Failure(
+            {core::ErrorCode::kInternalError,
+             "Opaque token generation failed unexpectedly.", {}, false, false});
+    try {
+        generated = tokens_.GenerateToken();
+    } catch (...) {
+        return core::Result<std::string>::Failure(
+            {core::ErrorCode::kInternalError,
+             "Opaque token provider threw an exception.", {}, false, false});
+    }
     if (!generated.ok()) return generated;
     if (!ValidToken(generated.value())) {
         return core::Result<std::string>::Failure(
@@ -191,7 +201,7 @@ core::Result<StoragePage> PosixReadOnlyStorageProvider::List(
                 ++it;
         }
     }
-    const int scan_fd = dup(root_fd);
+    const int scan_fd = fcntl(root_fd, F_DUPFD_CLOEXEC, 0);
     if (scan_fd < 0) {
         close(root_fd);
         return core::Result<StoragePage>::Failure(Io("Could not duplicate storage directory descriptor."));
