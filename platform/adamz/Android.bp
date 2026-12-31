@@ -13,6 +13,7 @@ cc_library_static {
         "diagnostics/src/recovery_diagnostics_startup.cpp",
         "diagnostics/src/recovery_diagnostics_lifecycle.cpp",
         "diagnostics/src/recovery_diagnostics_runtime.cpp",
+        "diagnostics/src/recovery_diagnostics_device_adapter.cpp",
         "recovery-bridge/src/guarded_bridge.cpp",
         "customization/src/theme_engine.cpp",
         "customization/src/posix_theme_profile_store.cpp",
@@ -707,6 +708,17 @@ cc_test {
 cc_test {
     name: "adamz_recovery_diagnostics_runtime_tests",
     srcs: ["diagnostics/tests/recovery_diagnostics_runtime_tests.cpp"],
+    local_include_dirs: ["diagnostics/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_recovery_diagnostics_device_adapter_tests",
+    srcs: ["diagnostics/tests/recovery_diagnostics_device_adapter_tests.cpp"],
     local_include_dirs: ["diagnostics/include"],
     static_libs: ["libadamz_core"],
     recovery: true,
