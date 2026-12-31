@@ -114,7 +114,8 @@ core::Result<std::string> FileBackupService::Create(
         auto digest = std::move(digest_result.value());
         if (!digest) return core::Result<bool>::Failure(
             Error(core::ErrorCode::kInternalError, "Digest provider returned no SHA-256 session."));
-        FileBackupRecord record{path, entry.type, entry.size_bytes, entry.mode, entry.modified_time_ns, {}};
+        FileBackupRecord record{path, entry.type, entry.size_bytes, entry.mode,
+            entry.modified_time_ns, entry.change_time_ns, {}};
         std::uint64_t offset = 0;
         while (offset < entry.size_bytes) {
             const auto length = static_cast<std::uint32_t>(
@@ -166,7 +167,8 @@ core::Result<std::string> FileBackupService::Create(
 
     const auto add_directory = [&](const FileBackupEntry& entry, const std::string& path)
         -> core::Result<bool> {
-        FileBackupRecord record{path, entry.type, 0, entry.mode, entry.modified_time_ns};
+        FileBackupRecord record{path, entry.type, 0, entry.mode,
+            entry.modified_time_ns, entry.change_time_ns, {}};
         auto added = archive_.AddEntry(transaction.value(), record);
         if (!added.ok()) return core::Result<bool>::Failure(added.error());
         if (!added.value()) return core::Result<bool>::Failure(
