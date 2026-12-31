@@ -213,6 +213,21 @@ int main() {
     assert(unlinkat(root_fd, "backup-token-007/keep", 0) == 0);
     assert(unlinkat(root_fd, "backup-token-007", AT_REMOVEDIR) == 0);
 
+    // A staged partition with an external hard-link must not be published.
+    auto hardlink_transaction = archive.Begin("destination-1", "realme-rmx3085", 42);
+    assert(hardlink_transaction.ok());  // token-008
+    assert(archive.WriteChunk(hardlink_transaction.value(), "boot", 0, first).ok());
+    const int hardlink_stage = openat(root_fd, ".adamz-tmp-token-008",
+        O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    assert(hardlink_stage >= 0);
+    assert(linkat(hardlink_stage, "boot", root_fd, "outside-hardlink", 0) == 0);
+    close(hardlink_stage);
+    auto hardlink_commit = archive.Commit(hardlink_transaction.value(), manifest);
+    assert(!hardlink_commit.ok() &&
+           hardlink_commit.error().code == core::ErrorCode::kIntegrityFailure);
+    assert(unlinkat(root_fd, "outside-hardlink", 0) == 0);
+    assert(archive.Abort(hardlink_transaction.value()).ok());
+
     close(root_fd);
     std::filesystem::remove_all(root);
 
