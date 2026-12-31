@@ -2,6 +2,8 @@
 
 #include <unistd.h>
 
+#include <new>
+
 namespace adamz::backup {
 namespace {
 core::Error Invalid(const char* message) {
@@ -57,8 +59,16 @@ RegisteredBackupMountLifecycle::RegisterVerifiedMount(
         return core::Result<std::string>::Failure(destination.error());
     }
 
-    registrations_.emplace(mount_point, Registration{
-        mount.location, mount.mount_generation, destination.value(), false});
+    try {
+        registrations_.emplace(mount_point, Registration{
+            mount.location, mount.mount_generation, destination.value(), false, false});
+    } catch (const std::bad_alloc&) {
+        directories_.Unregister(mount.location);
+        return core::Result<std::string>::Failure(
+            {core::ErrorCode::kIoFailure,
+             "Unable to retain the verified mount registration.",
+             "registered-backup-mount-lifecycle", false, false});
+    }
     return core::Result<std::string>::Success(destination.value());
 }
 
