@@ -235,8 +235,8 @@ core::Result<std::string> PosixFileBackupArchive::Begin(const std::string& desti
     auto token=tokens_.GenerateToken(); if(!token.ok()) return core::Result<std::string>::Failure(token.error());
     if(!SafeToken(token.value())) return core::Result<std::string>::Failure(
         ArchiveError(core::ErrorCode::kInvalidArgument,"Archive token is malformed."));
-    auto opened=locations_.OpenDestinationDirectory(destination); if(!opened.ok()) return core::Result<std::string>::Failure(opened.error());
-    Fd root(opened.value()); struct stat st{};
+    auto opened=locations_.OpenDestinationDirectoryHandle(destination); if(!opened.ok()) return core::Result<std::string>::Failure(opened.error());
+    Fd root(opened.value().fd); struct stat st{};
     if(root.value<0||fstat(root.value,&st)!=0||!S_ISDIR(st.st_mode)) return core::Result<std::string>::Failure(
         ArchiveError(core::ErrorCode::kInvalidArgument,"Destination is not an opened directory."));
     const std::string txn="filetxn-"+token.value(), stage=".adamz-file-tmp-"+token.value();
@@ -266,8 +266,8 @@ core::Result<bool> PosixFileBackupArchive::AddEntry(
         ArchiveError(core::ErrorCode::kInvalidArgument,"Archive transaction is unknown."));
     if(it->second.entries.size()>=kEntryLimit||it->second.entries.count(entry.relative_path))
         return core::Result<bool>::Failure(ArchiveError(core::ErrorCode::kInvalidArgument,"Duplicate or excessive archive entry."));
-    auto root=locations_.OpenDestinationDirectory(it->second.destination_reference);
-    if(!root.ok()) return core::Result<bool>::Failure(root.error()); Fd rootfd(root.value());
+    auto root=locations_.OpenDestinationDirectoryHandle(it->second.destination_reference);
+    if(!root.ok()) return core::Result<bool>::Failure(root.error()); Fd rootfd(root.value().fd);
     int stage=openat(rootfd.value,it->second.staging_name.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
     if(stage<0) return core::Result<bool>::Failure(ArchiveError(core::ErrorCode::kIoFailure,"Open staging directory failed."));
     Fd stagedir(stage);
@@ -312,8 +312,8 @@ core::Result<bool> PosixFileBackupArchive::WriteChunk(
     std::lock_guard<std::mutex> lock(mutex_);
     auto it=transactions_.find(txn); if(it==transactions_.end()) return core::Result<bool>::Failure(
         ArchiveError(core::ErrorCode::kInvalidArgument,"Archive transaction is unknown."));
-    auto root=locations_.OpenDestinationDirectory(it->second.destination_reference);
-    if(!root.ok()) return core::Result<bool>::Failure(root.error()); Fd rootfd(root.value());
+    auto root=locations_.OpenDestinationDirectoryHandle(it->second.destination_reference);
+    if(!root.ok()) return core::Result<bool>::Failure(root.error()); Fd rootfd(root.value().fd);
     int stage=openat(rootfd.value,it->second.staging_name.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
     if(stage<0) return core::Result<bool>::Failure(ArchiveError(core::ErrorCode::kIoFailure,"Open staging directory failed."));
     Fd stagedir(stage);
@@ -388,8 +388,8 @@ core::Result<std::string> PosixFileBackupArchive::Commit(
            found->second.content_digest!=entry.content_digest)
             return core::Result<std::string>::Failure(ArchiveError(core::ErrorCode::kIntegrityFailure,"Manifest entry differs from staged metadata."));
     }
-    auto root=locations_.OpenDestinationDirectory(it->second.destination_reference);
-    if(!root.ok()) return core::Result<std::string>::Failure(root.error()); Fd rootfd(root.value());
+    auto root=locations_.OpenDestinationDirectoryHandle(it->second.destination_reference);
+    if(!root.ok()) return core::Result<std::string>::Failure(root.error()); Fd rootfd(root.value().fd);
     int stage=openat(rootfd.value,it->second.staging_name.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
     if(stage<0) return core::Result<std::string>::Failure(ArchiveError(core::ErrorCode::kIoFailure,"Open staging directory failed."));
     Fd stagedir(stage);
@@ -443,8 +443,8 @@ core::Result<std::string> PosixFileBackupArchive::Commit(
 core::Result<bool> PosixFileBackupArchive::Abort(const std::string& txn) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto it=transactions_.find(txn); if(it==transactions_.end()) return core::Result<bool>::Success(true);
-    auto root=locations_.OpenDestinationDirectory(it->second.destination_reference);
-    if(!root.ok()) return core::Result<bool>::Failure(root.error()); Fd rootfd(root.value());
+    auto root=locations_.OpenDestinationDirectoryHandle(it->second.destination_reference);
+    if(!root.ok()) return core::Result<bool>::Failure(root.error()); Fd rootfd(root.value().fd);
     int stage=openat(rootfd.value,it->second.staging_name.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
     if(stage<0) {
         if(errno==ENOENT){transactions_.erase(it);return core::Result<bool>::Success(true);}
@@ -463,9 +463,9 @@ core::Result<bool> PosixFileBackupArchive::Abort(const std::string& txn) {
 core::Result<FileBackupManifest> PosixFileBackupArchive::LoadManifest(const std::string& backup_reference) {
     if(backup_reference.empty()||backup_reference.size()>512)
         return core::Result<FileBackupManifest>::Failure(ArchiveError(core::ErrorCode::kInvalidArgument,"Backup reference is invalid."));
-    auto opened=locations_.OpenBackupDirectory(backup_reference);
+    auto opened=locations_.OpenBackupDirectoryHandle(backup_reference);
     if(!opened.ok()) return core::Result<FileBackupManifest>::Failure(opened.error());
-    Fd directory(opened.value()); struct stat ds{};
+    Fd directory(opened.value().fd); struct stat ds{};
     if(directory.value<0||fstat(directory.value,&ds)!=0||!S_ISDIR(ds.st_mode))
         return core::Result<FileBackupManifest>::Failure(ArchiveError(core::ErrorCode::kInvalidArgument,"Backup reference did not resolve to a directory."));
     int raw=openat(directory.value,"manifest.bin",O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
@@ -500,9 +500,9 @@ core::Result<std::vector<std::uint8_t>> PosixFileBackupArchive::ReadChunk(
        offset>item->size_bytes||length>item->size_bytes-offset)
         return core::Result<std::vector<std::uint8_t>>::Failure(
             ArchiveError(core::ErrorCode::kInvalidArgument,"Requested file or byte range is not in the manifest."));
-    auto opened=locations_.OpenBackupDirectory(backup_reference);
+    auto opened=locations_.OpenBackupDirectoryHandle(backup_reference);
     if(!opened.ok()) return core::Result<std::vector<std::uint8_t>>::Failure(opened.error());
-    Fd directory(opened.value());
+    Fd directory(opened.value().fd);
     int payload=openat(directory.value,"payload",O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
     if(payload<0) return core::Result<std::vector<std::uint8_t>>::Failure(
         ArchiveError(core::ErrorCode::kIntegrityFailure,"Backup payload directory is missing or unsafe."));
@@ -566,9 +566,9 @@ core::Result<std::uint32_t> PosixFileBackupArchive::RecoverStaleTransactions(
         return core::Result<std::uint32_t>::Failure(
             ArchiveError(core::ErrorCode::kInvalidArgument,"Destination reference is invalid."));
     std::lock_guard<std::mutex> lock(mutex_);
-    auto opened=locations_.OpenDestinationDirectory(destination_reference);
+    auto opened=locations_.OpenDestinationDirectoryHandle(destination_reference);
     if(!opened.ok()) return core::Result<std::uint32_t>::Failure(opened.error());
-    Fd root(opened.value()); struct stat st{};
+    Fd root(opened.value().fd); struct stat st{};
     if(root.value<0||fstat(root.value,&st)!=0||!S_ISDIR(st.st_mode))
         return core::Result<std::uint32_t>::Failure(
             ArchiveError(core::ErrorCode::kInvalidArgument,"Destination is not an opened directory."));
