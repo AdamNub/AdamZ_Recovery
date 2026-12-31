@@ -94,6 +94,8 @@ core::Result<std::vector<std::uint8_t>> Encode(const FileBackupManifest& m) {
         if (!PosixFileBackupArchive::ValidRelativePath(e.relative_path) ||
             !paths.insert(e.relative_path).second ||
             !folded_paths.insert(folded_path).second ||
+            (e.type != FileBackupEntryType::kRegularFile &&
+             e.type != FileBackupEntryType::kDirectory) ||
             (e.type == FileBackupEntryType::kRegularFile &&
              (e.content_digest.size()!=64 || e.size_bytes > m.total_bytes ||
               !std::all_of(e.content_digest.begin(), e.content_digest.end(), [](unsigned char c) {
