@@ -1,0 +1,64 @@
+#include "adamz/backup/posix_file_backup_source.h"
+
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <cassert>
+#include <fstream>
+#include <string>
+#include <utility>
+
+namespace {
+using namespace adamz;
+class Directories final : public storage::IStorageDirectoryProvider {
+public:
+    explicit Directories(std::string root) : root_(std::move(root)) {}
+    core::Result<storage::StorageDirectoryHandle> OpenLocationDirectory(
+        const storage::StorageLocation&) override {
+        const int fd = open(root_.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        if (fd < 0) return core::Result<storage::StorageDirectoryHandle>::Failure(
+            {core::ErrorCode::kIoFailure, "open root", {}, true, false});
+        return core::Result<storage::StorageDirectoryHandle>::Success({fd, generation});
+    }
+    std::string root_;
+    std::uint64_t generation{1};
+};
+class Tokens final : public storage::IStorageOpaqueTokenProvider {
+public:
+    core::Result<std::string> GenerateToken() override {
+        return core::Result<std::string>::Success("tok-" + std::to_string(++next));
+    }
+    int next{0};
+};
+}
+int main() {
+    char temp[]="/tmp/adamz-file-source-XXXXXX";
+    char* root=mkdtemp(temp); assert(root);
+    const std::string base(root);
+    assert(mkdir((base+"/folder").c_str(),0700)==0);
+    {std::ofstream f(base+"/folder/data.txt");f<<"recursive-data";}
+    assert(symlink("folder/data.txt",(base+"/link").c_str())==0);
+    Directories dirs(base); Tokens tokens;
+    backup::PosixFileBackupSource source({"test","root"},dirs,tokens);
+    std::string next;
+    auto root_entries=source.ListRoot({},&next);
+    assert(root_entries.ok() && root_entries.value().size()==1 && next.empty());
+    const auto folder=root_entries.value().front();
+    assert(folder.type==backup::FileBackupEntryType::kDirectory);
+    auto children=source.ListChildren(folder.opaque_entry_id,{},&next);
+    assert(children.ok() && children.value().size()==1);
+    const auto file=children.value().front();
+    assert(file.type==backup::FileBackupEntryType::kRegularFile && file.size_bytes==14);
+    auto bytes=source.Read(file.opaque_entry_id,0,14);
+    assert(bytes.ok() && std::string(bytes.value().begin(),bytes.value().end())=="recursive-data");
+    auto stat=source.Stat(file.opaque_entry_id);
+    assert(stat.ok() && stat.value().modified_time_ns==file.modified_time_ns);
+    dirs.generation++;
+    assert(!source.Stat(file.opaque_entry_id).ok());
+    assert(unlink((base+"/link").c_str())==0);
+    assert(unlink((base+"/folder/data.txt").c_str())==0);
+    assert(rmdir((base+"/folder").c_str())==0);
+    assert(rmdir(base.c_str())==0);
+    return 0;
+}
