@@ -90,18 +90,20 @@ bool BackupMountLifecycleAdapter::Shutdown() {
         std::lock_guard<std::mutex> lock(registration_mutex_);
         shutting_down_ = true;
     }
-    Unregister();
-    // Once detached, no new mount callbacks can race this drain. OnUnmount
-    // serializes with itself and retains failed destinations for safe retry.
+    // Keep the callback guard installed until every destination is released.
+    // If a drain fails, TWRP must still receive unmount notifications and be
+    // able to refuse the physical unmount while the owner retries Shutdown().
     for (;;) {
         std::string mount_point;
         {
             std::lock_guard<std::mutex> lock(callback_mutex_);
-            if (active_mounts_.empty()) return true;
+            if (active_mounts_.empty()) break;
             mount_point = active_mounts_.begin()->first;
         }
         if (OnUnmount(mount_point.c_str()) != ADAMZ_BACKUP_MOUNT_READY) return false;
     }
+    Unregister();
+    return true;
 }
 
 int BackupMountLifecycleAdapter::MountThunk(void* context, const char* mount_point) {
@@ -125,6 +127,10 @@ int BackupMountLifecycleAdapter::UnmountThunk(void* context, const char* mount_p
 int BackupMountLifecycleAdapter::OnMount(const char* mount_point) {
     if (mount_point == nullptr) return ADAMZ_BACKUP_MOUNT_FAILED;
     std::lock_guard<std::mutex> callback_lock(callback_mutex_);
+    {
+        std::lock_guard<std::mutex> registration_lock(registration_mutex_);
+        if (shutting_down_) return ADAMZ_BACKUP_MOUNT_FAILED;
+    }
     const std::string mount(mount_point);
     const auto existing = active_mounts_.find(mount);
     if (existing != active_mounts_.end()) {
