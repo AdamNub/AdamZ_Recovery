@@ -230,7 +230,7 @@ int main() {
     close(archived_fd);
     if (archived_size != 5 || std::string(archived_contents, 5) != "hello") return 13;
     auto restored = runtime.Restore(
-        backup.value(), {"test", "source"}, "source-target", 7,
+        "destination", backup.value(), {"test", "source"}, "source-target", 7,
         "Restored", {"hello.txt"}, "one-time-restore");
     if (!restored.ok() || restored.value() != "Restored") return 15;
     const std::string restored_file = std::string(source) + "/Restored/hello.txt";
