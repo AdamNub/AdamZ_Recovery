@@ -106,7 +106,8 @@ RegisteredBackupArchiveLocationProvider::ParseReference(
         return core::Result<ParsedReference>::Failure(
             Invalid("Opaque archive reference is empty or exceeds its limit."));
     }
-    const bool is_backup = reference.compare(0, sizeof(kBackupPrefix) - 1,\n                                             kBackupPrefix) == 0;
+    const bool is_backup = reference.compare(0, sizeof(kBackupPrefix) - 1,
+                                             kBackupPrefix) == 0;
     const bool is_destination = reference.compare(
         0, sizeof(kDestinationPrefix) - 1, kDestinationPrefix) == 0;
     if ((require_backup && !is_backup) || (!require_backup && !is_destination)) {
