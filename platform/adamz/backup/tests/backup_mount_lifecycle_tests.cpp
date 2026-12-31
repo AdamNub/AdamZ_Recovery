@@ -49,13 +49,15 @@ int BlockingMount(void* opaque, const char* mount_point) {
     return 1;
 }
 int BlockingUnmount(void*, const char*) { return 1; }
+int g_self_unregister_result = 0;
 int SelfUnregisterMount(void* context, const char*) {
-    adamz_backup_unregister_mount_lifecycle(context);
+    g_self_unregister_result = adamz_backup_unregister_mount_lifecycle(context);
     return 1;
 }
 int SelfUnregisterUnmount(void*, const char*) { return 1; }
+int g_self_startup_unregister_result = 0;
 int SelfUnregisterStartup(void* context, const char* const*, size_t) {
-    adamz_backup_unregister_recovery_startup(context);
+    g_self_startup_unregister_result = adamz_backup_unregister_recovery_startup(context);
     return 1;
 }
 int main() {
@@ -97,7 +99,8 @@ int main() {
     Check(adamz_backup_notify_mount_succeeded("/storage//usb") ==
           ADAMZ_BACKUP_MOUNT_FAILED,
           "empty path segments are rejected");
-    adamz_backup_unregister_mount_lifecycle(&fixture);
+    Check(adamz_backup_unregister_mount_lifecycle(&fixture) == 1,
+          "external unregister confirms complete detachment");
     Check(adamz_backup_notify_mount_succeeded("/storage/usb") ==
           ADAMZ_BACKUP_MOUNT_NOT_HANDLED,
           "unregister disables callbacks");
@@ -157,7 +160,7 @@ int main() {
     Check(adamz_backup_register_mount_lifecycle(&self_unregister_callbacks),
           "self-unregister callback fixture registers");
     Check(adamz_backup_notify_mount_succeeded("/self-unregister") ==
-              ADAMZ_BACKUP_MOUNT_READY &&
+              ADAMZ_BACKUP_MOUNT_READY && g_self_unregister_result == 2 &&
           adamz_backup_notify_mount_succeeded("/after-self-unregister") ==
               ADAMZ_BACKUP_MOUNT_NOT_HANDLED,
           "callback can unregister itself without deadlock and detaches after lease release");
@@ -168,7 +171,7 @@ int main() {
           "startup self-unregister callback fixture registers");
     const char* startup_mounts[] = {"/data"};
     Check(adamz_backup_notify_recovery_startup(startup_mounts, 1) ==
-              ADAMZ_BACKUP_MOUNT_READY &&
+              ADAMZ_BACKUP_MOUNT_READY && g_self_startup_unregister_result == 2 &&
           adamz_backup_notify_recovery_startup(startup_mounts, 1) ==
               ADAMZ_BACKUP_MOUNT_NOT_HANDLED,
           "startup callback can unregister itself without deadlock and detaches after lease release");
