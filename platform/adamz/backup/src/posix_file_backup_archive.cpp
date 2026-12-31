@@ -75,7 +75,7 @@ core::Result<std::vector<std::uint8_t>> Encode(const FileBackupManifest& m) {
             return core::Result<std::vector<std::uint8_t>>::Failure(
                 ArchiveError(core::ErrorCode::kInvalidArgument, "File backup manifest entry is invalid."));
         if (e.type == FileBackupEntryType::kRegularFile) {
-            if (e.size_bytes > UINT64_MAX - total) return core::Result<std::vector<std::uint8_t>>::Failure(
+            if (e.size_bytes > std::numeric_limits<std::uint64_t>::max() - total) return core::Result<std::vector<std::uint8_t>>::Failure(
                 ArchiveError(core::ErrorCode::kInvalidArgument, "File backup total size overflows."));
             total += e.size_bytes;
         }
