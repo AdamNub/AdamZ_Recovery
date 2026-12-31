@@ -85,6 +85,7 @@ private:
     std::mutex callback_mutex_;
     std::mutex registration_mutex_;
     bool registered_{false};
+    bool shutting_down_{false};
     std::map<std::string, std::string> active_mounts_;
 };
 
