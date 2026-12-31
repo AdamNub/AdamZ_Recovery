@@ -1,5 +1,8 @@
 #include <algorithm>
 #include <chrono>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
@@ -32,9 +35,23 @@ public:
     std::vector<std::uint8_t> bytes;
     std::uint32_t largest_read{0};
     bool throw_on_read{false};
+    bool block_next_read{false};
+    bool read_started{false};
+    bool allow_read{false};
+    std::mutex mutex;
+    std::condition_variable condition;
     core::Result<std::vector<std::uint8_t>> Read(
         const std::string& target, std::uint64_t offset, std::uint32_t length) override {
         if (throw_on_read) throw std::runtime_error("fixture region reader exception");
+        {
+            std::unique_lock<std::mutex> lock(mutex);
+            if (block_next_read) {
+                block_next_read = false;
+                read_started = true;
+                condition.notify_all();
+                condition.wait(lock, [&] { return allow_read; });
+            }
+        }
         largest_read = std::max(largest_read, length);
         if (target != "opaque-boot" || offset > bytes.size() ||
             length > bytes.size() - offset) {
@@ -85,6 +102,31 @@ int main() {
     assert(source.CloseAndDrainReads(std::chrono::milliseconds(10)));
     assert(!source.Snapshot().ok());
     assert(!source.Read("boot", 1, 0, 10).ok());
+    assert(source.ResumeReads());
+
+    reader.block_next_read = true;
+    reader.read_started = false;
+    reader.allow_read = false;
+    core::Result<std::vector<std::uint8_t>> concurrent_read =
+        core::Result<std::vector<std::uint8_t>>::Failure(
+            {core::ErrorCode::kInternalError, "read not started", {}, false, false});
+    std::thread active_reader([&] {
+        concurrent_read = source.Read("boot", 1, 0, 10);
+    });
+    {
+        std::unique_lock<std::mutex> lock(reader.mutex);
+        reader.condition.wait(lock, [&] { return reader.read_started; });
+    }
+    assert(!source.CloseAndDrainReads(std::chrono::milliseconds(5)));
+    assert(!source.Snapshot().ok());
+    {
+        std::lock_guard<std::mutex> lock(reader.mutex);
+        reader.allow_read = true;
+    }
+    reader.condition.notify_all();
+    active_reader.join();
+    assert(concurrent_read.ok());
+    assert(source.CloseAndDrainReads(std::chrono::milliseconds(10)));
     assert(source.ResumeReads());
 
     auto stale = source.Read("boot", 99, 0, 10);
