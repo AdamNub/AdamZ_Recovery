@@ -79,6 +79,19 @@ int main() {
           first_stat.value().readable,
           "opaque entry token resolves to read-only metadata");
 
+    auto content = provider.Read(
+        location, first.value().entries.front().opaque_entry_id, 0, 9);
+    Check(content.ok() && std::string(content.value().begin(), content.value().end()) ==
+          "read-only", "bounded content read returns the requested file bytes");
+    auto tail = provider.Read(
+        location, first.value().entries.front().opaque_entry_id, 5, 4);
+    Check(tail.ok() && std::string(tail.value().begin(), tail.value().end()) == "only",
+          "content reads support bounded offsets");
+    auto oversized = provider.Read(
+        location, first.value().entries.front().opaque_entry_id, 0, 1024U * 1024U + 1U);
+    Check(!oversized.ok(), "content reads reject requests larger than one MiB");
+
+
     auto second = provider.List(location, first.value().next_page_token);
     Check(second.ok() && second.value().entries.size() == 1 &&
           second.value().next_page_token.empty(),
@@ -86,6 +99,10 @@ int main() {
     Check(first.value().entries.front().display_name !=
           second.value().entries.front().display_name,
           "pagination does not repeat entries");
+    auto directory_read = provider.Read(
+        location, second.value().entries.front().opaque_entry_id, 0, 1);
+    Check(!directory_read.ok(), "directories cannot be opened as file content");
+
 
     auto cross_location = provider.Stat(
         {"posix-ro", "location:other"}, first.value().entries.front().opaque_entry_id);
