@@ -1,0 +1,76 @@
+#include "adamz/storage/registered_storage_directory_provider.h"
+
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <cstdlib>
+#include <iostream>
+#include <string>
+
+using namespace adamz::storage;
+
+namespace {
+void Check(bool condition, const char* message) {
+    if (!condition) {
+        std::cerr << "FAIL: " << message << std::endl;
+        std::abort();
+    }
+}
+}  // namespace
+
+int main() {
+    char root_template[] = "/tmp/adamz-registered-storage-XXXXXX";
+    char* root = mkdtemp(root_template);
+    if (!root) return 1;
+    const int directory_fd = open(root, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    if (directory_fd < 0) return 2;
+
+    char file_path[512]{};
+    snprintf(file_path, sizeof(file_path), "%s/not-a-directory", root);
+    const int file_fd = open(file_path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+    if (file_fd < 0) return 3;
+
+    const StorageLocation location{"provider.test", "opaque-location-1"};
+    RegisteredStorageDirectoryProvider provider;
+    Check(!provider.OpenLocationDirectory(location).ok(),
+          "unregistered opaque location is unavailable");
+    Check(!provider.Register(location, file_fd, 1).ok(),
+          "regular file descriptors cannot be registered as storage roots");
+    Check(!provider.Register(location, directory_fd, 0).ok(),
+          "zero mount generation is rejected");
+
+    auto registered = provider.Register(location, directory_fd, 1);
+    Check(registered.ok() && registered.value(),
+          "trusted directory descriptor registers successfully");
+    Check(!provider.Register(location, directory_fd, 2).ok(),
+          "duplicate active registration is rejected");
+
+    auto opened = provider.OpenLocationDirectory(location);
+    Check(opened.ok() && opened.value().fd >= 0 &&
+          opened.value().mount_generation == 1,
+          "open returns an owned descriptor and the registered generation");
+    Check((fcntl(opened.value().fd, F_GETFD) & FD_CLOEXEC) != 0,
+          "returned descriptors are close-on-exec");
+
+    Check(provider.Unregister(location), "unregister closes retained mount descriptor");
+    Check(!provider.OpenLocationDirectory(location).ok(),
+          "unregistered location fails closed");
+    Check(!provider.Register(location, directory_fd, 1).ok(),
+          "old mount generation cannot be reused after unmount");
+    Check(provider.Register(location, directory_fd, 2).ok(),
+          "new mount incarnation registers with a strictly newer generation");
+
+    auto remounted = provider.OpenLocationDirectory(location);
+    Check(remounted.ok() && remounted.value().mount_generation == 2,
+          "reopened location exposes only the new mount generation");
+    close(remounted.value().fd);
+    close(opened.value().fd);
+    Check(provider.Unregister(location), "second unregistration succeeds");
+
+    close(file_fd);
+    close(directory_fd);
+    unlink(file_path);
+    Check(rmdir(root) == 0, "temporary directory is removed");
+    return 0;
+}
