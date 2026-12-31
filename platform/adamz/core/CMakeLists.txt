@@ -49,6 +49,7 @@ add_library(adamz_core
     ../backup/src/posix_file_backup_archive.cpp
     ../backup/src/posix_file_restore_service.cpp
     ../backup/src/authorization_file_restore_approval_gate.cpp
+    ../backup/src/authorization_backup_create_approval_gate.cpp
     ../backup/src/registered_backup_archive_location_provider.cpp
     ../backup/src/registered_backup_mount_lifecycle.cpp
     ../backup/src/transactional_partition_restore_service.cpp
@@ -243,6 +244,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_backup_preflight_tests ../backup/tests/backup_preflight_tests.cpp)
     target_link_libraries(adamz_backup_preflight_tests PRIVATE adamz_core)
     add_test(NAME adamz_backup_preflight_tests COMMAND adamz_backup_preflight_tests)
+
+    add_executable(adamz_authorization_backup_create_approval_gate_tests ../backup/tests/authorization_backup_create_approval_gate_tests.cpp)
+    target_link_libraries(adamz_authorization_backup_create_approval_gate_tests PRIVATE adamz_core)
+    add_test(NAME adamz_authorization_backup_create_approval_gate_tests COMMAND adamz_authorization_backup_create_approval_gate_tests)
 
     add_executable(adamz_verified_catalog_backup_partition_source_tests ../device-framework/tests/verified_catalog_backup_partition_source_tests.cpp)
     target_link_libraries(adamz_verified_catalog_backup_partition_source_tests PRIVATE adamz_core)
