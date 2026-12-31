@@ -8,7 +8,7 @@
 
 #include "adamz/backup/backup_archive_startup_recovery.h"
 #include "adamz/backup/backup_destination_lifecycle_participant.h"
-#include "adamz/core/result.h"
+#include "adamz/core/types.h"
 
 namespace adamz::backup {
 
