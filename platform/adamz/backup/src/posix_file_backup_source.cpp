@@ -411,7 +411,14 @@ core::Result<std::vector<std::uint8_t>> PosixFileBackupSource::Read(
     }
     const auto want = static_cast<std::size_t>(std::min<std::uint64_t>(
         length, static_cast<std::uint64_t>(before.st_size) - offset));
-    std::vector<std::uint8_t> bytes(want);
+    std::vector<std::uint8_t> bytes;
+    try {
+        bytes.resize(want);
+    } catch (const std::bad_alloc&) {
+        close(opened.value());
+        return core::Result<std::vector<std::uint8_t>>::Failure(SourceError(
+            core::ErrorCode::kIoFailure, "Unable to allocate the bounded file-read buffer."));
+    }
     std::size_t done = 0;
     while (done < want) {
         const auto n = pread(opened.value(), bytes.data() + done, want - done,
