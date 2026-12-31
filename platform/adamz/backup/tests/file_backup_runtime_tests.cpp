@@ -253,6 +253,12 @@ int main() {
     const ssize_t archived_size = read(archived_fd, archived_contents, sizeof(archived_contents));
     close(archived_fd);
     if (archived_size != 5 || std::string(archived_contents, 5) != "hello") return 13;
+    auto wrong_archive_destination = runtime.Restore(
+        "other-destination", backup.value(), {"test", "source"}, "source-target", 7,
+        "WrongDestination", {"hello.txt"}, "one-time-restore");
+    if (wrong_archive_destination.ok() ||
+        wrong_archive_destination.error().code != core::ErrorCode::kPreconditionFailed)
+        return 20;
     auto restored = runtime.Restore(
         "destination", backup.value(), {"test", "source"}, "source-target", 7,
         "Restored", {"hello.txt"}, "one-time-restore");
