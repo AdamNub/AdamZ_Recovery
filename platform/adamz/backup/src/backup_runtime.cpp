@@ -66,14 +66,14 @@ bool BackupRuntime::Initialize() {
     return true;
 }
 
-void BackupRuntime::Stop() {
+bool BackupRuntime::Stop() {
     {
         std::lock_guard<std::mutex> lock(runtime_mutex_);
         stopping_ = true;
         initialized_ = false;
     }
     UnregisterTwrpRuntimeInitializer();
-    coordinator_.Stop();
+    return coordinator_.Stop();
 }
 
 bool BackupRuntime::initialized() const {

@@ -35,7 +35,9 @@ public:
     bool RegisterTwrpRuntimeInitializer();
     void UnregisterTwrpRuntimeInitializer();
     bool Initialize();
-    void Stop();
+    // False means mount/descriptor cleanup is incomplete; keep this object and
+    // all injected dependencies alive, then retry Stop().
+    bool Stop();
     bool initialized() const;
     bool ready() const;
 

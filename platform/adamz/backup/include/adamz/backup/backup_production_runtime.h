@@ -37,7 +37,9 @@ public:
     BackupProductionRuntime& operator=(const BackupProductionRuntime&) = delete;
 
     bool RegisterTwrpRuntimeInitializer();
-    void Stop();
+    // False means a mounted destination remains pinned. Keep this object and
+    // its injected dependencies alive and retry until Stop() returns true.
+    bool Stop();
     bool ready() const { return runtime_.ready(); }
 
     BackupRuntime& runtime() { return runtime_; }
