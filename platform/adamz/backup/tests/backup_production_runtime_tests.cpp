@@ -2,6 +2,7 @@
 #include "adamz/backup/backup_mount_lifecycle.h"
 
 #include <fcntl.h>
+#include <iostream>
 #include <unistd.h>
 
 #include <cstdlib>
