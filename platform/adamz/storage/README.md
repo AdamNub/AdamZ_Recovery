@@ -54,4 +54,36 @@ This remains a validation facade, not a mount manager or filesystem implementati
 - Metadata is read-only. The provider always denies copy and delete. It does not read file contents, write files, mount/unmount filesystems or format volumes.
 - A trusted directory provider must return a fresh descriptor with a generation that changes across mount/unmount. Host tests cover pagination, symlink exclusion, location isolation, stale-generation rejection, token rotation and mutation denial.
 
+
+## Bounded POSIX content reads 0.2
+
+The storage service now has an optional bounded `Read` capability. Providers
+that do not implement it return `kUnsupportedCapability` by default, preserving
+fail-closed behavior for existing adapters.
+
+`PosixReadOnlyStorageProvider` implements range reads for opaque entry IDs:
+
+- Revalidates the location through the trusted directory provider and checks
+  the entry token's mount generation before opening content.
+- Opens entries relative to the trusted directory descriptor with
+  `openat(O_NOFOLLOW)`; only regular files can be read.
+- Reads at most 1 MiB per call, supports explicit offsets, and rejects
+  out-of-range offsets, directories, symlinks and stale mount references.
+- Checks file identity and size/mtime before and after the read to detect
+  concurrent replacement or modification.
+- Never writes, truncates, copies, deletes, mounts or formats storage.
+
+`StorageFileEngine::ReadRange` validates the opaque ID, fresh metadata,
+readable regular-file state, caller byte limit and returned byte count before
+returning content. A content-read provider must still enforce its own
+authorization and mount identity policy; this generic read-only interface
+does not grant write access.
+
+The content-read implementation is host-tested for exact reads, offset reads,
+oversized request rejection and directory rejection. It is a safe read-only
+primitive, not yet a complete file manager: directory creation, writes,
+copy/move/delete, filesystem adapters and mount/unmount integration remain
+separate capabilities.
+
+
 This is a concrete read-only directory adapter, not a complete filesystem implementation. Content reads, writes, copy/move/delete, filesystem-specific semantics and device mount-provider integration remain separate reviewed capabilities.
