@@ -1,0 +1,52 @@
+#pragma once
+
+#include <map>
+#include <mutex>
+#include <set>
+#include <string>
+
+#include "adamz/backup/file_backup_service.h"
+#include "adamz/backup/posix_backup_archive_store.h"
+
+namespace adamz::backup {
+
+// Separate directory-backed format for arbitrary relative file/folder paths.
+// It does not reuse the partition archive's restricted partition-name format.
+class PosixFileBackupArchive final : public IFileBackupArchive {
+public:
+    PosixFileBackupArchive(IBackupArchiveLocationProvider& locations,
+        IBackupArchiveTokenProvider& tokens, IBackupDigestProvider& digests)
+        : locations_(locations), tokens_(tokens), digests_(digests) {}
+
+    core::Result<std::string> Begin(const std::string& destination_reference) override;
+    core::Result<bool> AddEntry(const std::string& transaction_reference,
+                                const FileBackupRecord& entry) override;
+    core::Result<bool> WriteChunk(const std::string& transaction_reference,
+        const std::string& relative_path, std::uint64_t offset,
+        const std::vector<std::uint8_t>& bytes) override;
+    core::Result<std::string> Commit(const std::string& transaction_reference,
+                                     const FileBackupManifest& manifest) override;
+    core::Result<bool> Abort(const std::string& transaction_reference) override;
+
+private:
+    struct Transaction {
+        std::string destination_reference;
+        std::string staging_name;
+        std::string final_name;
+        std::map<std::string, FileBackupRecord> entries;
+        std::map<std::string, std::uint64_t> written_sizes;
+    };
+    static bool ValidRelativePath(const std::string& path);
+    static core::Result<int> OpenParent(int root_fd, const std::string& path,
+                                        std::string* leaf, bool create);
+    static bool RemoveTree(int directory_fd);
+    core::Result<bool> VerifyStagedFile(int root_fd, const FileBackupRecord& entry);
+
+    IBackupArchiveLocationProvider& locations_;
+    IBackupArchiveTokenProvider& tokens_;
+    IBackupDigestProvider& digests_;
+    std::mutex mutex_;
+    std::map<std::string, Transaction> transactions_;
+};
+
+}  // namespace adamz::backup
