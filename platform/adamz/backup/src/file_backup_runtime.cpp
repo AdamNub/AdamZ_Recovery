@@ -102,6 +102,7 @@ core::Result<std::string> FileBackupRuntime::Restore(
     const std::string& new_directory_name,
     const std::vector<std::string>& selected_paths,
     const std::string& authorization_reference) {
+    std::lock_guard<std::mutex> lock(mutex_);
     if (restore_service_ == nullptr) {
         return core::Result<std::string>::Failure(
             {core::ErrorCode::kUnsupportedCapability,
