@@ -9,15 +9,15 @@ on:
       - "manifests/**"
       - "scripts/**"
       - "ui/adamz/**"
-      - "docs/**"
-      - ".github/workflows/**"
+      - ".github/workflows/source-validation.yml"
   pull_request:
     paths:
       - "platform/adamz/**"
       - "devices/**"
       - "manifests/**"
       - "scripts/**"
-      - ".github/workflows/**"
+      - "ui/adamz/**"
+      - ".github/workflows/source-validation.yml"
   workflow_dispatch:
 
 concurrency:
