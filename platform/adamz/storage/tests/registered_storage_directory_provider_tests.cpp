@@ -57,6 +57,10 @@ int main() {
     Check((fcntl(opened.value().fd, F_GETFD) & FD_CLOEXEC) != 0,
           "returned descriptors are close-on-exec");
 
+    Check(!provider.Quiesce(location, 1, std::chrono::milliseconds(20)),
+          "descriptor drain timeout fails closed instead of waiting forever");
+    Check(!provider.OpenLocationDirectory(location).ok(),
+          "timed-out quiescence continues rejecting new opens");
     std::atomic<bool> quiesce_started{false};
     std::atomic<bool> quiesce_finished{false};
     bool quiesced = false;
