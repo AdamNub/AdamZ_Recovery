@@ -71,6 +71,8 @@ public:
         const std::string& destination) override {
         ++mounts;
         last_destination = destination;
+        if (!mount_succeeds) return core::Result<std::uint32_t>::Failure(
+            {core::ErrorCode::kIoFailure, "fixture participant failure", "", false, false});
         return core::Result<std::uint32_t>::Success(0);
     }
     core::Result<bool> OnDestinationUnmounting(
@@ -79,6 +81,7 @@ public:
         last_destination = destination;
         return core::Result<bool>::Success(true);
     }
+    bool mount_succeeds{true};
     int mounts{0};
     int unmounts{0};
     std::string last_destination;
@@ -150,6 +153,14 @@ int main() {
               "failed recovery leaves backup destination unavailable");
         Check(!gated.Begin("storage:usb", "device", 1).ok(),
               "backup creation remains blocked after failed recovery");
+        recovery.succeed = true;
+        participant.mount_succeeds = false;
+        const int unmounts_before_rollback = participant.unmounts;
+        Check(adamz_backup_notify_mount_succeeded("/storage/usb") ==
+              ADAMZ_BACKUP_MOUNT_FAILED && !gate.IsReady("storage:usb") &&
+              participant.unmounts == unmounts_before_rollback + 1,
+              "partial participant recovery is rolled back and partition gate stays closed");
+        participant.mount_succeeds = true;
         adapter.Unregister();
         Check(adamz_backup_notify_mount_succeeded("/storage/usb") ==
               ADAMZ_BACKUP_MOUNT_NOT_HANDLED,
