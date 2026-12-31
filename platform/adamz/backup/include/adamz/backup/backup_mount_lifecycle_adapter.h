@@ -68,6 +68,9 @@ public:
 
     bool Register();
     void Unregister();
+    // Detaches callbacks first, drains them, then invalidates every destination
+    // previously admitted by this adapter.
+    void Shutdown();
 
 private:
     static int MountThunk(void* context, const char* mount_point);
@@ -82,6 +85,7 @@ private:
     std::mutex callback_mutex_;
     std::mutex registration_mutex_;
     bool registered_{false};
+    std::map<std::string, std::string> active_mounts_;
 };
 
 }  // namespace adamz::backup
