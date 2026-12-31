@@ -31,6 +31,7 @@ bool BackupProductionRuntime::RegisterTwrpRuntimeInitializer() {
 }
 
 bool BackupProductionRuntime::Stop() {
-    return runtime_.Stop();}
+    return runtime_.Stop();
+}
 
 }  // namespace adamz::backup
