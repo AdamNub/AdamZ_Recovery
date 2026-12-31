@@ -253,7 +253,15 @@ core::Result<std::string> FileBackupService::Create(
         return abort_with(Error(core::ErrorCode::kPreconditionFailed, "No file entries were collected."));
     }
     auto committed = archive_.Commit(transaction.value(), manifest);
-    if (!committed.ok()) return abort_with(committed.error());
+    if (!committed.ok()) {
+        // A post-publication durability/reference error is not an ordinary
+        // staging failure. Commit may already have atomically published the
+        // archive and removed its live transaction record; do not disguise
+        // that state by calling Abort on an unknown transaction.
+        if (committed.error().recovery_required)
+            return core::Result<std::string>::Failure(committed.error());
+        return abort_with(committed.error());
+    }
     if (committed.value().empty() || committed.value().size() > 512) {
         return core::Result<std::string>::Failure(
             {core::ErrorCode::kRecoveryRequired,

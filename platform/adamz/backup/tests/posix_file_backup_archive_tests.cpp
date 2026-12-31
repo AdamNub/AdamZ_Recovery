@@ -84,6 +84,23 @@ int main(){
     assert(!archive.Commit(directory_collision_txn.value(),backup::FileBackupManifest{}).ok());
     assert(archive.Abort(directory_collision_txn.value()).ok());
 
+    // Abort must refuse symlinks instead of following or deleting their
+    // targets. Once the unsafe entry is removed explicitly, retrying Abort
+    // must safely remove the remaining transaction-owned tree.
+    auto symlink_cleanup_txn=archive.Begin("dest"); assert(symlink_cleanup_txn.ok());
+    const std::string staged_payload=std::string(root)+
+        "/.adamz-file-tmp-abc123/payload";
+    const std::string external_target=std::string(root)+"/external-target";
+    { int target=open(external_target.c_str(),O_CREAT|O_WRONLY|O_CLOEXEC,0600);
+      assert(target>=0); assert(write(target,"keep",4)==4); close(target); }
+    assert(symlink(external_target.c_str(),(staged_payload+"/unsafe-link").c_str())==0);
+    assert(!archive.Abort(symlink_cleanup_txn.value()).ok());
+    assert(access(external_target.c_str(),F_OK)==0);
+    assert(unlink((staged_payload+"/unsafe-link").c_str())==0);
+    assert(archive.Abort(symlink_cleanup_txn.value()).ok());
+    assert(access(external_target.c_str(),F_OK)==0);
+    assert(unlink(external_target.c_str())==0);
+
     auto poisoned_txn=archive.Begin("dest"); assert(poisoned_txn.ok());
     std::vector<std::uint8_t> partial_bytes{7,8};
     assert(archive.WriteChunk(poisoned_txn.value(),"partial.bin",0,partial_bytes).ok());

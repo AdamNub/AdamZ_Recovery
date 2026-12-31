@@ -44,6 +44,13 @@ public:
         throw std::runtime_error("token provider failure");
     }
 };
+class ThrowingDirectories final : public storage::IStorageDirectoryProvider {
+public:
+    core::Result<storage::StorageDirectoryHandle> OpenLocationDirectory(
+        const storage::StorageLocation&) override {
+        throw std::runtime_error("directory provider failure");
+    }
+};
 }
 int main() {
     char temp[]="/tmp/adamz-file-source-XXXXXX";
@@ -58,6 +65,14 @@ int main() {
     assert(mkdir((base+"/.adamz-file-tmp-stale").c_str(),0700)==0);
     assert(mkdir((base+"/.adamz-tmp-stale").c_str(),0700)==0);
     Directories dirs(base); Tokens tokens;
+    ThrowingDirectories throwing_directories;
+    backup::PosixFileBackupSource throwing_directory_source(
+        {"test","root"}, throwing_directories, tokens);
+    std::string directory_provider_next;
+    auto provider_failure = throwing_directory_source.ListRoot({}, &directory_provider_next);
+    assert(!provider_failure.ok());
+    assert(directory_provider_next.empty());
+
     ThrowingTokens throwing_tokens;
     backup::PosixFileBackupSource throwing_source({"test","root"}, dirs, throwing_tokens);
     std::string throwing_next;

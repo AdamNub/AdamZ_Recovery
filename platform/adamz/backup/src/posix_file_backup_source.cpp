@@ -79,7 +79,18 @@ core::Result<storage::StorageDirectoryHandle> PosixFileBackupSource::OpenRoot() 
     if (location_.provider_id.empty() || location_.opaque_location_id.empty())
         return core::Result<storage::StorageDirectoryHandle>::Failure(
             SourceError(core::ErrorCode::kInvalidArgument, "Storage location is invalid."));
-    auto root = directories_.OpenLocationDirectory(location_);
+    core::Result<storage::StorageDirectoryHandle> root =
+        core::Result<storage::StorageDirectoryHandle>::Failure(
+            SourceError(core::ErrorCode::kInternalError, "Storage directory provider failed."));
+    try {
+        root = directories_.OpenLocationDirectory(location_);
+    } catch (const std::bad_alloc&) {
+        return core::Result<storage::StorageDirectoryHandle>::Failure(
+            SourceError(core::ErrorCode::kIoFailure, "Unable to allocate storage directory result."));
+    } catch (...) {
+        return core::Result<storage::StorageDirectoryHandle>::Failure(
+            SourceError(core::ErrorCode::kInternalError, "Storage directory provider raised an exception."));
+    }
     if (!root.ok()) return root;
     struct stat st {};
     if (root.value().fd < 0 || root.value().mount_generation == 0 ||
@@ -101,27 +112,37 @@ core::Result<int> PosixFileBackupSource::OpenRelative(
             SourceError(core::ErrorCode::kInvalidArgument, "A file reference cannot name the storage root.")); }
         return core::Result<int>::Success(current);
     }
-    std::size_t start = 0;
-    while (start < relative_path.size()) {
-        const auto end = relative_path.find('/', start);
-        const std::string component = relative_path.substr(start,
-            end == std::string::npos ? std::string::npos : end - start);
-        if (!ValidComponent(component)) { close(current); return core::Result<int>::Failure(
-            SourceError(core::ErrorCode::kInvalidArgument, "Stored relative path is malformed.")); }
-        const bool last = end == std::string::npos;
-        const int flags = O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK |
-            ((!last || directory) ? O_DIRECTORY : 0);
-        const int next = openat(current, component.c_str(), flags);
-        const int saved_errno = errno;
+    try {
+        std::size_t start = 0;
+        while (start < relative_path.size()) {
+            const auto end = relative_path.find('/', start);
+            const std::string component = relative_path.substr(start,
+                end == std::string::npos ? std::string::npos : end - start);
+            if (!ValidComponent(component)) { close(current); return core::Result<int>::Failure(
+                SourceError(core::ErrorCode::kInvalidArgument, "Stored relative path is malformed.")); }
+            const bool last = end == std::string::npos;
+            const int flags = O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK |
+                ((!last || directory) ? O_DIRECTORY : 0);
+            const int next = openat(current, component.c_str(), flags);
+            const int saved_errno = errno;
+            close(current);
+            if (next < 0) return core::Result<int>::Failure(SourceError(
+                saved_errno == ENOENT ? core::ErrorCode::kTargetNotFound : core::ErrorCode::kIoFailure,
+                "Could not safely open a referenced storage entry."));
+            current = next;
+            if (last) break;
+            start = end + 1;
+        }
+        return core::Result<int>::Success(current);
+    } catch (const std::bad_alloc&) {
         close(current);
-        if (next < 0) return core::Result<int>::Failure(SourceError(
-            saved_errno == ENOENT ? core::ErrorCode::kTargetNotFound : core::ErrorCode::kIoFailure,
-            "Could not safely open a referenced storage entry."));
-        current = next;
-        if (last) break;
-        start = end + 1;
+        return core::Result<int>::Failure(
+            SourceError(core::ErrorCode::kIoFailure, "Unable to allocate a storage path component."));
+    } catch (...) {
+        close(current);
+        return core::Result<int>::Failure(
+            SourceError(core::ErrorCode::kInternalError, "Unexpected failure while opening a storage path."));
     }
-    return core::Result<int>::Success(current);
 }
 
 core::Result<std::vector<FileBackupEntry>> PosixFileBackupSource::ListRoot(
@@ -186,7 +207,17 @@ core::Result<std::vector<FileBackupEntry>> PosixFileBackupSource::ListDirectory(
             return core::Result<std::vector<FileBackupEntry>>::Failure(
                 SourceError(core::ErrorCode::kPreconditionFailed, "Directory page token is stale or belongs elsewhere."));
         }
-        after = it->second.after_name;
+        try {
+            after = it->second.after_name;
+        } catch (const std::bad_alloc&) {
+            close(directory_fd);
+            return core::Result<std::vector<FileBackupEntry>>::Failure(
+                SourceError(core::ErrorCode::kIoFailure, "Unable to copy directory pagination state."));
+        } catch (...) {
+            close(directory_fd);
+            return core::Result<std::vector<FileBackupEntry>>::Failure(
+                SourceError(core::ErrorCode::kInternalError, "Unexpected failure copying directory pagination state."));
+        }
     }
     struct stat directory_before {};
     if (fstat(directory_fd, &directory_before) != 0 || !S_ISDIR(directory_before.st_mode)) {

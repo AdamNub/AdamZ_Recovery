@@ -440,6 +440,10 @@ core::Result<bool> PosixFileBackupArchive::AddEntry(
         core::ErrorCode::kRecoveryRequired,"Archive transaction is poisoned and must be aborted."));
     if(it->second.entries.size()>=kEntryLimit||it->second.entries.count(entry.relative_path))
         return core::Result<bool>::Failure(ArchiveError(core::ErrorCode::kInvalidArgument,"Duplicate or excessive archive entry."));
+    // From this point onward helpers may create parent directories or files.
+    // Poison first so every early return after a possible side effect requires
+    // Abort; a caller cannot accidentally publish untracked staging objects.
+    it->second.failed = true;
     try {
         auto root=locations_.OpenDestinationDirectoryHandle(it->second.destination_reference);
         if(!root.ok()) return core::Result<bool>::Failure(root.error());
@@ -486,8 +490,8 @@ core::Result<bool> PosixFileBackupArchive::AddEntry(
                 if(empty<0) return core::Result<bool>::Failure(
                     ArchiveError(core::ErrorCode::kIoFailure,"Create empty staged file failed."));
                 Fd empty_file(empty);
-                if(fsync(empty_file.value)!=0) return core::Result<bool>::Failure(
-                    ArchiveError(core::ErrorCode::kIoFailure,"Sync empty staged file failed."));
+                if(fsync(empty_file.value)!=0 || fsync(p.value)!=0) return core::Result<bool>::Failure(
+                    ArchiveError(core::ErrorCode::kIoFailure,"Sync empty staged file or its parent directory failed."));
                 it->second.written_sizes.emplace(entry.relative_path,0);
             }
         } else {
@@ -497,6 +501,7 @@ core::Result<bool> PosixFileBackupArchive::AddEntry(
         const auto inserted=it->second.entries.emplace(entry.relative_path,entry);
         if(!inserted.second) return core::Result<bool>::Failure(ArchiveError(
             core::ErrorCode::kInvalidArgument,"Duplicate archive entry."));
+        it->second.failed = false;
         return core::Result<bool>::Success(true);
     } catch (const std::bad_alloc&) {
         it->second.failed=true;
