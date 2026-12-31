@@ -76,6 +76,17 @@ int main(){
     auto corrupted=archive.Verify(committed.value()); assert(corrupted.ok() && !corrupted.value());
     int restore=open((std::string(root)+"/FileBackup-abc123/payload/Folder/data.bin").c_str(),O_WRONLY|O_CLOEXEC);
     assert(restore>=0); assert(pwrite(restore,bytes.data(),bytes.size(),0)==static_cast<ssize_t>(bytes.size())); close(restore);
+    auto active=archive.Begin("dest"); assert(active.ok());
+    auto skipped=archive.RecoverStaleTransactions("dest");
+    assert(skipped.ok() && skipped.value()==0);
+    assert(archive.Abort(active.value()).ok());
+    const std::string orphan=std::string(root)+"/.adamz-file-tmp-orphan";
+    assert(mkdir(orphan.c_str(),0700)==0);
+    assert(mkdir((orphan+"/payload").c_str(),0700)==0);
+    int orphan_file=open((orphan+"/payload/partial.bin").c_str(),O_CREAT|O_WRONLY|O_CLOEXEC,0600);
+    assert(orphan_file>=0); const char partial[]="partial"; assert(write(orphan_file,partial,sizeof(partial))==static_cast<ssize_t>(sizeof(partial))); close(orphan_file);
+    auto recovered=archive.RecoverStaleTransactions("dest");
+    assert(recovered.ok() && recovered.value()==1 && access(orphan.c_str(),F_OK)!=0);
     assert(unlink((std::string(root)+"/FileBackup-abc123/manifest.bin").c_str())==0);
     assert(unlink((std::string(root)+"/FileBackup-abc123/payload/Folder/data.bin").c_str())==0);
     assert(rmdir((std::string(root)+"/FileBackup-abc123/payload/Folder").c_str())==0);
