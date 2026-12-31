@@ -1,0 +1,645 @@
+#include "adamz/backup/posix_file_restore_service.h"
+
+#include <dirent.h>
+#include <fcntl.h>
+#include <sys/file.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <cerrno>
+#include <cctype>
+#include <cstring>
+#include <limits>
+#include <map>
+#include <memory>
+#include <set>
+#include <utility>
+
+namespace adamz::backup {
+namespace {
+constexpr std::uint32_t kMaximumChunk = 1024U * 1024U;
+constexpr std::size_t kMaximumManifestEntries = 100000;
+constexpr const char* kStagePrefix = ".adamz-restore-tmp-";
+constexpr const char* kRestoreLock = ".adamz-restore.lock";
+
+core::Error RestoreError(core::ErrorCode code, const std::string& message,
+                         bool retryable = false, bool partial = false) {
+    return {code, message, "posix-file-restore", retryable, partial};
+}
+
+struct Fd {
+    int value{-1};
+    explicit Fd(int fd = -1) : value(fd) {}
+    ~Fd() { Close(); }
+    Fd(const Fd&) = delete;
+    Fd& operator=(const Fd&) = delete;
+    Fd(Fd&& other) noexcept : value(other.value) { other.value = -1; }
+    Fd& operator=(Fd&& other) noexcept {
+        if (this != &other) { Close(); value = other.value; other.value = -1; }
+        return *this;
+    }
+    void Close() { if (value >= 0) { close(value); value = -1; } }
+};
+
+bool SafeToken(const std::string& token) {
+    if (token.empty() || token.size() > 64) return false;
+    return std::all_of(token.begin(), token.end(), [](unsigned char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+               (c >= '0' && c <= '9') || c == '-' || c == '_';
+    });
+}
+
+bool SafeComponent(const std::string& name) {
+    if (name.empty() || name.size() > 255 || name == "." || name == ".." ||
+        name.back() == '.' || name.back() == ' ' ||
+        name == kRestoreLock || name.rfind(kStagePrefix, 0) == 0) return false;
+    for (const unsigned char c : name) {
+        // ASCII-only names avoid Unicode normalization and cross-filesystem
+        // case-fold ambiguities until a reviewed normalization layer exists.
+        if (c < 0x20 || c > 0x7e || c == '/' || c == '\\' ||
+            c == ':' || c == '<' || c == '>' || c == '"' ||
+            c == '|' || c == '?' || c == '*') return false;
+    }
+    std::string stem = name.substr(0, name.find('.'));
+    std::transform(stem.begin(), stem.end(), stem.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    if (stem == "CON" || stem == "PRN" || stem == "AUX" || stem == "NUL")
+        return false;
+    if (stem.size() == 4 && (stem.rfind("COM", 0) == 0 || stem.rfind("LPT", 0) == 0) &&
+        stem[3] >= '1' && stem[3] <= '9') return false;
+    return true;
+}
+
+bool SafeRelativePath(const std::string& path, std::size_t max_bytes,
+                      std::size_t max_depth) {
+    if (path.empty() || path.size() > max_bytes || path.front() == '/' ||
+        path.back() == '/') return false;
+    std::size_t start = 0;
+    std::size_t depth = 0;
+    while (start < path.size()) {
+        const auto end = path.find('/', start);
+        const auto component = path.substr(
+            start, end == std::string::npos ? std::string::npos : end - start);
+        if (!SafeComponent(component) || ++depth > max_depth) return false;
+        if (end == std::string::npos) break;
+        start = end + 1;
+    }
+    return true;
+}
+
+std::string FoldAscii(std::string value) {
+    std::transform(value.begin(), value.end(), value.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return value;
+}
+
+std::string ParentPath(const std::string& path) {
+    const auto slash = path.rfind('/');
+    return slash == std::string::npos ? std::string() : path.substr(0, slash);
+}
+
+std::string LeafName(const std::string& path) {
+    const auto slash = path.rfind('/');
+    return slash == std::string::npos ? path : path.substr(slash + 1);
+}
+
+bool IsHexDigest(const std::string& digest) {
+    return digest.size() == 64 && std::all_of(
+        digest.begin(), digest.end(), [](unsigned char c) {
+            return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+        });
+}
+
+void AppendU32(std::vector<std::uint8_t>& out, std::uint32_t value) {
+    for (unsigned int i = 0; i < 4; ++i)
+        out.push_back(static_cast<std::uint8_t>(value >> (8U * i)));
+}
+void AppendU64(std::vector<std::uint8_t>& out, std::uint64_t value) {
+    for (unsigned int i = 0; i < 8; ++i)
+        out.push_back(static_cast<std::uint8_t>(value >> (8U * i)));
+}
+void AppendString(std::vector<std::uint8_t>& out, const std::string& value) {
+    AppendU32(out, static_cast<std::uint32_t>(value.size()));
+    out.insert(out.end(), value.begin(), value.end());
+}
+
+core::Result<std::string> ManifestFingerprint(
+    const FileBackupManifest& manifest, IBackupDigestProvider& digests) {
+    std::vector<std::uint8_t> canonical;
+    canonical.insert(canonical.end(), {'A','D','A','M','Z','R','S','T'});
+    AppendU32(canonical, manifest.format_version);
+    AppendU64(canonical, manifest.total_bytes);
+    AppendU32(canonical, static_cast<std::uint32_t>(manifest.entries.size()));
+    for (const auto& entry : manifest.entries) {
+        AppendString(canonical, entry.relative_path);
+        canonical.push_back(entry.type == FileBackupEntryType::kDirectory ? 1 : 0);
+        AppendU64(canonical, entry.size_bytes);
+        AppendU32(canonical, entry.mode);
+        AppendU64(canonical, static_cast<std::uint64_t>(entry.modified_time_ns));
+        AppendU64(canonical, static_cast<std::uint64_t>(entry.change_time_ns));
+        AppendString(canonical, entry.content_digest);
+    }
+    auto session = digests.CreateSha256();
+    if (!session.ok()) return core::Result<std::string>::Failure(session.error());
+    if (!session.value()) return core::Result<std::string>::Failure(
+        RestoreError(core::ErrorCode::kInternalError, "Digest provider returned no session."));
+    auto updated = session.value()->Update(canonical);
+    if (!updated.ok()) return core::Result<std::string>::Failure(updated.error());
+    if (!updated.value()) return core::Result<std::string>::Failure(
+        RestoreError(core::ErrorCode::kIntegrityFailure, "Manifest fingerprint update failed."));
+    return session.value()->Finish();
+}
+
+core::Result<std::map<std::string, FileBackupRecord>> ValidateManifest(
+    const FileBackupManifest& manifest, const FileRestoreLimits& limits) {
+    if (manifest.format_version != 1 || manifest.entries.empty() ||
+        manifest.entries.size() > std::min(limits.max_entries, kMaximumManifestEntries) ||
+        manifest.total_bytes > limits.max_total_bytes) {
+        return core::Result<std::map<std::string, FileBackupRecord>>::Failure(
+            RestoreError(core::ErrorCode::kResourceBusy, "Restore manifest exceeds supported bounds."));
+    }
+
+    std::map<std::string, FileBackupRecord> entries;
+    std::set<std::string> folded;
+    std::uint64_t total = 0;
+    for (const auto& entry : manifest.entries) {
+        if (!SafeRelativePath(entry.relative_path, limits.max_path_bytes, limits.max_depth) ||
+            !folded.insert(FoldAscii(entry.relative_path)).second) {
+            return core::Result<std::map<std::string, FileBackupRecord>>::Failure(
+                RestoreError(core::ErrorCode::kIntegrityFailure,
+                             "Manifest contains an unsafe or case-colliding path."));
+        }
+        if (entry.type == FileBackupEntryType::kDirectory) {
+            if (entry.size_bytes != 0 || !entry.content_digest.empty()) {
+                return core::Result<std::map<std::string, FileBackupRecord>>::Failure(
+                    RestoreError(core::ErrorCode::kIntegrityFailure,
+                                 "Directory metadata contains file payload fields."));
+            }
+        } else if (entry.type == FileBackupEntryType::kRegularFile) {
+            if (!IsHexDigest(entry.content_digest) ||
+                entry.size_bytes > limits.max_total_bytes ||
+                entry.size_bytes > std::numeric_limits<std::uint64_t>::max() - total) {
+                return core::Result<std::map<std::string, FileBackupRecord>>::Failure(
+                    RestoreError(core::ErrorCode::kIntegrityFailure,
+                                 "File digest or size is invalid."));
+            }
+            total += entry.size_bytes;
+        } else {
+            return core::Result<std::map<std::string, FileBackupRecord>>::Failure(
+                RestoreError(core::ErrorCode::kIntegrityFailure, "Unsupported manifest entry type."));
+        }
+        if (!entries.emplace(entry.relative_path, entry).second) {
+            return core::Result<std::map<std::string, FileBackupRecord>>::Failure(
+                RestoreError(core::ErrorCode::kIntegrityFailure, "Manifest contains duplicate paths."));
+        }
+    }
+    if (total != manifest.total_bytes) {
+        return core::Result<std::map<std::string, FileBackupRecord>>::Failure(
+            RestoreError(core::ErrorCode::kIntegrityFailure, "Manifest total byte count is inconsistent."));
+    }
+
+    // Every parent must be an explicit directory. This rejects file/directory
+    // prefix collisions and prevents implicit path interpretation.
+    for (const auto& item : entries) {
+        std::string parent = ParentPath(item.first);
+        while (!parent.empty()) {
+            const auto found = entries.find(parent);
+            if (found == entries.end() || found->second.type != FileBackupEntryType::kDirectory) {
+                return core::Result<std::map<std::string, FileBackupRecord>>::Failure(
+                    RestoreError(core::ErrorCode::kIntegrityFailure,
+                                 "Manifest parent path is missing or is not a directory."));
+            }
+            parent = ParentPath(parent);
+        }
+    }
+    return core::Result<std::map<std::string, FileBackupRecord>>::Success(std::move(entries));
+}
+
+core::Result<std::vector<FileBackupRecord>> SelectEntries(
+    const std::map<std::string, FileBackupRecord>& entries,
+    const std::vector<std::string>& selected_paths, const FileRestoreLimits& limits) {
+    if (selected_paths.empty() || selected_paths.size() > limits.max_entries) {
+        return core::Result<std::vector<FileBackupRecord>>::Failure(
+            RestoreError(core::ErrorCode::kInvalidArgument, "A bounded nonempty restore selection is required."));
+    }
+    std::set<std::string> selected;
+    for (const auto& path : selected_paths) {
+        const auto found = entries.find(path);
+        if (!SafeRelativePath(path, limits.max_path_bytes, limits.max_depth) ||
+            found == entries.end() || !selected.insert(path).second) {
+            return core::Result<std::vector<FileBackupRecord>>::Failure(
+                RestoreError(core::ErrorCode::kInvalidArgument, "Restore selection is invalid or duplicated."));
+        }
+    }
+    for (const auto& path : selected) {
+        std::string parent = ParentPath(path);
+        while (!parent.empty()) {
+            if (selected.count(parent) != 0) {
+                const auto ancestor = entries.find(parent);
+                if (ancestor != entries.end() &&
+                    ancestor->second.type == FileBackupEntryType::kDirectory) {
+                    return core::Result<std::vector<FileBackupRecord>>::Failure(
+                        RestoreError(core::ErrorCode::kInvalidArgument,
+                                     "Restore selection contains overlapping parent and child paths."));
+                }
+            }
+            parent = ParentPath(parent);
+        }
+    }
+
+    std::set<std::string> included;
+    for (const auto& path : selected) {
+        const auto& item = entries.at(path);
+        included.insert(path);
+        if (item.type == FileBackupEntryType::kDirectory) {
+            const std::string prefix = path + "/";
+            for (const auto& candidate : entries) {
+                if (candidate.first.rfind(prefix, 0) == 0) included.insert(candidate.first);
+            }
+        }
+        std::string parent = ParentPath(path);
+        while (!parent.empty()) {
+            included.insert(parent);
+            parent = ParentPath(parent);
+        }
+    }
+
+    std::vector<FileBackupRecord> result;
+    result.reserve(included.size());
+    std::uint64_t bytes = 0;
+    for (const auto& path : included) {
+        const auto& entry = entries.at(path);
+        if (entry.type == FileBackupEntryType::kRegularFile) {
+            if (entry.size_bytes > limits.max_total_bytes - bytes) {
+                return core::Result<std::vector<FileBackupRecord>>::Failure(
+                    RestoreError(core::ErrorCode::kResourceBusy,
+                                 "Selected restore payload exceeds the configured byte limit."));
+            }
+            bytes += entry.size_bytes;
+        }
+        result.push_back(entry);
+    }
+    if (result.size() > limits.max_entries) {
+        return core::Result<std::vector<FileBackupRecord>>::Failure(
+            RestoreError(core::ErrorCode::kResourceBusy, "Selected restore contains too many entries."));
+    }
+    std::sort(result.begin(), result.end(), [](const auto& a, const auto& b) {
+        if (a.type != b.type) return a.type == FileBackupEntryType::kDirectory;
+        const auto da = static_cast<std::size_t>(std::count(a.relative_path.begin(), a.relative_path.end(), '/'));
+        const auto db = static_cast<std::size_t>(std::count(b.relative_path.begin(), b.relative_path.end(), '/'));
+        if (da != db) return da < db;
+        return a.relative_path < b.relative_path;
+    });
+    return core::Result<std::vector<FileBackupRecord>>::Success(std::move(result));
+}
+
+bool WriteAll(int fd, const std::uint8_t* bytes, std::size_t length) {
+    std::size_t offset = 0;
+    while (offset < length) {
+        const auto written = write(fd, bytes + offset, length - offset);
+        if (written < 0 && errno == EINTR) continue;
+        if (written <= 0) return false;
+        offset += static_cast<std::size_t>(written);
+    }
+    return true;
+}
+
+bool RemoveTreeContents(int directory_fd) {
+    const int copy = dup(directory_fd);
+    if (copy < 0) return false;
+    DIR* directory = fdopendir(copy);
+    if (directory == nullptr) { close(copy); return false; }
+    bool ok = true;
+    errno = 0;
+    while (auto* item = readdir(directory)) {
+        const std::string name(item->d_name);
+        if (name == "." || name == "..") continue;
+        struct stat status {};
+        if (fstatat(directory_fd, name.c_str(), &status, AT_SYMLINK_NOFOLLOW) != 0) {
+            ok = false; break;
+        }
+        if (S_ISDIR(status.st_mode)) {
+            Fd child(openat(directory_fd, name.c_str(),
+                            O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+            if (child.value < 0 || !RemoveTreeContents(child.value) ||
+                unlinkat(directory_fd, name.c_str(), AT_REMOVEDIR) != 0) {
+                ok = false; break;
+            }
+        } else if (S_ISREG(status.st_mode) || S_ISLNK(status.st_mode)) {
+            if (unlinkat(directory_fd, name.c_str(), 0) != 0) { ok = false; break; }
+        } else {
+            ok = false; break;
+        }
+        errno = 0;
+    }
+    if (errno != 0) ok = false;
+    closedir(directory);
+    return ok;
+}
+
+bool RemoveStage(int root_fd, const std::string& stage_name) {
+    Fd stage(openat(root_fd, stage_name.c_str(),
+                    O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+    if (stage.value < 0) return errno == ENOENT;
+    if (!RemoveTreeContents(stage.value) || fsync(stage.value) != 0) return false;
+    stage.Close();
+    return unlinkat(root_fd, stage_name.c_str(), AT_REMOVEDIR) == 0 && fsync(root_fd) == 0;
+}
+
+core::Result<int> OpenParent(int root_fd, const std::string& path) {
+    if (path.empty()) return core::Result<int>::Success(dup(root_fd));
+    int current = dup(root_fd);
+    if (current < 0) return core::Result<int>::Failure(
+        RestoreError(core::ErrorCode::kIoFailure, "Unable to duplicate staging directory."));
+    std::size_t start = 0;
+    while (true) {
+        const auto end = path.find('/', start);
+        const auto component = path.substr(
+            start, end == std::string::npos ? std::string::npos : end - start);
+        const int next = openat(current, component.c_str(),
+                                O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+        close(current);
+        if (next < 0) return core::Result<int>::Failure(
+            RestoreError(core::ErrorCode::kIntegrityFailure,
+                         "Staging path contains a missing or unsafe directory."));
+        current = next;
+        if (end == std::string::npos) return core::Result<int>::Success(current);
+        start = end + 1;
+    }
+}
+
+bool ConvertTimestamp(std::int64_t nanoseconds, timespec* output) {
+    if (output == nullptr) return false;
+    std::int64_t seconds = nanoseconds / 1000000000LL;
+    std::int64_t remainder = nanoseconds % 1000000000LL;
+    if (remainder < 0) { --seconds; remainder += 1000000000LL; }
+    const auto converted = static_cast<time_t>(seconds);
+    if (static_cast<std::int64_t>(converted) != seconds) return false;
+    output->tv_sec = converted;
+    output->tv_nsec = static_cast<long>(remainder);
+    return true;
+}
+
+bool ApplyFileMetadata(int fd, const FileBackupRecord& entry) {
+    const mode_t mode = static_cast<mode_t>(entry.mode & 0777U);
+    timespec times[2]{};
+    times[0].tv_nsec = UTIME_OMIT;
+    if (!ConvertTimestamp(entry.modified_time_ns, &times[1])) return false;
+    return fchmod(fd, mode) == 0 && futimens(fd, times) == 0 && fsync(fd) == 0;
+}
+
+bool ApplyDirectoryMetadata(int root_fd, const FileBackupRecord& entry) {
+    auto parent = OpenParent(root_fd, ParentPath(entry.relative_path));
+    if (!parent.ok()) return false;
+    Fd parent_fd(parent.value());
+    Fd directory(openat(parent_fd.value, LeafName(entry.relative_path).c_str(),
+                        O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+    if (directory.value < 0) return false;
+    const mode_t mode = static_cast<mode_t>(entry.mode & 0777U);
+    timespec times[2]{};
+    times[0].tv_nsec = UTIME_OMIT;
+    if (!ConvertTimestamp(entry.modified_time_ns, &times[1])) return false;
+    return fchmod(directory.value, mode) == 0 &&
+           futimens(directory.value, times) == 0 && fsync(directory.value) == 0;
+}
+
+int RenameNoReplace(int old_directory, const char* old_name,
+                    int new_directory, const char* new_name) {
+#if defined(SYS_renameat2)
+    constexpr unsigned int kRenameNoReplace = 1U;
+    return static_cast<int>(syscall(SYS_renameat2, old_directory, old_name,
+                                    new_directory, new_name, kRenameNoReplace));
+#elif defined(__NR_renameat2)
+    constexpr unsigned int kRenameNoReplace = 1U;
+    return static_cast<int>(syscall(__NR_renameat2, old_directory, old_name,
+                                    new_directory, new_name, kRenameNoReplace));
+#else
+    (void)old_directory; (void)old_name; (void)new_directory; (void)new_name;
+    errno = ENOSYS;
+    return -1;
+#endif
+}
+
+bool RecoverStaleStages(int root_fd) {
+    const int copy = dup(root_fd);
+    if (copy < 0) return false;
+    DIR* directory = fdopendir(copy);
+    if (directory == nullptr) { close(copy); return false; }
+    bool ok = true;
+    errno = 0;
+    while (auto* item = readdir(directory)) {
+        const std::string name(item->d_name);
+        if (name.rfind(kStagePrefix, 0) != 0) { errno = 0; continue; }
+        struct stat status {};
+        if (fstatat(root_fd, name.c_str(), &status, AT_SYMLINK_NOFOLLOW) != 0) {
+            ok = false; break;
+        }
+        if (!S_ISDIR(status.st_mode) || !RemoveStage(root_fd, name)) {
+            ok = false; break;
+        }
+        errno = 0;
+    }
+    if (errno != 0) ok = false;
+    closedir(directory);
+    return ok;
+}
+
+}  // namespace
+
+PosixFileRestoreService::PosixFileRestoreService(
+    storage::IStorageDirectoryProvider& directories,
+    storage::IStorageOpaqueTokenProvider& tokens,
+    IFileBackupArchiveReader& archive,
+    IBackupDigestProvider& digests,
+    IFileRestoreApprovalGate& approvals,
+    FileRestoreLimits limits)
+    : directories_(directories), tokens_(tokens), archive_(archive),
+      digests_(digests), approvals_(approvals), limits_(limits) {}
+
+core::Result<std::string> PosixFileRestoreService::Restore(
+    const std::string& backup_reference,
+    const storage::StorageLocation& target_location,
+    const std::string& target_reference,
+    std::uint64_t expected_mount_generation,
+    const std::string& new_directory_name,
+    const std::vector<std::string>& selected_paths,
+    const std::string& authorization_reference) {
+    std::lock_guard<std::mutex> operation_lock(mutex_);
+    if (backup_reference.empty() || backup_reference.size() > 512 ||
+        target_reference.empty() || target_reference.size() > 512 ||
+        expected_mount_generation == 0 || !SafeComponent(new_directory_name) ||
+        authorization_reference.empty() || authorization_reference.size() > 512 ||
+        limits_.chunk_bytes == 0 || limits_.chunk_bytes > kMaximumChunk ||
+        limits_.max_entries == 0 || limits_.max_depth == 0 ||
+        limits_.max_path_bytes == 0 || limits_.max_total_bytes == 0) {
+        return core::Result<std::string>::Failure(
+            RestoreError(core::ErrorCode::kInvalidArgument, "Restore request or configured limits are invalid."));
+    }
+
+    auto manifest_result = archive_.LoadManifest(backup_reference);
+    if (!manifest_result.ok()) return core::Result<std::string>::Failure(manifest_result.error());
+    auto validated = ValidateManifest(manifest_result.value(), limits_);
+    if (!validated.ok()) return core::Result<std::string>::Failure(validated.error());
+    auto selection = SelectEntries(validated.value(), selected_paths, limits_);
+    if (!selection.ok()) return core::Result<std::string>::Failure(selection.error());
+
+    auto verified = archive_.Verify(backup_reference);
+    if (!verified.ok()) return core::Result<std::string>::Failure(verified.error());
+    if (!verified.value()) return core::Result<std::string>::Failure(
+        RestoreError(core::ErrorCode::kIntegrityFailure, "Backup verification failed; restore was not started."));
+
+    auto fingerprint = ManifestFingerprint(manifest_result.value(), digests_);
+    if (!fingerprint.ok()) return core::Result<std::string>::Failure(fingerprint.error());
+
+    auto target_result = directories_.OpenLocationDirectory(target_location);
+    if (!target_result.ok()) return core::Result<std::string>::Failure(target_result.error());
+    auto target_handle = std::move(target_result.value());
+    Fd root(target_handle.fd);
+    target_handle.fd = -1;
+    if (root.value < 0 || target_handle.mount_generation != expected_mount_generation ||
+        target_handle.lifetime == nullptr) {
+        return core::Result<std::string>::Failure(
+            RestoreError(core::ErrorCode::kPreconditionFailed,
+                         "Restore target mount identity or descriptor lease is invalid."));
+    }
+    struct stat root_status {};
+    if (fstat(root.value, &root_status) != 0 || !S_ISDIR(root_status.st_mode)) {
+        return core::Result<std::string>::Failure(
+            RestoreError(core::ErrorCode::kPreconditionFailed, "Restore target is not a trusted directory."));
+    }
+
+    auto approved = approvals_.ConsumeRestoreApproval(
+        authorization_reference, backup_reference, fingerprint.value(),
+        target_reference, expected_mount_generation, new_directory_name, selected_paths);
+    if (!approved.ok()) return core::Result<std::string>::Failure(approved.error());
+    if (!approved.value()) return core::Result<std::string>::Failure(
+        RestoreError(core::ErrorCode::kAuthorizationRequired, "Exact file restore approval was not granted."));
+
+    Fd lock_fd(openat(root.value, kRestoreLock,
+                      O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0600));
+    if (lock_fd.value < 0) return core::Result<std::string>::Failure(
+        RestoreError(core::ErrorCode::kIoFailure, "Unable to open restore coordination lock."));
+    struct stat lock_status {};
+    if (fstat(lock_fd.value, &lock_status) != 0 || !S_ISREG(lock_status.st_mode) ||
+        flock(lock_fd.value, LOCK_EX) != 0) {
+        return core::Result<std::string>::Failure(
+            RestoreError(core::ErrorCode::kResourceBusy, "Restore target is unsafe or already locked.", true));
+    }
+    if (!RecoverStaleStages(root.value)) return core::Result<std::string>::Failure(
+        RestoreError(core::ErrorCode::kRecoveryRequired,
+                     "Stale restore staging could not be safely recovered.", true, true));
+
+    auto token = tokens_.GenerateToken();
+    if (!token.ok()) return core::Result<std::string>::Failure(token.error());
+    if (!SafeToken(token.value())) return core::Result<std::string>::Failure(
+        RestoreError(core::ErrorCode::kInternalError, "Restore token provider returned an unsafe token."));
+    const std::string stage_name = std::string(kStagePrefix) + token.value();
+    if (mkdirat(root.value, stage_name.c_str(), 0700) != 0) {
+        return core::Result<std::string>::Failure(
+            RestoreError(errno == EEXIST ? core::ErrorCode::kResourceBusy : core::ErrorCode::kIoFailure,
+                         "Unable to create private restore staging directory.", true));
+    }
+    Fd stage(openat(root.value, stage_name.c_str(),
+                    O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+    if (stage.value < 0) {
+        (void)unlinkat(root.value, stage_name.c_str(), AT_REMOVEDIR);
+        return core::Result<std::string>::Failure(
+            RestoreError(core::ErrorCode::kIoFailure, "Unable to open private restore staging directory."));
+    }
+
+    auto fail_and_cleanup = [&](core::Error error) {
+        stage.Close();
+        if (!RemoveStage(root.value, stage_name)) {
+            return core::Result<std::string>::Failure(
+                RestoreError(core::ErrorCode::kRecoveryRequired,
+                             "Restore failed and staging cleanup needs recovery: " + error.message,
+                             true, true));
+        }
+        return core::Result<std::string>::Failure(std::move(error));
+    };
+
+    // Create every directory before writing files. Parent directories are
+    // explicit in the validated manifest and every open is descriptor-relative.
+    for (const auto& entry : selection.value()) {
+        if (entry.type != FileBackupEntryType::kDirectory) continue;
+        auto parent = OpenParent(stage.value, ParentPath(entry.relative_path));
+        if (!parent.ok()) return fail_and_cleanup(parent.error());
+        Fd parent_fd(parent.value());
+        if (mkdirat(parent_fd.value, LeafName(entry.relative_path).c_str(), 0700) != 0) {
+            return fail_and_cleanup(RestoreError(
+                core::ErrorCode::kIntegrityFailure, "Unable to create selected restore directory."));
+        }
+    }
+
+    for (const auto& entry : selection.value()) {
+        if (entry.type != FileBackupEntryType::kRegularFile) continue;
+        auto parent = OpenParent(stage.value, ParentPath(entry.relative_path));
+        if (!parent.ok()) return fail_and_cleanup(parent.error());
+        Fd parent_fd(parent.value());
+        Fd output(openat(parent_fd.value, LeafName(entry.relative_path).c_str(),
+                         O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600));
+        if (output.value < 0) return fail_and_cleanup(RestoreError(
+            core::ErrorCode::kIntegrityFailure, "Unable to create staged restore file without following links."));
+
+        auto digest = digests_.CreateSha256();
+        if (!digest.ok()) return fail_and_cleanup(digest.error());
+        if (!digest.value()) return fail_and_cleanup(RestoreError(
+            core::ErrorCode::kInternalError, "Digest provider returned no restore session."));
+        std::uint64_t offset = 0;
+        while (offset < entry.size_bytes) {
+            const auto amount = static_cast<std::uint32_t>(
+                std::min<std::uint64_t>(limits_.chunk_bytes, entry.size_bytes - offset));
+            auto bytes = archive_.ReadChunk(backup_reference, entry.relative_path, offset, amount);
+            if (!bytes.ok()) return fail_and_cleanup(bytes.error());
+            if (bytes.value().size() != amount) return fail_and_cleanup(RestoreError(
+                core::ErrorCode::kIntegrityFailure, "Archive returned a truncated restore chunk."));
+            auto updated = digest.value()->Update(bytes.value());
+            if (!updated.ok()) return fail_and_cleanup(updated.error());
+            if (!updated.value() || !WriteAll(output.value, bytes.value().data(), bytes.value().size())) {
+                return fail_and_cleanup(RestoreError(
+                    core::ErrorCode::kIoFailure, "Writing staged restore data failed.", true));
+            }
+            offset += amount;
+        }
+        auto actual_digest = digest.value()->Finish();
+        if (!actual_digest.ok()) return fail_and_cleanup(actual_digest.error());
+        if (actual_digest.value() != entry.content_digest) return fail_and_cleanup(RestoreError(
+            core::ErrorCode::kIntegrityFailure, "Restored file digest does not match the approved manifest."));
+        if (!ApplyFileMetadata(output.value, entry)) return fail_and_cleanup(RestoreError(
+            core::ErrorCode::kIoFailure, "Applying safe file metadata or syncing staged data failed.", true));
+    }
+
+    // Apply directory metadata deepest-first, after children are complete.
+    std::vector<FileBackupRecord> directories;
+    for (const auto& entry : selection.value())
+        if (entry.type == FileBackupEntryType::kDirectory) directories.push_back(entry);
+    std::sort(directories.begin(), directories.end(), [](const auto& a, const auto& b) {
+        return std::count(a.relative_path.begin(), a.relative_path.end(), '/') >
+               std::count(b.relative_path.begin(), b.relative_path.end(), '/');
+    });
+    for (const auto& entry : directories) {
+        if (!ApplyDirectoryMetadata(stage.value, entry)) return fail_and_cleanup(RestoreError(
+            core::ErrorCode::kIoFailure, "Applying safe directory metadata or syncing failed.", true));
+    }
+    if (fsync(stage.value) != 0) return fail_and_cleanup(RestoreError(
+        core::ErrorCode::kIoFailure, "Syncing complete restore staging directory failed.", true));
+
+    stage.Close();
+    if (RenameNoReplace(root.value, stage_name.c_str(), root.value,
+                        new_directory_name.c_str()) != 0) {
+        const auto code = errno == EEXIST ? core::ErrorCode::kResourceBusy :
+                          errno == ENOSYS || errno == EINVAL ? core::ErrorCode::kUnsupportedCapability :
+                          core::ErrorCode::kIoFailure;
+        return fail_and_cleanup(RestoreError(
+            code, "Atomic no-overwrite restore publication failed.", true));
+    }
+    if (fsync(root.value) != 0) return core::Result<std::string>::Failure(
+        RestoreError(core::ErrorCode::kRecoveryRequired,
+                     "Restore was atomically published but target directory sync failed; inspect the published directory.",
+                     true, true));
+    return core::Result<std::string>::Success(new_directory_name);
+}
+
+}  // namespace adamz::backup
