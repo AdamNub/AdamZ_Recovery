@@ -59,10 +59,12 @@ writer that cannot stage or roll back must not implement this interface.
 
 - Uses opaque destination/backup references resolved by an injected location provider to open directory file descriptors.
 - Uses `openat`, `O_NOFOLLOW`, regular-file checks and bounded partition names; raw paths never enter the backup API.
-- Writes partition chunks sequentially, checks exact offsets and sizes, and fsyncs file data.
-- Serializes a bounded binary manifest, fsyncs it, and atomically publishes the staging directory with same-directory no-replace rename and directory fsync. Existing archive names are never overwritten; unsupported no-replace publication fails closed.
-- Reads manifests and partition chunks through no-follow file descriptors with strict size/range checks.
-- Aborts staged transactions without following symlinks; uncertain cleanup is reported as recovery-required.
+- Writes partition chunks sequentially, checks exact offsets and sizes, and fsyncs file data and the staging directory. A partial write or failed durability sync poisons the transaction; later writes and commit are rejected until an explicit abort.
+- Validates the staged directory against the manifest before publication, including exact entry membership, regular-file type, exact size, and single-link ownership. It rechecks the opened staging directory's inode identity immediately before publication.
+- Publishes the manifest with same-directory atomic no-replace rename, then publishes the complete staging directory with same-directory no-replace rename and parent-directory fsync. Existing entries are never overwritten; unsupported no-replace publication fails closed.
+- Reads manifests and partition chunks through no-follow file descriptors with strict size/range and single-link checks. StreamingBackupService::Verify streams stored partition bytes through SHA-256 and compares each digest with the manifest.
+- Converts destination, token and backup-reference provider exceptions into typed failures. A post-publication reference failure is reported as recovery-required because the archive may already be committed.
+- Aborts staged transactions without following symlinks; uncertain cleanup is reported as recovery-required. Transaction-registration rollback is checked and synced; unowned stages are preserved for manual reconciliation.
 - Exposes conservative stale-transaction detection: active in-process stages are skipped, but any unowned `.adamz-tmp-*` stage is preserved and returns `recovery_required`. Automatic deletion is deferred until cross-process exclusion, durable transaction records and restart-recovery rules exist.
 
 The Android build includes a BoringSSL RAND_bytes token provider. The location provider must still return trusted directory descriptors and resolve opaque backup references without accepting user-controlled paths. `StartupGatedBackupArchiveStore` now exposes mount-lifecycle entry points: `RecoverDestination` settles any retained transaction before stale staging cleanup, and `InvalidateDestination` invalidates readiness and aborts every active transaction for that destination. Writes and commits are serialized with those lifecycle transitions and fail closed after unmount.
