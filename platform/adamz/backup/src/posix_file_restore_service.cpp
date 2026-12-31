@@ -481,6 +481,11 @@ bool RecoverStaleStages(int root_fd) {
 
 }  // namespace
 
+core::Result<std::string> ComputeFileRestoreManifestFingerprint(
+    const FileBackupManifest& manifest, IBackupDigestProvider& digests) {
+    return ManifestFingerprint(manifest, digests);
+}
+
 PosixFileRestoreService::PosixFileRestoreService(
     storage::IStorageDirectoryProvider& directories,
     storage::IStorageOpaqueTokenProvider& tokens,
@@ -523,7 +528,7 @@ core::Result<std::string> PosixFileRestoreService::Restore(
     if (!verified.value()) return core::Result<std::string>::Failure(
         RestoreError(core::ErrorCode::kIntegrityFailure, "Backup verification failed; restore was not started."));
 
-    auto fingerprint = ManifestFingerprint(manifest_result.value(), digests_);
+    auto fingerprint = ComputeFileRestoreManifestFingerprint(manifest_result.value(), digests_);
     if (!fingerprint.ok()) return core::Result<std::string>::Failure(fingerprint.error());
 
     auto target_result = directories_.OpenLocationDirectory(target_location);
