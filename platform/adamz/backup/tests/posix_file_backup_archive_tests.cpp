@@ -176,6 +176,22 @@ int main(){
     assert(!archive.Commit(extra_payload_txn.value(),backup::FileBackupManifest{}).ok());
     assert(archive.Abort(extra_payload_txn.value()).ok());
 
+    // Recursive cleanup is bounded and leaves over-deep trees for recovery.
+    auto deep_txn=archive.Begin("dest"); assert(deep_txn.ok());
+    std::string deep_path=std::string(root)+"/.adamz-file-tmp-abc123/payload";
+    std::vector<std::string> deep_directories;
+    for (int i=0;i<66;++i) {
+        deep_path += "/d";
+        assert(mkdir(deep_path.c_str(),0700)==0);
+        deep_directories.push_back(deep_path);
+    }
+    auto deep_abort=archive.Abort(deep_txn.value());
+    assert(!deep_abort.ok() &&
+           deep_abort.error().code==core::ErrorCode::kRecoveryRequired);
+    for (auto it=deep_directories.rbegin();it!=deep_directories.rend();++it)
+        assert(rmdir(it->c_str())==0);
+    assert(archive.Abort(deep_txn.value()).ok());
+
     auto active=archive.Begin("dest"); assert(active.ok());
     auto skipped=archive.RecoverStaleTransactions("dest");
     assert(skipped.ok() && skipped.value()==0);
