@@ -29,6 +29,7 @@ public:
         IBackupApprovalGate& partition_approvals,
         IFileBackupApprovalGate& file_approvals,
         const IBackupClock& clock,
+        // Optional restore adapters must outlive this production runtime.
         IFileRestoreApprovalGate* file_restore_approvals = nullptr,
         const IFileRestoreEnablementPolicy* file_restore_enablement = nullptr);
 
