@@ -10,6 +10,7 @@
 #include <limits>
 #include <set>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 #include <utility>
 
@@ -43,6 +44,32 @@ struct ScopedFd {
     int fd{-1};
 };
 
+
+// Publish a directory without ever replacing an existing archive. There is
+// deliberately no check-then-rename fallback: that would reintroduce a race.
+int RenameDirectoryNoReplace(int old_directory, const char* old_name,
+                             int new_directory, const char* new_name) {
+#if defined(SYS_renameat2)
+#ifndef RENAME_NOREPLACE
+#define RENAME_NOREPLACE (1U << 0)
+#endif
+    return static_cast<int>(syscall(SYS_renameat2, old_directory, old_name,
+                                    new_directory, new_name, RENAME_NOREPLACE));
+#elif defined(__NR_renameat2)
+#ifndef RENAME_NOREPLACE
+#define RENAME_NOREPLACE (1U << 0)
+#endif
+    return static_cast<int>(syscall(__NR_renameat2, old_directory, old_name,
+                                    new_directory, new_name, RENAME_NOREPLACE));
+#else
+    (void)old_directory;
+    (void)old_name;
+    (void)new_directory;
+    (void)new_name;
+    errno = ENOTSUP;
+    return -1;
+#endif
+}
 
 bool IsDirectoryFd(int fd) {
     struct stat info {};
@@ -456,8 +483,8 @@ core::Result<std::string> PosixBackupArchiveStore::Commit(
             Invalid("Token provider returned a malformed archive token."));
     }
     const std::string final_directory = "backup-" + token.value();
-    if (renameat(root.fd, transaction->second.staging_directory.c_str(),
-                 root.fd, final_directory.c_str()) != 0) {
+    if (RenameDirectoryNoReplace(root.fd, transaction->second.staging_directory.c_str(),
+                             root.fd, final_directory.c_str()) != 0) {
         return core::Result<std::string>::Failure(IoError("atomically publish backup archive"));
     }
     // Once rename succeeds, the staging name no longer exists. If the parent

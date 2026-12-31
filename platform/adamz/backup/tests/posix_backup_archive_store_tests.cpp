@@ -178,6 +178,35 @@ int main() {
     assert(active_aborted.ok() && active_aborted.value());
     assert(fstatat(root_fd, ".adamz-tmp-token-005", &info, AT_SYMLINK_NOFOLLOW) != 0);
 
+    // A pre-existing archive name must never be replaced by publication.
+    assert(mkdirat(root_fd, "backup-token-007", 0700) == 0);
+    const int collision_fd = openat(root_fd, "backup-token-007",
+        O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    assert(collision_fd >= 0);
+    const int sentinel_fd = openat(collision_fd, "keep",
+        O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
+    assert(sentinel_fd >= 0);
+    const char sentinel[] = "preserve-existing-archive";
+    assert(write(sentinel_fd, sentinel, sizeof(sentinel)) ==
+           static_cast<ssize_t>(sizeof(sentinel)));
+    close(sentinel_fd);
+    close(collision_fd);
+
+    auto collision_transaction = archive.Begin("destination-1", "realme-rmx3085", 42);
+    assert(collision_transaction.ok());  // token-006
+    assert(archive.WriteChunk(collision_transaction.value(), "boot", 0, first).ok());
+    auto collision_commit = archive.Commit(collision_transaction.value(), manifest);
+    assert(!collision_commit.ok());
+    assert(fstatat(root_fd, "backup-token-007/keep", &info, AT_SYMLINK_NOFOLLOW) == 0);
+    assert(S_ISREG(info.st_mode));
+    assert(fstatat(root_fd, ".adamz-tmp-token-006", &info, AT_SYMLINK_NOFOLLOW) == 0);
+    assert(S_ISDIR(info.st_mode));
+    auto collision_abort = archive.Abort(collision_transaction.value());
+    assert(collision_abort.ok() && collision_abort.value());
+    assert(fstatat(root_fd, ".adamz-tmp-token-006", &info, AT_SYMLINK_NOFOLLOW) != 0);
+    assert(unlinkat(root_fd, "backup-token-007/keep", 0) == 0);
+    assert(unlinkat(root_fd, "backup-token-007", AT_REMOVEDIR) == 0);
+
     close(root_fd);
     std::filesystem::remove_all(root);
     return 0;
