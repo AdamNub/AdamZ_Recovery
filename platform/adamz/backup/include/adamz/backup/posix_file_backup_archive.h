@@ -12,7 +12,17 @@ namespace adamz::backup {
 
 // Separate directory-backed format for arbitrary relative file/folder paths.
 // It does not reuse the partition archive's restricted partition-name format.
-class PosixFileBackupArchive final : public IFileBackupArchive {
+class IFileBackupArchiveReader {
+public:
+    virtual ~IFileBackupArchiveReader() = default;
+    virtual core::Result<FileBackupManifest> LoadManifest(const std::string& backup_reference) = 0;
+    virtual core::Result<std::vector<std::uint8_t>> ReadChunk(
+        const std::string& backup_reference, const std::string& relative_path,
+        std::uint64_t offset, std::uint32_t length) = 0;
+    virtual core::Result<bool> Verify(const std::string& backup_reference) = 0;
+};
+
+class PosixFileBackupArchive final : public IFileBackupArchive, public IFileBackupArchiveReader {
 public:
     PosixFileBackupArchive(IBackupArchiveLocationProvider& locations,
         IBackupArchiveTokenProvider& tokens, IBackupDigestProvider& digests)
@@ -28,6 +38,11 @@ public:
                                      const FileBackupManifest& manifest) override;
     core::Result<bool> Abort(const std::string& transaction_reference) override;
     static bool ValidRelativePath(const std::string& path);
+    core::Result<FileBackupManifest> LoadManifest(const std::string& backup_reference) override;
+    core::Result<std::vector<std::uint8_t>> ReadChunk(
+        const std::string& backup_reference, const std::string& relative_path,
+        std::uint64_t offset, std::uint32_t length) override;
+    core::Result<bool> Verify(const std::string& backup_reference) override;
 
 private:
     struct Transaction {
