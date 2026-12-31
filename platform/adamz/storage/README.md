@@ -69,8 +69,10 @@ fail-closed behavior for existing adapters.
   `openat(O_NOFOLLOW)`; only regular files can be read.
 - Reads at most 1 MiB per call, supports explicit offsets, and rejects
   out-of-range offsets, directories, symlinks and stale mount references.
-- Checks file identity and size/mtime before and after the read to detect
-  concurrent replacement or modification.
+- Binds opaque entry references to the device/inode identity observed during
+  listing, rejecting same-name file replacement before metadata or content access.
+- Checks file identity, size and nanosecond mtime/ctime before and after reads
+  to detect concurrent replacement or modification.
 - Never writes, truncates, copies, deletes, mounts or formats storage.
 
 `StorageFileEngine::ReadRange` validates the opaque ID, fresh metadata,
