@@ -28,6 +28,20 @@ struct StorageMountIdentity {
     bool stable_across_restart{false};
 };
 
+// Persistent identity is an all-or-nothing assertion. A provider may
+// return the empty default when it cannot re-establish identity after restart;
+// partial fields or a stability claim without all evidence are rejected.
+inline bool IsValidStorageMountIdentity(const StorageMountIdentity& identity) {
+    const bool empty = identity.filesystem_identity.empty() &&
+        identity.root_device_id == 0 && identity.root_inode_id == 0 &&
+        !identity.stable_across_restart;
+    if (empty) return true;
+    return identity.stable_across_restart &&
+        !identity.filesystem_identity.empty() &&
+        identity.filesystem_identity.size() <= 256 &&
+        identity.root_device_id != 0 && identity.root_inode_id != 0;
+}
+
 struct StorageDirectoryHandle {
     int fd{-1};
     std::uint64_t mount_generation{0};
