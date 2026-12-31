@@ -13,7 +13,8 @@ namespace adamz::storage {
 // Trusted mount brokers register already-open directory descriptors against
 // opaque locations. The broker retains a CLOEXEC duplicate; callers never
 // provide filesystem paths. Every mount incarnation must use a strictly
-// increasing generation for that location.
+// increasing generation for that location. Returned handles carry leases;
+// Quiesce blocks new opens and waits until all handle leases are released.
 class RegisteredStorageDirectoryProvider final : public IStorageDirectoryProvider {
 public:
     RegisteredStorageDirectoryProvider() = default;
