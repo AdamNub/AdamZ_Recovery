@@ -27,8 +27,9 @@ public:
 };
 
 // Separate enablement policy: an approval gate alone must never make restore
-// available. The device/storage port returns true only after its target mount
-// and filesystem have passed the required production validation gates.
+// available. The port receives the exact archive/manifest identity and both
+// mount identities; it returns true only after provenance and filesystem
+// semantics have passed the required production validation gates.
 class IFileRestoreEnablementPolicy {
 public:
     virtual ~IFileRestoreEnablementPolicy() = default;
