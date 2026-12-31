@@ -229,6 +229,25 @@ int main() {
     assert(ReadFile(root + "/Restored/docs/hello.txt") == "hello");
     assert(approvals.calls == 1 && !approvals.seen_fingerprint.empty());
     assert(!HasStaging(root));
+    struct stat target_status {}, restored_status {}, restored_file_status {};
+    assert(stat(root.c_str(), &target_status) == 0);
+    assert(stat((root + "/Restored").c_str(), &restored_status) == 0);
+    assert(stat((root + "/Restored/docs/hello.txt").c_str(), &restored_file_status) == 0);
+    assert(restored_status.st_uid == target_status.st_uid &&
+           restored_status.st_gid == target_status.st_gid &&
+           (restored_status.st_mode & 0777) == 0700);
+    assert(restored_file_status.st_uid == target_status.st_uid &&
+           restored_file_status.st_gid == target_status.st_gid &&
+           (restored_file_status.st_mode & 0777) == 0644);
+
+    // Startup recovery removes only a correctly named, private staging tree
+    // and unlinks a symlink inside it without following its target.
+    const std::string stale = root + "/.adamz-restore-tmp-stale";
+    assert(mkdir(stale.c_str(), 0700) == 0);
+    assert(symlink("/tmp", (stale + "/escape").c_str()) == 0);
+    auto stale_recovered = service.Restore("backup-ref", location, "target-ref", 7,
+        "Restored", {"docs"}, "one-time-approval");
+    assert(!stale_recovered.ok() && !Exists(stale) && !HasStaging(root));
 
     // Existing targets are never overwritten, even when they are symlinks.
     assert(symlink("/tmp", (root + "/Occupied").c_str()) == 0);
