@@ -295,9 +295,10 @@ core::Result<std::vector<FileBackupEntry>> PosixFileBackupSource::ListDirectory(
     }
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (entries_.size() + pending_entries.size() > limits_.max_cached_references)
+        if (entries_.size() + pages_.size() + pending_entries.size() +
+                pending_pages.size() > limits_.max_cached_references)
             return core::Result<std::vector<FileBackupEntry>>::Failure(
-                SourceError(core::ErrorCode::kResourceBusy, "Opaque reference cache is full."));
+                SourceError(core::ErrorCode::kResourceBusy, "Opaque reference and page-token cache is full."));
         for (const auto& item : pending_entries) {
             if (entries_.count(item.first) || pages_.count(item.first))
                 return core::Result<std::vector<FileBackupEntry>>::Failure(
