@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <mutex>
 #include <set>
 #include <string>
@@ -9,6 +10,7 @@
 #include "adamz/backup/backup_destination_lifecycle_participant.h"
 #include "adamz/backup/posix_file_backup_archive.h"
 #include "adamz/backup/posix_file_backup_source.h"
+#include "adamz/backup/posix_file_restore_service.h"
 
 namespace adamz::backup {
 
@@ -25,7 +27,8 @@ public:
                       IBackupArchiveTokenProvider& archive_tokens,
                       IBackupDigestProvider& digests,
                       IFileBackupApprovalGate& approvals,
-                      FileBackupLimits limits = {});
+                      FileBackupLimits limits = {},
+                      IFileRestoreApprovalGate* restore_approvals = nullptr);
 
     FileBackupRuntime(const FileBackupRuntime&) = delete;
     FileBackupRuntime& operator=(const FileBackupRuntime&) = delete;
@@ -48,12 +51,23 @@ public:
         const std::string& destination_reference,
         const std::vector<std::string>& selected_entry_ids,
         const std::string& authorization_reference);
+    // Restores selected archive paths into a new directory on a verified,
+    // generation-bound storage location. Unavailable without an approval gate.
+    core::Result<std::string> Restore(
+        const std::string& backup_reference,
+        const storage::StorageLocation& target_location,
+        const std::string& target_reference,
+        std::uint64_t expected_mount_generation,
+        const std::string& new_directory_name,
+        const std::vector<std::string>& selected_paths,
+        const std::string& authorization_reference);
     bool IsDestinationReady(const std::string& destination_reference) const;
 
 private:
     PosixFileBackupSource source_;
     PosixFileBackupArchive archive_;
     FileBackupService service_;
+    std::unique_ptr<PosixFileRestoreService> restore_service_;
     mutable std::mutex mutex_;
     std::set<std::string> ready_destinations_;
 };
