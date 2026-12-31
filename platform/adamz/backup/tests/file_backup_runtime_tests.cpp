@@ -105,6 +105,16 @@ public:
             destination == "destination" && selection.size() == 1);
     }
 };
+class RestoreEnablement final : public backup::IFileRestoreEnablementPolicy {
+public:
+    core::Result<bool> IsRestoreEnabled(
+        const storage::StorageLocation& location, const std::string& target,
+        std::uint64_t generation) const override {
+        return core::Result<bool>::Success(
+            location.provider_id == "test" && location.opaque_location_id == "source" &&
+            target == "source-target" && generation == 7);
+    }
+};
 class RestoreApproval final : public backup::IFileRestoreApprovalGate {
 public:
     core::Result<bool> ConsumeRestoreApproval(
@@ -174,9 +184,10 @@ int main() {
     Digests digests;
     Approval approvals;
     RestoreApproval restore_approvals;
+    RestoreEnablement restore_enablement;
     backup::FileBackupRuntime runtime(
         {"test", "source"}, directories, tokens, locations, tokens, digests,
-        approvals, backup::FileBackupLimits{}, &restore_approvals);
+        approvals, backup::FileBackupLimits{}, &restore_approvals, &restore_enablement);
 
     if (runtime.IsDestinationReady("destination")) return 2;
     auto blocked = runtime.Create("destination", {"entry"}, "approval");
@@ -250,6 +261,16 @@ int main() {
     coordinator.Stop();
     if (runtime.IsDestinationReady("destination") ||
         partition_gate.IsReady("destination")) return 9;
+
+    backup::FileBackupRuntime disabled_runtime(
+        {"test", "source"}, directories, tokens, locations, tokens, digests,
+        approvals, backup::FileBackupLimits{}, &restore_approvals);
+    auto disabled_restore = disabled_runtime.Restore(
+        "destination", backup.value(), {"test", "source"}, "source-target", 7,
+        "DisabledRestore", {"hello.txt"}, "one-time-restore");
+    if (disabled_restore.ok() ||
+        disabled_restore.error().code != core::ErrorCode::kUnsupportedCapability)
+        return 19;
 
     const std::string archive_dir = std::string(destination) + "/" + archive_name;
     if (unlink(archived_file.c_str()) != 0 ||
