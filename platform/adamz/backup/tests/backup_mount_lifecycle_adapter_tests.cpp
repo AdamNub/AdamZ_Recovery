@@ -224,7 +224,14 @@ int main() {
                   ADAMZ_BACKUP_MOUNT_READY &&
               registration.releases == 1,
               "successful quiescence invalidates and releases the registered mount");
-        trusted_adapter.Unregister();
+        Check(adamz_backup_notify_mount_succeeded("/verified/usb") ==
+                  ADAMZ_BACKUP_MOUNT_READY,
+              "verified mount can be admitted again as a new lifecycle event");
+        trusted_adapter.Shutdown();
+        Check(registration.releases == 2 &&
+              adamz_backup_notify_mount_succeeded("/verified/usb") ==
+                  ADAMZ_BACKUP_MOUNT_NOT_HANDLED,
+              "shutdown detaches callbacks before draining all active destinations");
     }
     std::cout << "Backup mount lifecycle adapter tests passed\n";
     return 0;
