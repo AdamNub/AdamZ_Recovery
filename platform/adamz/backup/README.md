@@ -157,7 +157,11 @@ This register is intentionally retained in the repository so deferred work is no
 
 The host test covers opaque identifier encoding, destination/backup reference separation, archive directory traversal, symlink rejection and stale-reference rejection after remount. This provider is an adapter, not a mount manager or trust authority: the device/recovery mount adapter must verify volume identity and mount state before registering the directory descriptor. It must unregister and invalidate active operations before unmount. The broker tracks leases on its returned handles; its Quiesce operation prevents new opens and waits for all tracked handles to be released. Raw descriptors handed out through legacy integer-only compatibility methods do not carry a lease; production archive code uses the leased handle APIs.
 
-The production recovery initializer still needs to compose the registered storage broker, mount identity provider, source registration lifecycle, archive token/digest providers and a one-time approval gate. File backup remains disabled until that composition and the full validation gates pass.
+The production recovery initializer still needs to supply the device-specific verified mount source, partition source, production one-time approval gates and clock. The universal BackupProductionRuntime composes the shared registered storage broker, archive location provider, registered mount lifecycle, FileBackupRuntime and BackupRuntime; it registers one TWRP runtime initializer and uses one lifecycle coordinator for both partition and file-backup admission. The recovery port must retain every injected adapter for the full runtime lifetime.
+
+Shutdown is now observable and retryable: BackupProductionRuntime::Stop(), BackupRuntime::Stop(), BackupMountLifecycleStartupCoordinator::Stop() and BackupMountLifecycleAdapter::Shutdown() return false while any mounted destination cannot be safely quiesced, drained or released. A false result means the owner must keep the runtime and all injected dependencies alive and retry; it must not destroy the object graph or permit the corresponding physical unmount. The destructor performs best-effort cleanup only and cannot replace the explicit successful Stop() contract.
+
+File backup remains unavailable until the concrete device adapters and trusted approval providers are integrated and the full validation gates pass.
 
 
 ## Verified mount registration and descriptor quiescence
