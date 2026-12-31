@@ -105,7 +105,7 @@ This adds concrete POSIX source, archive writer, manifest inspection/verificatio
 
 PosixFileRestoreService implements the restore pipeline for directory trees:
 
-- Loads and bounds the archive manifest, validates every path component, rejects traversal, non-ASCII names (until Unicode normalization is reviewed), Windows-reserved names, trailing dot/space, duplicate and ASCII case-fold collisions, and file/directory prefix conflicts. Every parent directory must be explicit in the manifest.
+- Loads and bounds the archive manifest, validates every path component, rejects traversal, non-ASCII names (until Unicode normalization is reviewed), Windows-reserved names, trailing dot/space, duplicate and ASCII case-fold collisions, and file/directory prefix conflicts. Every parent directory must be explicit in the manifest. The archive writer applies the same reserved-name/ASCII policy, so it fails the backup transaction rather than creating an archive that this restore implementation cannot safely extract.
 - Verifies the archive before consuming a one-time approval. The approval contract is bound to the backup reference, canonical SHA-256 manifest fingerprint, target opaque reference, exact target mount generation, new directory name, and ordered selection.
 - Re-hashes every streamed file while writing, so data changed after the initial archive verification is rejected before publication.
 - Uses a trusted target directory descriptor and retains its broker lease for the full restore. It uses a persistent flock coordination file and removes only stale, service-owned staging directories.
