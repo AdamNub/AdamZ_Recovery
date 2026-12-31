@@ -85,6 +85,10 @@ core::Result<bool> RegisteredBackupMountLifecycle::PrepareUnmount(
             return core::Result<bool>::Failure(
                 Failed("Verified mount source did not confirm operation quiescence."));
         }
+        if (!directories_.Quiesce(found->second.location, found->second.generation)) {
+            return core::Result<bool>::Failure(
+                Failed("Trusted storage broker could not drain all open directory handles."));
+        }
         found->second.quiesced = true;
     }
     return core::Result<bool>::Success(true);
