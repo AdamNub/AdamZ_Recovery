@@ -136,6 +136,18 @@ class MonotonicClock final : public security::ITrustedMonotonicClock {
 public:
     std::uint64_t NowSeconds() const override { return 100; }
 };
+class Enablement final : public backup::IFileRestoreEnablementPolicy {
+public:
+    core::Result<bool> IsRestoreEnabled(
+        const storage::StorageLocation& location, const std::string& target,
+        std::uint64_t generation) const override {
+        return core::Result<bool>::Success(
+            allow && location.provider_id == "test-provider" &&
+            location.opaque_location_id == "target" && target == "target-ref" &&
+            generation == 7);
+    }
+    bool allow{true};
+};
 class Approval final : public backup::IFileRestoreApprovalGate {
 public:
     bool allow{true};
@@ -220,7 +232,9 @@ int main() {
     archive.manifest.entries = {directory, file};
 
     Approval approvals;
-    backup::PosixFileRestoreService service(directories, tokens, archive, digests, approvals);
+    Enablement enablement;
+    backup::PosixFileRestoreService service(
+        directories, tokens, archive, digests, approvals, enablement);
     const storage::StorageLocation location{"test-provider", "target"};
 
     auto restored = service.Restore("backup-ref", location, "target-ref", 7,
@@ -265,6 +279,16 @@ int main() {
     auto wrong_generation = service.Restore("backup-ref", location, "target-ref", 8,
         "WrongGeneration", {"docs"}, "one-time-approval");
     assert(!wrong_generation.ok() && approvals.calls == approvals_before_generation);
+
+    // A restore implementation cannot be called unless the target-specific
+    // enablement policy explicitly approves the exact mount incarnation.
+    enablement.allow = false;
+    const int approvals_before_policy = approvals.calls;
+    auto policy_denied = service.Restore("backup-ref", location, "target-ref", 7,
+        "PolicyDenied", {"docs"}, "one-time-approval");
+    assert(!policy_denied.ok() && approvals.calls == approvals_before_policy &&
+           !Exists(root + "/PolicyDenied") && !HasStaging(root));
+    enablement.allow = true;
 
     // Approval denial leaves no staging tree or published output.
     approvals.allow = false;
