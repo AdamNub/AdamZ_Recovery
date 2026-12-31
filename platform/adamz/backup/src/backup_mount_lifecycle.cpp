@@ -30,6 +30,35 @@ bool ValidMountPoint(const char* value) {
     return true;
 }
 
+// Track callback execution per thread so unregister invoked recursively
+// from a callback can defer final detachment instead of waiting on itself.
+struct CallbackExecutionFrame {
+    const void* slot;
+    CallbackExecutionFrame* previous;
+};
+thread_local CallbackExecutionFrame* g_callback_execution = nullptr;
+
+class CallbackExecutionScope final {
+public:
+    explicit CallbackExecutionScope(const void* slot)
+        : frame_{slot, g_callback_execution} {
+        g_callback_execution = &frame_;
+    }
+    ~CallbackExecutionScope() { g_callback_execution = frame_.previous; }
+    CallbackExecutionScope(const CallbackExecutionScope&) = delete;
+    CallbackExecutionScope& operator=(const CallbackExecutionScope&) = delete;
+private:
+    CallbackExecutionFrame frame_;
+};
+
+bool IsExecutingCallbackFor(const void* slot) {
+    for (auto* frame = g_callback_execution; frame != nullptr;
+         frame = frame->previous) {
+        if (frame->slot == slot) return true;
+    }
+    return false;
+}
+
 // A callback lease pins its context until the callback returns. No registry
 // mutex is held while external recovery code executes.
 template <typename Callbacks>
@@ -62,20 +91,35 @@ public:
     void Release() {
         std::lock_guard<std::mutex> lock(mutex_);
         if (active_ != 0) --active_;
-        if (active_ == 0) drained_.notify_all();
+        if (active_ == 0) {
+            if (unregister_pending_) {
+                context_ = nullptr;
+                callbacks_ = {};
+                unregister_pending_ = false;
+                closing_ = false;
+            }
+            drained_.notify_all();
+        }
     }
 
     void Unregister(void* context) {
         std::unique_lock<std::mutex> lock(mutex_);
         if (context_ == nullptr || context_ != context) return;
         closing_ = true;
+        if (IsExecutingCallbackFor(this)) {
+            // This callback owns one of active_'s leases. Defer clearing the
+            // context until Release() observes that every callback has exited.
+            unregister_pending_ = true;
+            return;
+        }
         drained_.wait(lock, [this] { return active_ == 0; });
-        // A second concurrent unregister may have completed while this one
-        // waited. Re-check ownership before clearing the slot.
+        // A callback-triggered or concurrent unregister may have completed
+        // while this caller waited. Re-check ownership before clearing.
         if (context_ == context) {
             context_ = nullptr;
             callbacks_ = {};
         }
+        unregister_pending_ = false;
         closing_ = false;
         drained_.notify_all();
     }
@@ -87,6 +131,7 @@ private:
     Callbacks callbacks_{};
     size_t active_{0};
     bool closing_{false};
+    bool unregister_pending_{false};
 };
 
 struct StartupCallbacks {
@@ -125,6 +170,7 @@ int Notify(const char* mount_point, bool is_mount) {
     const auto callback = is_mount ? snapshot.callbacks.on_mount_succeeded
                                    : snapshot.callbacks.on_unmount_started;
     if (callback == nullptr) return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
+    CallbackExecutionScope execution(&g_mount_slot);
     try {
         return NormalizeCallbackResult(callback(snapshot.context, mount_point));
     } catch (...) {
@@ -177,6 +223,7 @@ extern "C" int adamz_backup_notify_recovery_startup(
         if (!ValidMountPoint(mounted_mount_points[i]))
             return ADAMZ_BACKUP_MOUNT_FAILED;
     }
+    CallbackExecutionScope execution(&g_startup_slot);
     try {
         return NormalizeCallbackResult(
             snapshot.callbacks.callback(snapshot.context, mounted_mount_points, count));
@@ -199,6 +246,7 @@ extern "C" int adamz_backup_initialize_runtime() {
     CallbackSlot<RuntimeCallbacks>::Snapshot snapshot;
     if (!g_runtime_slot.Acquire(&snapshot)) return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
     CallbackRelease release(g_runtime_slot);
+    CallbackExecutionScope execution(&g_runtime_slot);
     try {
         return NormalizeCallbackResult(
             snapshot.callbacks.callback(snapshot.context));
