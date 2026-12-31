@@ -20,10 +20,12 @@ FileBackupRuntime::FileBackupRuntime(
     IBackupDigestProvider& digests,
     IFileBackupApprovalGate& approvals,
     FileBackupLimits limits,
-    IFileRestoreApprovalGate* restore_approvals)
+    IFileRestoreApprovalGate* restore_approvals,
+    const IFileRestoreEnablementPolicy* restore_enablement)
     : source_(std::move(source_location), source_directories, source_tokens),
       archive_(archive_locations, archive_tokens, digests),
-      service_(source_, archive_, approvals, digests, limits) {
+      service_(source_, archive_, approvals, digests, limits),
+      restore_enablement_(restore_enablement) {
     if (restore_approvals != nullptr) {
         restore_service_.reset(new PosixFileRestoreService(
             source_directories, source_tokens, archive_, digests,
@@ -104,10 +106,19 @@ core::Result<std::string> FileBackupRuntime::Restore(
     const std::vector<std::string>& selected_paths,
     const std::string& authorization_reference) {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (restore_service_ == nullptr) {
+    if (restore_service_ == nullptr || restore_enablement_ == nullptr) {
         return core::Result<std::string>::Failure(
             {core::ErrorCode::kUnsupportedCapability,
-             "File/folder restore is disabled because no production restore approval gate is registered.",
+             "File/folder restore is disabled until both trusted approval and validated capability policy are registered.",
+             "file-backup-runtime", false, false});
+    }
+    auto enabled = restore_enablement_->IsRestoreEnabled(
+        target_location, target_reference, expected_mount_generation);
+    if (!enabled.ok()) return core::Result<std::string>::Failure(enabled.error());
+    if (!enabled.value()) {
+        return core::Result<std::string>::Failure(
+            {core::ErrorCode::kUnsupportedCapability,
+             "The target mount has not passed file-restore enablement validation.",
              "file-backup-runtime", false, false});
     }
     if (ready_destinations_.find(backup_destination_reference) ==
