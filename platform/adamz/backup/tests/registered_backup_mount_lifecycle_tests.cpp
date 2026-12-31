@@ -33,8 +33,11 @@ public:
         const int fd = open(root_.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
         if (fd < 0) return core::Result<VerifiedBackupMount>::Failure(
             {core::ErrorCode::kIoFailure, "open test root failed", {}, false, false});
+        // Fixture evidence exercises transport only; it is not production
+        // filesystem-identity qualification.
         return core::Result<VerifiedBackupMount>::Success(
-            {{ "test.provider", "opaque-volume" }, fd, generation});
+            {{"test.provider", "opaque-volume"}, fd, generation,
+             {"fixture-filesystem-id", 7, 9, true}});
     }
     core::Result<bool> QuiesceVerifiedMount(
         const std::string& mount_point, const StorageLocation& location,
@@ -68,6 +71,17 @@ int main() {
           "unrecognized mount is not registered");
     auto destination = lifecycle.RegisterVerifiedMount("/test/mount");
     Check(destination.ok(), "verified mount is registered and receives opaque reference");
+    auto source_directory = directories.OpenLocationDirectory(
+        {"test.provider", "opaque-volume"});
+    Check(source_directory.ok() &&
+          source_directory.value().mount_identity.filesystem_identity ==
+              "fixture-filesystem-id" &&
+          source_directory.value().mount_identity.root_device_id == 7 &&
+          source_directory.value().mount_identity.root_inode_id == 9 &&
+          source_directory.value().mount_identity.stable_across_restart,
+          "verified mount identity evidence is carried through the lifecycle and broker");
+    close(source_directory.value().fd);
+    source_directory.value().lifetime.reset();
     Check(!lifecycle.RegisterVerifiedMount("/test/mount").ok(),
           "duplicate mount registration is rejected");
 
