@@ -679,6 +679,7 @@ core::Result<std::string> PosixBackupArchiveStore::Commit(
 
 core::Result<bool> PosixBackupArchiveStore::Abort(
     const std::string& transaction_reference) {
+    try {
     std::lock_guard<std::mutex> lock(mutex_);
     const auto transaction = transactions_.find(transaction_reference);
     if (transaction == transactions_.end()) {
@@ -775,6 +776,12 @@ core::Result<bool> PosixBackupArchiveStore::Abort(
     }
     transactions_.erase(transaction);
     return core::Result<bool>::Success(true);
+    } catch (...) {
+        return core::Result<bool>::Failure(
+            {core::ErrorCode::kRecoveryRequired,
+             "Unexpected exception during partition archive abort; transaction state requires recovery.",
+             "posix-backup-archive", false, true});
+    }
 }
 
 core::Result<BackupManifest> PosixBackupArchiveStore::LoadManifest(
