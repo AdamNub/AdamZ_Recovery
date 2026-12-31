@@ -717,21 +717,49 @@ core::Result<std::string> PosixFileBackupArchive::Commit(
 
 core::Result<bool> PosixFileBackupArchive::Abort(const std::string& txn) {
     std::lock_guard<std::mutex> lock(mutex_);
-    auto it=transactions_.find(txn); if(it==transactions_.end()) return core::Result<bool>::Success(true);
+    auto it=transactions_.find(txn);
+    if(it==transactions_.end()) return core::Result<bool>::Success(true);
     auto root=locations_.OpenDestinationDirectoryHandle(it->second.destination_reference);
-    if(!root.ok()) return core::Result<bool>::Failure(root.error()); Fd rootfd(root.value().fd);
-    int stage=openat(rootfd.value,it->second.staging_name.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
-    if(stage<0) {
-        if(errno==ENOENT){transactions_.erase(it);return core::Result<bool>::Success(true);}
-        return core::Result<bool>::Failure(ArchiveError(core::ErrorCode::kRecoveryRequired,"Could not safely open staged archive for abort."));
-    }
+    if(!root.ok()) return core::Result<bool>::Failure(root.error());
+    Fd rootfd(root.value().fd);
+    int stage=openat(rootfd.value,it->second.staging_name.c_str(),
+                     O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
+    if(stage<0) return core::Result<bool>::Failure(ArchiveError(
+        core::ErrorCode::kRecoveryRequired,
+        "Staged archive is missing or cannot be opened; transaction ownership needs recovery."));
     Fd stagedir(stage);
+    struct stat opened_stage{}, named_stage{};
+    if(fstat(stagedir.value,&opened_stage)!=0 ||
+       fstatat(rootfd.value,it->second.staging_name.c_str(),
+               &named_stage,AT_SYMLINK_NOFOLLOW)!=0 ||
+       !S_ISDIR(named_stage.st_mode) ||
+       opened_stage.st_dev!=named_stage.st_dev ||
+       opened_stage.st_ino!=named_stage.st_ino) {
+        return core::Result<bool>::Failure(ArchiveError(
+            core::ErrorCode::kRecoveryRequired,
+            "Staging directory identity changed before abort; cleanup was stopped."));
+    }
     if(!RemoveTree(stagedir.value)) return core::Result<bool>::Failure(ArchiveError(
-        core::ErrorCode::kRecoveryRequired,"Staged archive contains unsafe or unremovable entries."));
+        core::ErrorCode::kRecoveryRequired,
+        "Staged archive contains unsafe or unremovable entries."));
+    struct stat current_stage{};
+    if(fstatat(rootfd.value,it->second.staging_name.c_str(),
+               &current_stage,AT_SYMLINK_NOFOLLOW)!=0 ||
+       !S_ISDIR(current_stage.st_mode) ||
+       current_stage.st_dev!=opened_stage.st_dev ||
+       current_stage.st_ino!=opened_stage.st_ino) {
+        return core::Result<bool>::Failure(ArchiveError(
+            core::ErrorCode::kRecoveryRequired,
+            "Staging directory identity changed during abort; the named directory was preserved."));
+    }
     stagedir.Close();
-    if(unlinkat(rootfd.value,it->second.staging_name.c_str(),AT_REMOVEDIR)!=0||fsync(rootfd.value)!=0)
-        return core::Result<bool>::Failure(ArchiveError(core::ErrorCode::kRecoveryRequired,"Could not remove staged archive."));
+    if(unlinkat(rootfd.value,it->second.staging_name.c_str(),AT_REMOVEDIR)!=0)
+        return core::Result<bool>::Failure(ArchiveError(
+            core::ErrorCode::kRecoveryRequired,"Could not remove staged archive."));
     transactions_.erase(it);
+    if(fsync(rootfd.value)!=0) return core::Result<bool>::Failure(ArchiveError(
+        core::ErrorCode::kRecoveryRequired,
+        "Staged archive was removed but destination durability could not be confirmed."));
     return core::Result<bool>::Success(true);
 }
 

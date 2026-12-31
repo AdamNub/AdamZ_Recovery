@@ -153,6 +153,18 @@ int main(){
     auto skipped=archive.RecoverStaleTransactions("dest");
     assert(skipped.ok() && skipped.value()==0);
     assert(archive.Abort(active.value()).ok());
+
+    // A missing staging name is an uncertain transaction, not a successful abort.
+    auto missing_stage=archive.Begin("dest"); assert(missing_stage.ok());
+    const std::string stage_path=std::string(root)+"/.adamz-file-tmp-abc123";
+    const std::string detached_path=std::string(root)+"/detached-stage";
+    assert(rename(stage_path.c_str(),detached_path.c_str())==0);
+    auto missing_abort=archive.Abort(missing_stage.value());
+    assert(!missing_abort.ok() &&
+           missing_abort.error().code==core::ErrorCode::kRecoveryRequired);
+    assert(rename(detached_path.c_str(),stage_path.c_str())==0);
+    assert(archive.Abort(missing_stage.value()).ok());
+
     const std::string orphan=std::string(root)+"/.adamz-file-tmp-orphan";
     assert(mkdir(orphan.c_str(),0700)==0);
     assert(mkdir((orphan+"/payload").c_str(),0700)==0);
