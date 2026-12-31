@@ -20,6 +20,13 @@ public:
         const std::string& backup_reference, const std::string& relative_path,
         std::uint64_t offset, std::uint32_t length) = 0;
     virtual core::Result<bool> Verify(const std::string& backup_reference) = 0;
+    virtual core::Result<std::string> DestinationReferenceForBackup(
+        const std::string&) {
+        return core::Result<std::string>::Failure(
+            {core::ErrorCode::kUnsupportedCapability,
+             "File archive cannot resolve its destination identity.",
+             "file-backup-archive", false, false});
+    }
 };
 
 class PosixFileBackupArchive final : public IFileBackupArchive, public IFileBackupArchiveReader {
@@ -43,6 +50,8 @@ public:
         const std::string& backup_reference, const std::string& relative_path,
         std::uint64_t offset, std::uint32_t length) override;
     core::Result<bool> Verify(const std::string& backup_reference) override;
+    core::Result<std::string> DestinationReferenceForBackup(
+        const std::string& backup_reference) override;
     core::Result<std::uint32_t> RecoverStaleTransactions(const std::string& destination_reference);
 
 private:
