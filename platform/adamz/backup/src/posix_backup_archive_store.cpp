@@ -405,6 +405,7 @@ core::Result<std::string> PosixBackupArchiveStore::Begin(
 core::Result<bool> PosixBackupArchiveStore::WriteChunk(
     const std::string& transaction_reference, const std::string& logical_partition,
     std::uint64_t offset, const std::vector<std::uint8_t>& bytes) {
+    try {
     if (!IsSafePartitionName(logical_partition) || bytes.empty() ||
         bytes.size() > kMaximumChunkBytes ||
         offset > static_cast<std::uint64_t>(std::numeric_limits<off_t>::max()) ||
@@ -485,10 +486,23 @@ core::Result<bool> PosixBackupArchiveStore::WriteChunk(
         return core::Result<bool>::Failure(IoError("sync backup partition chunk"));
     }
     return core::Result<bool>::Success(true);
+    } catch (...) {
+        try {
+            std::lock_guard<std::mutex> lock(mutex_);
+            const auto found = transactions_.find(transaction_reference);
+            if (found != transactions_.end()) found->second.failed = true;
+        } catch (...) {
+        }
+        return core::Result<bool>::Failure(
+            {core::ErrorCode::kRecoveryRequired,
+             "Unexpected exception during partition chunk write; transaction is poisoned and must be aborted.",
+             "posix-backup-archive", false, true});
+    }
 }
 
 core::Result<std::string> PosixBackupArchiveStore::Commit(
     const std::string& transaction_reference, const BackupManifest& manifest) {
+    try {
     std::lock_guard<std::mutex> lock(mutex_);
     const auto transaction = transactions_.find(transaction_reference);
     if (transaction == transactions_.end()) {
@@ -643,6 +657,24 @@ core::Result<std::string> PosixBackupArchiveStore::Commit(
              "posix-backup-archive", false, true});
     }
     return reference;
+    } catch (...) {
+        bool active = false;
+        try {
+            std::lock_guard<std::mutex> lock(mutex_);
+            const auto found = transactions_.find(transaction_reference);
+            if (found != transactions_.end()) {
+                found->second.failed = true;
+                active = true;
+            }
+        } catch (...) {
+        }
+        return core::Result<std::string>::Failure(
+            {core::ErrorCode::kRecoveryRequired,
+             active
+                 ? "Unexpected exception during partition archive commit; transaction is poisoned and must be aborted."
+                 : "Unexpected exception after partition archive publication; inspect the destination before retrying.",
+             "posix-backup-archive", false, true});
+    }
 }
 
 core::Result<bool> PosixBackupArchiveStore::Abort(
