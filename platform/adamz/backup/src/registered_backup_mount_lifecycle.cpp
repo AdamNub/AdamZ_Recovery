@@ -62,6 +62,27 @@ RegisteredBackupMountLifecycle::RegisterVerifiedMount(
             Invalid("Verified mount source returned an invalid descriptor or identity."));
     }
 
+    // Retain a lifecycle record before registering the descriptor. If a later
+    // provider operation fails and broker rollback is uncertain, PrepareUnmount
+    // can still find this mount and retry quiescence/release.
+    try {
+        const auto inserted = registrations_.emplace(mount_point, Registration{
+            mount.location, mount.mount_generation, std::string{}, false, false});
+        if (!inserted.second) {
+            close(mount.directory_fd);
+            return core::Result<std::string>::Failure(
+                {core::ErrorCode::kResourceBusy,
+                 "This mount point already has an active verified registration.",
+                 "registered-backup-mount-lifecycle", false, false});
+        }
+    } catch (...) {
+        close(mount.directory_fd);
+        return core::Result<std::string>::Failure(
+            {core::ErrorCode::kInternalError,
+             "Unable to retain the verified mount lifecycle record.",
+             "registered-backup-mount-lifecycle", false, false});
+    }
+
     core::Result<bool> registered = [&]() {
         try {
             return directories_.Register(
@@ -75,8 +96,10 @@ RegisteredBackupMountLifecycle::RegisterVerifiedMount(
         }
     }();
     close(mount.directory_fd);
-    if (!registered.ok())
+    if (!registered.ok()) {
+        registrations_.erase(mount_point);
         return core::Result<std::string>::Failure(registered.error());
+    }
 
     core::Result<std::string> destination =
         core::Result<std::string>::Failure(
@@ -89,47 +112,37 @@ RegisteredBackupMountLifecycle::RegisterVerifiedMount(
     } catch (...) {
         bool rolled_back = false;
         try { rolled_back = directories_.Unregister(mount.location); } catch (...) {}
-        return core::Result<std::string>::Failure(rolled_back
-            ? core::Error{core::ErrorCode::kInternalError,
-                          "Destination-reference provider threw; storage registration was rolled back.",
-                          "registered-backup-mount-lifecycle", false, false}
-            : RecoveryRequired(
+        if (rolled_back) {
+            registrations_.erase(mount_point);
+            return core::Result<std::string>::Failure(
+                {core::ErrorCode::kInternalError,
+                 "Destination-reference provider threw; storage registration was rolled back.",
+                 "registered-backup-mount-lifecycle", false, false});
+        }
+        return core::Result<std::string>::Failure(
+            RecoveryRequired(
                 "Destination-reference provider threw and storage registration rollback could not be confirmed."));
     }
     if (!destination.ok()) {
         bool rolled_back = false;
         try { rolled_back = directories_.Unregister(mount.location); } catch (...) {}
-        if (!rolled_back) {
-            return core::Result<std::string>::Failure(
-                RecoveryRequired("Destination-reference creation failed and storage registration rollback could not be confirmed."));
+        if (rolled_back) {
+            registrations_.erase(mount_point);
+            return core::Result<std::string>::Failure(destination.error());
         }
-        return core::Result<std::string>::Failure(destination.error());
+        return core::Result<std::string>::Failure(
+            RecoveryRequired("Destination-reference creation failed and storage registration rollback could not be confirmed."));
     }
 
-    try {
-        const auto inserted = registrations_.emplace(mount_point, Registration{
-            mount.location, mount.mount_generation, destination.value(), false, false});
-        if (!inserted.second) {
-            bool rolled_back = false;
-            try { rolled_back = directories_.Unregister(mount.location); } catch (...) {}
-            return core::Result<std::string>::Failure(rolled_back
-                ? core::Error{core::ErrorCode::kResourceBusy,
-                              "This mount point already has an active verified registration; the duplicate storage registration was rolled back.",
-                              "registered-backup-mount-lifecycle", false, false}
-                : RecoveryRequired(
-                    "A duplicate mount registration was detected but storage rollback could not be confirmed."));
-        }
-    } catch (...) {
-        bool rolled_back = false;
-        try { rolled_back = directories_.Unregister(mount.location); } catch (...) {}
-        return core::Result<std::string>::Failure(rolled_back
-            ? core::Error{core::ErrorCode::kInternalError,
-                          "Unable to retain the verified mount registration; storage registration was rolled back.",
-                          "registered-backup-mount-lifecycle", false, false}
-            : RecoveryRequired(
-                "Unable to retain the verified mount registration and storage rollback could not be confirmed."));
+    auto retained = registrations_.find(mount_point);
+    if (retained == registrations_.end()) {
+        // This should be impossible while mutex_ is held, but do not release an
+        // untracked descriptor registration if internal state is inconsistent.
+        return core::Result<std::string>::Failure(
+            RecoveryRequired("Verified mount lifecycle record disappeared after storage registration."));
     }
-    return core::Result<std::string>::Success(destination.value());
+    retained->second.destination_reference = destination.value();
+    return core::Result<std::string>::Success(retained->second.destination_reference);
 }
 
 core::Result<bool> RegisteredBackupMountLifecycle::PrepareUnmount(
