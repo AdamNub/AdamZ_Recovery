@@ -75,6 +75,8 @@ private:
     struct EntryReference {
         std::string location_id;
         std::uint64_t mount_generation{0};
+        std::uint64_t device_id{0};
+        std::uint64_t inode_id{0};
         std::string name;
     };
     struct PageReference {
