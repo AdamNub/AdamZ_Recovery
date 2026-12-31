@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "adamz/backup/file_backup_service.h"
+#include "adamz/backup/backup_destination_lifecycle_participant.h"
 #include "adamz/backup/posix_file_backup_archive.h"
 #include "adamz/backup/posix_file_backup_source.h"
 
@@ -15,7 +16,7 @@ namespace adamz::backup {
 // trusted storage/archive providers and a one-time approval implementation.
 // A destination must complete stale-transaction recovery after every mount
 // before Create() is admitted; InvalidateDestination() is called before unmount.
-class FileBackupRuntime final {
+class FileBackupRuntime final : public IBackupDestinationLifecycleParticipant {
 public:
     FileBackupRuntime(storage::StorageLocation source_location,
                       storage::IStorageDirectoryProvider& source_directories,
@@ -31,6 +32,10 @@ public:
 
     core::Result<std::uint32_t> RecoverDestination(
         const std::string& destination_reference);
+    core::Result<std::uint32_t> OnDestinationMounted(
+        const std::string& destination_reference) override;
+    core::Result<bool> OnDestinationUnmounting(
+        const std::string& destination_reference) override;
     bool InvalidateDestination(const std::string& destination_reference);
     core::Result<std::string> Create(
         const std::string& destination_reference,
