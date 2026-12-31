@@ -533,6 +533,11 @@ core::Result<std::vector<std::uint8_t>> PosixFileBackupArchive::ReadChunk(
     return core::Result<std::vector<std::uint8_t>>::Success(std::move(bytes));
 }
 
+core::Result<std::string> PosixFileBackupArchive::DestinationReferenceForBackup(
+    const std::string& backup_reference) {
+    return locations_.DestinationReferenceForBackup(backup_reference);
+}
+
 core::Result<bool> PosixFileBackupArchive::Verify(const std::string& backup_reference) {
     auto manifest=LoadManifest(backup_reference);
     if(!manifest.ok()) return core::Result<bool>::Failure(manifest.error());
