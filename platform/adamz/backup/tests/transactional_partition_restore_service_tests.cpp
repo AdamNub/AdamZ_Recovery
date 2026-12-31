@@ -1,0 +1,197 @@
+#include <cassert>
+#include <cstdint>
+#include <iomanip>
+#include <map>
+#include <memory>
+#include <sstream>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "adamz/backup/transactional_partition_restore_service.h"
+
+namespace {
+using namespace adamz;
+using Bytes = std::vector<std::uint8_t>;
+
+class Source final : public backup::IBackupPartitionSource {
+public:
+    backup::BackupDeviceSnapshot snapshot;
+    core::Result<backup::BackupDeviceSnapshot> Snapshot() override {
+        return core::Result<backup::BackupDeviceSnapshot>::Success(snapshot);
+    }
+    core::Result<Bytes> Read(const std::string&, std::uint64_t,
+                             std::uint64_t, std::uint32_t) override {
+        return core::Result<Bytes>::Failure(
+            {core::ErrorCode::kUnsupportedCapability, "not used", {}, false, false});
+    }
+};
+
+class Digest final : public backup::IBackupDigestSession {
+public:
+    std::uint64_t value{1469598103934665603ULL};
+    core::Result<bool> Update(const Bytes& bytes) override {
+        for (auto byte : bytes) { value ^= byte; value *= 1099511628211ULL; }
+        return core::Result<bool>::Success(true);
+    }
+    core::Result<std::string> Finish() override {
+        std::ostringstream out;
+        out << std::hex << std::setfill('0') << std::setw(16) << value;
+        const auto part = out.str();
+        return core::Result<std::string>::Success(part + part + part + part);
+    }
+};
+class Digests final : public backup::IBackupDigestProvider {
+public:
+    core::Result<std::unique_ptr<backup::IBackupDigestSession>> CreateSha256() override {
+        std::unique_ptr<backup::IBackupDigestSession> session(new Digest());
+        return core::Result<std::unique_ptr<backup::IBackupDigestSession>>::Success(
+            std::move(session));
+    }
+};
+
+class Archive final : public backup::IBackupArchiveStore {
+public:
+    Bytes bytes{1, 2, 3, 4};
+    backup::BackupManifest manifest;
+    core::Result<std::string> Begin(const std::string&, const std::string&,
+                                    std::uint64_t) override {
+        return core::Result<std::string>::Failure(
+            {core::ErrorCode::kUnsupportedCapability, "not used", {}, false, false});
+    }
+    core::Result<bool> WriteChunk(const std::string&, const std::string&,
+                                  std::uint64_t, const Bytes&) override {
+        return core::Result<bool>::Failure(
+            {core::ErrorCode::kUnsupportedCapability, "not used", {}, false, false});
+    }
+    core::Result<std::string> Commit(const std::string&,
+                                    const backup::BackupManifest&) override {
+        return core::Result<std::string>::Failure(
+            {core::ErrorCode::kUnsupportedCapability, "not used", {}, false, false});
+    }
+    core::Result<bool> Abort(const std::string&) override {
+        return core::Result<bool>::Success(true);
+    }
+    core::Result<backup::BackupManifest> LoadManifest(const std::string&) override {
+        return core::Result<backup::BackupManifest>::Success(manifest);
+    }
+    core::Result<Bytes> ReadChunk(const std::string&, const std::string&,
+                                  std::uint64_t offset, std::uint32_t length) override {
+        if (offset > bytes.size() || length > bytes.size() - offset) {
+            return core::Result<Bytes>::Failure(
+                {core::ErrorCode::kIntegrityFailure, "range", {}, false, false});
+        }
+        return core::Result<Bytes>::Success(Bytes(
+            bytes.begin() + static_cast<std::ptrdiff_t>(offset),
+            bytes.begin() + static_cast<std::ptrdiff_t>(offset + length)));
+    }
+};
+
+class Writer final : public backup::ITransactionalPartitionWriter {
+public:
+    bool fail_write{false};
+    bool began{false};
+    bool committed{false};
+    bool aborted{false};
+    Bytes staged;
+    core::Result<std::string> BeginRestore(
+        const backup::BackupDeviceSnapshot&,
+        const std::vector<std::string>& selected) override {
+        began = true;
+        assert(selected.size() == 1 && selected.front() == "boot");
+        return core::Result<std::string>::Success("restore-txn");
+    }
+    core::Result<bool> WriteChunk(const std::string&, const std::string& name,
+                                  std::uint64_t offset, const Bytes& chunk) override {
+        if (fail_write) return core::Result<bool>::Failure(
+            {core::ErrorCode::kIoFailure, "write failed", {}, false, false});
+        assert(name == "boot" && offset == staged.size());
+        staged.insert(staged.end(), chunk.begin(), chunk.end());
+        return core::Result<bool>::Success(true);
+    }
+    core::Result<std::string> CommitRestore(
+        const std::string&, const std::string& hardware, std::uint64_t generation) override {
+        assert(hardware == "generic-device" && generation == 7);
+        committed = true;
+        return core::Result<std::string>::Success("restore-result");
+    }
+    core::Result<bool> AbortRestore(const std::string&) override {
+        aborted = true;
+        staged.clear();
+        return core::Result<bool>::Success(true);
+    }
+};
+
+class Approvals final : public backup::IBackupRestoreApprovalGate {
+public:
+    bool accept{true};
+    int calls{0};
+    core::Result<bool> ConsumeRestoreApproval(
+        const std::string& authorization, const std::string& backup,
+        const std::string& hardware, std::uint64_t generation,
+        const std::vector<std::string>& selected) override {
+        ++calls;
+        assert(backup == "archive-1" && hardware == "generic-device" &&
+               generation == 7 && selected.size() == 1 && selected.front() == "boot");
+        return core::Result<bool>::Success(accept && authorization == "approved");
+    }
+};
+
+void Configure(Source& source, Archive& archive) {
+    source.snapshot.identity.hardware_id = "generic-device";
+    source.snapshot.identity.verified = true;
+    source.snapshot.catalog_generation = 7;
+    source.snapshot.partitions = {{"boot", 4, "raw", false, false, "mapping-proof"}};
+    archive.manifest.format_version = 1;
+    archive.manifest.device_identity = "generic-device";
+    archive.manifest.created_at_utc = "2026-12-31T07:00:00Z";
+    archive.manifest.items = {{"boot", 4, ""}};
+    Digest digest;
+    assert(digest.Update(archive.bytes).ok());
+    archive.manifest.items[0].content_digest = digest.Finish().value();
+}
+}  // namespace
+
+int main() {
+    Source source;
+    Archive archive;
+    Configure(source, archive);
+    Digests digests;
+    Writer writer;
+    Approvals approvals;
+    backup::TransactionalPartitionRestoreService service(
+        source, archive, digests, writer, approvals);
+
+    auto restored = service.Restore("archive-1", {"boot"}, "approved");
+    assert(restored.ok() && restored.value() == "restore-result");
+    assert(writer.began && writer.committed && !writer.aborted);
+    assert(writer.staged == archive.bytes);
+
+    Writer denied_writer;
+    Approvals denied;
+    denied.accept = false;
+    backup::TransactionalPartitionRestoreService denied_service(
+        source, archive, digests, denied_writer, denied);
+    auto rejected = denied_service.Restore("archive-1", {"boot"}, "wrong");
+    assert(!rejected.ok() && !denied_writer.began && !denied_writer.committed);
+
+    Writer failing_writer;
+    failing_writer.fail_write = true;
+    Approvals accepted;
+    backup::TransactionalPartitionRestoreService failing_service(
+        source, archive, digests, failing_writer, accepted);
+    auto failed = failing_service.Restore("archive-1", {"boot"}, "approved");
+    assert(!failed.ok() && failing_writer.began && failing_writer.aborted &&
+           !failing_writer.committed);
+
+    Archive corrupt_archive;
+    Configure(source, corrupt_archive);
+    corrupt_archive.bytes[0] ^= 0xff;
+    Writer untouched_writer;
+    Approvals untouched_approval;
+    backup::TransactionalPartitionRestoreService corrupt_service(
+        source, corrupt_archive, digests, untouched_writer, untouched_approval);
+    auto corrupt = corrupt_service.Restore("archive-1", {"boot"}, "approved");
+    assert(!corrupt.ok() && !untouched_writer.began && untouched_approval.calls == 0);
+    return 0;
+}
