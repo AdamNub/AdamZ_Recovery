@@ -237,7 +237,7 @@ if(ADAMZ_BUILD_TESTS)
     target_link_libraries(adamz_filesystem_management_service_tests PRIVATE adamz_core)
     add_test(NAME adamz_filesystem_management_service_tests COMMAND adamz_filesystem_management_service_tests)
     add_executable(adamz_posix_read_only_storage_provider_tests ../storage/tests/posix_read_only_storage_provider_tests.cpp)
-    target_link_libraries(adamz_posix_read_only_storage_provider_tests PRIVATE adamz_core)
+    target_link_libraries(adamz_posix_read_only_storage_provider_tests PRIVATE adamz_core Threads::Threads)
     add_test(NAME adamz_posix_read_only_storage_provider_tests COMMAND adamz_posix_read_only_storage_provider_tests)
 
     add_executable(adamz_registered_storage_directory_provider_tests ../storage/tests/registered_storage_directory_provider_tests.cpp)

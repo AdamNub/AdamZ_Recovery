@@ -116,3 +116,8 @@ The POSIX read-only provider now builds replacement entry/page-token maps before
 ### Exception-safe storage metadata and reads
 
 Directory-provider exceptions are converted to typed internal failures at the POSIX provider boundary. Metadata lookup and bounded reads also contain allocation and provider exceptions. Open directory and file descriptors are held by scoped owners so early returns and exceptions close them; the directory handle's operation-lifetime lease remains alive for the duration of the operation. Reads continue to use no-follow, nonblocking file opens and verify file identity and version before returning bytes. These guarantees are covered by injected directory-provider exception tests; platform-specific mount behavior still requires adapter qualification.
+
+
+### Pagination refresh race protection
+
+Continuation-page preparation may overlap a fresh first-page listing. Before publishing a prepared continuation page, the provider now rechecks under the cache mutex that the exact source page token is still present and still bound to the same location, mount generation and continuation name. If a concurrent refresh invalidated it, the delayed request returns a precondition failure and publishes no stale entry or page references. The entire listing boundary also converts unexpected allocation/library exceptions into a typed internal error. A deterministic blocked-token concurrency test exercises refresh during continuation preparation; the test target links the platform thread library explicitly.
