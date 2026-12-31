@@ -89,3 +89,12 @@ separate capabilities.
 
 
 This is a concrete read-only directory adapter, not a complete filesystem implementation. Content reads, writes, copy/move/delete, filesystem-specific semantics and device mount-provider integration remain separate reviewed capabilities.
+
+
+## Registered POSIX storage directory broker 0.1
+
+`RegisteredStorageDirectoryProvider` is a concrete descriptor broker for trusted recovery mount adapters. A mount adapter opens a directory using its own mount policy, then registers that already-open descriptor against an opaque `StorageLocation` and a nonzero mount generation. The broker retains a close-on-exec duplicate and returns a fresh owned duplicate on each open; it never accepts or resolves filesystem paths.
+
+Unregistration closes the retained descriptor and makes future opens fail closed. A location cannot be registered twice concurrently, and every remount must use a strictly newer generation, preventing old opaque source references from becoming valid again after a remount. Callers must still invalidate active backup operations before unmount and must register only directories whose mount identity and access policy they have independently verified.
+
+This adapter is generic infrastructure, not a mount manager: it does not mount volumes, inspect kernel mount tables, decide whether a volume is trusted, or revoke descriptors already returned to callers. The mount/device adapter owns those responsibilities. Host tests cover descriptor type validation, duplicate registration, CLOEXEC ownership, unregistration and generation monotonicity.
