@@ -499,8 +499,15 @@ core::Result<bool> PosixBackupArchiveStore::Abort(
         return core::Result<bool>::Failure(IoError("enumerate backup staging directory"));
     }
     bool removed = true;
-    errno = 0;
-    while (auto* entry = readdir(entries)) {
+    for (;;) {
+        // Reset errno immediately before readdir: successful fstatat/unlinkat
+        // calls may leave an older errno value behind.
+        errno = 0;
+        auto* entry = readdir(entries);
+        if (entry == nullptr) {
+            if (errno != 0) removed = false;
+            break;
+        }
         const std::string name(entry->d_name);
         if (name == "." || name == "..") continue;
         struct stat info {};
@@ -508,13 +515,18 @@ core::Result<bool> PosixBackupArchiveStore::Abort(
             removed = false;
             break;
         }
-        if (S_ISDIR(info.st_mode) || unlinkat(directory.fd, name.c_str(), 0) != 0) {
+        // Never recurse into or remove a directory from Abort(). Symlinks and
+        // other non-directory entries are unlinked as entries, never followed.
+        if (S_ISDIR(info.st_mode)) {
+            errno = EISDIR;
             removed = false;
-            if (errno == 0) errno = EISDIR;
+            break;
+        }
+        if (unlinkat(directory.fd, name.c_str(), 0) != 0) {
+            removed = false;
             break;
         }
     }
-    if (errno != 0) removed = false;
     closedir(entries);
     if (!removed) {
         return core::Result<bool>::Failure(

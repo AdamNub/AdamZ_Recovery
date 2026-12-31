@@ -92,8 +92,10 @@ public:
         std::uint64_t offset,
         std::uint32_t length) override;
 
-    // Removes only orphaned .adamz-tmp-* directories for this trusted
-    // destination. Active transactions owned by this instance are skipped.
+    // Detects unowned .adamz-tmp-* directories for this trusted destination.
+    // Unowned stages are preserved and reported as recovery-required because
+    // cross-process ownership and crash abandonment cannot yet be proven.
+    // Active transactions owned by this instance are skipped.
     core::Result<std::uint32_t> RecoverStaleTransactions(
         const std::string& destination_reference) override;
 
