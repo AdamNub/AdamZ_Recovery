@@ -19,6 +19,12 @@ core::Error SourceError(core::ErrorCode code, const std::string& message) {
 bool Supported(const struct stat& st) {
     return S_ISREG(st.st_mode) || S_ISDIR(st.st_mode);
 }
+bool InternalRestoreOrArchiveArtifact(const std::string& name) {
+    return name == ".adamz-restore.lock" ||
+           name.rfind(".adamz-restore-tmp-", 0) == 0 ||
+           name.rfind(".adamz-file-tmp-", 0) == 0 ||
+           name.rfind(".adamz-tmp-", 0) == 0;
+}
 std::int64_t MtimeNs(const struct stat& st) {
     return static_cast<std::int64_t>(st.st_mtim.tv_sec) * 1000000000LL +
            static_cast<std::int64_t>(st.st_mtim.tv_nsec);
@@ -193,7 +199,8 @@ core::Result<std::vector<FileBackupEntry>> PosixFileBackupSource::ListDirectory(
         const auto* de = readdir(dir);
         if (!de) { scan_error = errno; break; }
         std::string name(de->d_name);
-        if (name == "." || name == ".." || !ValidComponent(name)) continue;
+        if (name == "." || name == ".." || !ValidComponent(name) ||
+            InternalRestoreOrArchiveArtifact(name)) continue;
         struct stat st {};
         if (fstatat(directory_fd, name.c_str(), &st, AT_SYMLINK_NOFOLLOW) != 0) {
             closedir(dir); close(directory_fd);
