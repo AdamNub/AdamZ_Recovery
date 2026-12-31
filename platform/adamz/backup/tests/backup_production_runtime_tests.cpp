@@ -135,8 +135,9 @@ int main() {
             runtime.file_backup().IsDestinationReady(destination.value()) ||
             verified_mounts.quiesce_calls != 1) { std::cerr << "production runtime test failed at stage 6\n"; return 6; }
 
-        runtime.Stop();
-        if (runtime.ready()) { std::cerr << "production runtime test failed at stage 7\n"; return 7; }
+        if (!runtime.Stop() || runtime.ready()) {
+            std::cerr << "production runtime test failed at stage 7\n"; return 7;
+        }
     }
 
     if (rmdir(root) != 0) { std::cerr << "production runtime test failed at stage 8\n"; return 8; }
