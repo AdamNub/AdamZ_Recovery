@@ -5,6 +5,7 @@
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
+#include <time.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -349,7 +350,13 @@ bool RemoveStage(int root_fd, const std::string& stage_name) {
 }
 
 core::Result<int> OpenParent(int root_fd, const std::string& path) {
-    if (path.empty()) return core::Result<int>::Success(dup(root_fd));
+    if (path.empty()) {
+        const int duplicate = dup(root_fd);
+        return duplicate < 0
+            ? core::Result<int>::Failure(RestoreError(
+                  core::ErrorCode::kIoFailure, "Unable to duplicate staging directory."))
+            : core::Result<int>::Success(duplicate);
+    }
     int current = dup(root_fd);
     if (current < 0) return core::Result<int>::Failure(
         RestoreError(core::ErrorCode::kIoFailure, "Unable to duplicate staging directory."));
