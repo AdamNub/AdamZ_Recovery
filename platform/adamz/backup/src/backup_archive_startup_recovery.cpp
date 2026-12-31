@@ -12,13 +12,24 @@ core::Error NotReady() {
             "backup-startup-recovery", false, false};
 }
 bool ValidReference(const std::string& value) {
-    if (value.empty() || value.size() > 512 || value == "." || value == "..")
+    if (value.empty() || value.size() > 512 || value.front() == '/' ||
+        value.back() == '/' || value.find("//") != std::string::npos)
         return false;
-    for (unsigned char ch : value) {
-        const bool allowed = (ch >= 'a' && ch <= 'z') ||
-            (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') ||
-            ch == ':' || ch == '.' || ch == '_' || ch == '-';
-        if (!allowed) return false;
+    std::size_t start = 0;
+    while (start < value.size()) {
+        const auto end = value.find('/', start);
+        const auto component = value.substr(
+            start, end == std::string::npos ? std::string::npos : end - start);
+        if (component.empty() || component == "." || component == "..")
+            return false;
+        for (unsigned char ch : component) {
+            const bool allowed = (ch >= 'a' && ch <= 'z') ||
+                (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') ||
+                ch == ':' || ch == '.' || ch == '_' || ch == '-';
+            if (!allowed) return false;
+        }
+        if (end == std::string::npos) break;
+        start = end + 1;
     }
     return true;
 }
