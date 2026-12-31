@@ -83,6 +83,8 @@ private:
     static int UnmountThunk(void* context, const char* mount_point);
     int OnMount(const char* mount_point);
     int OnUnmount(const char* mount_point);
+    // Called with callback_mutex_ held; shared by mount rollback and unmount.
+    int OnUnmountLocked(const std::string& mount_point);
 
     StartupGatedBackupArchiveStore& archive_;
     const IBackupMountDestinationResolver& resolver_;
@@ -92,7 +94,13 @@ private:
     std::mutex registration_mutex_;
     bool registered_{false};
     bool shutting_down_{false};
-    std::map<std::string, std::string> active_mounts_;
+    struct ActiveMount {
+        std::string destination_reference;
+        bool ready{false};
+    };
+    // Includes pending mounts whose rollback could not be completed, so Stop()
+    // can retry cleanup instead of losing their trusted registration.
+    std::map<std::string, ActiveMount> active_mounts_;
 };
 
 }  // namespace adamz::backup
