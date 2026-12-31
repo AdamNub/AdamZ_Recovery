@@ -106,3 +106,8 @@ A timed-out `Unregister` leaves the registration present but permanently closed 
 
 
 Opaque token provider exceptions are converted to typed internal errors rather than escaping the storage service boundary. Temporary directory scan descriptors are duplicated with close-on-exec semantics.
+
+
+### Atomic pagination reference publication
+
+The POSIX read-only provider now builds replacement entry/page-token maps before publishing a page. A cache allocation failure or token collision leaves the previous live cache unchanged. A fresh listing invalidates older references for that location only when the replacement page has been fully prepared and can be committed atomically. This is an in-process cache guarantee; it does not make opaque references persistent across process restart.
