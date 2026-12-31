@@ -53,16 +53,36 @@ RegisteredBackupMountLifecycle::RegisterVerifiedMount(
     if (!registered.ok())
         return core::Result<std::string>::Failure(registered.error());
 
-    auto destination = archive_locations_.MakeDestinationReference(
-        mount.location, mount.mount_generation);
+    core::Result<std::string> destination =
+        core::Result<std::string>::Failure(
+            {core::ErrorCode::kIoFailure,
+             "Unable to allocate the verified destination reference.",
+             "registered-backup-mount-lifecycle", false, false});
+    try {
+        destination = archive_locations_.MakeDestinationReference(
+            mount.location, mount.mount_generation);
+    } catch (const std::bad_alloc&) {
+        directories_.Unregister(mount.location);
+        return core::Result<std::string>::Failure(
+            {core::ErrorCode::kIoFailure,
+             "Unable to allocate the verified destination reference.",
+             "registered-backup-mount-lifecycle", false, false});
+    }
     if (!destination.ok()) {
         directories_.Unregister(mount.location);
         return core::Result<std::string>::Failure(destination.error());
     }
 
     try {
-        registrations_.emplace(mount_point, Registration{
+        const auto inserted = registrations_.emplace(mount_point, Registration{
             mount.location, mount.mount_generation, destination.value(), false, false});
+        if (!inserted.second) {
+            directories_.Unregister(mount.location);
+            return core::Result<std::string>::Failure(
+                {core::ErrorCode::kResourceBusy,
+                 "This mount point already has an active verified registration.",
+                 "registered-backup-mount-lifecycle", false, false});
+        }
     } catch (const std::bad_alloc&) {
         directories_.Unregister(mount.location);
         return core::Result<std::string>::Failure(
