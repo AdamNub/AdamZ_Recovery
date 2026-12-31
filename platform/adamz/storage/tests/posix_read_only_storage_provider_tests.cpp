@@ -37,10 +37,18 @@ private:
 class Tokens final : public IStorageOpaqueTokenProvider {
 public:
     adamz::core::Result<std::string> GenerateToken() override {
+        if (fail_next_) {
+            fail_next_ = false;
+            return adamz::core::Result<std::string>::Failure(
+                {adamz::core::ErrorCode::kIoFailure,
+                 "injected token failure", {}, false, false});
+        }
         return adamz::core::Result<std::string>::Success("token-" + std::to_string(++next_));
     }
+    void FailNext() { fail_next_ = true; }
 private:
     int next_{0};
+    bool fail_next_{false};
 };
 class ThrowingTokens final : public IStorageOpaqueTokenProvider {
 public:
@@ -108,10 +116,14 @@ int main() {
     Check(!oversized.ok(), "content reads reject requests larger than one MiB");
 
 
+    tokens.FailNext();
+    auto failed_refresh = provider.List(location);
+    Check(!failed_refresh.ok(),
+          "failed refresh does not publish an incomplete replacement page");
     auto second = provider.List(location, first.value().next_page_token);
     Check(second.ok() && second.value().entries.size() == 1 &&
           second.value().next_page_token.empty(),
-          "second page completes the sorted directory listing");
+          "previous pagination remains usable after a failed refresh");
     Check(first.value().entries.front().display_name !=
           second.value().entries.front().display_name,
           "pagination does not repeat entries");
