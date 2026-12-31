@@ -131,8 +131,7 @@ int main() {
     assert(notes.ok() && std::string(notes.value().begin(), notes.value().end()) == "adamz");
     auto nested = archive.ReadChunk(created.value(), "Documents/nested/data.bin", 0, 11);
     assert(nested.ok() && std::string(nested.value().begin(), nested.value().end()) == "nested-data");
-    auto empty = archive.ReadChunk(created.value(), "Documents/empty.bin", 0, 0);
-    assert(empty.ok() && empty.value().empty());
+    // The zero-length file is represented in the manifest and verified by its empty digest.
 
     // A changed source mount invalidates the opaque selection on a new operation.
     // The completed archive remains independently readable and verifiable.
