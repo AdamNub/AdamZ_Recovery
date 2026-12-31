@@ -24,12 +24,17 @@ struct VerifiedBackupMount {
 class IBackupVerifiedMountSource {
 public:
     virtual ~IBackupVerifiedMountSource() = default;
+    // Return kTargetNotFound for unrelated mount points. For a managed mount,
+    // verify the exact mounted filesystem and return its trusted root FD,
+    // opaque location and monotonic generation; never infer trust from path
+    // syntax alone.
     virtual core::Result<VerifiedBackupMount> AcquireVerifiedMount(
         const std::string& mount_point) = 0;
 
-    // Must stop admitting new device/source operations for this mount
-    // incarnation and drain those operations. Broker descriptor leases are
-    // drained separately, after archive transactions have been invalidated.
+    // Must be idempotent and bounded by timeout. Stop admitting new device/source
+    // operations for this mount incarnation and drain those operations. Broker
+    // descriptor leases are drained separately, after archive transactions have
+    // been invalidated. Return failure on timeout so TWRP refuses the unmount.
     virtual core::Result<bool> QuiesceVerifiedMount(
         const std::string& mount_point,
         const storage::StorageLocation& location,
