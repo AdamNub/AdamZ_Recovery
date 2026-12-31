@@ -74,7 +74,11 @@ bool BackupMountLifecycleAdapter::Register() {
     return registered_;
 }
 
-void BackupMountLifecycleAdapter::Unregister() {
+bool BackupMountLifecycleAdapter::Unregister() {
+    return Shutdown();
+}
+
+void BackupMountLifecycleAdapter::DetachCallbacks() {
     // The C bridge drains callback leases before returning. Do not hold either
     // adapter mutex while waiting, since an in-flight callback may need it.
     {
@@ -102,7 +106,7 @@ bool BackupMountLifecycleAdapter::Shutdown() {
         }
         if (OnUnmount(mount_point.c_str()) != ADAMZ_BACKUP_MOUNT_READY) return false;
     }
-    Unregister();
+    DetachCallbacks();
     return true;
 }
 

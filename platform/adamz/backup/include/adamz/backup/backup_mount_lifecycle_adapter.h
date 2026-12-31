@@ -71,7 +71,8 @@ public:
     BackupMountLifecycleAdapter& operator=(const BackupMountLifecycleAdapter&) = delete;
 
     bool Register();
-    void Unregister();
+    // Safe alias for Shutdown(); false keeps callbacks installed if a drain fails.
+    bool Unregister();
     // Blocks new mounts, drains every admitted destination, then unregisters
     // callbacks. On failure callbacks remain installed to keep unmounts guarded.
     // False means a mounted destination remains pinned; retain this adapter
@@ -85,6 +86,7 @@ private:
     int OnUnmount(const char* mount_point);
     // Called with callback_mutex_ held; shared by mount rollback and unmount.
     int OnUnmountLocked(const std::string& mount_point);
+    void DetachCallbacks();
 
     StartupGatedBackupArchiveStore& archive_;
     const IBackupMountDestinationResolver& resolver_;
