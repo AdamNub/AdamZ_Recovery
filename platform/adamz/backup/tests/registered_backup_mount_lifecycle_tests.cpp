@@ -22,6 +22,23 @@ void Check(bool value, const char* message) {
         std::abort();
     }
 }
+class FixtureMountIdentityVerifier final
+    : public IStorageMountIdentityVerifier {
+public:
+    core::Result<bool> Verify(
+        int directory_fd, const StorageMountIdentity& identity) const override {
+        struct stat info {};
+        if (fstat(directory_fd, &info) != 0)
+            return core::Result<bool>::Failure(
+                {core::ErrorCode::kIoFailure, "fixture fstat failed", {}, false, false});
+        return core::Result<bool>::Success(
+            identity.filesystem_identity == "fixture-filesystem-id" &&
+            identity.root_device_id == static_cast<std::uint64_t>(info.st_dev) &&
+            identity.root_inode_id == static_cast<std::uint64_t>(info.st_ino) &&
+            identity.stable_across_restart);
+    }
+};
+
 class VerifiedSource final : public IBackupVerifiedMountSource {
 public:
     explicit VerifiedSource(std::string root) : root_(std::move(root)) {}
@@ -33,11 +50,19 @@ public:
         const int fd = open(root_.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
         if (fd < 0) return core::Result<VerifiedBackupMount>::Failure(
             {core::ErrorCode::kIoFailure, "open test root failed", {}, false, false});
-        // Fixture evidence exercises transport only; it is not production
-        // filesystem-identity qualification.
+        // Fixture evidence exercises verifier plumbing only; it is not
+        // production filesystem-identity qualification.
+        struct stat info {};
+        if (fstat(fd, &info) != 0) {
+            close(fd);
+            return core::Result<VerifiedBackupMount>::Failure(
+                {core::ErrorCode::kIoFailure, "fixture fstat failed", {}, false, false});
+        }
         return core::Result<VerifiedBackupMount>::Success(
             {{"test.provider", "opaque-volume"}, fd, generation,
-             {"fixture-filesystem-id", 7, 9, true}});
+             {"fixture-filesystem-id",
+              static_cast<std::uint64_t>(info.st_dev),
+              static_cast<std::uint64_t>(info.st_ino), true}});
     }
     core::Result<bool> QuiesceVerifiedMount(
         const std::string& mount_point, const StorageLocation& location,
@@ -62,7 +87,8 @@ int main() {
     char* root = mkdtemp(root_template);
     if (root == nullptr) return 1;
 
-    RegisteredStorageDirectoryProvider directories;
+    FixtureMountIdentityVerifier identity_verifier;
+    RegisteredStorageDirectoryProvider directories(&identity_verifier);
     RegisteredBackupArchiveLocationProvider archives(directories);
     VerifiedSource source(root);
     RegisteredBackupMountLifecycle lifecycle(source, directories, archives);
@@ -76,8 +102,8 @@ int main() {
     Check(source_directory.ok() &&
           source_directory.value().mount_identity.filesystem_identity ==
               "fixture-filesystem-id" &&
-          source_directory.value().mount_identity.root_device_id == 7 &&
-          source_directory.value().mount_identity.root_inode_id == 9 &&
+          source_directory.value().mount_identity.root_device_id != 0 &&
+          source_directory.value().mount_identity.root_inode_id != 0 &&
           source_directory.value().mount_identity.stable_across_restart,
           "verified mount identity evidence is carried through the lifecycle and broker");
     close(source_directory.value().fd);
