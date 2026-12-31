@@ -448,9 +448,10 @@ core::Result<StorageReadBuffer> PosixReadOnlyStorageProvider::Read(
 
     auto opened = OpenDirectory(location);
     if (!opened.ok()) return core::Result<StorageReadBuffer>::Failure(opened.error());
-    const auto handle = opened.value();
+    auto handle = std::move(opened.value());
+    ScopedFd directory_fd(handle.fd);
+    handle.fd = -1;
     if (handle.mount_generation != reference.mount_generation) {
-        close(handle.fd);
         return core::Result<StorageReadBuffer>::Failure(
             {core::ErrorCode::kPreconditionFailed,
              "Storage entry reference belongs to a previous mount generation.",
