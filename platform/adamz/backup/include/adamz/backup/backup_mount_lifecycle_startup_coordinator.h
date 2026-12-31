@@ -1,5 +1,6 @@
 #pragma once
 
+#include <exception>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -26,7 +27,9 @@ public:
     BackupMountLifecycleStartupCoordinator& operator=(
         const BackupMountLifecycleStartupCoordinator&) = delete;
 
-    ~BackupMountLifecycleStartupCoordinator() { Stop(); }
+    ~BackupMountLifecycleStartupCoordinator() {
+        if (!Stop()) std::terminate();
+    }
 
     bool RegisterTwrpStartupHook();
     bool UnregisterTwrpStartupHook();
