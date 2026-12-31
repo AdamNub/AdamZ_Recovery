@@ -219,6 +219,9 @@ bool PosixBootDiagnosticsStore::Append(const BootDiagnosticEvent& event) try {
         ok=false;
     } else if(ok) {
         ok=WriteAll(file.value,frame.data(),frame.size())&&fdatasync(file.value)==0;
+        // Persist a newly-created/replaced directory entry as well as the
+        // record contents. This is required for the first durable append.
+        if(ok) ok=fsync(dir.value)==0;
     }
     (void)flock(lockfd.value,LOCK_UN);
     if(!ok) initialized_=false;
