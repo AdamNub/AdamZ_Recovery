@@ -14,12 +14,29 @@ namespace adamz::storage {
 // Opens a fresh, trusted directory descriptor for an opaque storage location.
 // The returned descriptor is owned by the caller. Implementations must bind
 // the descriptor to current mount identity/state and must not accept raw paths.
+// Filesystem identity evidence is deliberately separate from the
+// process-local mount generation. A generation fences concurrent operations
+// in one runtime; it is not stable across process restart or reboot.
+struct StorageMountIdentity {
+    // Opaque identity issued by a trusted platform adapter from qualified
+    // filesystem/mount evidence. Empty means persistent identity is unknown.
+    std::string filesystem_identity;
+    std::uint64_t root_device_id{0};
+    std::uint64_t root_inode_id{0};
+    // True only when the adapter can re-establish the same filesystem identity
+    // after process restart/reboot. Never infer this from mount_generation.
+    bool stable_across_restart{false};
+};
+
 struct StorageDirectoryHandle {
     int fd{-1};
     std::uint64_t mount_generation{0};
     // Keeps the broker's in-flight operation lease alive until the caller
     // has finished using the descriptor and destroys this handle.
     std::shared_ptr<void> lifetime;
+    // Optional evidence. Existing providers may leave this unpopulated; any
+    // operation requiring crash recovery across restart must fail closed then.
+    StorageMountIdentity mount_identity;
 };
 
 class IStorageDirectoryProvider {
