@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <limits>
+#include <new>
 #include <utility>
 #include <vector>
 
@@ -254,22 +255,55 @@ core::Result<std::vector<FileBackupEntry>> PosixFileBackupSource::ListDirectory(
         if (!token.ok()) return core::Result<std::vector<FileBackupEntry>>::Failure(token.error());
         new_page = token.value();
     }
+    // Allocate all map nodes before mutating the live caches. std::map::merge
+    // transfers the prepared nodes without allocating, so a bad_alloc cannot
+    // leave a partially published page of opaque references.
+    std::map<std::string, EntryReference> pending_entries;
+    std::map<std::string, PageReference> pending_pages;
+    try {
+        for (const auto& item : additions) {
+            if (!pending_entries.emplace(item.first, item.second).second) {
+                return core::Result<std::vector<FileBackupEntry>>::Failure(
+                    SourceError(core::ErrorCode::kResourceBusy,
+                                "Opaque token collision detected within a page."));
+            }
+        }
+        if (!new_page.empty()) {
+            pending_pages.emplace(new_page,
+                PageReference{directory_id, result.back().name, generation});
+        }
+    } catch (const std::bad_alloc&) {
+        return core::Result<std::vector<FileBackupEntry>>::Failure(
+            SourceError(core::ErrorCode::kIoFailure,
+                        "Unable to prepare opaque file-reference cache entries."));
+    }
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (entries_.size() + additions.size() > limits_.max_cached_references)
+        if (entries_.size() + pending_entries.size() > limits_.max_cached_references)
             return core::Result<std::vector<FileBackupEntry>>::Failure(
                 SourceError(core::ErrorCode::kResourceBusy, "Opaque reference cache is full."));
-        for (const auto& item : additions) {
+        for (const auto& item : pending_entries) {
             if (entries_.count(item.first) || pages_.count(item.first))
                 return core::Result<std::vector<FileBackupEntry>>::Failure(
                     SourceError(core::ErrorCode::kResourceBusy, "Opaque token collision detected."));
         }
-        if (!new_page.empty() && (entries_.count(new_page) || pages_.count(new_page)))
+        for (const auto& item : pending_pages) {
+            if (entries_.count(item.first) || pages_.count(item.first))
+                return core::Result<std::vector<FileBackupEntry>>::Failure(
+                    SourceError(core::ErrorCode::kResourceBusy, "Page token collision detected."));
+        }
+        entries_.merge(pending_entries);
+        pages_.merge(pending_pages);
+        if (!pending_entries.empty() || !pending_pages.empty()) {
+            // A collision appeared despite the locked preflight only if the
+            // map comparator/allocator contract is violated; fail closed.
+            for (const auto& item : pending_entries) {
+                (void)item;
+            }
             return core::Result<std::vector<FileBackupEntry>>::Failure(
-                SourceError(core::ErrorCode::kResourceBusy, "Page token collision detected."));
-        for (auto& item : additions) entries_.emplace(std::move(item.first), std::move(item.second));
-        if (!new_page.empty()) pages_.emplace(new_page,
-            PageReference{directory_id, result.back().name, generation});
+                SourceError(core::ErrorCode::kInternalError,
+                            "Opaque reference cache publication was incomplete."));
+        }
     }
     *next_page_token = std::move(new_page);
     return core::Result<std::vector<FileBackupEntry>>::Success(std::move(result));
