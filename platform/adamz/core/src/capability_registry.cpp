@@ -18,7 +18,13 @@ Result<bool> CapabilityRegistry::Register(Capability capability) {
     }
 
     std::lock_guard<std::mutex> lock(mutex_);
-    capabilities_[capability.id] = std::move(capability);
+    if (capabilities_.find(capability.id) != capabilities_.end()) {
+        return Result<bool>::Failure(
+            Error{ErrorCode::kResourceBusy,
+                  "Capability ID is already registered; replacement is not implicit.",
+                  "", false, false});
+    }
+    capabilities_.emplace(capability.id, std::move(capability));
     return Result<bool>::Success(true);
 }
 
