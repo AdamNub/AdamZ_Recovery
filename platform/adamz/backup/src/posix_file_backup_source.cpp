@@ -212,7 +212,8 @@ core::Result<std::vector<FileBackupEntry>> PosixFileBackupSource::ListDirectory(
     const bool directory_stable = fstat(directory_fd, &directory_after) == 0 &&
         SameVersion(directory_before, directory_after);
     closedir(dir);
-    if (scan_error != 0 || !directory_stable || close(directory_fd) != 0)
+    const int directory_close_result = close(directory_fd);
+    if (scan_error != 0 || !directory_stable || directory_close_result != 0)
         return core::Result<std::vector<FileBackupEntry>>::Failure(
             SourceError(core::ErrorCode::kIoFailure, "Directory enumeration was incomplete."));
     std::sort(items.begin(), items.end(), [](const Item& a, const Item& b) { return a.name < b.name; });
