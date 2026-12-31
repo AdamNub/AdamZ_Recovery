@@ -299,9 +299,10 @@ core::Result<std::string> PosixBackupArchiveStore::Begin(
         return core::Result<std::string>::Failure(
             Invalid("Token provider returned a malformed transaction token."));
     }
-    auto root_result = locations_.OpenDestinationDirectory(destination_reference);
+    auto root_result = locations_.OpenDestinationDirectoryHandle(destination_reference);
     if (!root_result.ok()) return core::Result<std::string>::Failure(root_result.error());
-    ScopedFd root(root_result.value());
+    auto root_handle = root_result.value();
+    ScopedFd root(root_handle.fd);
     struct stat root_info {};
     if (root.fd < 0 || fstat(root.fd, &root_info) != 0 || !S_ISDIR(root_info.st_mode)) {
         return core::Result<std::string>::Failure(
@@ -346,10 +347,11 @@ core::Result<bool> PosixBackupArchiveStore::WriteChunk(
             Invalid("Backup transaction reference is unknown."));
     }
 
-    auto root_result = locations_.OpenDestinationDirectory(
+    auto root_result = locations_.OpenDestinationDirectoryHandle(
         transaction->second.destination_reference);
     if (!root_result.ok()) return core::Result<bool>::Failure(root_result.error());
-    ScopedFd root(root_result.value());
+    auto root_handle = root_result.value();
+    ScopedFd root(root_handle.fd);
     if (!IsDirectoryFd(root.fd)) {
         return core::Result<bool>::Failure(Invalid("Destination provider returned a non-directory descriptor."));
     }
@@ -411,10 +413,11 @@ core::Result<std::string> PosixBackupArchiveStore::Commit(
     auto serialized = SerializeManifest(manifest);
     if (!serialized.ok()) return core::Result<std::string>::Failure(serialized.error());
 
-    auto root_result = locations_.OpenDestinationDirectory(
+    auto root_result = locations_.OpenDestinationDirectoryHandle(
         transaction->second.destination_reference);
     if (!root_result.ok()) return core::Result<std::string>::Failure(root_result.error());
-    ScopedFd root(root_result.value());
+    auto root_handle = root_result.value();
+    ScopedFd root(root_handle.fd);
     if (!IsDirectoryFd(root.fd)) {
         return core::Result<std::string>::Failure(Invalid("Destination provider returned a non-directory descriptor."));
     }
@@ -478,10 +481,11 @@ core::Result<bool> PosixBackupArchiveStore::Abort(
     if (transaction == transactions_.end()) {
         return core::Result<bool>::Success(false);
     }
-    auto root_result = locations_.OpenDestinationDirectory(
+    auto root_result = locations_.OpenDestinationDirectoryHandle(
         transaction->second.destination_reference);
     if (!root_result.ok()) return core::Result<bool>::Failure(root_result.error());
-    ScopedFd root(root_result.value());
+    auto root_handle = root_result.value();
+    ScopedFd root(root_handle.fd);
     const int raw_directory = openat(root.fd, transaction->second.staging_directory.c_str(),
         O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     if (raw_directory < 0) return core::Result<bool>::Failure(IoError("open backup staging directory"));
@@ -533,9 +537,10 @@ core::Result<BackupManifest> PosixBackupArchiveStore::LoadManifest(
     if (backup_reference.empty() || backup_reference.size() > 512) {
         return core::Result<BackupManifest>::Failure(Invalid("Backup reference is invalid."));
     }
-    auto directory_result = locations_.OpenBackupDirectory(backup_reference);
+    auto directory_result = locations_.OpenBackupDirectoryHandle(backup_reference);
     if (!directory_result.ok()) return core::Result<BackupManifest>::Failure(directory_result.error());
-    ScopedFd directory(directory_result.value());
+    auto directory_handle = directory_result.value();
+    ScopedFd directory(directory_handle.fd);
     if (!IsDirectoryFd(directory.fd)) {
         return core::Result<BackupManifest>::Failure(Invalid("Backup provider returned a non-directory descriptor."));
     }
@@ -567,11 +572,12 @@ core::Result<std::vector<std::uint8_t>> PosixBackupArchiveStore::ReadChunk(
         return core::Result<std::vector<std::uint8_t>>::Failure(
             Invalid("Backup reference, partition name, or read length is invalid."));
     }
-    auto directory_result = locations_.OpenBackupDirectory(backup_reference);
+    auto directory_result = locations_.OpenBackupDirectoryHandle(backup_reference);
     if (!directory_result.ok()) {
         return core::Result<std::vector<std::uint8_t>>::Failure(directory_result.error());
     }
-    ScopedFd directory(directory_result.value());
+    auto directory_handle = directory_result.value();
+    ScopedFd directory(directory_handle.fd);
     if (!IsDirectoryFd(directory.fd)) {
         return core::Result<std::vector<std::uint8_t>>::Failure(Invalid("Backup provider returned a non-directory descriptor."));
     }
@@ -603,9 +609,10 @@ core::Result<std::uint32_t> PosixBackupArchiveStore::RecoverStaleTransactions(
             Invalid("Backup destination reference is invalid."));
     }
     std::lock_guard<std::mutex> lock(mutex_);
-    auto root_result = locations_.OpenDestinationDirectory(destination_reference);
+    auto root_result = locations_.OpenDestinationDirectoryHandle(destination_reference);
     if (!root_result.ok()) return core::Result<std::uint32_t>::Failure(root_result.error());
-    ScopedFd root(root_result.value());
+    auto root_handle = root_result.value();
+    ScopedFd root(root_handle.fd);
     if (!IsDirectoryFd(root.fd)) {
         return core::Result<std::uint32_t>::Failure(
             Invalid("Destination provider returned a non-directory descriptor."));
