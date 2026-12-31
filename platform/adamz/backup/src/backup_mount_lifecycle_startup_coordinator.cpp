@@ -2,11 +2,13 @@
 
 #include "adamz/backup/backup_mount_lifecycle.h"
 
+#include <mutex>
 #include <vector>
 
 namespace adamz::backup {
 
 bool BackupMountLifecycleStartupCoordinator::RegisterTwrpStartupHook() {
+    std::lock_guard<std::mutex> lock(hook_mutex_);
     if (startup_hook_registered_) return true;
     startup_hook_registered_ = adamz_backup_register_recovery_startup(
         this, &BackupMountLifecycleStartupCoordinator::StartupThunk) == 1;
@@ -14,9 +16,13 @@ bool BackupMountLifecycleStartupCoordinator::RegisterTwrpStartupHook() {
 }
 
 void BackupMountLifecycleStartupCoordinator::UnregisterTwrpStartupHook() {
-    if (!startup_hook_registered_) return;
+    {
+        std::lock_guard<std::mutex> lock(hook_mutex_);
+        if (!startup_hook_registered_) return;
+        startup_hook_registered_ = false;
+    }
+    // The bridge waits for any startup callback without holding hook_mutex_.
     adamz_backup_unregister_recovery_startup(this);
-    startup_hook_registered_ = false;
 }
 
 int BackupMountLifecycleStartupCoordinator::StartupThunk(
@@ -35,14 +41,20 @@ int BackupMountLifecycleStartupCoordinator::StartupThunk(
 
 bool BackupMountLifecycleStartupCoordinator::Start(
     const std::vector<std::string>& currently_mounted_mount_points) {
+    std::lock_guard<std::mutex> lock(state_mutex_);
     if (ready_) return true;
-    if (!resolver_.valid() || !adapter_.Register()) return false;
+    if ((registration_ == nullptr && !resolver_.valid()) || !adapter_.Register())
+        return false;
 
     for (const auto& mount_point : currently_mounted_mount_points) {
-        std::string destination_reference;
-        if (!resolver_.ResolveOpaqueDestination(mount_point, &destination_reference))
-            continue;
+        if (registration_ == nullptr) {
+            std::string destination_reference;
+            if (!resolver_.ResolveOpaqueDestination(mount_point, &destination_reference))
+                continue;
+        }
         const int result = adamz_backup_notify_mount_succeeded(mount_point.c_str());
+        if (result == ADAMZ_BACKUP_MOUNT_NOT_HANDLED && registration_ != nullptr)
+            continue;
         if (result != ADAMZ_BACKUP_MOUNT_READY) {
             for (const auto& recovered_mount : reconciled_mount_points_)
                 adamz_backup_notify_unmount_started(recovered_mount.c_str());
@@ -59,12 +71,20 @@ bool BackupMountLifecycleStartupCoordinator::Start(
 }
 
 void BackupMountLifecycleStartupCoordinator::Stop() {
-    ready_ = false;
+    // Never wait for a startup callback while holding state_mutex_: Start()
+    // runs inside that callback and must be allowed to finish.
     UnregisterTwrpStartupHook();
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    ready_ = false;
     for (const auto& mount_point : reconciled_mount_points_)
         adamz_backup_notify_unmount_started(mount_point.c_str());
     reconciled_mount_points_.clear();
     adapter_.Unregister();
+}
+
+bool BackupMountLifecycleStartupCoordinator::ready() const {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    return ready_;
 }
 
 }  // namespace adamz::backup
