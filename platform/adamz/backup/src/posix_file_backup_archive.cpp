@@ -811,12 +811,20 @@ core::Result<std::uint32_t> PosixFileBackupArchive::RecoverStaleTransactions(
         }
         if(active) continue;
         struct stat entry{};
-        if(fstatat(root.value,name.c_str(),&entry,AT_SYMLINK_NOFOLLOW)!=0||!S_ISDIR(entry.st_mode)) {
-            failed=true;if(errno==0)errno=ELOOP;break;
+        if(fstatat(root.value,name.c_str(),&entry,AT_SYMLINK_NOFOLLOW)!=0||
+           !S_ISDIR(entry.st_mode)||entry.st_uid!=geteuid()||
+           (entry.st_mode&0777)!=0700) {
+            failed=true;if(errno==0)errno=EPERM;break;
         }
         int stage=openat(root.value,name.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
         if(stage<0){failed=true;break;}
         Fd stagedir(stage);
+        struct stat opened_stage{};
+        if(fstat(stagedir.value,&opened_stage)!=0||!S_ISDIR(opened_stage.st_mode)||
+           opened_stage.st_dev!=entry.st_dev||opened_stage.st_ino!=entry.st_ino||
+           opened_stage.st_uid!=geteuid()||(opened_stage.st_mode&0777)!=0700) {
+            failed=true;errno=EPERM;break;
+        }
         if(!RemoveTree(stagedir.value)){failed=true;break;}
         stagedir.Close();
         if(unlinkat(root.value,name.c_str(),AT_REMOVEDIR)!=0){failed=true;break;}
