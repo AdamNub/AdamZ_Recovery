@@ -62,6 +62,7 @@ BackupMountLifecycleAdapter::~BackupMountLifecycleAdapter() {
 
 bool BackupMountLifecycleAdapter::Register() {
     std::lock_guard<std::mutex> lock(registration_mutex_);
+    if (shutting_down_) return false;
     if (registered_) return true;
     const AdamzBackupMountLifecycleCallbacks callbacks{
         ADAMZ_BACKUP_MOUNT_LIFECYCLE_ABI,
@@ -85,6 +86,10 @@ void BackupMountLifecycleAdapter::Unregister() {
 }
 
 void BackupMountLifecycleAdapter::Shutdown() {
+    {
+        std::lock_guard<std::mutex> lock(registration_mutex_);
+        shutting_down_ = true;
+    }
     Unregister();
     // Once detached, no new mount callbacks can race this drain. OnUnmount
     // serializes with itself and retains failed destinations for safe retry.
