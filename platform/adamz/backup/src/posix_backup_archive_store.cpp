@@ -786,6 +786,7 @@ core::Result<bool> PosixBackupArchiveStore::Abort(
 
 core::Result<BackupManifest> PosixBackupArchiveStore::LoadManifest(
     const std::string& backup_reference) {
+    try {
     if (backup_reference.empty() || backup_reference.size() > 512) {
         return core::Result<BackupManifest>::Failure(Invalid("Backup reference is invalid."));
     }
@@ -813,11 +814,18 @@ core::Result<BackupManifest> PosixBackupArchiveStore::LoadManifest(
         return core::Result<BackupManifest>::Failure(IoError("read backup manifest"));
     }
     return DeserializeManifest(bytes);
+    } catch (...) {
+        return core::Result<BackupManifest>::Failure(
+            {core::ErrorCode::kInternalError,
+             "Unexpected exception while loading the partition backup manifest.",
+             "posix-backup-archive", false, false});
+    }
 }
 
 core::Result<std::vector<std::uint8_t>> PosixBackupArchiveStore::ReadChunk(
     const std::string& backup_reference, const std::string& logical_partition,
     std::uint64_t offset, std::uint32_t length) {
+    try {
     if (backup_reference.empty() || backup_reference.size() > 512 ||
         !IsSafePartitionName(logical_partition) || length == 0 ||
         length > kMaximumChunkBytes) {
@@ -852,11 +860,18 @@ core::Result<std::vector<std::uint8_t>> PosixBackupArchiveStore::ReadChunk(
         return core::Result<std::vector<std::uint8_t>>::Failure(IoError("read backup partition"));
     }
     return core::Result<std::vector<std::uint8_t>>::Success(std::move(bytes));
+    } catch (...) {
+        return core::Result<std::vector<std::uint8_t>>::Failure(
+            {core::ErrorCode::kInternalError,
+             "Unexpected exception while reading a partition backup chunk.",
+             "posix-backup-archive", false, false});
+    }
 }
 
 
 core::Result<std::uint32_t> PosixBackupArchiveStore::RecoverStaleTransactions(
     const std::string& destination_reference) {
+    try {
     if (destination_reference.empty() || destination_reference.size() > 512) {
         return core::Result<std::uint32_t>::Failure(
             Invalid("Backup destination reference is invalid."));
@@ -936,6 +951,12 @@ core::Result<std::uint32_t> PosixBackupArchiveStore::RecoverStaleTransactions(
              "posix-backup-archive", false, false});
     }
     return core::Result<std::uint32_t>::Success(0);
+    } catch (...) {
+        return core::Result<std::uint32_t>::Failure(
+            {core::ErrorCode::kRecoveryRequired,
+             "Unexpected exception during partition archive startup recovery; no uncertain stage was removed.",
+             "posix-backup-archive", false, true});
+    }
 }
 
 
