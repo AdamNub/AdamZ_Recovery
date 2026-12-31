@@ -33,6 +33,7 @@ class IFileRestoreEnablementPolicy {
 public:
     virtual ~IFileRestoreEnablementPolicy() = default;
     virtual core::Result<bool> IsRestoreEnabled(
+        const std::string& backup_destination_reference,
         const storage::StorageLocation& target_location,
         const std::string& target_reference,
         std::uint64_t target_mount_generation) const = 0;
