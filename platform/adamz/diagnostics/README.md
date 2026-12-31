@@ -18,7 +18,11 @@ previous-boot failure investigation.
 - `DiagnosticViewerPresenter`: host-tested viewer presentation model for
   bounded rows, event details, selection validation and explicitly confirmed
   export requests.
-- `recovery_diagnostics_lifecycle.h`: one-shot, non-device-specific C ABI hook for TWRP startup.\n- `RecoveryDiagnosticsRuntime`: composition root which owns the store, recorder, pstore collector and startup coordinator; the device adapter supplies the profile-selected paths and clock.\n- `RecoveryDiagnosticsStartup`: coordinates persistent-store initialization,
+- `recovery_diagnostics_lifecycle.h`: one-shot, non-device-specific C ABI hook for TWRP startup.
+- `RecoveryDiagnosticsRuntime`: composition root which owns the store, recorder,
+  pstore collector and startup coordinator; the device adapter supplies the
+  profile-selected paths and clock.
+- `RecoveryDiagnosticsStartup`: coordinates persistent-store initialization,
   recovery session creation, a startup event and initial pstore capture.
 
 ## Persistent store and retrieval
@@ -64,9 +68,21 @@ records are left untouched.
 
 ## Recovery startup coordinator
 
-The device adapter constructs `RecoveryDiagnosticsRuntime` with paths selected by its verified device profile and registers its one-shot TWRP callback before startup. TWRP dispatches that callback after fstab partition setup. The callback initializes the store and snapshots pstore; diagnostics failure never blocks recovery. The runtime itself does not mount partitions or select a device-specific destination.
+The device adapter creates and retains `RecoveryDiagnosticsRuntime` using
+paths from its verified profile. It must then call
+`RegisterTwrpStartupHook()` before TWRP dispatches the one-shot callback after
+fstab partition setup. The factory does not register the global callback
+implicitly. The runtime and its clock must remain alive through dispatch; its
+destructor unregisters a callback that has not yet been dispatched.
 
-The runtime composition and callback are host-tested. Production registration by a signed/verified device adapter and on-device startup/pstore validation remain pending.
+The callback initializes the store and snapshots pstore. Diagnostics failure
+never blocks recovery. A callback failure is not retried during the same boot.
+The runtime itself does not mount partitions or select a device-specific
+destination.
+
+The runtime composition and callback are host-tested. Production registration
+by a verified device adapter and on-device startup/pstore validation remain
+pending.
 
 ## Important limitations
 
