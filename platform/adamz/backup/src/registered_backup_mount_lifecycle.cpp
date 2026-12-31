@@ -110,11 +110,14 @@ RegisteredBackupMountLifecycle::RegisterVerifiedMount(
         const auto inserted = registrations_.emplace(mount_point, Registration{
             mount.location, mount.mount_generation, destination.value(), false, false});
         if (!inserted.second) {
-            directories_.Unregister(mount.location);
-            return core::Result<std::string>::Failure(
-                {core::ErrorCode::kResourceBusy,
-                 "This mount point already has an active verified registration.",
-                 "registered-backup-mount-lifecycle", false, false});
+            bool rolled_back = false;
+            try { rolled_back = directories_.Unregister(mount.location); } catch (...) {}
+            return core::Result<std::string>::Failure(rolled_back
+                ? core::Error{core::ErrorCode::kResourceBusy,
+                              "This mount point already has an active verified registration; the duplicate storage registration was rolled back.",
+                              "registered-backup-mount-lifecycle", false, false}
+                : RecoveryRequired(
+                    "A duplicate mount registration was detected but storage rollback could not be confirmed."));
         }
     } catch (...) {
         bool rolled_back = false;
