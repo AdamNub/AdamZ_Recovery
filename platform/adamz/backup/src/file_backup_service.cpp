@@ -30,7 +30,8 @@ bool ValidEntry(const FileBackupEntry& entry) {
 bool SameEntry(const FileBackupEntry& a, const FileBackupEntry& b) {
     return a.opaque_entry_id == b.opaque_entry_id && a.name == b.name &&
         a.type == b.type && a.size_bytes == b.size_bytes &&
-        a.mode == b.mode && a.modified_time_ns == b.modified_time_ns;
+        a.mode == b.mode && a.modified_time_ns == b.modified_time_ns &&
+        a.change_time_ns == b.change_time_ns;
 }
 }  // namespace
 
