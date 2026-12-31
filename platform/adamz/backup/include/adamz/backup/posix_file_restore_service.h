@@ -34,6 +34,11 @@ struct FileRestoreLimits {
     std::uint64_t max_total_bytes{4ULL * 1024ULL * 1024ULL * 1024ULL * 1024ULL};
 };
 
+// Shared canonical fingerprint used by restore preflight/UI approval and the
+// restore service. This binds metadata and every file digest in manifest order.
+core::Result<std::string> ComputeFileRestoreManifestFingerprint(
+    const FileBackupManifest& manifest, IBackupDigestProvider& digests);
+
 // POSIX restore implementation. It never overwrites an existing target:
 // selected content is staged below a trusted directory FD and published with
 // renameat2(RENAME_NOREPLACE). Unsupported atomic publication fails closed.
