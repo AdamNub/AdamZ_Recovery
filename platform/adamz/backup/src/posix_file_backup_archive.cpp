@@ -825,10 +825,14 @@ core::Result<std::uint32_t> PosixFileBackupArchive::RecoverStaleTransactions(
            opened_stage.st_uid!=geteuid()||(opened_stage.st_mode&0777)!=0700) {
             failed=true;errno=EPERM;break;
         }
-        if(!RemoveTree(stagedir.value)){failed=true;break;}
-        stagedir.Close();
-        if(unlinkat(root.value,name.c_str(),AT_REMOVEDIR)!=0){failed=true;break;}
-        ++removed;
+        // The in-process mutex cannot establish that another recovery
+        // process does not own this stage. Preserve orphan-looking stages
+        // until cross-process transaction ownership and durable recovery
+        // records are implemented.
+        (void)stagedir;
+        failed=true;
+        errno=EBUSY;
+        break;
     }
     closedir(dir);
     if(scan_error!=0) failed=true;
