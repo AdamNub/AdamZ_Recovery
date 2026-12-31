@@ -84,15 +84,19 @@ int main() {
           "backup references are invalid after mount generation changes");
 
     auto second_destination = archives.MakeDestinationReference(location, 2);
-    Check(second_destination.ok() &&
-          archives.OpenDestinationDirectory(second_destination.value()).ok(),
+    Check(second_destination.ok(),
           "new generation receives a fresh destination reference");
+    auto second_open = archives.OpenDestinationDirectory(second_destination.value());
+    Check(second_open.ok(), "new destination reference opens");
+    close(second_open.value());
 
     Check(directories.Unregister(location), "second mount unregisters");
+    Check(unlinkat(first_fd, "FileBackup-link", 0) == 0,
+          "remove symlink fixture");
+    Check(unlinkat(first_fd, "FileBackup-test_01", AT_REMOVEDIR) == 0,
+          "remove archive fixture");
     close(first_fd);
     close(second_fd);
-    unlinkat(first_fd, "FileBackup-link", 0);
-    unlinkat(first_fd, "FileBackup-test_01", AT_REMOVEDIR);
     Check(rmdir(first_root) == 0, "first temporary directory removed");
     Check(rmdir(second_root) == 0, "second temporary directory removed");
     return 0;
