@@ -462,16 +462,27 @@ core::Result<std::string> PosixFileBackupArchive::Begin(const std::string& desti
             ArchiveError(core::ErrorCode::kIoFailure, "Create file backup staging directory failed."));
     int stagefd = openat(root.value, stage.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     if (stagefd < 0) {
-        (void)unlinkat(root.value, stage.c_str(), AT_REMOVEDIR);
+        if (unlinkat(root.value, stage.c_str(), AT_REMOVEDIR) != 0 ||
+            fsync(root.value) != 0) {
+            return core::Result<std::string>::Failure(ArchiveError(
+                core::ErrorCode::kRecoveryRequired,
+                "File backup staging directory could not be rolled back after open failure."));
+        }
         return core::Result<std::string>::Failure(
             ArchiveError(core::ErrorCode::kIoFailure, "Open file backup staging directory failed."));
     }
     Fd stage_dir(stagefd);
+    const auto cleanup_stage = [&]() {
+        if (!RemoveTree(stage_dir.value)) return false;
+        stage_dir.Close();
+        return unlinkat(root.value, stage.c_str(), AT_REMOVEDIR) == 0 &&
+               fsync(root.value) == 0;
+    };
     if (mkdirat(stage_dir.value, "payload", 0700) != 0 ||
         fsync(stage_dir.value) != 0 || fsync(root.value) != 0) {
-        (void)RemoveTree(stage_dir.value);
-        stage_dir.Close();
-        (void)unlinkat(root.value, stage.c_str(), AT_REMOVEDIR);
+        if (!cleanup_stage()) return core::Result<std::string>::Failure(ArchiveError(
+            core::ErrorCode::kRecoveryRequired,
+            "File backup staging initialization failed and cleanup could not be confirmed."));
         return core::Result<std::string>::Failure(
             ArchiveError(core::ErrorCode::kIoFailure, "Initialize file backup staging failed."));
     }
@@ -480,18 +491,16 @@ core::Result<std::string> PosixFileBackupArchive::Begin(const std::string& desti
         const auto inserted = transactions_.emplace(
             txn, Transaction{destination, stage, final_name, {}, {}});
         if (!inserted.second) {
-            (void)RemoveTree(stage_dir.value);
-            stage_dir.Close();
-            (void)unlinkat(root.value, stage.c_str(), AT_REMOVEDIR);
-            (void)fsync(root.value);
+            if (!cleanup_stage()) return core::Result<std::string>::Failure(ArchiveError(
+                core::ErrorCode::kRecoveryRequired,
+                "File backup transaction collision occurred and staging cleanup could not be confirmed."));
             return core::Result<std::string>::Failure(
                 ArchiveError(core::ErrorCode::kResourceBusy, "Archive transaction token collision detected."));
         }
     } catch (const std::bad_alloc&) {
-        (void)RemoveTree(stage_dir.value);
-        stage_dir.Close();
-        (void)unlinkat(root.value, stage.c_str(), AT_REMOVEDIR);
-        (void)fsync(root.value);
+        if (!cleanup_stage()) return core::Result<std::string>::Failure(ArchiveError(
+            core::ErrorCode::kRecoveryRequired,
+            "Transaction registration failed and staging cleanup could not be confirmed."));
         return core::Result<std::string>::Failure(
             ArchiveError(core::ErrorCode::kIoFailure, "Unable to register archive transaction."));
     }
