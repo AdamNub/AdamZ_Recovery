@@ -201,8 +201,13 @@ int main() {
     auto collision_transaction = archive.Begin("destination-1", "realme-rmx3085", 42);
     assert(collision_transaction.ok());  // token-006
     assert(archive.WriteChunk(collision_transaction.value(), "boot", 0, first).ok());
-    auto collision_commit = archive.Commit(collision_transaction.value(), manifest);
-    assert(!collision_commit.ok());
+    backup::BackupManifest collision_manifest;
+    collision_manifest.device_identity = "realme-rmx3085";
+    collision_manifest.created_at_utc = "2026-12-29T08:00:00Z";
+    collision_manifest.items.push_back({"boot", 4, std::string(64, 'a')});
+    auto collision_commit = archive.Commit(collision_transaction.value(), collision_manifest);
+    assert(!collision_commit.ok() &&
+           collision_commit.error().code == core::ErrorCode::kPreconditionFailed);
     assert(fstatat(root_fd, "backup-token-007/keep", &info, AT_SYMLINK_NOFOLLOW) == 0);
     assert(S_ISREG(info.st_mode));
     assert(fstatat(root_fd, ".adamz-tmp-token-006", &info, AT_SYMLINK_NOFOLLOW) == 0);
@@ -222,7 +227,11 @@ int main() {
     assert(hardlink_stage >= 0);
     assert(linkat(hardlink_stage, "boot", root_fd, "outside-hardlink", 0) == 0);
     close(hardlink_stage);
-    auto hardlink_commit = archive.Commit(hardlink_transaction.value(), manifest);
+    backup::BackupManifest hardlink_manifest;
+    hardlink_manifest.device_identity = "realme-rmx3085";
+    hardlink_manifest.created_at_utc = "2026-12-29T08:00:00Z";
+    hardlink_manifest.items.push_back({"boot", 4, std::string(64, 'a')});
+    auto hardlink_commit = archive.Commit(hardlink_transaction.value(), hardlink_manifest);
     assert(!hardlink_commit.ok() &&
            hardlink_commit.error().code == core::ErrorCode::kIntegrityFailure);
     assert(unlinkat(root_fd, "outside-hardlink", 0) == 0);
