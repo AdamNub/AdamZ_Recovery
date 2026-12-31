@@ -5,6 +5,7 @@
 #include <cstring>
 #include <dirent.h>
 #include <fcntl.h>
+#include <memory>
 #include <string>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -23,6 +24,13 @@ struct Fd {
     Fd(const Fd&) = delete;
     Fd& operator=(const Fd&) = delete;
     int value;
+};
+struct DirectoryStream {
+    explicit DirectoryStream(DIR* stream = nullptr) : value(stream) {}
+    ~DirectoryStream() { if (value != nullptr) closedir(value); }
+    DirectoryStream(const DirectoryStream&) = delete;
+    DirectoryStream& operator=(const DirectoryStream&) = delete;
+    DIR* value;
 };
 
 bool SafeName(const char* name) {
@@ -144,19 +152,27 @@ PstoreCaptureReport PosixPstoreCollector::Capture(
     struct stat destination_stat{};
     if (fstat(destination.value, &destination_stat) != 0 ||
         !S_ISDIR(destination_stat.st_mode) ||
+        destination_stat.st_uid != geteuid() ||
         (destination_stat.st_mode & 0077) != 0) return report;
     report.destination_available = true;
 
-    const int duplicate = dup(source.value);
+    const int duplicate = fcntl(source.value, F_DUPFD_CLOEXEC, 0);
     if (duplicate < 0) return report;
-    DIR* stream = fdopendir(duplicate);
-    if (stream == nullptr) {
+    DirectoryStream stream(fdopendir(duplicate));
+    if (stream.value == nullptr) {
         close(duplicate);
         return report;
     }
 
     std::size_t index = 0;
-    while (dirent* entry = readdir(stream)) {
+    for (;;) {
+        errno = 0;
+        dirent* entry = readdir(stream.value);
+        if (entry == nullptr) {
+            // An enumeration error is not equivalent to an empty pstore.
+            if (errno != 0) ++report.files_skipped;
+            break;
+        }
         if (!IsPstoreRecord(entry->d_name)) continue;
         ++report.files_seen;
         if (index >= kMaxFiles ||
@@ -178,7 +194,6 @@ PstoreCaptureReport PosixPstoreCollector::Capture(
         }
         ++index;
     }
-    closedir(stream);
     return report;
 }
 }  // namespace adamz::diagnostics

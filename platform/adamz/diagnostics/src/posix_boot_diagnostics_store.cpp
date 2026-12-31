@@ -154,7 +154,7 @@ int OpenLock(int dirfd) {
     int fd=openat(dirfd,kLock,O_RDWR|O_CREAT|O_CLOEXEC|O_NOFOLLOW,0600);
     if(fd<0) return -1;
     struct stat st{};
-    if(fstat(fd,&st)!=0||!S_ISREG(st.st_mode)||(st.st_mode&0077)!=0) {
+    if(fstat(fd,&st)!=0||!S_ISREG(st.st_mode)||st.st_uid!=geteuid()||st.st_nlink!=1||(st.st_mode&0077)!=0) {
         close(fd); errno=EPERM; return -1;
     }
     return fd;
@@ -163,7 +163,7 @@ int OpenLog(int dirfd) {
     int fd=openat(dirfd,kActive,O_RDWR|O_APPEND|O_CREAT|O_CLOEXEC|O_NOFOLLOW,0600);
     if(fd<0) return -1;
     struct stat st{};
-    if(fstat(fd,&st)!=0||!S_ISREG(st.st_mode)||(st.st_mode&0077)!=0||st.st_size<0) {
+    if(fstat(fd,&st)!=0||!S_ISREG(st.st_mode)||st.st_uid!=geteuid()||st.st_nlink!=1||(st.st_mode&0077)!=0||st.st_size<0) {
         close(fd); errno=EPERM; return -1;
     }
     return fd;
@@ -180,7 +180,7 @@ bool PosixBootDiagnosticsStore::Initialize() {
     Fd dir(open(directory_path_.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW));
     if(dir.value<0) return false;
     struct stat ds{};
-    if(fstat(dir.value,&ds)!=0||!S_ISDIR(ds.st_mode)||(ds.st_mode&0022)!=0) return false;
+    if(fstat(dir.value,&ds)!=0||!S_ISDIR(ds.st_mode)||ds.st_uid!=geteuid()||(ds.st_mode&0077)!=0) return false;
     Fd lockfd(OpenLock(dir.value));
     if(lockfd.value<0||flock(lockfd.value,LOCK_EX)!=0) return false;
     Fd file(OpenLog(dir.value));

@@ -57,12 +57,14 @@ int main() {
                             DiagnosticSource::kMount, "MOUNT_FAILED",
                             "persistent store unavailable"));
     store.fail = false;
-    assert(recorder.Record(DiagnosticSeverity::kWarning,
-                           DiagnosticSource::kMount, "MOUNT_RETRY",
-                           "Retry succeeded"));
-    assert(store.events.size() == 2);
-    assert(store.events[1].sequence == 2);
+    assert(!recorder.active());
+    assert(!recorder.Record(DiagnosticSeverity::kWarning,
+                            DiagnosticSource::kMount, "MOUNT_RETRY",
+                            "must remain paused"));
+    assert(store.events.size() == 1);
 
+    // A new boot/session can resume capture after the storage condition has
+    // been repaired; the failed append did not consume a sequence number.
     assert(recorder.BeginSession("boot-0002"));
     assert(recorder.Record(DiagnosticSeverity::kInfo,
                            DiagnosticSource::kRecoveryStartup, "RECOVERY_START",
