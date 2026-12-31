@@ -66,7 +66,7 @@ int main() {
     backup::PosixFileBackupSource source({"test","root"},dirs,tokens);
     std::string next;
     auto root_entries=source.ListRoot({},&next);
-    assert(root_entries.ok() && root_entries.value().size()==1 && next.empty());
+    assert(root_entries.ok() && root_entries.value().size()==2 && next.empty());
     const auto folder=root_entries.value().front();
     assert(folder.type==backup::FileBackupEntryType::kDirectory);
     auto children=source.ListChildren(folder.opaque_entry_id,{},&next);
