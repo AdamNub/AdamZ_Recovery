@@ -275,30 +275,81 @@ bool PosixFileBackupArchive::RemoveTree(int fd) {
 }
 
 core::Result<std::string> PosixFileBackupArchive::Begin(const std::string& destination) {
-    if(destination.empty()||destination.size()>512) return core::Result<std::string>::Failure(
-        ArchiveError(core::ErrorCode::kInvalidArgument,"Destination reference is invalid."));
-    auto token=tokens_.GenerateToken(); if(!token.ok()) return core::Result<std::string>::Failure(token.error());
-    if(!SafeToken(token.value())) return core::Result<std::string>::Failure(
-        ArchiveError(core::ErrorCode::kInvalidArgument,"Archive token is malformed."));
-    auto opened=locations_.OpenDestinationDirectoryHandle(destination); if(!opened.ok()) return core::Result<std::string>::Failure(opened.error());
-    Fd root(opened.value().fd); struct stat st{};
-    if(root.value<0||fstat(root.value,&st)!=0||!S_ISDIR(st.st_mode)) return core::Result<std::string>::Failure(
-        ArchiveError(core::ErrorCode::kInvalidArgument,"Destination is not an opened directory."));
-    const std::string txn="filetxn-"+token.value(), stage=".adamz-file-tmp-"+token.value();
-    if(mkdirat(root.value,stage.c_str(),0700)!=0) return core::Result<std::string>::Failure(
-        ArchiveError(core::ErrorCode::kIoFailure,"Create file backup staging directory failed."));
-    int stagefd=openat(root.value,stage.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
-    if(stagefd<0){unlinkat(root.value,stage.c_str(),AT_REMOVEDIR);return core::Result<std::string>::Failure(
-        ArchiveError(core::ErrorCode::kIoFailure,"Open file backup staging directory failed."));}
+    if (destination.empty() || destination.size() > 512)
+        return core::Result<std::string>::Failure(
+            ArchiveError(core::ErrorCode::kInvalidArgument, "Destination reference is invalid."));
+
+    core::Result<std::string> token = core::Result<std::string>::Failure(
+        ArchiveError(core::ErrorCode::kInternalError, "Archive token generation failed."));
+    try {
+        token = tokens_.GenerateToken();
+    } catch (const std::bad_alloc&) {
+        return core::Result<std::string>::Failure(
+            ArchiveError(core::ErrorCode::kIoFailure, "Unable to allocate archive transaction token."));
+    } catch (...) {
+        return core::Result<std::string>::Failure(
+            ArchiveError(core::ErrorCode::kInternalError, "Archive token provider raised an exception."));
+    }
+    if (!token.ok()) return core::Result<std::string>::Failure(token.error());
+    if (!SafeToken(token.value()))
+        return core::Result<std::string>::Failure(
+            ArchiveError(core::ErrorCode::kInvalidArgument, "Archive token is malformed."));
+
+    const std::string txn = "filetxn-" + token.value();
+    const std::string stage = ".adamz-file-tmp-" + token.value();
+    const std::string final_name = "FileBackup-" + token.value();
+
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (transactions_.count(txn) != 0)
+        return core::Result<std::string>::Failure(
+            ArchiveError(core::ErrorCode::kResourceBusy, "Archive transaction token collision detected."));
+
+    auto opened = locations_.OpenDestinationDirectoryHandle(destination);
+    if (!opened.ok()) return core::Result<std::string>::Failure(opened.error());
+    Fd root(opened.value().fd);
+    struct stat st {};
+    if (root.value < 0 || fstat(root.value, &st) != 0 || !S_ISDIR(st.st_mode))
+        return core::Result<std::string>::Failure(
+            ArchiveError(core::ErrorCode::kInvalidArgument, "Destination is not an opened directory."));
+
+    if (mkdirat(root.value, stage.c_str(), 0700) != 0)
+        return core::Result<std::string>::Failure(
+            ArchiveError(core::ErrorCode::kIoFailure, "Create file backup staging directory failed."));
+    int stagefd = openat(root.value, stage.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    if (stagefd < 0) {
+        (void)unlinkat(root.value, stage.c_str(), AT_REMOVEDIR);
+        return core::Result<std::string>::Failure(
+            ArchiveError(core::ErrorCode::kIoFailure, "Open file backup staging directory failed."));
+    }
     Fd stage_dir(stagefd);
-    if(mkdirat(stage_dir.value,"payload",0700)!=0 || fsync(stage_dir.value)!=0 || fsync(root.value)!=0) {
+    if (mkdirat(stage_dir.value, "payload", 0700) != 0 ||
+        fsync(stage_dir.value) != 0 || fsync(root.value) != 0) {
         (void)RemoveTree(stage_dir.value);
         stage_dir.Close();
-        (void)unlinkat(root.value,stage.c_str(),AT_REMOVEDIR);
-        return core::Result<std::string>::Failure(ArchiveError(core::ErrorCode::kIoFailure,"Initialize file backup staging failed."));
+        (void)unlinkat(root.value, stage.c_str(), AT_REMOVEDIR);
+        return core::Result<std::string>::Failure(
+            ArchiveError(core::ErrorCode::kIoFailure, "Initialize file backup staging failed."));
     }
-    std::lock_guard<std::mutex> lock(mutex_);
-    transactions_.emplace(txn,Transaction{destination,stage,"FileBackup-"+token.value(),{},{}});
+
+    try {
+        const auto inserted = transactions_.emplace(
+            txn, Transaction{destination, stage, final_name, {}, {}});
+        if (!inserted.second) {
+            (void)RemoveTree(stage_dir.value);
+            stage_dir.Close();
+            (void)unlinkat(root.value, stage.c_str(), AT_REMOVEDIR);
+            (void)fsync(root.value);
+            return core::Result<std::string>::Failure(
+                ArchiveError(core::ErrorCode::kResourceBusy, "Archive transaction token collision detected."));
+        }
+    } catch (const std::bad_alloc&) {
+        (void)RemoveTree(stage_dir.value);
+        stage_dir.Close();
+        (void)unlinkat(root.value, stage.c_str(), AT_REMOVEDIR);
+        (void)fsync(root.value);
+        return core::Result<std::string>::Failure(
+            ArchiveError(core::ErrorCode::kIoFailure, "Unable to register archive transaction."));
+    }
     return core::Result<std::string>::Success(txn);
 }
 
