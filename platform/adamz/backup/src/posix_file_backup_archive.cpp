@@ -726,6 +726,7 @@ core::Result<std::string> PosixFileBackupArchive::Commit(
         ArchiveError(core::ErrorCode::kInvalidArgument,"Archive transaction is unknown."));
     if(it->second.failed) return core::Result<std::string>::Failure(
         ArchiveError(core::ErrorCode::kRecoveryRequired,"Archive transaction is poisoned and must be aborted."));
+    try {
     if(manifest.entries.size()!=it->second.entries.size()) return core::Result<std::string>::Failure(
         ArchiveError(core::ErrorCode::kIntegrityFailure,"Manifest does not match staged entry set."));
     std::map<std::string, FileBackupRecord> expected_payload;
@@ -813,6 +814,25 @@ core::Result<std::string> PosixFileBackupArchive::Commit(
     if(!reference.ok()) return core::Result<std::string>::Failure(
         {core::ErrorCode::kRecoveryRequired,"Backup committed but opaque reference creation failed.","posix-file-backup-archive",false,true});
     return reference;
+    } catch (const std::bad_alloc&) {
+        auto active = transactions_.find(txn);
+        if (active != transactions_.end()) active->second.failed = true;
+        return core::Result<std::string>::Failure(
+            {core::ErrorCode::kRecoveryRequired,
+             active == transactions_.end()
+                 ? "Allocation failed after archive publication; inspect the destination before retrying."
+                 : "Allocation failed during archive commit; transaction is poisoned and must be aborted.",
+             "posix-file-backup-archive", false, true});
+    } catch (...) {
+        auto active = transactions_.find(txn);
+        if (active != transactions_.end()) active->second.failed = true;
+        return core::Result<std::string>::Failure(
+            {core::ErrorCode::kRecoveryRequired,
+             active == transactions_.end()
+                 ? "Unexpected failure after archive publication; inspect the destination before retrying."
+                 : "Unexpected failure during archive commit; transaction is poisoned and must be aborted.",
+             "posix-file-backup-archive", false, true});
+    }
 }
 
 core::Result<bool> PosixFileBackupArchive::Abort(const std::string& txn) {
