@@ -61,11 +61,19 @@ bool PosixFileBackupSource::ValidToken(const std::string& value) {
     return true;
 }
 core::Result<std::string> PosixFileBackupSource::NewToken() const {
-    auto token = tokens_.GenerateToken();
-    if (!token.ok()) return token;
-    if (!ValidToken(token.value())) return core::Result<std::string>::Failure(
-        SourceError(core::ErrorCode::kInvalidArgument, "Opaque token provider returned an invalid token."));
-    return token;
+    try {
+        auto token = tokens_.GenerateToken();
+        if (!token.ok()) return token;
+        if (!ValidToken(token.value())) return core::Result<std::string>::Failure(
+            SourceError(core::ErrorCode::kInvalidArgument, "Opaque token provider returned an invalid token."));
+        return token;
+    } catch (const std::bad_alloc&) {
+        return core::Result<std::string>::Failure(
+            SourceError(core::ErrorCode::kIoFailure, "Unable to allocate an opaque file token."));
+    } catch (...) {
+        return core::Result<std::string>::Failure(
+            SourceError(core::ErrorCode::kInternalError, "Opaque token provider raised an unexpected exception."));
+    }
 }
 core::Result<storage::StorageDirectoryHandle> PosixFileBackupSource::OpenRoot() const {
     if (location_.provider_id.empty() || location_.opaque_location_id.empty())
@@ -195,26 +203,34 @@ core::Result<std::vector<FileBackupEntry>> PosixFileBackupSource::ListDirectory(
     struct Item { std::string name; struct stat info; };
     std::vector<Item> items;
     int scan_error = 0;
-    while (true) {
-        errno = 0;
-        const auto* de = readdir(dir);
-        if (!de) { scan_error = errno; break; }
-        std::string name(de->d_name);
-        if (name == "." || name == ".." || !ValidComponent(name) ||
-            InternalRestoreOrArchiveArtifact(name)) continue;
-        struct stat st {};
-        if (fstatat(directory_fd, name.c_str(), &st, AT_SYMLINK_NOFOLLOW) != 0) {
-            closedir(dir); close(directory_fd);
-            return core::Result<std::vector<FileBackupEntry>>::Failure(
-                SourceError(core::ErrorCode::kPreconditionFailed, "Directory entry changed during enumeration."));
+    try {
+        while (true) {
+            errno = 0;
+            const auto* de = readdir(dir);
+            if (!de) { scan_error = errno; break; }
+            std::string name(de->d_name);
+            if (name == "." || name == ".." || !ValidComponent(name) ||
+                InternalRestoreOrArchiveArtifact(name)) continue;
+            struct stat st {};
+            if (fstatat(directory_fd, name.c_str(), &st, AT_SYMLINK_NOFOLLOW) != 0) {
+                closedir(dir); close(directory_fd);
+                return core::Result<std::vector<FileBackupEntry>>::Failure(
+                    SourceError(core::ErrorCode::kPreconditionFailed, "Directory entry changed during enumeration."));
+            }
+            if (!Supported(st)) continue;
+            items.push_back({std::move(name), st});
+            if (items.size() > limits_.max_directory_entries) {
+                closedir(dir); close(directory_fd);
+                return core::Result<std::vector<FileBackupEntry>>::Failure(
+                    SourceError(core::ErrorCode::kResourceBusy, "Directory exceeds enumeration limit."));
+            }
         }
-        if (!Supported(st)) continue;
-        items.push_back({std::move(name), st});
-        if (items.size() > limits_.max_directory_entries) {
-            closedir(dir); close(directory_fd);
-            return core::Result<std::vector<FileBackupEntry>>::Failure(
-                SourceError(core::ErrorCode::kResourceBusy, "Directory exceeds enumeration limit."));
-        }
+    
+    } catch (const std::bad_alloc&) {
+        closedir(dir);
+        close(directory_fd);
+        return core::Result<std::vector<FileBackupEntry>>::Failure(
+            SourceError(core::ErrorCode::kIoFailure, "Unable to allocate directory enumeration state."));
     }
     struct stat directory_after {};
     const bool directory_stable = fstat(directory_fd, &directory_after) == 0 &&
