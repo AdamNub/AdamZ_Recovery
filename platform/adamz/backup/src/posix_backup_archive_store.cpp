@@ -281,7 +281,7 @@ bool ValidateStagedFiles(int directory_fd, const BackupManifest& manifest) {
         ScopedFd file(raw);
         struct stat info {};
         if (fstat(file.fd, &info) != 0 || !S_ISREG(info.st_mode) ||
-            info.st_size < 0 ||
+            info.st_nlink != 1 || info.st_size < 0 ||
             static_cast<std::uint64_t>(info.st_size) != item.size_bytes) {
             errno = EIO;
             return false;
@@ -540,9 +540,25 @@ core::Result<std::string> PosixBackupArchiveStore::Commit(
     }
     manifest_file.Close();
 
-    if (renameat(directory.fd, "manifest.tmp", directory.fd, "manifest.bin") != 0 ||
-        fsync(directory.fd) != 0) {
+    if (RenameDirectoryNoReplace(directory.fd, "manifest.tmp",
+                                 directory.fd, "manifest.bin") != 0) {
+        if (errno == EEXIST) {
+            return core::Result<std::string>::Failure(
+                {core::ErrorCode::kPreconditionFailed,
+                 "Backup manifest destination already exists; the existing entry was preserved.",
+                 "posix-backup-archive", false, false});
+        }
+        if (errno == ENOSYS || errno == EINVAL || errno == EOPNOTSUPP ||
+            errno == ENOTSUP) {
+            return core::Result<std::string>::Failure(
+                {core::ErrorCode::kUnsupportedCapability,
+                 "Filesystem or kernel does not support atomic no-replace manifest publication.",
+                 "posix-backup-archive", false, false});
+        }
         return core::Result<std::string>::Failure(IoError("publish backup manifest"));
+    }
+    if (fsync(directory.fd) != 0) {
+        return core::Result<std::string>::Failure(IoError("sync published backup manifest"));
     }
 
     auto token = tokens_.GenerateToken();
@@ -552,6 +568,19 @@ core::Result<std::string> PosixBackupArchiveStore::Commit(
             Invalid("Token provider returned a malformed archive token."));
     }
     const std::string final_directory = "backup-" + token.value();
+    struct stat opened_stage {};
+    struct stat named_stage {};
+    if (fstat(directory.fd, &opened_stage) != 0 ||
+        fstatat(root.fd, transaction->second.staging_directory.c_str(),
+                &named_stage, AT_SYMLINK_NOFOLLOW) != 0 ||
+        !S_ISDIR(named_stage.st_mode) ||
+        opened_stage.st_dev != named_stage.st_dev ||
+        opened_stage.st_ino != named_stage.st_ino) {
+        return core::Result<std::string>::Failure(
+            {core::ErrorCode::kRecoveryRequired,
+             "Backup staging directory identity changed before publication; staging was preserved.",
+             "posix-backup-archive", false, true});
+    }
     if (RenameDirectoryNoReplace(root.fd, transaction->second.staging_directory.c_str(),
                              root.fd, final_directory.c_str()) != 0) {
         if (errno == EEXIST) {
@@ -757,7 +786,8 @@ core::Result<std::vector<std::uint8_t>> PosixBackupArchiveStore::ReadChunk(
     ScopedFd file(raw_file);
     struct stat info {};
     if (fstat(file.fd, &info) != 0 || !S_ISREG(info.st_mode) ||
-        info.st_size < 0 || offset > static_cast<std::uint64_t>(info.st_size) ||
+        info.st_nlink != 1 || info.st_size < 0 ||
+        offset > static_cast<std::uint64_t>(info.st_size) ||
         length > static_cast<std::uint64_t>(info.st_size) - offset) {
         return core::Result<std::vector<std::uint8_t>>::Failure(
             Integrity("Backup partition file type or requested range is invalid."));
