@@ -1,0 +1,69 @@
+#pragma once
+
+#include <cstdint>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#include "adamz/backup/posix_file_backup_archive.h"
+#include "adamz/storage/posix_read_only_storage_provider.h"
+
+namespace adamz::backup {
+
+// Restore approval is consumed only after the complete archive and selected
+// manifest plan have been validated. Implementations must bind the one-time
+// approval to every argument, including the manifest digest and mount target.
+class IFileRestoreApprovalGate {
+public:
+    virtual ~IFileRestoreApprovalGate() = default;
+    virtual core::Result<bool> ConsumeRestoreApproval(
+        const std::string& authorization_reference,
+        const std::string& backup_reference,
+        const std::string& manifest_digest,
+        const std::string& target_reference,
+        std::uint64_t target_mount_generation,
+        const std::string& new_directory_name,
+        const std::vector<std::string>& selected_paths) = 0;
+};
+
+struct FileRestoreLimits {
+    std::uint32_t chunk_bytes{1024U * 1024U};
+    std::size_t max_entries{100000};
+    std::size_t max_depth{64};
+    std::size_t max_path_bytes{4096};
+    std::uint64_t max_total_bytes{4ULL * 1024ULL * 1024ULL * 1024ULL * 1024ULL};
+};
+
+// POSIX restore implementation. It never overwrites an existing target:
+// selected content is staged below a trusted directory FD and published with
+// renameat2(RENAME_NOREPLACE). Unsupported atomic publication fails closed.
+class PosixFileRestoreService final {
+public:
+    PosixFileRestoreService(
+        storage::IStorageDirectoryProvider& directories,
+        storage::IStorageOpaqueTokenProvider& tokens,
+        IFileBackupArchiveReader& archive,
+        IBackupDigestProvider& digests,
+        IFileRestoreApprovalGate& approvals,
+        FileRestoreLimits limits = {});
+
+    core::Result<std::string> Restore(
+        const std::string& backup_reference,
+        const storage::StorageLocation& target_location,
+        const std::string& target_reference,
+        std::uint64_t expected_mount_generation,
+        const std::string& new_directory_name,
+        const std::vector<std::string>& selected_paths,
+        const std::string& authorization_reference);
+
+private:
+    storage::IStorageDirectoryProvider& directories_;
+    storage::IStorageOpaqueTokenProvider& tokens_;
+    IFileBackupArchiveReader& archive_;
+    IBackupDigestProvider& digests_;
+    IFileRestoreApprovalGate& approvals_;
+    FileRestoreLimits limits_;
+    std::mutex mutex_;
+};
+
+}  // namespace adamz::backup
