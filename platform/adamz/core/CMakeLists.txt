@@ -56,6 +56,7 @@ add_library(adamz_core
     ../backup/src/backup_mount_lifecycle_adapter.cpp
     ../backup/src/backup_mount_lifecycle_startup_coordinator.cpp
     ../backup/src/backup_runtime.cpp
+    ../backup/src/backup_production_runtime.cpp
     ../install/src/install_preflight.cpp
     ../install/src/package_signature_verifier.cpp
     ../update/src/update_preflight.cpp
