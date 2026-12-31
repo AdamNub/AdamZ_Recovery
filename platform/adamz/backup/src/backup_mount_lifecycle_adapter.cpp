@@ -241,13 +241,15 @@ int BackupMountLifecycleAdapter::OnUnmountLocked(const std::string& mount) {
     }
 
     bool participant_ok = true;
-    if (participant_ != nullptr) {
+    if (!destination_reference.empty() && participant_ != nullptr) {
         const auto invalidated = participant_->OnDestinationUnmounting(destination_reference);
         participant_ok = invalidated.ok() && invalidated.value();
     }
-    const auto invalidated = archive_.InvalidateDestination(destination_reference);
-    if (!participant_ok || !invalidated.ok())
-        return ADAMZ_BACKUP_MOUNT_FAILED;
+    if (!participant_ok) return ADAMZ_BACKUP_MOUNT_FAILED;
+    if (!destination_reference.empty()) {
+        const auto invalidated = archive_.InvalidateDestination(destination_reference);
+        if (!invalidated.ok()) return ADAMZ_BACKUP_MOUNT_FAILED;
+    }
 
     if (registration_ != nullptr) {
         auto quiesced = registration_->QuiesceMount(mount, destination_reference);
