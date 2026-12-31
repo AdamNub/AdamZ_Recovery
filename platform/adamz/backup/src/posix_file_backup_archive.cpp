@@ -20,6 +20,17 @@
 
 namespace adamz::backup {
 namespace {
+struct ScopedDir {
+    explicit ScopedDir(DIR* stream = nullptr) noexcept : directory_(stream) {}
+    ~ScopedDir() { Close(); }
+    ScopedDir(const ScopedDir&) = delete;
+    ScopedDir& operator=(const ScopedDir&) = delete;
+    DIR* get() const noexcept { return directory_; }
+    void Close() noexcept { if (directory_ != nullptr) { closedir(directory_); directory_ = nullptr; } }
+private:
+    DIR* directory_{nullptr};
+};
+
 constexpr std::uint32_t kChunkLimit = 1024U * 1024U;
 constexpr std::size_t kManifestLimit = 32U * 1024U * 1024U;
 constexpr std::size_t kEntryLimit = 100000;
@@ -244,15 +255,15 @@ bool ValidatePayloadTree(
     if (directory_fd < 0 || seen == nullptr || depth > 64) return false;
     const int copy = dup(directory_fd);
     if (copy < 0) return false;
-    DIR* directory = fdopendir(copy);
-    if (directory == nullptr) {
+    ScopedDir directory(fdopendir(copy));
+    if (directory.get() == nullptr) {
         close(copy);
         return false;
     }
     bool valid = true;
     for (;;) {
         errno = 0;
-        auto* item = readdir(directory);
+        auto* item = readdir(directory.get());
         if (item == nullptr) {
             if (errno != 0) valid = false;
             break;
@@ -301,7 +312,7 @@ bool ValidatePayloadTree(
             break;
         }
     }
-    closedir(directory);
+    directory.Close();
     return valid;
 }
 
@@ -343,8 +354,8 @@ bool PosixFileBackupArchive::RemoveTree(int fd, std::size_t depth) {
     if (depth > 64) return false;
     const int copy=dup(fd);
     if(copy<0) return false;
-    DIR* dir=fdopendir(copy);
-    if(!dir) { close(copy); return false; }
+    ScopedDir dir(fdopendir(copy));
+    if (dir.get() == nullptr) { close(copy); return false; }
 
     bool ok=true;
     for(;;) {
@@ -352,7 +363,7 @@ bool PosixFileBackupArchive::RemoveTree(int fd, std::size_t depth) {
         // enumeration ended normally. Operations below may leave errno set
         // even when a later readdir() succeeds.
         errno=0;
-        dirent* item=readdir(dir);
+        dirent* item=readdir(dir.get());
         if(!item) {
             if(errno!=0) ok=false;
             break;
@@ -415,7 +426,7 @@ bool PosixFileBackupArchive::RemoveTree(int fd, std::size_t depth) {
             break;
         }
     }
-    closedir(dir);
+    dir.Close();
     return ok;
 }
 
@@ -1050,13 +1061,13 @@ core::Result<std::uint32_t> PosixFileBackupArchive::RecoverStaleTransactions(
     int duplicate=dup(root.value);
     if(duplicate<0) return core::Result<std::uint32_t>::Failure(
         ArchiveError(core::ErrorCode::kIoFailure,"Duplicate destination descriptor failed."));
-    DIR* dir=fdopendir(duplicate);
-    if(!dir){close(duplicate);return core::Result<std::uint32_t>::Failure(
+    ScopedDir dir(fdopendir(duplicate));
+    if (dir.get() == nullptr){close(duplicate);return core::Result<std::uint32_t>::Failure(
         ArchiveError(core::ErrorCode::kIoFailure,"Enumerate destination failed."));}
     constexpr char prefix[]=".adamz-file-tmp-";
     std::uint32_t removed=0; bool failed=false; int scan_error=0;
     while(true) {
-        errno=0; auto* item=readdir(dir);
+        errno=0; auto* item=readdir(dir.get());
         if(!item){scan_error=errno;break;}
         const std::string name(item->d_name);
         if(name.compare(0,sizeof(prefix)-1,prefix)!=0) continue;
@@ -1093,7 +1104,7 @@ core::Result<std::uint32_t> PosixFileBackupArchive::RecoverStaleTransactions(
         errno=EBUSY;
         break;
     }
-    closedir(dir);
+    dir.Close();
     if(scan_error!=0) failed=true;
     if(failed) return core::Result<std::uint32_t>::Failure(
         {core::ErrorCode::kRecoveryRequired,

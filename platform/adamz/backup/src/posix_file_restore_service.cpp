@@ -20,6 +20,17 @@
 
 namespace adamz::backup {
 namespace {
+struct ScopedDir {
+    explicit ScopedDir(DIR* stream = nullptr) noexcept : directory_(stream) {}
+    ~ScopedDir() { Close(); }
+    ScopedDir(const ScopedDir&) = delete;
+    ScopedDir& operator=(const ScopedDir&) = delete;
+    DIR* get() const noexcept { return directory_; }
+    void Close() noexcept { if (directory_ != nullptr) { closedir(directory_); directory_ = nullptr; } }
+private:
+    DIR* directory_{nullptr};
+};
+
 constexpr std::uint32_t kMaximumChunk = 1024U * 1024U;
 constexpr std::size_t kMaximumManifestEntries = 100000;
 constexpr std::size_t kMaximumManifestBytes = 32U * 1024U * 1024U;
@@ -345,12 +356,12 @@ bool RemoveTreeContents(int directory_fd, std::size_t depth = 0) {
     if (depth > 64) return false;
     const int copy = dup(directory_fd);
     if (copy < 0) return false;
-    DIR* directory = fdopendir(copy);
-    if (directory == nullptr) { close(copy); return false; }
+    ScopedDir directory(fdopendir(copy));
+    if (directory.get() == nullptr) { close(copy); return false; }
     bool ok = true;
     for (;;) {
         errno = 0;
-        auto* item = readdir(directory);
+        auto* item = readdir(directory.get());
         if (item == nullptr) {
             if (errno != 0) ok = false;
             break;
@@ -411,7 +422,7 @@ bool RemoveTreeContents(int directory_fd, std::size_t depth = 0) {
             break;
         }
     }
-    closedir(directory);
+    directory.Close();
     return ok;
 }
 
@@ -536,11 +547,11 @@ int RenameNoReplace(int old_directory, const char* old_name,
 bool RecoverStaleStages(int root_fd) {
     const int copy = dup(root_fd);
     if (copy < 0) return false;
-    DIR* directory = fdopendir(copy);
-    if (directory == nullptr) { close(copy); return false; }
+    ScopedDir directory(fdopendir(copy));
+    if (directory.get() == nullptr) { close(copy); return false; }
     bool ok = true;
     errno = 0;
-    while (auto* item = readdir(directory)) {
+    while (auto* item = readdir(directory.get())) {
         const std::string name(item->d_name);
         if (name.rfind(kStagePrefix, 0) != 0) { errno = 0; continue; }
         const std::string token = name.substr(std::strlen(kStagePrefix));
@@ -556,7 +567,7 @@ bool RecoverStaleStages(int root_fd) {
         errno = 0;
     }
     if (errno != 0) ok = false;
-    closedir(directory);
+    directory.Close();
     return ok;
 }
 

@@ -16,6 +16,16 @@
 
 namespace adamz::backup {
 namespace {
+struct ScopedDir {
+    explicit ScopedDir(DIR* stream = nullptr) noexcept : directory(stream) {}
+    ~ScopedDir() { Close(); }
+    ScopedDir(const ScopedDir&) = delete;
+    ScopedDir& operator=(const ScopedDir&) = delete;
+    DIR* get() const noexcept { return directory; }
+    void Close() noexcept { if (directory != nullptr) { directory.Close(); directory = nullptr; } }
+    DIR* directory{nullptr};
+};
+
 constexpr std::uint32_t kMaximumChunkBytes = 1024U * 1024U;
 constexpr std::size_t kMaximumManifestBytes = 128U * 1024U;
 constexpr std::uint32_t kMaximumManifestItems = 256;
@@ -344,14 +354,14 @@ bool ValidateStagedFiles(int directory_fd, const BackupManifest& manifest) {
 
     const int duplicate = dup(directory_fd);
     if (duplicate < 0) return false;
-    DIR* directory = fdopendir(duplicate);
-    if (directory == nullptr) {
+    ScopedDir directory(fdopendir(duplicate));
+    if (directory.get() == nullptr) {
         close(duplicate);
         return false;
     }
     bool valid = true;
     errno = 0;
-    while (auto* entry = readdir(directory)) {
+    while (auto* entry = readdir(directory.get())) {
         const std::string name(entry->d_name);
         if (name == "." || name == "..") continue;
         if (!expected.count(name)) {
@@ -361,7 +371,7 @@ bool ValidateStagedFiles(int directory_fd, const BackupManifest& manifest) {
         }
     }
     if (errno != 0) valid = false;
-    closedir(directory);
+    directory.Close();
     return valid;
 }
 }  // namespace
@@ -766,8 +776,8 @@ core::Result<bool> PosixBackupArchiveStore::Abort(
 
     const int duplicate = dup(directory.fd);
     if (duplicate < 0) return core::Result<bool>::Failure(IoError("duplicate backup staging descriptor"));
-    DIR* entries = fdopendir(duplicate);
-    if (entries == nullptr) {
+    ScopedDir entries(fdopendir(duplicate));
+    if (entries.get() == nullptr) {
         close(duplicate);
         return core::Result<bool>::Failure(IoError("enumerate backup staging directory"));
     }
@@ -776,7 +786,7 @@ core::Result<bool> PosixBackupArchiveStore::Abort(
         // Reset errno immediately before readdir: successful fstatat/unlinkat
         // calls may leave an older errno value behind.
         errno = 0;
-        auto* entry = readdir(entries);
+        auto* entry = readdir(entries.get());
         if (entry == nullptr) {
             if (errno != 0) removed = false;
             break;
@@ -800,7 +810,7 @@ core::Result<bool> PosixBackupArchiveStore::Abort(
             break;
         }
     }
-    closedir(entries);
+    entries.Close();
     if (!removed) {
         return core::Result<bool>::Failure(
             {core::ErrorCode::kRecoveryRequired,
@@ -951,8 +961,8 @@ core::Result<std::uint32_t> PosixBackupArchiveStore::RecoverStaleTransactions(
     if (duplicate < 0) {
         return core::Result<std::uint32_t>::Failure(IoError("duplicate destination directory"));
     }
-    DIR* entries = fdopendir(duplicate);
-    if (entries == nullptr) {
+    ScopedDir entries(fdopendir(duplicate));
+    if (entries.get() == nullptr) {
         close(duplicate);
         return core::Result<std::uint32_t>::Failure(IoError("enumerate destination directory"));
     }
@@ -962,7 +972,7 @@ core::Result<std::uint32_t> PosixBackupArchiveStore::RecoverStaleTransactions(
     bool scan_failed = false;
     for (;;) {
         errno = 0;
-        auto* entry = readdir(entries);
+        auto* entry = readdir(entries.get());
         if (entry == nullptr) {
             if (errno != 0) scan_failed = true;
             break;
@@ -997,7 +1007,7 @@ core::Result<std::uint32_t> PosixBackupArchiveStore::RecoverStaleTransactions(
         orphan_stage_found = true;
         break;
     }
-    closedir(entries);
+    entries.Close();
 
     if (scan_failed) {
         return core::Result<std::uint32_t>::Failure(
