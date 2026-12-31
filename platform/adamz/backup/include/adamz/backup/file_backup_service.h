@@ -27,6 +27,7 @@ struct FileBackupRecord {
     std::uint64_t size_bytes{0};
     std::uint32_t mode{0};
     std::int64_t modified_time_ns{0};
+    std::int64_t change_time_ns{0};
     std::string content_digest;
 };
 
