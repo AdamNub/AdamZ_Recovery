@@ -61,7 +61,7 @@ public:
         }
         return core::Result<VerifiedBackupMount>::Success(
             {{"test.provider", "opaque-volume"}, fd, generation,
-             {"fixture-filesystem-id",
+             {identity_valid ? "fixture-filesystem-id" : "wrong-filesystem-id",
               static_cast<std::uint64_t>(info.st_dev),
               static_cast<std::uint64_t>(info.st_ino), true}});
     }
@@ -80,6 +80,7 @@ public:
     std::uint64_t generation{1};
     int quiesce_calls{0};
     bool quiesce_succeeds{true};
+    bool identity_valid{true};
 };
 }  // namespace
 
@@ -96,6 +97,10 @@ int main() {
 
     Check(!lifecycle.RegisterVerifiedMount("/unknown").ok(),
           "unrecognized mount is not registered");
+    source.identity_valid = false;
+    Check(!lifecycle.RegisterVerifiedMount("/test/mount").ok(),
+          "platform identity verifier rejects evidence that does not match the root descriptor");
+    source.identity_valid = true;
     auto destination = lifecycle.RegisterVerifiedMount("/test/mount");
     Check(destination.ok(), "verified mount is registered and receives opaque reference");
     auto source_directory = directories.OpenLocationDirectory(
