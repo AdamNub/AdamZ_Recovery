@@ -85,7 +85,7 @@ void BackupMountLifecycleAdapter::Unregister() {
     adamz_backup_unregister_mount_lifecycle(this);
 }
 
-void BackupMountLifecycleAdapter::Shutdown() {
+bool BackupMountLifecycleAdapter::Shutdown() {
     {
         std::lock_guard<std::mutex> lock(registration_mutex_);
         shutting_down_ = true;
@@ -97,10 +97,10 @@ void BackupMountLifecycleAdapter::Shutdown() {
         std::string mount_point;
         {
             std::lock_guard<std::mutex> lock(callback_mutex_);
-            if (active_mounts_.empty()) break;
+            if (active_mounts_.empty()) return true;
             mount_point = active_mounts_.begin()->first;
         }
-        if (OnUnmount(mount_point.c_str()) != ADAMZ_BACKUP_MOUNT_READY) break;
+        if (OnUnmount(mount_point.c_str()) != ADAMZ_BACKUP_MOUNT_READY) return false;
     }
 }
 

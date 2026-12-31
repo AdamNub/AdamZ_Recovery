@@ -74,7 +74,9 @@ public:
     void Unregister();
     // Detaches callbacks first, drains them, then invalidates every destination
     // previously admitted by this adapter.
-    void Shutdown();
+    // False means a mounted destination remains pinned; retain this adapter
+    // and retry before destroying its dependencies.
+    bool Shutdown();
 
 private:
     static int MountThunk(void* context, const char* mount_point);

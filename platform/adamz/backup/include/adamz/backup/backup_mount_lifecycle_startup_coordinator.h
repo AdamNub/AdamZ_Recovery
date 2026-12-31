@@ -31,7 +31,9 @@ public:
     bool RegisterTwrpStartupHook();
     void UnregisterTwrpStartupHook();
     bool Start(const std::vector<std::string>& currently_mounted_mount_points);
-    void Stop();
+    // False means a mounted destination remains pinned; retry Stop() and do
+    // not destroy the runtime or its mount-provider dependencies meanwhile.
+    bool Stop();
     bool ready() const;
 
 private:

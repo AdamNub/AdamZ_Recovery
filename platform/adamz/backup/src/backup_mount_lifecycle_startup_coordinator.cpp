@@ -92,14 +92,14 @@ bool BackupMountLifecycleStartupCoordinator::Start(
     }
 }
 
-void BackupMountLifecycleStartupCoordinator::Stop() {
+bool BackupMountLifecycleStartupCoordinator::Stop() {
     // Never wait for a startup callback while holding state_mutex_: Start()
     // runs inside that callback and must be allowed to finish.
     UnregisterTwrpStartupHook();
     std::lock_guard<std::mutex> lock(state_mutex_);
     ready_ = false;
     reconciled_mount_points_.clear();
-    adapter_.Shutdown();
+    return adapter_.Shutdown();
 }
 
 bool BackupMountLifecycleStartupCoordinator::ready() const {
