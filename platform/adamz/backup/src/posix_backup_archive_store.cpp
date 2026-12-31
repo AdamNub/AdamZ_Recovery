@@ -342,8 +342,17 @@ core::Result<std::string> PosixBackupArchiveStore::Begin(
         return core::Result<std::string>::Failure(IoError("create backup staging directory"));
     }
     if (fsync(root.fd) != 0) {
-        (void)unlinkat(root.fd, staging.c_str(), AT_REMOVEDIR);
-        return core::Result<std::string>::Failure(IoError("sync backup destination directory"));
+        const int sync_error = errno;
+        if (unlinkat(root.fd, staging.c_str(), AT_REMOVEDIR) != 0 ||
+            fsync(root.fd) != 0) {
+            return core::Result<std::string>::Failure(
+                {core::ErrorCode::kRecoveryRequired,
+                 "Backup staging initialization could not be durably rolled back; inspect the destination before retrying.",
+                 "posix-backup-archive", false, true});
+        }
+        errno = sync_error;
+        return core::Result<std::string>::Failure(
+            IoError("sync backup destination directory"));
     }
 
     std::lock_guard<std::mutex> lock(mutex_);
