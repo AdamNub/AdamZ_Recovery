@@ -84,10 +84,16 @@ core::Result<std::vector<std::uint8_t>> Encode(const FileBackupManifest& m) {
     U32(out,m.format_version); U64(out,m.total_bytes);
     U32(out,static_cast<std::uint32_t>(m.entries.size()));
     std::set<std::string> paths;
+    std::set<std::string> folded_paths;
+    std::map<std::string, FileBackupEntryType> entry_types;
     std::uint64_t total = 0;
     for (const auto& e : m.entries) {
+        std::string folded_path = e.relative_path;
+        std::transform(folded_path.begin(), folded_path.end(), folded_path.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         if (!PosixFileBackupArchive::ValidRelativePath(e.relative_path) ||
             !paths.insert(e.relative_path).second ||
+            !folded_paths.insert(folded_path).second ||
             (e.type == FileBackupEntryType::kRegularFile &&
              (e.content_digest.size()!=64 || e.size_bytes > m.total_bytes ||
               !std::all_of(e.content_digest.begin(), e.content_digest.end(), [](unsigned char c) {
@@ -96,6 +102,7 @@ core::Result<std::vector<std::uint8_t>> Encode(const FileBackupManifest& m) {
             (e.type == FileBackupEntryType::kDirectory && (e.size_bytes!=0 || !e.content_digest.empty())))
             return core::Result<std::vector<std::uint8_t>>::Failure(
                 ArchiveError(core::ErrorCode::kInvalidArgument, "File backup manifest entry is invalid."));
+        entry_types.emplace(e.relative_path, e.type);
         if (e.type == FileBackupEntryType::kRegularFile) {
             if (e.size_bytes > std::numeric_limits<std::uint64_t>::max() - total) return core::Result<std::vector<std::uint8_t>>::Failure(
                 ArchiveError(core::ErrorCode::kInvalidArgument, "File backup total size overflows."));
@@ -106,6 +113,20 @@ core::Result<std::vector<std::uint8_t>> Encode(const FileBackupManifest& m) {
         U64(out,static_cast<std::uint64_t>(e.change_time_ns)); Str(out,e.content_digest);
         if (out.size()>kManifestLimit) return core::Result<std::vector<std::uint8_t>>::Failure(
             ArchiveError(core::ErrorCode::kResourceBusy,"File backup manifest exceeds size limit."));
+    }
+    for (const auto& entry : entry_types) {
+        std::size_t slash = entry.first.rfind('/');
+        while (slash != std::string::npos) {
+            const std::string parent = entry.first.substr(0, slash);
+            const auto found = entry_types.find(parent);
+            if (found == entry_types.end() ||
+                found->second != FileBackupEntryType::kDirectory) {
+                return core::Result<std::vector<std::uint8_t>>::Failure(
+                    ArchiveError(core::ErrorCode::kInvalidArgument,
+                                 "File backup manifest parent is missing or not a directory."));
+            }
+            slash = parent.rfind('/');
+        }
     }
     if (total != m.total_bytes) return core::Result<std::vector<std::uint8_t>>::Failure(
         ArchiveError(core::ErrorCode::kIntegrityFailure, "File backup total size does not match its entries."));
