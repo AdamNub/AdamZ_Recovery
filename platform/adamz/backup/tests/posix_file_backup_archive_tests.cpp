@@ -56,6 +56,15 @@ int main(){
     Locations loc(root);Tokens tokens;Digests digests;
     backup::PosixFileBackupArchive archive(loc,tokens,digests);
     auto txn=archive.Begin("dest");assert(txn.ok());
+    backup::FileBackupRecord unsafe{"CON.txt",backup::FileBackupEntryType::kDirectory,0,0755,1,0,{}};
+    assert(!archive.AddEntry(txn.value(), unsafe).ok());
+    unsafe.relative_path = "trailing.";
+    assert(!archive.AddEntry(txn.value(), unsafe).ok());
+    unsafe.relative_path = ".adamz-restore.lock";
+    assert(!archive.AddEntry(txn.value(), unsafe).ok());
+    unsafe.relative_path = std::string({
+        static_cast<char>(0xE6), static_cast<char>(0x96), static_cast<char>(0x87)});
+    assert(!archive.AddEntry(txn.value(), unsafe).ok());
     backup::FileBackupRecord dir{"Folder",backup::FileBackupEntryType::kDirectory,0,0755,1,0,{}};
     assert(archive.AddEntry(txn.value(),dir).ok());
     std::vector<std::uint8_t> bytes{1,2,3,4};
