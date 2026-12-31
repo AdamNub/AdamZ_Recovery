@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <string>
 
@@ -16,6 +17,9 @@ namespace adamz::storage {
 struct StorageDirectoryHandle {
     int fd{-1};
     std::uint64_t mount_generation{0};
+    // Keeps the broker's in-flight operation lease alive until the caller
+    // has finished using the descriptor and destroys this handle.
+    std::shared_ptr<void> lifetime;
 };
 
 class IStorageDirectoryProvider {
