@@ -293,10 +293,23 @@ core::Result<std::string> PosixFileBackupArchive::Commit(
     int stage=openat(rootfd.value,it->second.staging_name.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
     if(stage<0) return core::Result<std::string>::Failure(ArchiveError(core::ErrorCode::kIoFailure,"Open staging directory failed."));
     Fd stagedir(stage);
-    for(const auto& entry:manifest.entries) if(entry.type==FileBackupEntryType::kRegularFile) {
-        auto verified=VerifyStagedFile(stagedir.value,entry);
-        if(!verified.ok()||!verified.value()) return core::Result<std::string>::Failure(
-            verified.ok()?ArchiveError(core::ErrorCode::kIntegrityFailure,"Staged file verification failed."):verified.error());
+    for(const auto& entry:manifest.entries) {
+        if(entry.type==FileBackupEntryType::kRegularFile) {
+            auto verified=VerifyStagedFile(stagedir.value,entry);
+            if(!verified.ok()||!verified.value()) return core::Result<std::string>::Failure(
+                verified.ok()?ArchiveError(core::ErrorCode::kIntegrityFailure,"Staged file verification failed."):verified.error());
+        } else {
+            std::string leaf;
+            auto parent=OpenParent(stagedir.value,"payload/"+entry.relative_path,&leaf,false);
+            if(!parent.ok()) return core::Result<std::string>::Failure(parent.error());
+            Fd parentfd(parent.value());
+            int child=openat(parentfd.value,leaf.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
+            if(child<0) return core::Result<std::string>::Failure(ArchiveError(
+                core::ErrorCode::kIntegrityFailure,"Staged directory is missing or unsafe."));
+            Fd childfd(child);
+            if(fsync(childfd.value)!=0 || fsync(parentfd.value)!=0) return core::Result<std::string>::Failure(
+                ArchiveError(core::ErrorCode::kIoFailure,"Sync staged directory metadata failed."));
+        }
     }
     auto encoded=Encode(manifest); if(!encoded.ok()) return core::Result<std::string>::Failure(encoded.error());
     int mf=openat(stagedir.value,"manifest.tmp",O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC|O_NOFOLLOW,0600);
