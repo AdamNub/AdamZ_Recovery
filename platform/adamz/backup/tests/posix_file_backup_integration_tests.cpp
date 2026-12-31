@@ -1,4 +1,3 @@
-#include "adamz/backup/boringssl_backup_digest_provider.h"
 #include "adamz/backup/posix_file_backup_archive.h"
 #include "adamz/backup/posix_file_backup_source.h"
 
@@ -8,6 +7,7 @@
 
 #include <cassert>
 #include <fstream>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -74,6 +74,28 @@ private:
     std::string path_;
 };
 
+class TestDigest final : public backup::IBackupDigestSession {
+public:
+    std::uint64_t value{1469598103934665603ULL};
+    core::Result<bool> Update(const std::vector<std::uint8_t>& bytes) override {
+        for (const auto byte : bytes) { value ^= byte; value *= 1099511628211ULL; }
+        return core::Result<bool>::Success(true);
+    }
+    core::Result<std::string> Finish() override {
+        std::string result(64, '0');
+        for (int i = 0; i < 16; ++i)
+            result[63 - i] = "0123456789abcdef"[(value >> (i * 4)) & 15];
+        return core::Result<std::string>::Success(result);
+    }
+};
+class TestDigests final : public backup::IBackupDigestProvider {
+public:
+    core::Result<std::unique_ptr<backup::IBackupDigestSession>> CreateSha256() override {
+        std::unique_ptr<backup::IBackupDigestSession> session(new TestDigest());
+        return core::Result<std::unique_ptr<backup::IBackupDigestSession>>::Success(std::move(session));
+    }
+};
+
 class Approval final : public backup::IFileBackupApprovalGate {
 public:
     core::Result<bool> ConsumeApproval(const std::string& authorization,
@@ -111,7 +133,7 @@ int main() {
 
     ArchiveLocations archive_locations(destination_root);
     Tokens archive_tokens;
-    backup::BoringSslBackupDigestProvider digests;
+    TestDigests digests;
     backup::PosixFileBackupArchive archive(archive_locations, archive_tokens, digests);
     Approval approval;
     backup::FileBackupService service(source, archive, approval, digests);
