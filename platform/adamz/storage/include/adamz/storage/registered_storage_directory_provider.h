@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <condition_variable>
 #include <map>
 #include <mutex>
@@ -28,8 +29,10 @@ public:
                                 std::uint64_t mount_generation);
     // Stops new opens and waits until every previously returned handle is
     // released. The mount adapter must call this after blocking new operations.
-    bool Quiesce(const StorageLocation& location, std::uint64_t mount_generation);
-    bool Unregister(const StorageLocation& location);
+    bool Quiesce(const StorageLocation& location, std::uint64_t mount_generation,
+                 std::chrono::milliseconds timeout = std::chrono::seconds(5));
+    bool Unregister(const StorageLocation& location,
+                    std::chrono::milliseconds timeout = std::chrono::seconds(5));
     core::Result<StorageDirectoryHandle> OpenLocationDirectory(
         const StorageLocation& location) override;
 
