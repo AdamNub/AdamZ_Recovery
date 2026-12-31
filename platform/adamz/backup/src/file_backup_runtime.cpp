@@ -111,6 +111,16 @@ core::Result<std::string> FileBackupRuntime::Restore(
              "File/folder restore is disabled until trusted approval and validated capability policy are registered.",
              "file-backup-runtime", false, false});
     }
+    auto resolved_destination =
+        archive_.DestinationReferenceForBackup(backup_reference);
+    if (!resolved_destination.ok())
+        return core::Result<std::string>::Failure(resolved_destination.error());
+    if (resolved_destination.value() != backup_destination_reference) {
+        return core::Result<std::string>::Failure(
+            {core::ErrorCode::kPreconditionFailed,
+             "Restore backup reference does not belong to the supplied ready destination.",
+             "file-backup-runtime", false, false});
+    }
     if (ready_destinations_.find(backup_destination_reference) ==
         ready_destinations_.end()) {
         return core::Result<std::string>::Failure(NotReady());
