@@ -129,6 +129,26 @@ void AppendString(std::vector<std::uint8_t>& out, const std::string& value) {
 
 core::Result<std::string> ManifestFingerprint(
     const FileBackupManifest& manifest, IBackupDigestProvider& digests) {
+    if (manifest.format_version != 1 || manifest.entries.empty() ||
+        manifest.entries.size() > kMaximumManifestEntries) {
+        return core::Result<std::string>::Failure(
+            RestoreError(core::ErrorCode::kResourceBusy, "Manifest fingerprint input exceeds bounds."));
+    }
+    std::size_t encoded_size = 24;
+    for (const auto& entry : manifest.entries) {
+        if (entry.relative_path.empty() || entry.relative_path.size() > 4096 ||
+            entry.content_digest.size() > 64) {
+            return core::Result<std::string>::Failure(
+                RestoreError(core::ErrorCode::kInvalidArgument, "Manifest fingerprint entry is malformed."));
+        }
+        const std::size_t entry_size = 4 + entry.relative_path.size() + 1 + 8 + 4 + 8 + 8 +
+                                       4 + entry.content_digest.size();
+        if (entry_size > kMaximumManifestBytes - encoded_size) {
+            return core::Result<std::string>::Failure(
+                RestoreError(core::ErrorCode::kResourceBusy, "Manifest fingerprint input is too large."));
+        }
+        encoded_size += entry_size;
+    }
     std::vector<std::uint8_t> canonical;
     canonical.insert(canonical.end(), {'A','D','A','M','Z','R','S','T'});
     AppendU32(canonical, manifest.format_version);
