@@ -530,6 +530,7 @@ core::Result<bool> PosixFileBackupArchive::VerifyStagedFile(
         while (offset < entry.size_bytes) {
             const auto amount = static_cast<std::size_t>(
                 std::min<std::uint64_t>(kChunkLimit, entry.size_bytes - offset));
+            buffer.resize(amount);
             std::size_t done = 0;
             while (done < amount) {
                 const auto n = pread(file.value, buffer.data() + done, amount - done,
@@ -539,9 +540,7 @@ core::Result<bool> PosixFileBackupArchive::VerifyStagedFile(
                     core::ErrorCode::kIoFailure, "Read staged file for verification failed."));
                 done += static_cast<std::size_t>(n);
             }
-            std::vector<std::uint8_t> chunk(buffer.begin(), buffer.begin() +
-                static_cast<std::ptrdiff_t>(amount));
-            auto updated = digest->Update(chunk);
+            auto updated = digest->Update(buffer);
             if (!updated.ok()) return core::Result<bool>::Failure(updated.error());
             if (!updated.value()) return core::Result<bool>::Failure(ArchiveError(
                 core::ErrorCode::kIntegrityFailure, "Staged file digest update was rejected."));
