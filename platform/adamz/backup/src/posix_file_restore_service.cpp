@@ -712,20 +712,11 @@ core::Result<std::string> PosixFileRestoreService::Restore(
     }
     struct stat stage_owner {};
     if (fstat(stage.value, &stage_owner) != 0 ||
-        ((stage_owner.st_uid != root_status.st_uid || stage_owner.st_gid != root_status.st_gid) &&
-         fchown(stage.value, root_status.st_uid, root_status.st_gid) != 0) ||
-        fchmod(stage.value, 0700) != 0) {
-        return fail_and_cleanup(RestoreError(
-            core::ErrorCode::kIoFailure, "Applying target-owner metadata to published restore root failed.", true));
-    }
-    struct stat published_root {};
-    if (fstat(stage.value, &published_root) != 0 ||
-        published_root.st_uid != root_status.st_uid ||
-        published_root.st_gid != root_status.st_gid ||
-        (published_root.st_mode & 0777) != 0700 || fsync(stage.value) != 0) {
+        stage_owner.st_uid != geteuid() || (stage_owner.st_mode & 0777) != 0700 ||
+        fsync(stage.value) != 0) {
         return fail_and_cleanup(RestoreError(
             core::ErrorCode::kUnsupportedCapability,
-            "Target filesystem cannot persist safe restore-root ownership and permissions."));
+            "Private restore staging could not be verified before publication."));
     }
 
     stage.Close();
@@ -737,10 +728,32 @@ core::Result<std::string> PosixFileRestoreService::Restore(
         return fail_and_cleanup(RestoreError(
             code, "Atomic no-overwrite restore publication failed.", true));
     }
+    // The tree is now atomically visible but remains root-owned and private.
+    // Persist the rename before assigning the target's owner/group.
     if (fsync(root.value) != 0) return core::Result<std::string>::Failure(
         RestoreError(core::ErrorCode::kRecoveryRequired,
-                     "Restore was atomically published but target directory sync failed; inspect the published directory.",
+                     "Restore was published but target directory sync failed; inspect the private published directory.",
                      true, true));
+
+    Fd published(openat(root.value, new_directory_name.c_str(),
+                        O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+    struct stat published_status {};
+    if (published.value < 0 || fstat(published.value, &published_status) != 0 ||
+        !S_ISDIR(published_status.st_mode) ||
+        ((published_status.st_uid != root_status.st_uid ||
+          published_status.st_gid != root_status.st_gid) &&
+         fchown(published.value, root_status.st_uid, root_status.st_gid) != 0) ||
+        fchmod(published.value, 0700) != 0 ||
+        fstat(published.value, &published_status) != 0 ||
+        published_status.st_uid != root_status.st_uid ||
+        published_status.st_gid != root_status.st_gid ||
+        (published_status.st_mode & 0777) != 0700 ||
+        fsync(published.value) != 0 || fsync(root.value) != 0) {
+        return core::Result<std::string>::Failure(
+            RestoreError(core::ErrorCode::kRecoveryRequired,
+                         "Restore data is atomically published but target-root ownership/permissions need recovery.",
+                         true, true));
+    }
     return core::Result<std::string>::Success(new_directory_name);
 }
 
