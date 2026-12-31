@@ -14,8 +14,9 @@ class BackupMountLifecycleStartupCoordinator final {
 public:
     BackupMountLifecycleStartupCoordinator(
         StartupGatedBackupArchiveStore& archive,
-        const ConfiguredBackupMountDestinationResolver& resolver)
-        : resolver_(resolver), adapter_(archive, resolver) {}
+        const ConfiguredBackupMountDestinationResolver& resolver,
+        IBackupDestinationLifecycleParticipant* participant = nullptr)
+        : resolver_(resolver), adapter_(archive, resolver, participant) {}
 
     BackupMountLifecycleStartupCoordinator(
         const BackupMountLifecycleStartupCoordinator&) = delete;
