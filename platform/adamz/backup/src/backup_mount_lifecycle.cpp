@@ -102,15 +102,17 @@ public:
         }
     }
 
-    void Unregister(void* context) {
+    // 1 = detached, 2 = deferred until this callback lease returns, 0 = failure.
+    int Unregister(void* context) {
         std::unique_lock<std::mutex> lock(mutex_);
-        if (context_ == nullptr || context_ != context) return;
+        if (context_ == nullptr) return 1;
+        if (context_ != context) return 0;
         closing_ = true;
         if (IsExecutingCallbackFor(this)) {
             // This callback owns one of active_'s leases. Defer clearing the
             // context until Release() observes that every callback has exited.
             unregister_pending_ = true;
-            return;
+            return 2;
         }
         drained_.wait(lock, [this] { return active_ == 0; });
         // A callback-triggered or concurrent unregister may have completed
@@ -122,6 +124,7 @@ public:
         unregister_pending_ = false;
         closing_ = false;
         drained_.notify_all();
+        return context_ == nullptr ? 1 : 0;
     }
 
 private:
@@ -194,8 +197,8 @@ extern "C" int adamz_backup_register_mount_lifecycle(
     } catch (...) { return 0; }
 }
 
-extern "C" void adamz_backup_unregister_mount_lifecycle(void* context) {
-    try { g_mount_slot.Unregister(context); } catch (...) {}
+extern "C" int adamz_backup_unregister_mount_lifecycle(void* context) {
+    try { return g_mount_slot.Unregister(context); } catch (...) { return 0; }
 }
 
 extern "C" int adamz_backup_notify_mount_succeeded(const char* mount_point) {
@@ -216,8 +219,8 @@ extern "C" int adamz_backup_register_recovery_startup(
     } catch (...) { return 0; }
 }
 
-extern "C" void adamz_backup_unregister_recovery_startup(void* context) {
-    try { g_startup_slot.Unregister(context); } catch (...) {}
+extern "C" int adamz_backup_unregister_recovery_startup(void* context) {
+    try { return g_startup_slot.Unregister(context); } catch (...) { return 0; }
 }
 
 extern "C" int adamz_backup_notify_recovery_startup(
@@ -252,8 +255,8 @@ extern "C" int adamz_backup_register_runtime_initializer(
     } catch (...) { return 0; }
 }
 
-extern "C" void adamz_backup_unregister_runtime_initializer(void* context) {
-    try { g_runtime_slot.Unregister(context); } catch (...) {}
+extern "C" int adamz_backup_unregister_runtime_initializer(void* context) {
+    try { return g_runtime_slot.Unregister(context); } catch (...) { return 0; }
 }
 
 extern "C" int adamz_backup_initialize_runtime() {
