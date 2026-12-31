@@ -242,3 +242,15 @@ this lifecycle boundary but does not assume a particular kernel, block-device
 or mount API; the device profile/runtime must wire it to its actual teardown
 path. This host-testable gate is not by itself proof of hardware adapter
 quiescence.
+
+
+### Required device-port wiring for partition read draining
+
+VerifiedCatalogBackupPartitionSource requires a shared PartitionReadOperationGate. Its Snapshot() and Read() calls retain leases for their complete execution. The production implementation of IBackupVerifiedMountSource must receive that same gate (or a stable reference to the partition source) and implement the lifecycle as follows:
+
+1. After the partition reader and its verified block-device handles are ready, call ResumeReads() before admitting backup operations.
+2. In QuiesceVerifiedMount(), call CloseAndDrainReads(timeout) before returning success.
+3. If draining times out, return failure and keep the reader, block-device handles, and mount pinned. Do not close or replace them.
+4. After a later successful retry and confirmed teardown, keep the gate closed. Reopen it only after a subsequent mount has revalidated and reacquired the exact partition resources.
+
+The host source test now blocks a real region read, attempts a timed drain, checks that new snapshots are rejected, releases the in-flight read, and confirms that retry succeeds. This validates the generic lease/drain contract; it does not replace the required concrete device-port integration or hardware testing.
