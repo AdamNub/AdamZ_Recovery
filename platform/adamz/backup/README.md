@@ -63,7 +63,7 @@ writer that cannot stage or roll back must not implement this interface.
 - Serializes a bounded binary manifest, fsyncs it, and atomically publishes the staging directory with same-directory rename and directory fsync.
 - Reads manifests and partition chunks through no-follow file descriptors with strict size/range checks.
 - Aborts staged transactions without following symlinks; uncertain cleanup is reported as recovery-required.
-- Exposes stale-transaction recovery that removes only orphaned .adamz-tmp-* directories, skips active transactions, and refuses nested or unsafe entries.
+- Exposes conservative stale-transaction detection: active in-process stages are skipped, but any unowned `.adamz-tmp-*` stage is preserved and returns `recovery_required`. Automatic deletion is deferred until cross-process exclusion, durable transaction records and restart-recovery rules exist.
 
 The Android build includes a BoringSSL RAND_bytes token provider. The location provider must still return trusted directory descriptors and resolve opaque backup references without accepting user-controlled paths. `StartupGatedBackupArchiveStore` now exposes mount-lifecycle entry points: `RecoverDestination` settles any retained transaction before stale staging cleanup, and `InvalidateDestination` invalidates readiness and aborts every active transaction for that destination. Writes and commits are serialized with those lifecycle transitions and fail closed after unmount.
 

@@ -146,3 +146,8 @@ FileBackupService now preserves an explicit recovery-required error from Commit 
 ### File backup stale-stage recovery safety
 
 The POSIX archive recovery scan no longer deletes orphan-looking staging directories. The archive mutex is process-local and cannot prove that another recovery process is not using a stage; owner/mode/inode checks alone do not establish transaction ownership or crash state. The scan now preserves such directories and returns recovery-required. Automatic stale-stage cleanup is deferred until cross-process transaction exclusion, durable transaction records, restart recovery rules, and fault-injection tests are implemented and qualified. Existing active in-process stages continue to be skipped. File backup creation remains subject to the broader integration and validation gates.
+
+
+### Partition backup archive stale-stage safety
+
+The partition archive startup scan previously deleted unrecognized `.adamz-tmp-*` directories based on their name and current-process transaction table. That is insufficient to prove cross-process ownership or abandonment after a crash. Recovery now preserves every unowned staging directory and returns `kRecoveryRequired`; active in-process transactions remain skipped. Regression coverage verifies that a staged regular file and symlink remain untouched, that no external target is affected, and that recovery becomes ready only after the test explicitly reconciles its fixture. Automatic cleanup remains deferred pending cross-process exclusion, durable transaction records, restart-recovery rules and fault-injection qualification.

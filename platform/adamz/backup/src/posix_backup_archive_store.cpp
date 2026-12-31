@@ -629,18 +629,28 @@ core::Result<std::uint32_t> PosixBackupArchiveStore::RecoverStaleTransactions(
     }
 
     constexpr char kStagingPrefix[] = ".adamz-tmp-";
-    std::uint32_t removed_count = 0;
-    bool failed = false;
-    errno = 0;
-    while (auto* entry = readdir(entries)) {
-        const std::string name(entry->d_name);
-        if (name.compare(0, sizeof(kStagingPrefix) - 1, kStagingPrefix) != 0) continue;
-        const std::string token = name.substr(sizeof(kStagingPrefix) - 1);
-        if (!IsSafeToken(token)) {
-            failed = true;
-            errno = EINVAL;
+    bool orphan_stage_found = false;
+    bool scan_failed = false;
+    for (;;) {
+        errno = 0;
+        auto* entry = readdir(entries);
+        if (entry == nullptr) {
+            if (errno != 0) scan_failed = true;
             break;
         }
+
+        const std::string name(entry->d_name);
+        if (name == "." || name == ".." ||
+            name.compare(0, sizeof(kStagingPrefix) - 1, kStagingPrefix) != 0) {
+            continue;
+        }
+
+        const std::string token = name.substr(sizeof(kStagingPrefix) - 1);
+        if (!IsSafeToken(token)) {
+            scan_failed = true;
+            break;
+        }
+
         bool active = false;
         for (const auto& item : transactions_) {
             if (item.second.destination_reference == destination_reference &&
@@ -651,75 +661,28 @@ core::Result<std::uint32_t> PosixBackupArchiveStore::RecoverStaleTransactions(
         }
         if (active) continue;
 
-        struct stat info {};
-        if (fstatat(root.fd, name.c_str(), &info, AT_SYMLINK_NOFOLLOW) != 0 ||
-            !S_ISDIR(info.st_mode)) {
-            failed = true;
-            if (errno == 0) errno = ELOOP;
-            break;
-        }
-        const int raw_stage = openat(root.fd, name.c_str(),
-            O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
-        if (raw_stage < 0) {
-            failed = true;
-            break;
-        }
-        ScopedFd stage(raw_stage);
-        const int stage_duplicate = dup(stage.fd);
-        if (stage_duplicate < 0) {
-            failed = true;
-            break;
-        }
-        DIR* children = fdopendir(stage_duplicate);
-        if (children == nullptr) {
-            close(stage_duplicate);
-            failed = true;
-            break;
-        }
-        bool cleaned = true;
-        errno = 0;
-        while (auto* child = readdir(children)) {
-            const std::string child_name(child->d_name);
-            if (child_name == "." || child_name == "..") continue;
-            struct stat child_info {};
-            if (fstatat(stage.fd, child_name.c_str(), &child_info,
-                        AT_SYMLINK_NOFOLLOW) != 0 ||
-                S_ISDIR(child_info.st_mode) ||
-                unlinkat(stage.fd, child_name.c_str(), 0) != 0) {
-                cleaned = false;
-                if (errno == 0) errno = EISDIR;
-                break;
-            }
-        }
-        if (errno != 0) cleaned = false;
-        closedir(children);
-        if (!cleaned) {
-            failed = true;
-            break;
-        }
-        stage.Close();
-        if (unlinkat(root.fd, name.c_str(), AT_REMOVEDIR) != 0) {
-            failed = true;
-            break;
-        }
-        ++removed_count;
-        errno = 0;
+        // A process-local mutex cannot establish cross-process ownership or
+        // prove that a stage is abandoned after a crash. Preserve every
+        // unrecognized stage and require explicit recovery rather than
+        // deleting files based only on its name or metadata.
+        orphan_stage_found = true;
+        break;
     }
-    if (errno != 0) failed = true;
     closedir(entries);
-    if (failed) {
+
+    if (scan_failed) {
         return core::Result<std::uint32_t>::Failure(
             {core::ErrorCode::kRecoveryRequired,
-             "Stale backup staging cleanup stopped at an unsafe or incomplete directory.",
-             "posix-backup-archive", false, removed_count > 0});
+             "Backup staging scan failed; no staging entries were removed.",
+             "posix-backup-archive", false, false});
     }
-    if (removed_count > 0 && fsync(root.fd) != 0) {
+    if (orphan_stage_found) {
         return core::Result<std::uint32_t>::Failure(
             {core::ErrorCode::kRecoveryRequired,
-             "Stale staging directories were removed but destination sync failed.",
-             "posix-backup-archive", false, true});
+             "An unowned backup staging directory was preserved; cross-process transaction ownership and durable recovery are not available.",
+             "posix-backup-archive", false, false});
     }
-    return core::Result<std::uint32_t>::Success(removed_count);
+    return core::Result<std::uint32_t>::Success(0);
 }
 
 

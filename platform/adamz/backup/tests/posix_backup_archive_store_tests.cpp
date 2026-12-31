@@ -152,8 +152,23 @@ int main() {
     assert(symlinkat("/etc/passwd", stale_fd, "orphan-link") == 0);
     close(stale_fd);
     auto recovered = archive.RecoverStaleTransactions("destination-1");
-    assert(recovered.ok() && recovered.value() == 1);
-    assert(fstatat(root_fd, ".adamz-tmp-stale123", &info, AT_SYMLINK_NOFOLLOW) != 0);
+    assert(!recovered.ok());
+    assert(recovered.error().code == core::ErrorCode::kRecoveryRequired);
+    assert(fstatat(root_fd, ".adamz-tmp-stale123", &info, AT_SYMLINK_NOFOLLOW) == 0);
+    assert(S_ISDIR(info.st_mode));
+    struct stat link_info {};
+    assert(fstatat(root_fd, ".adamz-tmp-stale123/orphan-link",
+                   &link_info, AT_SYMLINK_NOFOLLOW) == 0);
+    assert(S_ISLNK(link_info.st_mode));
+    // The uncertain stage is preserved for explicit/manual reconciliation.
+    assert(unlinkat(root_fd, ".adamz-tmp-stale123/orphan-link", 0) == 0);
+    assert(unlinkat(root_fd, ".adamz-tmp-stale123/orphan", 0) == 0);
+    assert(unlinkat(root_fd, ".adamz-tmp-stale123", AT_REMOVEDIR) == 0);
+    assert(fsync(root_fd) == 0);
+    auto recovered_after_manual_cleanup =
+        archive.RecoverStaleTransactions("destination-1");
+    assert(recovered_after_manual_cleanup.ok() &&
+           recovered_after_manual_cleanup.value() == 0);
 
     auto active_transaction = archive.Begin("destination-1", "realme-rmx3085", 42);
     assert(active_transaction.ok());
