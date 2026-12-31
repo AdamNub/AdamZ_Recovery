@@ -65,6 +65,24 @@ public:
         return true;
     }
 };
+class Participant final : public IBackupDestinationLifecycleParticipant {
+public:
+    core::Result<std::uint32_t> OnDestinationMounted(
+        const std::string& destination) override {
+        ++mounts;
+        last_destination = destination;
+        return core::Result<std::uint32_t>::Success(0);
+    }
+    core::Result<bool> OnDestinationUnmounting(
+        const std::string& destination) override {
+        ++unmounts;
+        last_destination = destination;
+        return core::Result<bool>::Success(true);
+    }
+    int mounts{0};
+    int unmounts{0};
+    std::string last_destination;
+};
 }
 int main() {
     Recovery recovery;
@@ -72,6 +90,7 @@ int main() {
     Archive archive;
     StartupGatedBackupArchiveStore gated(archive, gate);
     Resolver resolver;
+    Participant participant;
     ConfiguredBackupMountDestinationResolver configured({
         {"/data/media", "backup:internal"},
         {"/storage/usb1", "backup:usb1"},
@@ -99,23 +118,25 @@ int main() {
     });
     Check(!unsafe_reference.valid(), "path-like destination IDs are rejected");
     {
-        BackupMountLifecycleAdapter adapter(gated, resolver);
+        BackupMountLifecycleAdapter adapter(gated, resolver, &participant);
         Check(adapter.Register(), "runtime adapter registers");
         Check(adamz_backup_notify_mount_succeeded("/data") ==
               ADAMZ_BACKUP_MOUNT_NOT_HANDLED,
               "unconfigured mount points are ignored");
         Check(adamz_backup_notify_mount_succeeded("/storage/usb") ==
               ADAMZ_BACKUP_MOUNT_READY && gate.IsReady("storage:usb") &&
-              recovery.calls == 1 && recovery.last_destination == "storage:usb",
-              "successful mount resolves opaque reference and performs recovery");
+              recovery.calls == 1 && recovery.last_destination == "storage:usb" &&
+              participant.mounts == 1 && participant.last_destination == "storage:usb",
+              "successful mount recovers archive and all registered participants");
         auto begun = gated.Begin("storage:usb", "device", 1);
         Check(begun.ok(), "backup begins after mount recovery");
         Check(gated.WriteChunk(begun.value(), "boot", 0, {1}).ok(),
               "backup writes while mounted");
         Check(adamz_backup_notify_unmount_started("/storage/usb") ==
               ADAMZ_BACKUP_MOUNT_READY && !gate.IsReady("storage:usb") &&
-              archive.aborts == 1,
-              "unmount invalidates destination and aborts active transaction");
+              archive.aborts == 1 && participant.unmounts == 1 &&
+              participant.last_destination == "storage:usb",
+              "unmount invalidates archive and all registered participants");
         Check(!gated.WriteChunk(begun.value(), "boot", 1, {2}).ok() &&
               archive.writes == 1,
               "writes are blocked after unmount");
