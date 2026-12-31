@@ -540,8 +540,7 @@ core::Result<bool> PosixFileBackupArchive::Verify(const std::string& backup_refe
         }
         auto digest=session.value()->Finish();
         if(!digest.ok()) return core::Result<bool>::Failure(digest.error());
-        if(digest.value()!=item.content_digest) return core::Result<bool>::Failure(
-            ArchiveError(core::ErrorCode::kIntegrityFailure,"Archived file content digest mismatch."));
+        if(digest.value()!=item.content_digest) return core::Result<bool>::Success(false);
     }
     return core::Result<bool>::Success(true);
 }
