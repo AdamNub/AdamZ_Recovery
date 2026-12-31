@@ -168,7 +168,8 @@ int main() {
         post_publish_source, post_publish_archive, post_publish_approval, digests);
     auto post_publish = post_publish_service.Create("internal", {"root"}, "approved");
     assert(!post_publish.ok());
-    assert(post_publish.error().recovery_required);
+    assert(post_publish.error().code == core::ErrorCode::kRecoveryRequired);
+    assert(post_publish.error().partial_state_possible);
     assert(post_publish_archive.committed && !post_publish_archive.aborted);
 
     Source unsafe;

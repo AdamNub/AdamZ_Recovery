@@ -258,7 +258,8 @@ core::Result<std::string> FileBackupService::Create(
         // staging failure. Commit may already have atomically published the
         // archive and removed its live transaction record; do not disguise
         // that state by calling Abort on an unknown transaction.
-        if (committed.error().recovery_required)
+        if (committed.error().code == core::ErrorCode::kRecoveryRequired ||
+            committed.error().partial_state_possible)
             return core::Result<std::string>::Failure(committed.error());
         return abort_with(committed.error());
     }
