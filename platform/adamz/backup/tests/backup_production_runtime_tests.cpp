@@ -1,0 +1,137 @@
+#include "adamz/backup/backup_production_runtime.h"
+#include "adamz/backup/backup_mount_lifecycle.h"
+
+#include <fcntl.h>
+#include <unistd.h>
+
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+using namespace adamz::backup;
+using namespace adamz::storage;
+namespace core = adamz::core;
+
+namespace {
+class Tokens final : public IBackupArchiveTokenProvider {
+public:
+    core::Result<std::string> GenerateToken() override {
+        return core::Result<std::string>::Success("production-test-" + std::to_string(++next));
+    }
+    int next{0};
+};
+class Digests final : public IBackupDigestProvider {
+public:
+    core::Result<std::unique_ptr<IBackupDigestSession>> CreateSha256() override {
+        return core::Result<std::unique_ptr<IBackupDigestSession>>::Failure(
+            {core::ErrorCode::kUnsupportedCapability, "not used by startup recovery", "", false, false});
+    }
+};
+class Partitions final : public IBackupPartitionSource {
+public:
+    core::Result<BackupDeviceSnapshot> Snapshot() override {
+        return core::Result<BackupDeviceSnapshot>::Failure(
+            {core::ErrorCode::kUnsupportedCapability, "not used in composition test", "", false, false});
+    }
+    core::Result<std::vector<std::uint8_t>> Read(
+        const std::string&, std::uint64_t, std::uint64_t, std::uint32_t) override {
+        return core::Result<std::vector<std::uint8_t>>::Failure(
+            {core::ErrorCode::kUnsupportedCapability, "not used in composition test", "", false, false});
+    }
+};
+class PartitionApprovals final : public IBackupApprovalGate {
+public:
+    core::Result<bool> ConsumeCreateApproval(
+        const std::string&, const std::string&, std::uint64_t,
+        const std::vector<std::string>&, const std::string&) override {
+        return core::Result<bool>::Success(false);
+    }
+};
+class FileApprovals final : public IFileBackupApprovalGate {
+public:
+    core::Result<bool> ConsumeApproval(
+        const std::string&, const std::string&,
+        const std::vector<std::string>&) override {
+        return core::Result<bool>::Success(false);
+    }
+};
+class Clock final : public IBackupClock {
+public:
+    std::string NowUtc() const override { return "2026-12-31T00:00:00Z"; }
+};
+class VerifiedMounts final : public IBackupVerifiedMountSource {
+public:
+    explicit VerifiedMounts(std::string root) : root_(std::move(root)) {}
+    core::Result<VerifiedBackupMount> AcquireVerifiedMount(
+        const std::string& mount_point) override {
+        if (mount_point != "/storage/test")
+            return core::Result<VerifiedBackupMount>::Failure(
+                {core::ErrorCode::kTargetNotFound, "not a backup destination", "", false, false});
+        const int fd = open(root_.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+        if (fd < 0) return core::Result<VerifiedBackupMount>::Failure(
+            {core::ErrorCode::kIoFailure, "test root open failed", "", false, false});
+        return core::Result<VerifiedBackupMount>::Success(
+            {{"test.provider", "test-volume"}, fd, generation});
+    }
+    core::Result<bool> QuiesceVerifiedMount(
+        const std::string& mount_point, const StorageLocation& location,
+        std::uint64_t mount_generation, std::chrono::milliseconds timeout) override {
+        if (timeout <= std::chrono::milliseconds::zero() ||
+            mount_point != "/storage/test" ||
+            location.opaque_location_id != "test-volume" ||
+            mount_generation != generation) {
+            return core::Result<bool>::Failure(
+                {core::ErrorCode::kPreconditionFailed, "verified mount mismatch", "", false, false});
+        }
+        ++quiesce_calls;
+        return core::Result<bool>::Success(true);
+    }
+    std::string root_;
+    std::uint64_t generation{1};
+    int quiesce_calls{0};
+};
+}
+
+int main() {
+    char root_template[] = "/tmp/adamz-backup-production-XXXXXX";
+    char* root = mkdtemp(root_template);
+    if (root == nullptr) return 1;
+
+    const StorageLocation source_location{"test.provider", "test-volume"};
+    VerifiedMounts verified_mounts(root);
+    Tokens tokens;
+    Digests digests;
+    Partitions partitions;
+    PartitionApprovals partition_approvals;
+    FileApprovals file_approvals;
+    Clock clock;
+
+    {
+        BackupProductionRuntime runtime(
+            source_location, verified_mounts, tokens, digests, partitions,
+            partition_approvals, file_approvals, clock);
+        if (!runtime.RegisterTwrpRuntimeInitializer()) return 2;
+        if (adamz_backup_initialize_runtime() != ADAMZ_BACKUP_MOUNT_READY)
+            return 3;
+
+        const char* mounted[] = {"/storage/test", "/system"};
+        if (adamz_backup_notify_recovery_startup(mounted, 2) !=
+                ADAMZ_BACKUP_MOUNT_READY || !runtime.ready()) return 4;
+
+        RegisteredBackupArchiveLocationProvider references(runtime.storage_directories());
+        auto destination = references.MakeDestinationReference(source_location, 1);
+        if (!destination.ok() ||
+            !runtime.file_backup().IsDestinationReady(destination.value())) return 5;
+
+        if (adamz_backup_notify_unmount_started("/storage/test") !=
+                ADAMZ_BACKUP_MOUNT_READY ||
+            runtime.file_backup().IsDestinationReady(destination.value()) ||
+            verified_mounts.quiesce_calls != 1) return 6;
+
+        runtime.Stop();
+        if (runtime.ready()) return 7;
+    }
+
+    if (rmdir(root) != 0) return 8;
+    return 0;
+}
