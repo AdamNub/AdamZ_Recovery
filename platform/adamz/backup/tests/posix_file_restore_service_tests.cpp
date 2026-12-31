@@ -377,6 +377,34 @@ int main() {
         "Restored", {"docs"});
     assert(!wrong_target.ok());
 
+    // End-to-end trusted authorization uses the exact manifest fingerprint
+    // computed by the restore service, not a caller-supplied UI boolean.
+    archive.manifest = original;
+    auto actual_fingerprint =
+        backup::ComputeFileRestoreManifestFingerprint(archive.manifest, digests);
+    assert(actual_fingerprint.ok());
+    auto actual_scope = authorization_gate.BuildApprovalScope(
+        "backup-ref", actual_fingerprint.value(), "target-ref", 7,
+        "AuthorizedRestore", {"docs"});
+    assert(actual_scope.ok());
+    actual_scope.value().expires_at_monotonic_seconds = 200;
+    assert(registry.RegisterApproval(
+        "restore-grant-integration", actual_scope.value(), "presence-evidence").ok());
+    backup::PosixFileRestoreService authorized_service(
+        directories, tokens, archive, digests, authorization_gate, enablement);
+    auto authorized_restore = authorized_service.Restore(
+        "backup-ref", location, "target-ref", 7,
+        "AuthorizedRestore", {"docs"}, "restore-grant-integration");
+    assert(authorized_restore.ok() && authorized_restore.value() == "AuthorizedRestore");
+    assert(ReadFile(root + "/AuthorizedRestore/docs/hello.txt") == "hello");
+    auto authorized_replay = authorized_service.Restore(
+        "backup-ref", location, "target-ref", 7,
+        "AuthorizedRestore", {"docs"}, "restore-grant-integration");
+    assert(!authorized_replay.ok());
+    assert(unlink((root + "/AuthorizedRestore/docs/hello.txt").c_str()) == 0);
+    assert(rmdir((root + "/AuthorizedRestore/docs").c_str()) == 0);
+    assert(rmdir((root + "/AuthorizedRestore").c_str()) == 0);
+
     RemoveTree(root);
     return 0;
 }
