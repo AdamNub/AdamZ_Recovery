@@ -15,14 +15,16 @@ bool BackupMountLifecycleStartupCoordinator::RegisterTwrpStartupHook() {
     return startup_hook_registered_;
 }
 
-void BackupMountLifecycleStartupCoordinator::UnregisterTwrpStartupHook() {
+bool BackupMountLifecycleStartupCoordinator::UnregisterTwrpStartupHook() {
     {
         std::lock_guard<std::mutex> lock(hook_mutex_);
-        if (!startup_hook_registered_) return;
-        startup_hook_registered_ = false;
+        if (!startup_hook_registered_) return true;
     }
-    // The bridge waits for any startup callback without holding hook_mutex_.
-    adamz_backup_unregister_recovery_startup(this);
+    // Preserve the registration flag until every callback lease is drained.
+    if (adamz_backup_unregister_recovery_startup(this) != 1) return false;
+    std::lock_guard<std::mutex> lock(hook_mutex_);
+    startup_hook_registered_ = false;
+    return true;
 }
 
 int BackupMountLifecycleStartupCoordinator::StartupThunk(
@@ -95,7 +97,7 @@ bool BackupMountLifecycleStartupCoordinator::Start(
 bool BackupMountLifecycleStartupCoordinator::Stop() {
     // Never wait for a startup callback while holding state_mutex_: Start()
     // runs inside that callback and must be allowed to finish.
-    UnregisterTwrpStartupHook();
+    if (!UnregisterTwrpStartupHook()) return false;
     std::lock_guard<std::mutex> lock(state_mutex_);
     ready_ = false;
     reconciled_mount_points_.clear();
