@@ -608,6 +608,7 @@ core::Result<bool> PosixFileBackupArchive::WriteChunk(
         it->second.failed = true;
         return core::Result<bool>::Failure(ArchiveError(code, message));
     };
+    try {
     auto written = it->second.written_sizes.find(path);
     if (offset == 0) {
         if (written != it->second.written_sizes.end())
@@ -648,6 +649,17 @@ core::Result<bool> PosixFileBackupArchive::WriteChunk(
     if(fsync(file.value)!=0) return fail(core::ErrorCode::kIoFailure,"Sync staged file failed.");
     written->second = offset + bytes.size();
     return core::Result<bool>::Success(true);
+    } catch (const std::bad_alloc&) {
+        it->second.failed = true;
+        return core::Result<bool>::Failure(ArchiveError(
+            core::ErrorCode::kRecoveryRequired,
+            "Allocation failed while writing a backup chunk; transaction is poisoned and must be aborted."));
+    } catch (...) {
+        it->second.failed = true;
+        return core::Result<bool>::Failure(ArchiveError(
+            core::ErrorCode::kRecoveryRequired,
+            "Unexpected failure while writing a backup chunk; transaction is poisoned and must be aborted."));
+    }
 }
 
 core::Result<bool> PosixFileBackupArchive::VerifyStagedFile(
