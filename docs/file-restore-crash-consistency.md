@@ -51,8 +51,8 @@ Filesystem support for required directory fsync, atomic no-replace rename, locki
 ## Security requirements
 
 - All names are validated single components and all traversal remains descriptor-relative with O_NOFOLLOW.
-- Transaction IDs use a CSPRNG token provider; records are bounded, integrity-protected, versioned, and reject trailing/duplicate fields.
-- A record is accepted only when its owner, mode, mount generation, root inode, stage/final names, and stage/final inode relationship match.
+- Transaction IDs use a CSPRNG token provider; records are bounded, versioned, and reject trailing/duplicate fields. The record must be stored in a directory whose ownership and permissions are trusted for the target storage. Structural validation and inode/mount binding are mandatory; do not invent a custom MAC or cryptographic format. If the target filesystem cannot provide a trustworthy private journal namespace, restore stays disabled.
+- A record is accepted only when its owner, mode, mount generation, root inode, stage/final names, and stage/final inode relationship match. The implementation must define how stage device/inode identity is captured before rename and verified after rename, including filesystem-specific inode persistence assumptions.
 - Recovery never trusts symlinks, hard-coded absolute paths, stale path strings, or user-controlled record contents.
 - Concurrent restore/recovery uses the same already-open target-directory inode lock.
 - Cleanup is limited to a verified private stage. Published user data is never automatically deleted by crash recovery.
