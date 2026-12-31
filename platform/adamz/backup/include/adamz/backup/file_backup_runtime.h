@@ -54,6 +54,7 @@ public:
     // Restores selected archive paths into a new directory on a verified,
     // generation-bound storage location. Unavailable without an approval gate.
     core::Result<std::string> Restore(
+        const std::string& backup_destination_reference,
         const std::string& backup_reference,
         const storage::StorageLocation& target_location,
         const std::string& target_reference,
