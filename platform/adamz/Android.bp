@@ -583,6 +583,17 @@ cc_test {
 }
 
 cc_test {
+    name: "adamz_posix_file_backup_integration_tests",
+    srcs: ["backup/tests/posix_file_backup_integration_tests.cpp"],
+    local_include_dirs: ["core/include", "backup/include", "storage/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
     name: "adamz_streaming_backup_service_tests",
     srcs: ["backup/tests/streaming_backup_service_tests.cpp"],
     local_include_dirs: [
