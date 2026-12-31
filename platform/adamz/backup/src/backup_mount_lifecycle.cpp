@@ -118,10 +118,10 @@ int NormalizeCallbackResult(int result) {
 }
 
 int Notify(const char* mount_point, bool is_mount) {
-    if (!ValidMountPoint(mount_point)) return ADAMZ_BACKUP_MOUNT_FAILED;
     CallbackSlot<AdamzBackupMountLifecycleCallbacks>::Snapshot snapshot;
     if (!g_mount_slot.Acquire(&snapshot)) return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
     CallbackRelease release(g_mount_slot);
+    if (!ValidMountPoint(mount_point)) return ADAMZ_BACKUP_MOUNT_FAILED;
     const auto callback = is_mount ? snapshot.callbacks.on_mount_succeeded
                                    : snapshot.callbacks.on_unmount_started;
     if (callback == nullptr) return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
@@ -170,13 +170,13 @@ extern "C" int adamz_backup_notify_recovery_startup(
     const char* const* mounted_mount_points, size_t count) {
     if ((mounted_mount_points == nullptr && count != 0) || count > 128)
         return ADAMZ_BACKUP_MOUNT_FAILED;
+    CallbackSlot<StartupCallbacks>::Snapshot snapshot;
+    if (!g_startup_slot.Acquire(&snapshot)) return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
+    CallbackRelease release(g_startup_slot);
     for (size_t i = 0; i < count; ++i) {
         if (!ValidMountPoint(mounted_mount_points[i]))
             return ADAMZ_BACKUP_MOUNT_FAILED;
     }
-    CallbackSlot<StartupCallbacks>::Snapshot snapshot;
-    if (!g_startup_slot.Acquire(&snapshot)) return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
-    CallbackRelease release(g_startup_slot);
     try {
         return NormalizeCallbackResult(
             snapshot.callbacks.callback(snapshot.context, mounted_mount_points, count));
