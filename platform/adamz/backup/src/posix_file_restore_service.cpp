@@ -532,7 +532,7 @@ core::Result<std::string> PosixFileRestoreService::Restore(
     Fd root(target_handle.fd);
     target_handle.fd = -1;
     if (root.value < 0 || target_handle.mount_generation != expected_mount_generation ||
-        target_handle.lifetime == nullptr) {
+        target_handle.lifetime.use_count() == 0) {
         return core::Result<std::string>::Failure(
             RestoreError(core::ErrorCode::kPreconditionFailed,
                          "Restore target mount identity or descriptor lease is invalid."));
