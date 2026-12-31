@@ -22,6 +22,7 @@ namespace adamz::backup {
 namespace {
 constexpr std::uint32_t kMaximumChunk = 1024U * 1024U;
 constexpr std::size_t kMaximumManifestEntries = 100000;
+constexpr std::size_t kMaximumManifestBytes = 32U * 1024U * 1024U;
 constexpr const char* kStagePrefix = ".adamz-restore-tmp-";
 constexpr const char* kRestoreLock = ".adamz-restore.lock";
 
@@ -165,7 +166,15 @@ core::Result<std::map<std::string, FileBackupRecord>> ValidateManifest(
     std::map<std::string, FileBackupRecord> entries;
     std::set<std::string> folded;
     std::uint64_t total = 0;
+    std::size_t encoded_size = 24;
     for (const auto& entry : manifest.entries) {
+        const std::size_t entry_size = 4 + entry.relative_path.size() + 1 + 8 + 4 + 8 + 8 +
+                                       4 + entry.content_digest.size();
+        if (entry_size > kMaximumManifestBytes - encoded_size) {
+            return core::Result<std::map<std::string, FileBackupRecord>>::Failure(
+                RestoreError(core::ErrorCode::kResourceBusy, "Restore manifest exceeds encoded-size limit."));
+        }
+        encoded_size += entry_size;
         if (!SafeRelativePath(entry.relative_path, limits.max_path_bytes, limits.max_depth) ||
             !folded.insert(FoldAscii(entry.relative_path)).second) {
             return core::Result<std::map<std::string, FileBackupRecord>>::Failure(
@@ -181,6 +190,7 @@ core::Result<std::map<std::string, FileBackupRecord>> ValidateManifest(
         } else if (entry.type == FileBackupEntryType::kRegularFile) {
             if (!IsHexDigest(entry.content_digest) ||
                 entry.size_bytes > limits.max_total_bytes ||
+                entry.size_bytes > static_cast<std::uint64_t>(std::numeric_limits<off_t>::max()) ||
                 entry.size_bytes > std::numeric_limits<std::uint64_t>::max() - total) {
                 return core::Result<std::map<std::string, FileBackupRecord>>::Failure(
                     RestoreError(core::ErrorCode::kIntegrityFailure,
@@ -256,8 +266,10 @@ core::Result<std::vector<FileBackupRecord>> SelectEntries(
         included.insert(path);
         if (item.type == FileBackupEntryType::kDirectory) {
             const std::string prefix = path + "/";
-            for (const auto& candidate : entries) {
-                if (candidate.first.rfind(prefix, 0) == 0) included.insert(candidate.first);
+            for (auto candidate = entries.lower_bound(prefix);
+                 candidate != entries.end() && candidate->first.rfind(prefix, 0) == 0;
+                 ++candidate) {
+                included.insert(candidate->first);
             }
         }
         std::string parent = ParentPath(path);
@@ -530,7 +542,7 @@ core::Result<std::string> PosixFileRestoreService::Restore(
         RestoreError(core::ErrorCode::kIoFailure, "Unable to open restore coordination lock."));
     struct stat lock_status {};
     if (fstat(lock_fd.value, &lock_status) != 0 || !S_ISREG(lock_status.st_mode) ||
-        flock(lock_fd.value, LOCK_EX) != 0) {
+        flock(lock_fd.value, LOCK_EX | LOCK_NB) != 0) {
         return core::Result<std::string>::Failure(
             RestoreError(core::ErrorCode::kResourceBusy, "Restore target is unsafe or already locked.", true));
     }
