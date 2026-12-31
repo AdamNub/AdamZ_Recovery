@@ -7,6 +7,7 @@
 
 #include "adamz/backup/backup_archive_startup_recovery.h"
 #include "adamz/backup/backup_destination_lifecycle_participant.h"
+#include "adamz/core/result.h"
 
 namespace adamz::backup {
 
@@ -17,6 +18,21 @@ public:
     virtual ~IBackupMountDestinationResolver() = default;
     virtual bool ResolveOpaqueDestination(const std::string& mount_point,
                                           std::string* destination_reference) const = 0;
+};
+
+// Optional production registration path. Implementations must acquire a verified
+// directory descriptor for the exact mounted filesystem, register it with a
+// generation-bound opaque location, and quiesce all operations before release.
+// PrepareUnmount must block new operations and wait for existing descriptor users.
+class IBackupMountRegistrationLifecycle {
+public:
+    virtual ~IBackupMountRegistrationLifecycle() = default;
+    virtual core::Result<std::string> RegisterVerifiedMount(
+        const std::string& mount_point) = 0;
+    virtual core::Result<bool> PrepareUnmount(
+        const std::string& mount_point, std::string* destination_reference) = 0;
+    virtual core::Result<bool> ReleaseMount(
+        const std::string& mount_point, const std::string& destination_reference) = 0;
 };
 
 // Immutable exact-match allowlist for mount-to-destination mapping.
@@ -40,8 +56,10 @@ class BackupMountLifecycleAdapter final {
 public:
     BackupMountLifecycleAdapter(StartupGatedBackupArchiveStore& archive,
                                 const IBackupMountDestinationResolver& resolver,
-                                IBackupDestinationLifecycleParticipant* participant = nullptr)
-        : archive_(archive), resolver_(resolver), participant_(participant) {}
+                                IBackupDestinationLifecycleParticipant* participant = nullptr,
+                                IBackupMountRegistrationLifecycle* registration = nullptr)
+        : archive_(archive), resolver_(resolver), participant_(participant),
+          registration_(registration) {}
     ~BackupMountLifecycleAdapter();
 
     BackupMountLifecycleAdapter(const BackupMountLifecycleAdapter&) = delete;
@@ -59,6 +77,7 @@ private:
     StartupGatedBackupArchiveStore& archive_;
     const IBackupMountDestinationResolver& resolver_;
     IBackupDestinationLifecycleParticipant* participant_{nullptr};
+    IBackupMountRegistrationLifecycle* registration_{nullptr};
     bool registered_{false};
 };
 
