@@ -38,6 +38,7 @@ cc_library_static {
         "storage/src/filesystem_provider.cpp",
         "storage/src/filesystem_management_service.cpp",
         "storage/src/posix_read_only_storage_provider.cpp",
+        "storage/src/registered_storage_directory_provider.cpp",
         "backup/src/backup_preflight.cpp",
         "backup/src/streaming_backup_service.cpp",
         "backup/src/file_backup_service.cpp",
@@ -266,6 +267,17 @@ cc_test {
     cpp_std: "c++17",
 }
 
+
+cc_test {
+    name: "adamz_registered_storage_directory_provider_tests",
+    srcs: ["storage/tests/registered_storage_directory_provider_tests.cpp"],
+    local_include_dirs: ["storage/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
 
 cc_test {
     name: "adamz_posix_read_only_storage_provider_tests",
