@@ -46,6 +46,17 @@ bool FileBackupRuntime::InvalidateDestination(
     return ready_destinations_.erase(destination_reference) == 1;
 }
 
+core::Result<std::uint32_t> FileBackupRuntime::OnDestinationMounted(
+    const std::string& destination_reference) {
+    return RecoverDestination(destination_reference);
+}
+
+core::Result<bool> FileBackupRuntime::OnDestinationUnmounting(
+    const std::string& destination_reference) {
+    InvalidateDestination(destination_reference);
+    return core::Result<bool>::Success(true);
+}
+
 core::Result<std::string> FileBackupRuntime::Create(
     const std::string& destination_reference,
     const std::vector<std::string>& selected_entry_ids,
