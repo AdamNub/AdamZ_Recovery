@@ -258,6 +258,10 @@ if(ADAMZ_BUILD_TESTS)
     target_link_libraries(adamz_posix_file_backup_integration_tests PRIVATE adamz_core)
     add_test(NAME adamz_posix_file_backup_integration_tests COMMAND adamz_posix_file_backup_integration_tests)
 
+    add_executable(adamz_file_backup_runtime_tests ../backup/tests/file_backup_runtime_tests.cpp)
+    target_link_libraries(adamz_file_backup_runtime_tests PRIVATE adamz_core)
+    add_test(NAME adamz_file_backup_runtime_tests COMMAND adamz_file_backup_runtime_tests)
+
     add_executable(adamz_transactional_partition_restore_service_tests ../backup/tests/transactional_partition_restore_service_tests.cpp)
     target_link_libraries(adamz_transactional_partition_restore_service_tests PRIVATE adamz_core)
     add_test(NAME adamz_transactional_partition_restore_service_tests COMMAND adamz_transactional_partition_restore_service_tests)
