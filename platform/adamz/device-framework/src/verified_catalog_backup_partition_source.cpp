@@ -21,16 +21,21 @@ core::Error Invalid(const std::string& message) {
 
 core::Result<std::vector<VerifiedPartitionMapping>>
 VerifiedCatalogBackupPartitionSource::CurrentMappings(
-    const PartitionCatalogSnapshot& snapshot) {
+    const PartitionCatalogSnapshot& snapshot) try {
     auto evidence = mappings_.ReadMappings(snapshot);
     if (!evidence.ok()) {
         return core::Result<std::vector<VerifiedPartitionMapping>>::Failure(evidence.error());
     }
     return verifier_.Verify(snapshot, evidence.value());
+} catch (...) {
+    return core::Result<std::vector<VerifiedPartitionMapping>>::Failure(
+        {core::ErrorCode::kInternalError,
+         "Partition mapping evidence provider threw an exception.",
+         "verified-catalog-backup-source", false, false});
 }
 
 core::Result<backup::BackupDeviceSnapshot>
-VerifiedCatalogBackupPartitionSource::Snapshot() {
+VerifiedCatalogBackupPartitionSource::Snapshot() try {
     auto current = catalog_.Snapshot();
     if (!current.ok()) {
         return core::Result<backup::BackupDeviceSnapshot>::Failure(current.error());
@@ -60,12 +65,17 @@ VerifiedCatalogBackupPartitionSource::Snapshot() {
             Denied("No verified partition mappings are available for backup."));
     }
     return core::Result<backup::BackupDeviceSnapshot>::Success(std::move(result));
+} catch (...) {
+    return core::Result<backup::BackupDeviceSnapshot>::Failure(
+        {core::ErrorCode::kInternalError,
+         "Partition catalog snapshot or backup mapping operation threw an exception.",
+         "verified-catalog-backup-source", false, false});
 }
 
 core::Result<std::vector<std::uint8_t>>
 VerifiedCatalogBackupPartitionSource::Read(
     const std::string& logical_partition, std::uint64_t catalog_generation,
-    std::uint64_t offset, std::uint32_t length) {
+    std::uint64_t offset, std::uint32_t length) try {
     if (logical_partition.empty() || logical_partition.size() > 128 ||
         length == 0 || length > kMaximumBackupReadBytes) {
         return core::Result<std::vector<std::uint8_t>>::Failure(
@@ -123,6 +133,11 @@ VerifiedCatalogBackupPartitionSource::Read(
         remaining -= amount;
     }
     return core::Result<std::vector<std::uint8_t>>::Success(std::move(result));
+} catch (...) {
+    return core::Result<std::vector<std::uint8_t>>::Failure(
+        {core::ErrorCode::kInternalError,
+         "Partition catalog, mapping, or read-only region provider threw during backup read.",
+         "verified-catalog-backup-source", false, false});
 }
 
 }  // namespace adamz::device

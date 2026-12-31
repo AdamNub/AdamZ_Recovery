@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <stdexcept>
 #include <vector>
 
 #include "adamz/device/verified_catalog_backup_partition_source.h"
@@ -13,8 +14,10 @@ using namespace adamz;
 class FakeMappings final : public device::IPartitionMappingEvidenceSource {
 public:
     bool stale{false};
+    bool throw_on_read{false};
     core::Result<std::vector<device::PartitionMappingEvidence>> ReadMappings(
         const device::PartitionCatalogSnapshot& snapshot) override {
+        if (throw_on_read) throw std::runtime_error("fixture mapping exception");
         const auto generation = stale ? snapshot.generation - 1 : snapshot.generation;
         return core::Result<std::vector<device::PartitionMappingEvidence>>::Success({
             {"boot", snapshot.identity.hardware_id, "opaque-boot", 9000,
@@ -27,8 +30,10 @@ class FakeRegionReader final : public device::IReadOnlyPartitionRegionReader {
 public:
     std::vector<std::uint8_t> bytes;
     std::uint32_t largest_read{0};
+    bool throw_on_read{false};
     core::Result<std::vector<std::uint8_t>> Read(
         const std::string& target, std::uint64_t offset, std::uint32_t length) override {
+        if (throw_on_read) throw std::runtime_error("fixture region reader exception");
         largest_read = std::max(largest_read, length);
         if (target != "opaque-boot" || offset > bytes.size() ||
             length > bytes.size() - offset) {
@@ -77,6 +82,17 @@ int main() {
 
     auto stale = source.Read("boot", 99, 0, 10);
     assert(!stale.ok());
+
+    mappings.throw_on_read = true;
+    auto mapping_exception = source.Snapshot();
+    assert(!mapping_exception.ok() &&
+           mapping_exception.error().code == core::ErrorCode::kInternalError);
+    mappings.throw_on_read = false;
+    reader.throw_on_read = true;
+    auto reader_exception = source.Read("boot", 1, 0, 10);
+    assert(!reader_exception.ok() &&
+           reader_exception.error().code == core::ErrorCode::kInternalError);
+    reader.throw_on_read = false;
 
     mappings.stale = true;
     auto stale_mapping = source.Snapshot();
