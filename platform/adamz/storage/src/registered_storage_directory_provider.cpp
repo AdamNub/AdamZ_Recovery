@@ -78,6 +78,25 @@ core::Result<bool> RegisteredStorageDirectoryProvider::Register(
         return core::Result<bool>::Failure(
             Invalid("Only an already-open directory descriptor can be registered."));
     }
+    const bool has_persistent_identity =
+        !mount_identity.filesystem_identity.empty();
+    if (has_persistent_identity) {
+        if (identity_verifier_ == nullptr) {
+            return core::Result<bool>::Failure(
+                {core::ErrorCode::kUnsupportedCapability,
+                 "Persistent mount identity requires a qualified platform verifier.",
+                 "registered-storage-directory-provider", false, false});
+        }
+        auto verified = identity_verifier_->Verify(directory_fd, mount_identity);
+        if (!verified.ok())
+            return core::Result<bool>::Failure(verified.error());
+        if (!verified.value()) {
+            return core::Result<bool>::Failure(
+                {core::ErrorCode::kPreconditionFailed,
+                 "Platform verifier rejected persistent mount identity evidence.",
+                 "registered-storage-directory-provider", false, false});
+        }
+    }
 
     const int retained_fd = fcntl(directory_fd, F_DUPFD_CLOEXEC, 0);
     if (retained_fd < 0) {
