@@ -114,10 +114,6 @@ core::Result<std::string> FileBackupService::Create(
         if (!digest) return core::Result<bool>::Failure(
             Error(core::ErrorCode::kInternalError, "Digest provider returned no SHA-256 session."));
         FileBackupRecord record{path, entry.type, entry.size_bytes, entry.mode, entry.modified_time_ns, {}};
-        auto added = archive_.AddEntry(transaction.value(), record);
-        if (!added.ok()) return core::Result<bool>::Failure(added.error());
-        if (!added.value()) return core::Result<bool>::Failure(
-            Error(core::ErrorCode::kIoFailure, "Archive rejected file metadata."));
         std::uint64_t offset = 0;
         while (offset < entry.size_bytes) {
             const auto length = static_cast<std::uint32_t>(
@@ -153,6 +149,10 @@ core::Result<std::string> FileBackupService::Create(
         if (!valid_digest) return core::Result<bool>::Failure(
             Error(core::ErrorCode::kIntegrityFailure, "Digest provider returned an invalid SHA-256 value."));
         record.content_digest = final_digest.value();
+        auto added = archive_.AddEntry(transaction.value(), record);
+        if (!added.ok()) return core::Result<bool>::Failure(added.error());
+        if (!added.value()) return core::Result<bool>::Failure(
+            Error(core::ErrorCode::kIoFailure, "Archive rejected file metadata."));
         if (entry.size_bytes > limits_.max_total_bytes - total_bytes) {
             return core::Result<bool>::Failure(
                 Error(core::ErrorCode::kResourceBusy, "File backup size accounting overflowed."));
