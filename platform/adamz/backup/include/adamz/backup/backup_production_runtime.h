@@ -38,6 +38,10 @@ public:
 
     BackupRuntime& runtime() { return runtime_; }
     FileBackupRuntime& file_backup() { return file_backup_; }
+    core::Result<std::string> MakeDestinationReference(
+        const storage::StorageLocation& location, std::uint64_t mount_generation) {
+        return archive_locations_.MakeDestinationReference(location, mount_generation);
+    }
     storage::RegisteredStorageDirectoryProvider& storage_directories() {
         return directories_;
     }
