@@ -87,3 +87,14 @@ Host tests are registered with CMake/CTest and Android recovery Soong. Build dec
 The generic `FileBackupService` now provides bounded recursive traversal for explicitly selected opaque file/directory references. It preserves relative paths and basic mode/mtime metadata, streams file bytes in bounded chunks, computes per-file SHA-256 through the existing digest-provider contract, rejects unsafe path components and duplicate paths, detects metadata changes during reads, and requires a one-time approval gate bound to the selected references and destination. Traversal limits bound depth, entries, pagination, path length, chunk size, and total bytes. Archive adapters must publish the data and manifest atomically and abort incomplete staging.
 
 This is an orchestration contract, not yet a complete user-facing file backup/restore feature: a production recursive storage-source adapter, a concrete file-archive writer/reader, safe extraction/restore, and end-to-end tests against those POSIX adapters are still required. The existing read-only storage provider does not yet expose recursive child listing. File/folder restore remains unavailable until extraction uses descriptor-relative, no-follow operations and crash-safe staging.
+
+
+## POSIX recursive file source and archive adapters
+
+The recursive file backup path now has a POSIX source adapter and a separate directory-backed archive writer:
+
+- `PosixFileBackupSource` lists a trusted storage root and descendants using opaque references, mount-generation checks, inode identity, descriptor-relative `openat`, `O_NOFOLLOW`, and bounded `pread`. Symlinks and special files are excluded. File metadata includes mode, modification time and change time so traversal can reject files or directories that change during backup.
+- `PosixFileBackupArchive` stages a separate `payload/` tree, creates directories through descriptor-relative no-follow operations, writes bounded chunks sequentially, re-hashes staged files through the injected SHA-256 provider, and publishes a bounded binary manifest before atomically renaming the staged backup directory.
+- The file archive is intentionally separate from the partition archive: arbitrary relative paths and large file/folder trees do not fit the partition archive's restricted flat partition-name manifest.
+
+This adds a concrete POSIX source and writer, but does not complete file/folder backup end to end yet. The runtime still needs to compose the source, archive location/token providers, digest provider and approval gate. A manifest reader/inspection/verification API, safe extraction/restore, interrupted-stage recovery for the new `.adamz-file-tmp-*` format, and end-to-end tests through the full `FileBackupService` plus POSIX adapters remain outstanding. File/folder restore must stay unavailable until descriptor-relative extraction and crash-safe publication are implemented.
