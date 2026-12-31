@@ -70,7 +70,6 @@ private:
     PosixFileBackupArchive archive_;
     FileBackupService service_;
     std::unique_ptr<PosixFileRestoreService> restore_service_;
-    const IFileRestoreEnablementPolicy* restore_enablement_{nullptr};
     mutable std::mutex mutex_;
     std::set<std::string> ready_destinations_;
 };
