@@ -166,9 +166,15 @@ int BackupMountLifecycleAdapter::OnMount(const char* mount_point) {
         try {
             auto registered = registration_->RegisterVerifiedMount(mount);
             if (!registered.ok()) {
-                active_mounts_.erase(mount);
-                return registered.error().code == core::ErrorCode::kTargetNotFound
-                    ? ADAMZ_BACKUP_MOUNT_NOT_HANDLED : ADAMZ_BACKUP_MOUNT_FAILED;
+                if (registered.error().code == core::ErrorCode::kTargetNotFound) {
+                    active_mounts_.erase(mount);
+                    return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
+                }
+                // A provider may report recovery-required after a partial
+                // registration. Attempt rollback and retain the pending entry
+                // if cleanup cannot be confirmed.
+                cleanup();
+                return ADAMZ_BACKUP_MOUNT_FAILED;
             }
             active_mounts_.find(mount)->second.destination_reference =
                 std::move(registered.value());
