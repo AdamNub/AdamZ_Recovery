@@ -123,6 +123,12 @@ int main() {
         auto destination = runtime.MakeDestinationReference(source_location, 1);
         if (!destination.ok() ||
             !runtime.file_backup().IsDestinationReady(destination.value())) { std::cerr << "production runtime test failed at stage 5\n"; return 5; }
+        auto restore_disabled = runtime.file_backup().Restore(
+            destination.value(), "backup:unavailable", source_location,
+            destination.value(), 1, "RestoreDisabled", {"file.txt"}, "approval");
+        if (restore_disabled.ok() ||
+            restore_disabled.error().code != core::ErrorCode::kUnsupportedCapability)
+            { std::cerr << "production runtime unexpectedly enabled restore\n"; return 9; }
 
         if (adamz_backup_notify_unmount_started("/storage/test") !=
                 ADAMZ_BACKUP_MOUNT_READY ||
