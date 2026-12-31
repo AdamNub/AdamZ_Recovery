@@ -46,9 +46,18 @@ RegisteredBackupMountLifecycle::RegisterVerifiedMount(
             Invalid("Verified mount source returned an invalid descriptor or identity."));
     }
 
-    auto registered = directories_.Register(
-        mount.location, mount.directory_fd, mount.mount_generation,
-        mount.mount_identity);
+    core::Result<bool> registered = [&]() {
+        try {
+            return directories_.Register(
+                mount.location, mount.directory_fd, mount.mount_generation,
+                mount.mount_identity);
+        } catch (...) {
+            return core::Result<bool>::Failure(
+                {core::ErrorCode::kInternalError,
+                 "Storage directory registration threw an exception.",
+                 "registered-backup-mount-lifecycle", false, false});
+        }
+    }();
     close(mount.directory_fd);
     if (!registered.ok())
         return core::Result<std::string>::Failure(registered.error());
