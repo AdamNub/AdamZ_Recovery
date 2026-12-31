@@ -274,7 +274,6 @@ core::Result<BackupManifest> DeserializeManifest(
 core::Result<bool> ValidateStagedDigests(
     int directory_fd, const BackupManifest& manifest,
     IBackupDigestProvider& digests) {
-    std::vector<std::uint8_t> buffer(kMaximumChunkBytes);
     for (const auto& item : manifest.items) {
         const int raw = openat(directory_fd, item.logical_partition.c_str(),
             O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
@@ -283,6 +282,13 @@ core::Result<bool> ValidateStagedDigests(
                 Integrity("Staged partition could not be opened for digest verification."));
         }
         ScopedFd file(raw);
+        struct stat info {};
+        if (fstat(file.fd, &info) != 0 || !S_ISREG(info.st_mode) ||
+            info.st_nlink != 1 || info.st_size < 0 ||
+            static_cast<std::uint64_t>(info.st_size) != item.size_bytes) {
+            return core::Result<bool>::Failure(
+                Integrity("Staged partition identity or size changed during digest verification."));
+        }
         auto created = digests.CreateSha256();
         if (!created.ok()) return core::Result<bool>::Failure(created.error());
         auto digest = std::move(created.value());
@@ -296,7 +302,7 @@ core::Result<bool> ValidateStagedDigests(
         while (offset < item.size_bytes) {
             const auto length = static_cast<std::size_t>(
                 std::min<std::uint64_t>(item.size_bytes - offset, kMaximumChunkBytes));
-            std::vector<std::uint8_t> chunk(buffer.begin(), buffer.begin() + length);
+            std::vector<std::uint8_t> chunk(length);
             if (!PreadAll(file.fd, chunk.data(), length, offset)) {
                 return core::Result<bool>::Failure(
                     IoError("read staged partition for digest verification"));

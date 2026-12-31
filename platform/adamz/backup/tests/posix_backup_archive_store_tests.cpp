@@ -70,21 +70,27 @@ private:
 
 class FakeDigestSession final : public backup::IBackupDigestSession {
 public:
+    explicit FakeDigestSession(bool mismatch) : mismatch_(mismatch) {}
     core::Result<bool> Update(const std::vector<std::uint8_t>&) override {
         return core::Result<bool>::Success(true);
     }
     core::Result<std::string> Finish() override {
-        return core::Result<std::string>::Success(std::string(64, 'a'));
+        return core::Result<std::string>::Success(
+            std::string(64, mismatch_ ? 'b' : 'a'));
     }
+private:
+    bool mismatch_{false};
 };
 
 class FakeDigests final : public backup::IBackupDigestProvider {
 public:
     core::Result<std::unique_ptr<backup::IBackupDigestSession>> CreateSha256() override {
-        std::unique_ptr<backup::IBackupDigestSession> session(new FakeDigestSession());
+        std::unique_ptr<backup::IBackupDigestSession> session(
+            new FakeDigestSession(mismatch));
         return core::Result<std::unique_ptr<backup::IBackupDigestSession>>::Success(
             std::move(session));
     }
+    bool mismatch{false};
 };
 
 class FakeTokens final : public backup::IBackupArchiveTokenProvider {
@@ -279,6 +285,22 @@ int main() {
     assert(!fifo_commit.ok() &&
            fifo_commit.error().code == core::ErrorCode::kIntegrityFailure);
     assert(archive.Abort(fifo_transaction.value()).ok());
+
+    // A digest mismatch must prevent publication and leave the transaction
+    // available for explicit abort.
+    auto digest_transaction = archive.Begin("destination-1", "realme-rmx3085", 42);
+    assert(digest_transaction.ok());  // token-010
+    assert(archive.WriteChunk(digest_transaction.value(), "boot", 0, first).ok());
+    backup::BackupManifest digest_manifest;
+    digest_manifest.device_identity = "realme-rmx3085";
+    digest_manifest.created_at_utc = "2026-12-29T08:00:00Z";
+    digest_manifest.items.push_back({"boot", 4, std::string(64, 'a')});
+    digests.mismatch = true;
+    auto digest_commit = archive.Commit(digest_transaction.value(), digest_manifest);
+    assert(!digest_commit.ok() &&
+           digest_commit.error().code == core::ErrorCode::kIntegrityFailure);
+    digests.mismatch = false;
+    assert(archive.Abort(digest_transaction.value()).ok());
 
     close(root_fd);
     std::filesystem::remove_all(root);
