@@ -2,6 +2,7 @@
 
 #include "adamz/backup/backup_mount_lifecycle.h"
 
+#include <exception>
 #include <mutex>
 
 namespace adamz::backup {
@@ -26,7 +27,7 @@ BackupRuntime::BackupRuntime(
       mount_registration_(mount_registration) {}
 
 BackupRuntime::~BackupRuntime() {
-    Stop();
+    if (!Stop()) std::terminate();
 }
 
 bool BackupRuntime::RegisterTwrpRuntimeInitializer() {
