@@ -339,7 +339,8 @@ bool WriteAll(int fd, const std::uint8_t* bytes, std::size_t length) {
     return true;
 }
 
-bool RemoveTreeContents(int directory_fd) {
+bool RemoveTreeContents(int directory_fd, std::size_t depth = 0) {
+    if (depth > 64) return false;
     const int copy = dup(directory_fd);
     if (copy < 0) return false;
     DIR* directory = fdopendir(copy);
@@ -356,7 +357,7 @@ bool RemoveTreeContents(int directory_fd) {
         if (S_ISDIR(status.st_mode)) {
             Fd child(openat(directory_fd, name.c_str(),
                             O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
-            if (child.value < 0 || !RemoveTreeContents(child.value) ||
+            if (child.value < 0 || !RemoveTreeContents(child.value, depth + 1) ||
                 unlinkat(directory_fd, name.c_str(), AT_REMOVEDIR) != 0) {
                 ok = false; break;
             }
