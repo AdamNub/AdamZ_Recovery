@@ -38,15 +38,17 @@ bool BackupRuntime::RegisterTwrpRuntimeInitializer() {
     return runtime_initializer_registered_;
 }
 
-void BackupRuntime::UnregisterTwrpRuntimeInitializer() {
+bool BackupRuntime::UnregisterTwrpRuntimeInitializer() {
     {
         std::lock_guard<std::mutex> lock(runtime_mutex_);
-        if (!runtime_initializer_registered_) return;
-        runtime_initializer_registered_ = false;
+        if (!runtime_initializer_registered_) return true;
     }
     // Drain initializer callbacks without holding runtime_mutex_: Initialize()
     // may already have acquired a callback lease and need the same mutex.
-    adamz_backup_unregister_runtime_initializer(this);
+    if (adamz_backup_unregister_runtime_initializer(this) != 1) return false;
+    std::lock_guard<std::mutex> lock(runtime_mutex_);
+    runtime_initializer_registered_ = false;
+    return true;
 }
 
 int BackupRuntime::InitializeThunk(void* context) {
@@ -72,7 +74,7 @@ bool BackupRuntime::Stop() {
         stopping_ = true;
         initialized_ = false;
     }
-    UnregisterTwrpRuntimeInitializer();
+    if (!UnregisterTwrpRuntimeInitializer()) return false;
     return coordinator_.Stop();
 }
 
