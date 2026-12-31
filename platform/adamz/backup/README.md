@@ -110,7 +110,7 @@ PosixFileRestoreService implements the restore pipeline for directory trees:
 - Re-hashes every streamed file while writing, so data changed after the initial archive verification is rejected before publication.
 - Uses a trusted target directory descriptor and retains its broker lease for the full restore. It uses a persistent flock coordination file and removes only stale, service-owned staging directories.
 - Extracts with descriptor-relative openat, O_NOFOLLOW, O_EXCL, bounded chunks, private 0700 staging, and explicit directory-parent validation. Symlinks and special files are never created or followed.
-- Applies only a metadata whitelist: permission bits masked to 0777 and modification time. Ownership, setuid/setgid/sticky bits, ACLs, xattrs, capabilities, and change time are not restored.
+- Applies only a metadata whitelist: permission bits masked to 0777 and modification time. Because the archive format does not retain source ownership, restored files/directories are assigned the target root directory's uid/gid; the published top-level container remains private (0700). Setuid/setgid/sticky bits, ACLs, xattrs, capabilities, and change time are not restored. The target mount must expose an appropriate owner/group for the intended user.
 - Syncs staged files/directories, then publishes the completed tree using renameat2(RENAME_NOREPLACE). Existing targets are never overwritten. If the filesystem/kernel does not support atomic no-replace rename, restore fails closed.
 - On errors, staging is removed without following symlinks. If cleanup cannot be proven safe, the operation returns recovery-required. A crash before publication leaves only a private staging tree, which the next restore safely reconciles under the target lock.
 
