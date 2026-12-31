@@ -6,6 +6,7 @@
 #include <unistd.h>
 #include <sys/stat.h>
 
+#include <cstdint>
 #include <cstdlib>
 #include <memory>
 #include <string>
@@ -216,7 +217,12 @@ int main() {
     if (runtime.IsDestinationReady("destination") ||
         partition_gate.IsReady("destination")) return 9;
 
-    rmdir(source);
-    rmdir(destination);
+    const std::string archive_dir = std::string(destination) + "/" + archive_name;
+    if (unlink(archived_file.c_str()) != 0 ||
+        unlink((archive_dir + "/manifest.bin").c_str()) != 0 ||
+        rmdir((archive_dir + "/payload").c_str()) != 0 ||
+        rmdir(archive_dir.c_str()) != 0 ||
+        unlink((std::string(source) + "/hello.txt").c_str()) != 0 ||
+        rmdir(source) != 0 || rmdir(destination) != 0) return 14;
     return 0;
 }
