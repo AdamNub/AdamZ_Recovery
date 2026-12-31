@@ -159,9 +159,20 @@ core::Result<bool> RegisteredBackupMountLifecycle::PrepareUnmount(
 
     *destination_reference = found->second.destination_reference;
     if (!found->second.source_quiesced) {
-        auto quiesced = source_.QuiesceVerifiedMount(
-            mount_point, found->second.location, found->second.generation,
-            quiesce_timeout_);
+        core::Result<bool> quiesced = core::Result<bool>::Failure(
+            {core::ErrorCode::kInternalError,
+             "Verified mount source quiescence failed unexpectedly.",
+             "registered-backup-mount-lifecycle", false, false});
+        try {
+            quiesced = source_.QuiesceVerifiedMount(
+                mount_point, found->second.location, found->second.generation,
+                quiesce_timeout_);
+        } catch (...) {
+            return core::Result<bool>::Failure(
+                {core::ErrorCode::kInternalError,
+                 "Verified mount source threw while draining mount operations.",
+                 "registered-backup-mount-lifecycle", false, false});
+        }
         if (!quiesced.ok())
             return core::Result<bool>::Failure(quiesced.error());
         if (!quiesced.value()) {
@@ -184,8 +195,16 @@ core::Result<bool> RegisteredBackupMountLifecycle::QuiesceMount(
             Failed("Broker quiescence requires the exact source-quiesced mount."));
     }
     if (!found->second.broker_quiesced) {
-        if (!directories_.Quiesce(found->second.location, found->second.generation,
-                                  quiesce_timeout_)) {
+        bool drained = false;
+        try {
+            drained = directories_.Quiesce(
+                found->second.location, found->second.generation,
+                quiesce_timeout_);
+        } catch (...) {
+            return core::Result<bool>::Failure(
+                RecoveryRequired("Trusted storage broker threw while draining directory handles."));
+        }
+        if (!drained) {
             return core::Result<bool>::Failure(
                 Failed("Trusted storage broker could not drain all open directory handles."));
         }
@@ -207,7 +226,14 @@ core::Result<bool> RegisteredBackupMountLifecycle::ReleaseMount(
         return core::Result<bool>::Failure(
             Failed("A mount cannot be unregistered before broker descriptor drain."));
     }
-    if (!directories_.Unregister(found->second.location)) {
+    bool unregistered = false;
+    try {
+        unregistered = directories_.Unregister(found->second.location);
+    } catch (...) {
+        return core::Result<bool>::Failure(
+            RecoveryRequired("Trusted storage broker threw while releasing the directory registration."));
+    }
+    if (!unregistered) {
         return core::Result<bool>::Failure(
             Failed("Trusted storage directory registration could not be released."));
     }

@@ -74,12 +74,15 @@ public:
             return core::Result<bool>::Failure(
                 {core::ErrorCode::kPreconditionFailed, "mount identity mismatch", {}, false, false});
         ++quiesce_calls;
+        if (throw_on_quiesce)
+            throw std::runtime_error("fixture source quiescence exception");
         return core::Result<bool>::Success(quiesce_succeeds);
     }
     std::string root_;
     std::uint64_t generation{1};
     int quiesce_calls{0};
     bool quiesce_succeeds{true};
+    bool throw_on_quiesce{false};
     bool identity_valid{true};
 };
 }  // namespace
@@ -131,9 +134,17 @@ int main() {
           "failed quiescence keeps trusted registration pinned");
 
     source.quiesce_succeeds = true;
+    source.throw_on_quiesce = true;
+    auto thrown_quiesce = lifecycle.PrepareUnmount("/test/mount", &prepared_destination);
+    Check(!thrown_quiesce.ok() &&
+          thrown_quiesce.error().code == core::ErrorCode::kInternalError,
+          "source quiescence exceptions are converted to typed failures");
+    Check(!lifecycle.ReleaseMount("/test/mount", destination.value()).ok(),
+          "a thrown source quiescence keeps the registration pinned");
+    source.throw_on_quiesce = false;
     Check(lifecycle.PrepareUnmount("/test/mount", &prepared_destination).ok() &&
           prepared_destination == destination.value(),
-          "source operations are quiesced before archive cleanup");
+          "source operations are quiesced before archive cleanup after retry");
     auto leased = archives.OpenDestinationDirectoryHandle(destination.value());
     Check(leased.ok(), "archive directory handle retains a broker operation lease");
     close(leased.value().fd);
