@@ -326,7 +326,15 @@ core::Result<std::string> PosixBackupArchiveStore::Begin(
         return core::Result<std::string>::Failure(
             Invalid("Token provider returned a malformed transaction token."));
     }
-    auto root_result = locations_.OpenDestinationDirectoryHandle(destination_reference);
+    auto root_result = [&]() -> core::Result<BackupArchiveDirectoryHandle> {
+        try { return locations_.OpenDestinationDirectoryHandle(destination_reference); }
+        catch (...) {
+            return core::Result<BackupArchiveDirectoryHandle>::Failure(
+                {core::ErrorCode::kInternalError,
+                 "Destination provider raised an exception while opening the backup destination.",
+                 "posix-backup-archive", false, false});
+        }
+    }();
     if (!root_result.ok()) return core::Result<std::string>::Failure(root_result.error());
     auto root_handle = root_result.value();
     ScopedFd root(root_handle.fd);
@@ -409,8 +417,17 @@ core::Result<bool> PosixBackupArchiveStore::WriteChunk(
              "posix-backup-archive", false, true});
     }
 
-    auto root_result = locations_.OpenDestinationDirectoryHandle(
-        transaction->second.destination_reference);
+    auto root_result = [&]() -> core::Result<BackupArchiveDirectoryHandle> {
+        try { return locations_.OpenDestinationDirectoryHandle(
+            transaction->second.destination_reference); }
+        catch (...) {
+            transaction->second.failed = true;
+            return core::Result<BackupArchiveDirectoryHandle>::Failure(
+                {core::ErrorCode::kInternalError,
+                 "Destination provider raised an exception while opening the backup destination.",
+                 "posix-backup-archive", false, false});
+        }
+    }();
     if (!root_result.ok()) return core::Result<bool>::Failure(root_result.error());
     auto root_handle = root_result.value();
     ScopedFd root(root_handle.fd);
@@ -484,8 +501,16 @@ core::Result<std::string> PosixBackupArchiveStore::Commit(
     auto serialized = SerializeManifest(manifest);
     if (!serialized.ok()) return core::Result<std::string>::Failure(serialized.error());
 
-    auto root_result = locations_.OpenDestinationDirectoryHandle(
-        transaction->second.destination_reference);
+    auto root_result = [&]() -> core::Result<BackupArchiveDirectoryHandle> {
+        try { return locations_.OpenDestinationDirectoryHandle(
+            transaction->second.destination_reference); }
+        catch (...) {
+            return core::Result<BackupArchiveDirectoryHandle>::Failure(
+                {core::ErrorCode::kInternalError,
+                 "Destination provider raised an exception while opening the backup destination.",
+                 "posix-backup-archive", false, false});
+        }
+    }();
     if (!root_result.ok()) return core::Result<std::string>::Failure(root_result.error());
     auto root_handle = root_result.value();
     ScopedFd root(root_handle.fd);
@@ -557,7 +582,15 @@ core::Result<std::string> PosixBackupArchiveStore::Commit(
 
     const std::string destination_reference = transaction->second.destination_reference;
     transactions_.erase(transaction);
-    auto reference = locations_.MakeBackupReference(destination_reference, final_directory);
+    auto reference = [&]() -> core::Result<std::string> {
+        try { return locations_.MakeBackupReference(destination_reference, final_directory); }
+        catch (...) {
+            return core::Result<std::string>::Failure(
+                {core::ErrorCode::kRecoveryRequired,
+                 "Backup archive was published, but the location provider raised an exception while creating its reference.",
+                 "posix-backup-archive", false, true});
+        }
+    }();
     if (!reference.ok() || reference.value().empty() || reference.value().size() > 512) {
         return core::Result<std::string>::Failure(
             {core::ErrorCode::kRecoveryRequired,
@@ -574,8 +607,16 @@ core::Result<bool> PosixBackupArchiveStore::Abort(
     if (transaction == transactions_.end()) {
         return core::Result<bool>::Success(false);
     }
-    auto root_result = locations_.OpenDestinationDirectoryHandle(
-        transaction->second.destination_reference);
+    auto root_result = [&]() -> core::Result<BackupArchiveDirectoryHandle> {
+        try { return locations_.OpenDestinationDirectoryHandle(
+            transaction->second.destination_reference); }
+        catch (...) {
+            return core::Result<BackupArchiveDirectoryHandle>::Failure(
+                {core::ErrorCode::kInternalError,
+                 "Destination provider raised an exception while opening the backup destination.",
+                 "posix-backup-archive", false, false});
+        }
+    }();
     if (!root_result.ok()) return core::Result<bool>::Failure(root_result.error());
     auto root_handle = root_result.value();
     ScopedFd root(root_handle.fd);
