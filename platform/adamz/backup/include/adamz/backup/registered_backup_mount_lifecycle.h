@@ -19,6 +19,10 @@ struct VerifiedBackupMount {
     storage::StorageLocation location;
     int directory_fd{-1};
     std::uint64_t mount_generation{0};
+    // Optional persistent evidence. Populate only from independently
+    // qualified platform filesystem/mount identity checks; never derive it
+    // from the process-local mount generation.
+    storage::StorageMountIdentity mount_identity;
 };
 
 class IBackupVerifiedMountSource {
