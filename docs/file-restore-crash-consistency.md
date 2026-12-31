@@ -21,6 +21,21 @@ A future implementation must make these states explicit and recoverable:
 
 The transaction record must be written in a private, reserved namespace using descriptor-relative no-follow operations, strict bounded parsing, exclusive creation, and fsync ordering. It must not be placed inside user-restored content. The record must bind to a stable target-filesystem identity and directory inode identity, not just a path string. The in-process mount generation is a concurrency fence for the active operation, but it is not automatically stable across process restart or reboot and must not be treated as a persistent filesystem identity. Recovery after restart must independently re-identify the mounted filesystem using qualified platform evidence (for example, a verified mount identity plus filesystem identity and root device/inode data). If that identity cannot be proven on a target filesystem, preserve the journal and fail closed; do not compare a stale process-local generation and assume equivalence.
 
+## Production mount-identity verifier requirements
+
+The generic storage broker accepts a persistent identity only through an injected platform verifier. That verifier is a trust boundary, not a convenience check. A production implementation must:
+
+- derive filesystem identity from a platform source whose authenticity and stability are qualified for the target recovery environment;
+- bind the supplied filesystem identity and root device/inode tuple to the exact already-open directory descriptor and its currently mounted filesystem;
+- establish that the identity can be re-obtained and compared after process restart, including remount and reboot cases;
+- reject ambiguous, absent, duplicated, stale, or unsupported identity evidence without falling back to a path string or process-local mount generation;
+- document filesystem-specific behavior for UUID availability, inode stability, bind mounts, device-mapper layers, removable media, and filesystem repair/reformat;
+- expose unsupported filesystems as unsupported rather than treating `st_dev`, `st_ino`, a mount ID, or `/proc/self/mountinfo` alone as proof of restart-stable identity.
+
+Linux `statx` mount IDs and `/proc/self/mountinfo` describe the current mount namespace; they are not, by themselves, persistent filesystem identities across reboot. A raw block-device identifier or filesystem UUID is also insufficient unless the platform adapter proves its association with the exact directory descriptor and handles duplicate/cloned identifiers safely. Fixture verifiers may test the interface contract but do not qualify a production filesystem or mount adapter.
+
+The verifier must remain in a platform adapter. The universal storage broker must not contain device-specific paths, partition names, filesystem assumptions, or a guessed UUID strategy. Until a production adapter and its supported-filesystem qualification tests exist, persistent identity is unavailable and file-restore crash recovery remains disabled.
+
 ## Recovery rules
 
 On startup or before another restore operation, recovery must acquire the same target-directory inode lock and inspect only valid transaction records for that exact mounted target.
