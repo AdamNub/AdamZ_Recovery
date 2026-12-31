@@ -38,6 +38,8 @@ public:
     core::Result<std::string> MakeBackupReference(
         const std::string& destination_reference,
         const std::string& archive_directory_name) override;
+    core::Result<std::string> DestinationReferenceForBackup(
+        const std::string& backup_reference) override;
 
 private:
     struct ParsedReference {
