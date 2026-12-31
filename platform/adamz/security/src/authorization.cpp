@@ -40,7 +40,7 @@ core::Result<bool> AuthorizationRegistry::RegisterApproval(
                       "Approval reference, live expiry, scope and trusted evidence are required."));
     }
 
-    {
+    try {
         std::lock_guard<std::mutex> lock(mutex_);
         if (grants_.find(reference) != grants_.end() ||
             pending_references_.find(reference) != pending_references_.end()) {
@@ -49,6 +49,9 @@ core::Result<bool> AuthorizationRegistry::RegisterApproval(
                           "Approval reference already exists or is being registered."));
         }
         pending_references_.insert(reference);
+    } catch (...) {
+        return core::Result<bool>::Failure(
+            MakeError(core::ErrorCode::kInternalError, "Approval reference reservation failed."));
     }
 
     const auto release_pending = [&]() {

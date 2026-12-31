@@ -101,6 +101,7 @@ int main() {
  auto registration=registry.RegisterApproval("grant-throw",throwing.value(),"trusted-evidence-3");
  assert(!registration.ok()&&registration.error().code==core::ErrorCode::kInternalError);
  presence.throw_on_verify=false;
+ assert(registry.RegisterApproval("grant-throw",throwing.value(),"trusted-evidence-3-retry").ok());
  auto pending_scope=gate.BuildApprovalScope("verified-device",7,names,"storage:pending"); assert(pending_scope.ok());
  pending_scope.value().expires_at_monotonic_seconds=20;
  presence.block=true; presence.entered=false; presence.release=false;
