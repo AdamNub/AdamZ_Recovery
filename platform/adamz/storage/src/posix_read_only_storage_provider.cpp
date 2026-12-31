@@ -186,21 +186,6 @@ core::Result<StoragePage> PosixReadOnlyStorageProvider::List(
             {core::ErrorCode::kPreconditionFailed,
              "Storage page token belongs to a previous mount generation.", {}, false, false});
     }
-    if (page_token.empty()) {
-        std::lock_guard<std::mutex> lock(mutex_);
-        for (auto it = entry_references_.begin(); it != entry_references_.end();) {
-            if (it->second.location_id == location.opaque_location_id)
-                it = entry_references_.erase(it);
-            else
-                ++it;
-        }
-        for (auto it = page_references_.begin(); it != page_references_.end();) {
-            if (it->second.location_id == location.opaque_location_id)
-                it = page_references_.erase(it);
-            else
-                ++it;
-        }
-    }
     const int scan_fd = fcntl(root_fd, F_DUPFD_CLOEXEC, 0);
     if (scan_fd < 0) {
         close(root_fd);
@@ -294,43 +279,70 @@ core::Result<StoragePage> PosixReadOnlyStorageProvider::List(
         next_token = generated.value();
     }
 
-    {
+    try {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (entry_references_.size() + new_entries.size() > limits_.max_cached_references ||
-            (!next_token.empty() && page_references_.size() >= limits_.max_cached_references)) {
+        // Build a complete replacement cache off to the side. The live maps
+        // are swapped only after every allocation and collision check passes.
+        auto candidate_entries = entry_references_;
+        auto candidate_pages = page_references_;
+        if (page_token.empty()) {
+            for (auto it = candidate_entries.begin(); it != candidate_entries.end();) {
+                if (it->second.location_id == location.opaque_location_id)
+                    it = candidate_entries.erase(it);
+                else
+                    ++it;
+            }
+            for (auto it = candidate_pages.begin(); it != candidate_pages.end();) {
+                if (it->second.location_id == location.opaque_location_id)
+                    it = candidate_pages.erase(it);
+                else
+                    ++it;
+            }
+        }
+        if (candidate_entries.size() + new_entries.size() > limits_.max_cached_references ||
+            (!next_token.empty() && candidate_pages.size() >= limits_.max_cached_references)) {
             return core::Result<StoragePage>::Failure(
                 Busy("Storage opaque-reference cache is full; refresh the provider session."));
         }
-        for (const auto& item : new_entries) {
-            if (entry_references_.find(item.first) != entry_references_.end())
-                return core::Result<StoragePage>::Failure(
-                    Busy("Opaque token collision detected; retry listing."));
-        }
         std::map<std::string, bool> batch_tokens;
         for (const auto& item : new_entries) {
-            if (!batch_tokens.emplace(item.first, true).second)
+            if (candidate_entries.count(item.first) != 0 ||
+                candidate_pages.count(item.first) != 0 ||
+                !batch_tokens.emplace(item.first, true).second) {
                 return core::Result<StoragePage>::Failure(
-                    Busy("Opaque token collision detected within a listing page."));
+                    Busy("Opaque token collision detected; retry listing."));
+            }
         }
         if (!next_token.empty() &&
-            (entry_references_.count(next_token) != 0 ||
+            (candidate_entries.count(next_token) != 0 ||
              batch_tokens.count(next_token) != 0 ||
-             page_references_.count(next_token) != 0)) {
+             candidate_pages.count(next_token) != 0)) {
             return core::Result<StoragePage>::Failure(
                 Busy("Opaque page token collision detected; retry listing."));
         }
         for (const auto& item : new_entries) {
-            if (page_references_.count(item.first) != 0)
+            const auto inserted = candidate_entries.emplace(item.first, item.second);
+            if (!inserted.second) {
                 return core::Result<StoragePage>::Failure(
-                    Busy("Opaque token collides with an existing page token."));
+                    Busy("Opaque token collision detected; retry listing."));
+            }
         }
-        for (auto& item : new_entries)
-            entry_references_.emplace(std::move(item.first), std::move(item.second));
         if (!next_token.empty()) {
-            page_references_.emplace(next_token,
+            const auto inserted = candidate_pages.emplace(next_token,
                 PageReference{location.opaque_location_id, handle.mount_generation,
                               page.entries.back().display_name});
+            if (!inserted.second) {
+                return core::Result<StoragePage>::Failure(
+                    Busy("Opaque page token collision detected; retry listing."));
+            }
         }
+        entry_references_.swap(candidate_entries);
+        page_references_.swap(candidate_pages);
+    } catch (...) {
+        return core::Result<StoragePage>::Failure(
+            {core::ErrorCode::kInternalError,
+             "Storage page references could not be published atomically.",
+             {}, false, false});
     }
     page.next_page_token = std::move(next_token);
     return core::Result<StoragePage>::Success(std::move(page));
