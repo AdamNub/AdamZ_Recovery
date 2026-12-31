@@ -29,6 +29,10 @@ public:
         const std::string& destination_reference) override;
     core::Result<int> OpenBackupDirectory(
         const std::string& backup_reference) override;
+    core::Result<BackupArchiveDirectoryHandle> OpenDestinationDirectoryHandle(
+        const std::string& destination_reference) override;
+    core::Result<BackupArchiveDirectoryHandle> OpenBackupDirectoryHandle(
+        const std::string& backup_reference) override;
     core::Result<std::string> MakeBackupReference(
         const std::string& destination_reference,
         const std::string& archive_directory_name) override;
