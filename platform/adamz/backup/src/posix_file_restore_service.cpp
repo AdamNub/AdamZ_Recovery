@@ -694,7 +694,7 @@ core::Result<std::string> PosixFileRestoreService::Restore(
     if (fstat(stage.value, &stage_owner) != 0 ||
         ((stage_owner.st_uid != root_status.st_uid || stage_owner.st_gid != root_status.st_gid) &&
          fchown(stage.value, root_status.st_uid, root_status.st_gid) != 0) ||
-        fchmod(stage.value, 0755) != 0) {
+        fchmod(stage.value, 0700) != 0) {
         return fail_and_cleanup(RestoreError(
             core::ErrorCode::kIoFailure, "Applying target-owner metadata to published restore root failed.", true));
     }
@@ -702,7 +702,7 @@ core::Result<std::string> PosixFileRestoreService::Restore(
     if (fstat(stage.value, &published_root) != 0 ||
         published_root.st_uid != root_status.st_uid ||
         published_root.st_gid != root_status.st_gid ||
-        (published_root.st_mode & 0777) != 0755 || fsync(stage.value) != 0) {
+        (published_root.st_mode & 0777) != 0700 || fsync(stage.value) != 0) {
         return fail_and_cleanup(RestoreError(
             core::ErrorCode::kUnsupportedCapability,
             "Target filesystem cannot persist safe restore-root ownership and permissions."));
