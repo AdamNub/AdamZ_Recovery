@@ -176,6 +176,9 @@ int main() {
               ADAMZ_BACKUP_MOUNT_READY && gate.IsReady("storage:usb") &&
               recovery.calls == 2,
               "remount repeats startup recovery");
+        Check(adamz_backup_notify_unmount_started("/storage/usb") ==
+              ADAMZ_BACKUP_MOUNT_READY,
+              "a second unmount clears the active mount before failure injection");
         recovery.succeed = false;
         Check(adamz_backup_notify_mount_succeeded("/storage/usb") ==
               ADAMZ_BACKUP_MOUNT_FAILED && !gate.IsReady("storage:usb"),
