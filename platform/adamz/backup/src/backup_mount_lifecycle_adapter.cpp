@@ -94,7 +94,18 @@ int BackupMountLifecycleAdapter::OnMount(const char* mount_point) {
     if (!resolver_.ResolveOpaqueDestination(mount_point, &destination_reference))
         return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
     const auto recovered = archive_.RecoverDestination(destination_reference);
-    return recovered.ok() ? ADAMZ_BACKUP_MOUNT_READY : ADAMZ_BACKUP_MOUNT_FAILED;
+    if (!recovered.ok()) return ADAMZ_BACKUP_MOUNT_FAILED;
+    if (participant_ != nullptr) {
+        const auto participant_recovered =
+            participant_->OnDestinationMounted(destination_reference);
+        if (!participant_recovered.ok()) {
+            // Do not leave the partition archive gate open if another backup
+            // subsystem failed to recover this same mounted destination.
+            archive_.InvalidateDestination(destination_reference);
+            return ADAMZ_BACKUP_MOUNT_FAILED;
+        }
+    }
+    return ADAMZ_BACKUP_MOUNT_READY;
 }
 
 int BackupMountLifecycleAdapter::OnUnmount(const char* mount_point) {
@@ -102,8 +113,16 @@ int BackupMountLifecycleAdapter::OnUnmount(const char* mount_point) {
     std::string destination_reference;
     if (!resolver_.ResolveOpaqueDestination(mount_point, &destination_reference))
         return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
+    // Invalidate every subsystem even if one reports failure. Unmount must
+    // fail closed; neither subsystem may continue admitting new writes.
+    bool participant_ok = true;
+    if (participant_ != nullptr) {
+        const auto invalidated = participant_->OnDestinationUnmounting(destination_reference);
+        participant_ok = invalidated.ok() && invalidated.value();
+    }
     const auto invalidated = archive_.InvalidateDestination(destination_reference);
-    return invalidated.ok() ? ADAMZ_BACKUP_MOUNT_READY : ADAMZ_BACKUP_MOUNT_FAILED;
+    return participant_ok && invalidated.ok()
+        ? ADAMZ_BACKUP_MOUNT_READY : ADAMZ_BACKUP_MOUNT_FAILED;
 }
 
 }  // namespace adamz::backup
