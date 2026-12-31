@@ -90,6 +90,84 @@ core::Result<std::vector<std::uint8_t>> Encode(const FileBackupManifest& m) {
     return core::Result<std::vector<std::uint8_t>>::Success(std::move(out));
 }
 struct Fd { int value{-1}; explicit Fd(int fd=-1):value(fd){} ~Fd(){Close();} void Close(){if(value>=0){close(value);value=-1;}} Fd(const Fd&)=delete; Fd& operator=(const Fd&)=delete; };
+bool ReadU32(const std::vector<std::uint8_t>& in, std::size_t& pos, std::uint32_t* value) {
+    if (!value || pos > in.size() || in.size()-pos < 4) return false;
+    *value=0; for(int i=0;i<4;++i) *value |= static_cast<std::uint32_t>(in[pos++]) << (8*i);
+    return true;
+}
+bool ReadU64(const std::vector<std::uint8_t>& in, std::size_t& pos, std::uint64_t* value) {
+    if (!value || pos > in.size() || in.size()-pos < 8) return false;
+    *value=0; for(int i=0;i<8;++i) *value |= static_cast<std::uint64_t>(in[pos++]) << (8*i);
+    return true;
+}
+bool ReadString(const std::vector<std::uint8_t>& in, std::size_t& pos,
+                std::size_t maximum, std::string* value) {
+    std::uint32_t size=0;
+    if(!value || !ReadU32(in,pos,&size) || size>maximum || pos>in.size() || in.size()-pos<size) return false;
+    value->assign(in.begin()+static_cast<std::ptrdiff_t>(pos),
+                  in.begin()+static_cast<std::ptrdiff_t>(pos+size));
+    pos+=size; return true;
+}
+core::Result<FileBackupManifest> Decode(const std::vector<std::uint8_t>& bytes) {
+    static const std::uint8_t magic[8]={'A','D','A','M','Z','F','B','1'};
+    if(bytes.size()<24 || bytes.size()>kManifestLimit ||
+       !std::equal(std::begin(magic),std::end(magic),bytes.begin()))
+        return core::Result<FileBackupManifest>::Failure(
+            ArchiveError(core::ErrorCode::kIntegrityFailure,"File backup manifest header or size is invalid."));
+    std::size_t pos=8; std::uint32_t version=0,count=0; std::uint64_t total=0;
+    if(!ReadU32(bytes,pos,&version)||!ReadU64(bytes,pos,&total)||!ReadU32(bytes,pos,&count)||
+       version!=1||count==0||count>kEntryLimit)
+        return core::Result<FileBackupManifest>::Failure(
+            ArchiveError(core::ErrorCode::kIntegrityFailure,"File backup manifest fields are invalid."));
+    FileBackupManifest manifest; manifest.format_version=version; manifest.total_bytes=total;
+    std::set<std::string> paths; std::uint64_t computed=0;
+    for(std::uint32_t i=0;i<count;++i) {
+        FileBackupRecord entry; std::uint8_t type=0; std::uint64_t mtime=0,ctime=0;
+        if(!ReadString(bytes,pos,4096,&entry.relative_path)||pos>=bytes.size())
+            return core::Result<FileBackupManifest>::Failure(
+                ArchiveError(core::ErrorCode::kIntegrityFailure,"File backup manifest entry is truncated."));
+        type=bytes[pos++];
+        if(type>1||!ReadU64(bytes,pos,&entry.size_bytes)||
+           !ReadU32(bytes,pos,&entry.mode)||!ReadU64(bytes,pos,&mtime)||
+           !ReadU64(bytes,pos,&ctime)||!ReadString(bytes,pos,64,&entry.content_digest)||
+           !PosixFileBackupArchive::ValidRelativePath(entry.relative_path)||
+           !paths.insert(entry.relative_path).second)
+            return core::Result<FileBackupManifest>::Failure(
+                ArchiveError(core::ErrorCode::kIntegrityFailure,"File backup manifest entry is malformed."));
+        entry.type=type==1?FileBackupEntryType::kDirectory:FileBackupEntryType::kRegularFile;
+        entry.modified_time_ns=static_cast<std::int64_t>(mtime);
+        entry.change_time_ns=static_cast<std::int64_t>(ctime);
+        if(entry.type==FileBackupEntryType::kDirectory) {
+            if(entry.size_bytes!=0||!entry.content_digest.empty())
+                return core::Result<FileBackupManifest>::Failure(
+                    ArchiveError(core::ErrorCode::kIntegrityFailure,"Directory manifest entry contains file data."));
+        } else {
+            if(entry.content_digest.size()!=64||
+               !std::all_of(entry.content_digest.begin(),entry.content_digest.end(),[](unsigned char ch){
+                   return (ch>='0'&&ch<='9')||(ch>='a'&&ch<='f')||(ch>='A'&&ch<='F');
+               })||entry.size_bytes>std::numeric_limits<std::uint64_t>::max()-computed)
+                return core::Result<FileBackupManifest>::Failure(
+                    ArchiveError(core::ErrorCode::kIntegrityFailure,"File manifest digest or size is invalid."));
+            computed+=entry.size_bytes;
+        }
+        manifest.entries.push_back(std::move(entry));
+    }
+    if(pos!=bytes.size()||computed!=manifest.total_bytes)
+        return core::Result<FileBackupManifest>::Failure(
+            ArchiveError(core::ErrorCode::kIntegrityFailure,"File backup manifest has trailing data or wrong total size."));
+    return core::Result<FileBackupManifest>::Success(std::move(manifest));
+}
+bool ReadAll(int fd,std::vector<std::uint8_t>* bytes) {
+    std::size_t done=0;
+    while(done<bytes->size()) {
+        auto n=pread(fd,bytes->data()+done,bytes->size()-done,static_cast<off_t>(done));
+        if(n<0&&errno==EINTR) continue;
+        if(n<=0) return false;
+        done+=static_cast<std::size_t>(n);
+    }
+    return true;
+}
+
 } // namespace
 
 bool PosixFileBackupArchive::ValidRelativePath(const std::string& path) {
@@ -361,4 +439,104 @@ core::Result<bool> PosixFileBackupArchive::Abort(const std::string& txn) {
     transactions_.erase(it);
     return core::Result<bool>::Success(true);
 }
+
+core::Result<FileBackupManifest> PosixFileBackupArchive::LoadManifest(const std::string& backup_reference) {
+    if(backup_reference.empty()||backup_reference.size()>512)
+        return core::Result<FileBackupManifest>::Failure(ArchiveError(core::ErrorCode::kInvalidArgument,"Backup reference is invalid."));
+    auto opened=locations_.OpenBackupDirectory(backup_reference);
+    if(!opened.ok()) return core::Result<FileBackupManifest>::Failure(opened.error());
+    Fd directory(opened.value()); struct stat ds{};
+    if(directory.value<0||fstat(directory.value,&ds)!=0||!S_ISDIR(ds.st_mode))
+        return core::Result<FileBackupManifest>::Failure(ArchiveError(core::ErrorCode::kInvalidArgument,"Backup reference did not resolve to a directory."));
+    int raw=openat(directory.value,"manifest.bin",O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
+    if(raw<0) return core::Result<FileBackupManifest>::Failure(ArchiveError(core::ErrorCode::kIoFailure,"Open file backup manifest failed."));
+    Fd file(raw); struct stat before{};
+    if(fstat(file.value,&before)!=0||!S_ISREG(before.st_mode)||before.st_size<=0||
+       static_cast<std::uint64_t>(before.st_size)>kManifestLimit)
+        return core::Result<FileBackupManifest>::Failure(ArchiveError(core::ErrorCode::kIntegrityFailure,"Manifest type or size is invalid."));
+    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(before.st_size));
+    if(!ReadAll(file.value,&bytes)) return core::Result<FileBackupManifest>::Failure(
+        ArchiveError(core::ErrorCode::kIoFailure,"Read file backup manifest failed."));
+    struct stat after{};
+    if(fstat(file.value,&after)!=0||before.st_ino!=after.st_ino||before.st_size!=after.st_size||
+       before.st_mtim.tv_sec!=after.st_mtim.tv_sec||before.st_mtim.tv_nsec!=after.st_mtim.tv_nsec)
+        return core::Result<FileBackupManifest>::Failure(
+            ArchiveError(core::ErrorCode::kPreconditionFailed,"Manifest changed while being read."));
+    return Decode(bytes);
+}
+
+core::Result<std::vector<std::uint8_t>> PosixFileBackupArchive::ReadChunk(
+    const std::string& backup_reference,const std::string& path,std::uint64_t offset,std::uint32_t length) {
+    if(!ValidRelativePath(path)||length==0||length>kChunkLimit||
+       offset>static_cast<std::uint64_t>(std::numeric_limits<off_t>::max()))
+        return core::Result<std::vector<std::uint8_t>>::Failure(
+            ArchiveError(core::ErrorCode::kInvalidArgument,"File archive read request is invalid."));
+    auto manifest=LoadManifest(backup_reference);
+    if(!manifest.ok()) return core::Result<std::vector<std::uint8_t>>::Failure(manifest.error());
+    auto item=std::find_if(manifest.value().entries.begin(),manifest.value().entries.end(),
+        [&](const FileBackupRecord& e){return e.relative_path==path;});
+    if(item==manifest.value().entries.end()||item->type!=FileBackupEntryType::kRegularFile||
+       offset>item->size_bytes||length>item->size_bytes-offset)
+        return core::Result<std::vector<std::uint8_t>>::Failure(
+            ArchiveError(core::ErrorCode::kInvalidArgument,"Requested file or byte range is not in the manifest."));
+    auto opened=locations_.OpenBackupDirectory(backup_reference);
+    if(!opened.ok()) return core::Result<std::vector<std::uint8_t>>::Failure(opened.error());
+    Fd directory(opened.value());
+    int payload=openat(directory.value,"payload",O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
+    if(payload<0) return core::Result<std::vector<std::uint8_t>>::Failure(
+        ArchiveError(core::ErrorCode::kIntegrityFailure,"Backup payload directory is missing or unsafe."));
+    Fd payloadfd(payload); std::string leaf;
+    auto parent=OpenParent(payloadfd.value,path,&leaf,false);
+    if(!parent.ok()) return core::Result<std::vector<std::uint8_t>>::Failure(parent.error());
+    Fd parentfd(parent.value());
+    int raw=openat(parentfd.value,leaf.c_str(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
+    if(raw<0) return core::Result<std::vector<std::uint8_t>>::Failure(
+        ArchiveError(core::ErrorCode::kIoFailure,"Open archived file failed."));
+    Fd file(raw); struct stat before{};
+    if(fstat(file.value,&before)!=0||!S_ISREG(before.st_mode)||before.st_size<0||
+       static_cast<std::uint64_t>(before.st_size)!=item->size_bytes)
+        return core::Result<std::vector<std::uint8_t>>::Failure(
+            ArchiveError(core::ErrorCode::kIntegrityFailure,"Archived file size or type differs from manifest."));
+    std::vector<std::uint8_t> bytes(length); std::size_t done=0;
+    while(done<bytes.size()) {
+        auto n=pread(file.value,bytes.data()+done,bytes.size()-done,static_cast<off_t>(offset+done));
+        if(n<0&&errno==EINTR) continue;
+        if(n<=0) return core::Result<std::vector<std::uint8_t>>::Failure(
+            ArchiveError(core::ErrorCode::kIoFailure,"Read archived file chunk failed."));
+        done+=static_cast<std::size_t>(n);
+    }
+    struct stat after{};
+    if(fstat(file.value,&after)!=0||!SameFileVersion(before,after))
+        return core::Result<std::vector<std::uint8_t>>::Failure(
+            ArchiveError(core::ErrorCode::kPreconditionFailed,"Archived file changed while being read."));
+    return core::Result<std::vector<std::uint8_t>>::Success(std::move(bytes));
+}
+
+core::Result<bool> PosixFileBackupArchive::Verify(const std::string& backup_reference) {
+    auto manifest=LoadManifest(backup_reference);
+    if(!manifest.ok()) return core::Result<bool>::Failure(manifest.error());
+    for(const auto& item:manifest.value().entries) {
+        if(item.type!=FileBackupEntryType::kRegularFile) continue;
+        auto session=digests_.CreateSha256();
+        if(!session.ok()) return core::Result<bool>::Failure(session.error());
+        if(!session.value()) return core::Result<bool>::Failure(
+            ArchiveError(core::ErrorCode::kInternalError,"Digest provider returned no session."));
+        std::uint64_t offset=0;
+        while(offset<item.size_bytes) {
+            const auto amount=static_cast<std::uint32_t>(std::min<std::uint64_t>(kChunkLimit,item.size_bytes-offset));
+            auto bytes=ReadChunk(backup_reference,item.relative_path,offset,amount);
+            if(!bytes.ok()) return core::Result<bool>::Failure(bytes.error());
+            auto updated=session.value()->Update(bytes.value());
+            if(!updated.ok()||!updated.value()) return core::Result<bool>::Failure(updated.ok()?
+                ArchiveError(core::ErrorCode::kIntegrityFailure,"Archive verification digest update failed."):updated.error());
+            offset+=amount;
+        }
+        auto digest=session.value()->Finish();
+        if(!digest.ok()) return core::Result<bool>::Failure(digest.error());
+        if(digest.value()!=item.content_digest) return core::Result<bool>::Failure(
+            ArchiveError(core::ErrorCode::kIntegrityFailure,"Archived file content digest mismatch."));
+    }
+    return core::Result<bool>::Success(true);
+}
+
 } // namespace adamz::backup
