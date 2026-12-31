@@ -102,6 +102,13 @@ int main() {
           "raw traversal-like references are rejected by the recovery gate");
     Check(!gate.RecoverDestination(std::string(513, 'x')).ok(),
           "oversized opaque references are rejected");
+    const std::string registered_reference = "adb-dest-v1/74657374/766f6c756d65/7";
+    auto registered_recovery = gate.RecoverDestination(registered_reference);
+    Check(registered_recovery.ok() && gate.IsReady(registered_reference),
+          "generation-bound opaque provider references with validated separators are accepted");
+    Check(!gate.RecoverDestination("adb-dest-v1//volume/7").ok() &&
+          !gate.RecoverDestination("adb-dest-v1/../volume/7").ok(),
+          "opaque references reject empty and traversal path components");
 
     std::cout << "Backup archive startup recovery tests passed\n";
     return 0;
