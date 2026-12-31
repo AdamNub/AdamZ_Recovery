@@ -56,7 +56,10 @@ bool SafeToken(const std::string& token) {
 bool SafeComponent(const std::string& name) {
     if (name.empty() || name.size() > 255 || name == "." || name == ".." ||
         name.back() == '.' || name.back() == ' ' ||
-        name == kRestoreLock || name.rfind(kStagePrefix, 0) == 0) return false;
+        name == kRestoreLock || name == "manifest.bin" || name == "manifest.tmp" ||
+        name.rfind(kStagePrefix, 0) == 0 ||
+        name.rfind(".adamz-file-tmp-", 0) == 0 ||
+        name.rfind(".adamz-tmp-", 0) == 0) return false;
     for (const unsigned char c : name) {
         // ASCII-only names avoid Unicode normalization and cross-filesystem
         // case-fold ambiguities until a reviewed normalization layer exists.
