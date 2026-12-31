@@ -173,6 +173,12 @@ core::Result<std::vector<FileBackupEntry>> PosixFileBackupSource::ListDirectory(
         }
         after = it->second.after_name;
     }
+    struct stat directory_before {};
+    if (fstat(directory_fd, &directory_before) != 0 || !S_ISDIR(directory_before.st_mode)) {
+        close(directory_fd);
+        return core::Result<std::vector<FileBackupEntry>>::Failure(
+            SourceError(core::ErrorCode::kIoFailure, "Could not validate directory before enumeration."));
+    }
     const int scan_fd = dup(directory_fd);
     if (scan_fd < 0) { close(directory_fd); return core::Result<std::vector<FileBackupEntry>>::Failure(
         SourceError(core::ErrorCode::kIoFailure, "Could not duplicate directory descriptor.")); }
@@ -189,8 +195,12 @@ core::Result<std::vector<FileBackupEntry>> PosixFileBackupSource::ListDirectory(
         std::string name(de->d_name);
         if (name == "." || name == ".." || !ValidComponent(name)) continue;
         struct stat st {};
-        if (fstatat(directory_fd, name.c_str(), &st, AT_SYMLINK_NOFOLLOW) != 0 ||
-            !Supported(st)) continue;
+        if (fstatat(directory_fd, name.c_str(), &st, AT_SYMLINK_NOFOLLOW) != 0) {
+            closedir(dir); close(directory_fd);
+            return core::Result<std::vector<FileBackupEntry>>::Failure(
+                SourceError(core::ErrorCode::kPreconditionFailed, "Directory entry changed during enumeration."));
+        }
+        if (!Supported(st)) continue;
         items.push_back({std::move(name), st});
         if (items.size() > limits_.max_directory_entries) {
             closedir(dir); close(directory_fd);
@@ -198,8 +208,11 @@ core::Result<std::vector<FileBackupEntry>> PosixFileBackupSource::ListDirectory(
                 SourceError(core::ErrorCode::kResourceBusy, "Directory exceeds enumeration limit."));
         }
     }
+    struct stat directory_after {};
+    const bool directory_stable = fstat(directory_fd, &directory_after) == 0 &&
+        SameVersion(directory_before, directory_after);
     closedir(dir);
-    if (scan_error != 0 || close(directory_fd) != 0)
+    if (scan_error != 0 || !directory_stable || close(directory_fd) != 0)
         return core::Result<std::vector<FileBackupEntry>>::Failure(
             SourceError(core::ErrorCode::kIoFailure, "Directory enumeration was incomplete."));
     std::sort(items.begin(), items.end(), [](const Item& a, const Item& b) { return a.name < b.name; });
