@@ -344,6 +344,30 @@ int main() {
     auto traversal = service.Restore("backup-ref", location, "target-ref", 7,
         "Traversal", {"docs"}, "one-time-approval");
     assert(!traversal.ok() && !Exists(root + "/Traversal") && !HasStaging(root));
+    archive.manifest = original;
+
+    auto conflicting_parent = file;
+    conflicting_parent.relative_path = "docs";
+    conflicting_parent.size_bytes = 0;
+    conflicting_parent.content_digest = Digest("");
+    archive.manifest.entries = {conflicting_parent, file};
+    const int approvals_before_prefix_collision = approvals.calls;
+    auto prefix_collision = service.Restore("backup-ref", location, "target-ref", 7,
+        "PrefixCollision", {"docs"}, "one-time-approval");
+    assert(!prefix_collision.ok() && approvals.calls == approvals_before_prefix_collision);
+    archive.manifest = original;
+
+    const int approvals_before_overlap = approvals.calls;
+    auto overlapping_selection = service.Restore("backup-ref", location, "target-ref", 7,
+        "Overlap", {"docs", "docs/hello.txt"}, "one-time-approval");
+    assert(!overlapping_selection.ok() && approvals.calls == approvals_before_overlap);
+
+    archive.manifest.entries.push_back(file);
+    const int approvals_before_duplicate = approvals.calls;
+    auto duplicate_path = service.Restore("backup-ref", location, "target-ref", 7,
+        "DuplicatePath", {"docs"}, "one-time-approval");
+    assert(!duplicate_path.ok() && approvals.calls == approvals_before_duplicate);
+    archive.manifest = original;
 
     // The production authorization adapter shares an exact scope builder
     // with the trusted UI and consumes each registered grant only once.
