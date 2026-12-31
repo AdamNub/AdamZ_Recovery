@@ -41,31 +41,49 @@ int BackupMountLifecycleStartupCoordinator::StartupThunk(
 
 bool BackupMountLifecycleStartupCoordinator::Start(
     const std::vector<std::string>& currently_mounted_mount_points) {
-    std::lock_guard<std::mutex> lock(state_mutex_);
-    if (ready_) return true;
-    if ((registration_ == nullptr && !resolver_.valid()) || !adapter_.Register())
-        return false;
-
-    for (const auto& mount_point : currently_mounted_mount_points) {
-        if (registration_ == nullptr) {
-            std::string destination_reference;
-            if (!resolver_.ResolveOpaqueDestination(mount_point, &destination_reference))
-                continue;
-        }
-        const int result = adamz_backup_notify_mount_succeeded(mount_point.c_str());
-        if (result == ADAMZ_BACKUP_MOUNT_NOT_HANDLED && registration_ != nullptr)
-            continue;
-        if (result != ADAMZ_BACKUP_MOUNT_READY) {
-            reconciled_mount_points_.clear();
-            adapter_.Shutdown();
-            ready_ = false;
+    try {
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        if (ready_) return true;
+        if ((registration_ == nullptr && !resolver_.valid()) || !adapter_.Register())
             return false;
-        }
-        reconciled_mount_points_.push_back(mount_point);
-    }
 
-    ready_ = true;
-    return true;
+        for (const auto& mount_point : currently_mounted_mount_points) {
+            if (registration_ == nullptr) {
+                std::string destination_reference;
+                if (!resolver_.ResolveOpaqueDestination(mount_point, &destination_reference))
+                    continue;
+            }
+            const int result = adamz_backup_notify_mount_succeeded(mount_point.c_str());
+            if (result == ADAMZ_BACKUP_MOUNT_NOT_HANDLED && registration_ != nullptr)
+                continue;
+            if (result != ADAMZ_BACKUP_MOUNT_READY) {
+                reconciled_mount_points_.clear();
+                adapter_.Shutdown();
+                ready_ = false;
+                return false;
+            }
+            reconciled_mount_points_.push_back(mount_point);
+        }
+
+        ready_ = true;
+        return true;
+    } catch (...) {
+        // Start is also callable directly by recovery ports, not only through
+        // the C startup bridge. Keep its bool contract fail-closed on allocation
+        // or adapter exceptions, and best-effort detach partially registered
+        // mount callbacks before reporting failure.
+        try {
+            adapter_.Shutdown();
+        } catch (...) {
+        }
+        try {
+            std::lock_guard<std::mutex> lock(state_mutex_);
+            ready_ = false;
+            reconciled_mount_points_.clear();
+        } catch (...) {
+        }
+        return false;
+    }
 }
 
 void BackupMountLifecycleStartupCoordinator::Stop() {
