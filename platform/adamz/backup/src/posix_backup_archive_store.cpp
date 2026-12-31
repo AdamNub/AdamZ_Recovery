@@ -485,6 +485,19 @@ core::Result<std::string> PosixBackupArchiveStore::Commit(
     const std::string final_directory = "backup-" + token.value();
     if (RenameDirectoryNoReplace(root.fd, transaction->second.staging_directory.c_str(),
                              root.fd, final_directory.c_str()) != 0) {
+        if (errno == EEXIST) {
+            return core::Result<std::string>::Failure(
+                {core::ErrorCode::kPreconditionFailed,
+                 "Backup archive destination already exists; the existing archive was preserved.",
+                 "posix-backup-archive", false, false});
+        }
+        if (errno == ENOSYS || errno == EINVAL || errno == EOPNOTSUPP ||
+            errno == ENOTSUP) {
+            return core::Result<std::string>::Failure(
+                {core::ErrorCode::kUnsupportedCapability,
+                 "Filesystem or kernel does not support atomic no-replace archive publication.",
+                 "posix-backup-archive", false, false});
+        }
         return core::Result<std::string>::Failure(IoError("atomically publish backup archive"));
     }
     // Once rename succeeds, the staging name no longer exists. If the parent
