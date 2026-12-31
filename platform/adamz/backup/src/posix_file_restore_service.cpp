@@ -462,6 +462,8 @@ bool RecoverStaleStages(int root_fd) {
     while (auto* item = readdir(directory)) {
         const std::string name(item->d_name);
         if (name.rfind(kStagePrefix, 0) != 0) { errno = 0; continue; }
+        const std::string token = name.substr(std::strlen(kStagePrefix));
+        if (!SafeToken(token)) { ok = false; break; }
         struct stat status {};
         if (fstatat(root_fd, name.c_str(), &status, AT_SYMLINK_NOFOLLOW) != 0) {
             ok = false; break;
