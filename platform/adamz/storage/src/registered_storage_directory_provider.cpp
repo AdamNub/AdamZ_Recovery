@@ -103,20 +103,22 @@ core::Result<bool> RegisteredStorageDirectoryProvider::Register(
 }
 
 bool RegisteredStorageDirectoryProvider::Quiesce(
-    const StorageLocation& location, std::uint64_t mount_generation) {
-    if (!ValidLocation(location) || mount_generation == 0) return false;
+    const StorageLocation& location, std::uint64_t mount_generation,
+    std::chrono::milliseconds timeout) {
+    if (!ValidLocation(location) || mount_generation == 0 ||
+        timeout <= std::chrono::milliseconds::zero()) return false;
     const LocationKey key{location.provider_id, location.opaque_location_id};
     std::unique_lock<std::mutex> lock(mutex_);
     const auto found = registrations_.find(key);
     if (found == registrations_.end() ||
         found->second.mount_generation != mount_generation) return false;
     found->second.accepting = false;
-    handles_drained_.wait(lock, [&] {
+    if (!handles_drained_.wait_for(lock, timeout, [&] {
         const auto current = registrations_.find(key);
         return current == registrations_.end() ||
             current->second.mount_generation != mount_generation ||
             current->second.active_handles == 0;
-    });
+    })) return false;
     const auto current = registrations_.find(key);
     return current != registrations_.end() &&
         current->second.mount_generation == mount_generation &&
@@ -124,20 +126,21 @@ bool RegisteredStorageDirectoryProvider::Quiesce(
 }
 
 bool RegisteredStorageDirectoryProvider::Unregister(
-    const StorageLocation& location) {
-    if (!ValidLocation(location)) return false;
+    const StorageLocation& location, std::chrono::milliseconds timeout) {
+    if (!ValidLocation(location) || timeout <= std::chrono::milliseconds::zero())
+        return false;
     const LocationKey key{location.provider_id, location.opaque_location_id};
     std::unique_lock<std::mutex> lock(mutex_);
     const auto found = registrations_.find(key);
     if (found == registrations_.end()) return false;
     const std::uint64_t generation = found->second.mount_generation;
     found->second.accepting = false;
-    handles_drained_.wait(lock, [&] {
+    if (!handles_drained_.wait_for(lock, timeout, [&] {
         const auto current = registrations_.find(key);
         return current == registrations_.end() ||
             current->second.mount_generation != generation ||
             current->second.active_handles == 0;
-    });
+    })) return false;
     const auto current = registrations_.find(key);
     if (current == registrations_.end() ||
         current->second.mount_generation != generation) return false;
