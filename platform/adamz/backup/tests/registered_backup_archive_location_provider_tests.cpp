@@ -82,6 +82,8 @@ int main() {
           "destination references are invalid after mount generation changes");
     Check(!archives.OpenBackupDirectory(backup.value()).ok(),
           "backup references are invalid after mount generation changes");
+    Check(!archives.MakeBackupReference(destination.value(), "FileBackup-test_01").ok(),
+          "stale destination references cannot mint new backup references");
 
     auto second_destination = archives.MakeDestinationReference(location, 2);
     Check(second_destination.ok(),
