@@ -43,6 +43,15 @@ public:
     virtual core::Result<std::string> MakeBackupReference(
         const std::string& destination_reference,
         const std::string& archive_directory_name) = 0;
+    // Resolve a backup reference to its exact generation-bound destination.
+    // Runtime readiness checks must compare this value, not an unrelated mount.
+    virtual core::Result<std::string> DestinationReferenceForBackup(
+        const std::string&) {
+        return core::Result<std::string>::Failure(
+            {core::ErrorCode::kUnsupportedCapability,
+             "Archive provider cannot resolve backup destination identity.",
+             "backup-archive-location", false, false});
+    }
 };
 
 class IBackupArchiveTokenProvider {
