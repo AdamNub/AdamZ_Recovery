@@ -62,6 +62,7 @@ public:
         IFileBackupArchiveReader& archive,
         IBackupDigestProvider& digests,
         IFileRestoreApprovalGate& approvals,
+        const IFileRestoreEnablementPolicy& enablement,
         FileRestoreLimits limits = {});
 
     core::Result<std::string> Restore(
@@ -79,6 +80,7 @@ private:
     IFileBackupArchiveReader& archive_;
     IBackupDigestProvider& digests_;
     IFileRestoreApprovalGate& approvals_;
+    const IFileRestoreEnablementPolicy& enablement_;
     FileRestoreLimits limits_;
     std::mutex mutex_;
 };
