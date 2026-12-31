@@ -32,7 +32,8 @@ and a bounded 4 MiB append-only file. It never rotates, unlinks, or overwrites
 committed diagnostic history. When capacity is exhausted, new appends fail
 closed so the caller can warn the user and pause capture; existing records
 remain intact. It validates records during reads and repairs only an incomplete
-final frame at EOF; corruption before later records fails closed. Recent
+final frame at EOF; a complete frame with a checksum failure always fails
+closed and is never truncated. Recent
 retrieval is capped at 1,000 events.
 The query service reads only through this verified store path and clears output
 on invalid requests or read failures.

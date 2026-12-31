@@ -140,10 +140,8 @@ bool ValidateAndRepairFile(int fd,std::uint64_t size) {
             return false;
         std::uint32_t stored=0; Get32(frame.data()+frame.size()-4,stored);
         if(stored!=Crc32(frame.data(),frame.size()-4)) {
-            // A checksum failure is recoverable only for the final frame.
-            // Corruption before later records is treated as a hard failure.
-            if(off+frame_size==size)
-                return ftruncate(fd,static_cast<off_t>(off))==0&&fdatasync(fd)==0;
+            // A complete frame with a bad checksum is committed-history
+            // corruption, even when it is the final frame. Never truncate it.
             return false;
         }
         off+=frame_size;
@@ -238,7 +236,7 @@ bool PosixBootDiagnosticsStore::ReadRecent(
     Fd lockfd(OpenLock(dir.value));
     if (lockfd.value < 0 || flock(lockfd.value, LOCK_EX) != 0) return false;
 
-    const char* names[] = {kRotated, kActive};
+    const char* names[] = {kActive};
     bool ok = true;
     for (const char* name : names) {
         Fd file(openat(dir.value, name, O_RDWR|O_CLOEXEC|O_NOFOLLOW));
