@@ -31,14 +31,21 @@ public:
     // Return kTargetNotFound for unrelated mount points. For a managed mount,
     // verify the exact mounted filesystem and return its trusted root FD,
     // opaque location and monotonic generation; never infer trust from path
-    // syntax alone.
+    // syntax alone. Once the device partition reader is ready, reopen its
+    // shared PartitionReadOperationGate before reporting successful acquisition.
+    // The gate must be the same instance injected into the backup partition source.
     virtual core::Result<VerifiedBackupMount> AcquireVerifiedMount(
         const std::string& mount_point) = 0;
 
     // Must be idempotent and bounded by timeout. Stop admitting new device/source
-    // operations for this mount incarnation and drain those operations. Broker
-    // descriptor leases are drained separately, after archive transactions have
-    // been invalidated. Return failure on timeout so TWRP refuses the unmount.
+    // operations for this mount incarnation and drain those operations. If this
+    // mount owns the backup partition reader, call
+    // VerifiedCatalogBackupPartitionSource::CloseAndDrainReads() on the exact
+    // shared gate before returning success. This is deliberately separate from
+    // the destination-scoped archive broker drain below. Broker descriptor leases
+    // are drained later, after archive transactions have been invalidated. Return
+    // failure on timeout so TWRP refuses the unmount; never release the region
+    // reader or its block-device handles while the gate has active leases.
     virtual core::Result<bool> QuiesceVerifiedMount(
         const std::string& mount_point,
         const storage::StorageLocation& location,
