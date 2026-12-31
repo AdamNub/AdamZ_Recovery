@@ -9,9 +9,10 @@
 
 namespace adamz::backup {
 
-// Owns the universal backup object graph. Device-specific code supplies only
-// trusted location, partition, approval and clock adapters plus an explicit
-// mount-point allowlist. All adapters must outlive this runtime.
+// Owns the universal backup object graph. Device-specific code supplies
+// trusted location, partition, approval and clock adapters. Mount destinations
+// may use either the static exact-match resolver or verified registration.
+// All injected adapters must outlive this runtime.
 class BackupRuntime final {
 public:
     BackupRuntime(IBackupArchiveLocationProvider& locations,
