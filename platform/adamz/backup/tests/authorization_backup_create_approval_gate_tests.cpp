@@ -1,36 +1,96 @@
 #include "adamz/backup/authorization_backup_create_approval_gate.h"
 #include <cassert>
+#include <cstdint>
+#include <iomanip>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <vector>
 using namespace adamz;
 namespace {
 class Session final : public backup::IBackupDigestSession {
 public:
- core::Result<bool> Update(const std::vector<std::uint8_t>& bytes) override { size_ += bytes.size(); return core::Result<bool>::Success(true); }
- core::Result<std::string> Finish() override { return core::Result<std::string>::Success(std::string(64, static_cast<char>('a' + size_ % 6))); }
-private: std::size_t size_{0};
+ core::Result<bool> Update(const std::vector<std::uint8_t>& bytes) override {
+  for (auto byte : bytes) for (std::size_t i=0;i<4;++i) {
+   hashes_[i] ^= static_cast<std::uint64_t>(byte) + i*17U;
+   hashes_[i] *= 1099511628211ULL;
+  }
+  return core::Result<bool>::Success(true);
+ }
+ core::Result<std::string> Finish() override {
+  std::ostringstream out; out<<std::hex<<std::setfill('0');
+  for(auto hash:hashes_) out<<std::setw(16)<<hash;
+  return core::Result<std::string>::Success(out.str());
+ }
+private:
+ std::uint64_t hashes_[4]{1469598103934665603ULL,7809847782465536322ULL,9650029242287828579ULL,2870177450012600261ULL};
 };
 class Digests final : public backup::IBackupDigestProvider {
-public: core::Result<std::unique_ptr<backup::IBackupDigestSession>> CreateSha256() override {
- return core::Result<std::unique_ptr<backup::IBackupDigestSession>>::Success(std::make_unique<Session>());
-} };
+public:
+ bool throw_on_create{false};
+ core::Result<std::unique_ptr<backup::IBackupDigestSession>> CreateSha256() override {
+  if(throw_on_create) throw 1;
+  return core::Result<std::unique_ptr<backup::IBackupDigestSession>>::Success(std::make_unique<Session>());
+ }
+};
 class Presence final : public security::ITrustedUserPresenceVerifier {
-public: core::Result<bool> VerifyAndConsume(const security::ApprovalScope&, const std::string& evidence, std::uint64_t now) override {
- assert(!evidence.empty() && now == 10); return core::Result<bool>::Success(true);
-} };
-class Clock final : public security::ITrustedMonotonicClock { public: std::uint64_t NowSeconds() const override { return 10; } };
+public:
+ bool throw_on_verify{false};
+ core::Result<bool> VerifyAndConsume(const security::ApprovalScope& scope,const std::string& evidence,std::uint64_t now) override {
+  if(throw_on_verify) throw 1;
+  assert(scope.caller_id=="adamz.partition-backup");
+  assert(scope.operation_type=="partition-backup-create");
+  assert(!evidence.empty() && now!=0);
+  return core::Result<bool>::Success(true);
+ }
+};
+class Clock final : public security::ITrustedMonotonicClock {
+public:
+ std::uint64_t now{10}; bool throw_on_read{false};
+ std::uint64_t NowSeconds() const override { if(throw_on_read) throw 1; return now; }
+};
 }
 int main() {
- Presence presence; Clock clock; security::AuthorizationRegistry registry(presence, clock); Digests digests;
- backup::AuthorizationBackupCreateApprovalGate gate(registry, digests);
- const std::vector<std::string> names{"boot", "vendor_boot"};
- auto scope = gate.BuildApprovalScope("verified-device", 7, names, "storage:one"); assert(scope.ok());
- scope.value().expires_at_monotonic_seconds = 20;
- assert(registry.RegisterApproval("grant-1", scope.value(), "trusted-evidence").ok());
- assert(!gate.ConsumeCreateApproval("grant-1", "verified-device", 8, names, "storage:one").ok());
- assert(gate.ConsumeCreateApproval("grant-1", "verified-device", 7, names, "storage:one").ok());
- assert(!gate.ConsumeCreateApproval("grant-1", "verified-device", 7, names, "storage:one").ok());
- assert(!gate.BuildApprovalScope("verified-device", 7, {"boot", "boot"}, "storage:one").ok());
+ Presence presence; Clock clock; security::AuthorizationRegistry registry(presence,clock); Digests digests;
+ backup::AuthorizationBackupCreateApprovalGate gate(registry,digests);
+ const std::vector<std::string> names{"boot","vendor_boot"};
+ auto scope=gate.BuildApprovalScope("verified-device",7,names,"storage:one"); assert(scope.ok());
+ auto dest=gate.BuildApprovalScope("verified-device",7,names,"storage:two");
+ auto part=gate.BuildApprovalScope("verified-device",7,{"boot","vendor_booT"},"storage:one");
+ auto device=gate.BuildApprovalScope("verified-devicf",7,names,"storage:one");
+ assert(dest.ok()&&part.ok()&&device.ok());
+ assert(scope.value().parameters_fingerprint!=dest.value().parameters_fingerprint);
+ assert(scope.value().parameters_fingerprint!=part.value().parameters_fingerprint);
+ assert(scope.value().parameters_fingerprint!=device.value().parameters_fingerprint);
+ assert(scope.value().target!=dest.value().target);
+ scope.value().expires_at_monotonic_seconds=20;
+ assert(registry.RegisterApproval("grant-1",scope.value(),"trusted-evidence").ok());
+ assert(!gate.ConsumeCreateApproval("grant-1","verified-device",8,names,"storage:one").ok());
+ assert(!gate.ConsumeCreateApproval("grant-1","verified-device",7,names,"storage:two").ok());
+ assert(!gate.ConsumeCreateApproval("grant-1","verified-device",7,{"boot","vendor_booT"},"storage:one").ok());
+ assert(gate.ConsumeCreateApproval("grant-1","verified-device",7,names,"storage:one").ok());
+ assert(!gate.ConsumeCreateApproval("grant-1","verified-device",7,names,"storage:one").ok());
+ auto expiring=gate.BuildApprovalScope("verified-device",7,names,"storage:expiry"); assert(expiring.ok());
+ expiring.value().expires_at_monotonic_seconds=11;
+ assert(registry.RegisterApproval("grant-expired",expiring.value(),"trusted-evidence-2").ok());
+ clock.now=11;
+ auto expired=gate.ConsumeCreateApproval("grant-expired","verified-device",7,names,"storage:expiry");
+ assert(!expired.ok()&&expired.error().code==core::ErrorCode::kAuthorizationExpired);
+ clock.now=10;
+ assert(!gate.BuildApprovalScope("verified-device",7,{"boot","boot"},"storage:one").ok());
+ assert(!gate.BuildApprovalScope("verified-device",7,{"../boot"},"storage:one").ok());
+ assert(!gate.BuildApprovalScope("",7,names,"storage:one").ok());
+ digests.throw_on_create=true;
+ assert(!gate.BuildApprovalScope("verified-device",7,names,"storage:one").ok());
+ digests.throw_on_create=false;
+ presence.throw_on_verify=true;
+ auto throwing=gate.BuildApprovalScope("verified-device",7,names,"storage:throw"); assert(throwing.ok());
+ throwing.value().expires_at_monotonic_seconds=20;
+ auto registration=registry.RegisterApproval("grant-throw",throwing.value(),"trusted-evidence-3");
+ assert(!registration.ok()&&registration.error().code==core::ErrorCode::kInternalError);
+ presence.throw_on_verify=false;
+ clock.throw_on_read=true;
+ auto clock_failure=registry.ConsumeApproval("grant-1",scope.value());
+ assert(!clock_failure.ok()&&clock_failure.error().code==core::ErrorCode::kInternalError);
  return 0;
 }

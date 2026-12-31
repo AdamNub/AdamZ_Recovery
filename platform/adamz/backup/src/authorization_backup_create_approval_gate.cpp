@@ -33,7 +33,7 @@ core::Error Invalid(const std::string& message) {
 
 core::Result<security::ApprovalScope> AuthorizationBackupCreateApprovalGate::BuildApprovalScope(
     const std::string& hardware_id, std::uint64_t catalog_generation,
-    const std::vector<std::string>& partitions, const std::string& destination_reference) {
+    const std::vector<std::string>& partitions, const std::string& destination_reference) try {
     if (hardware_id.empty() || hardware_id.size() > 256 || catalog_generation == 0 ||
         partitions.empty() || partitions.size() > 256 || destination_reference.empty() ||
         destination_reference.size() > 512) {
@@ -69,17 +69,25 @@ core::Result<security::ApprovalScope> AuthorizationBackupCreateApprovalGate::Bui
     scope.target = std::to_string(destination_reference.size()) + ":" + destination_reference;
     scope.parameters_fingerprint = fingerprint.value();
     return core::Result<security::ApprovalScope>::Success(std::move(scope));
+} catch (...) {
+    return core::Result<security::ApprovalScope>::Failure(
+        {core::ErrorCode::kInternalError, "Approval scope construction failed unexpectedly.",
+         "authorization-backup-create", false, false});
 }
 
 core::Result<bool> AuthorizationBackupCreateApprovalGate::ConsumeCreateApproval(
     const std::string& authorization_reference, const std::string& hardware_id,
     std::uint64_t catalog_generation, const std::vector<std::string>& partitions,
-    const std::string& destination_reference) {
+    const std::string& destination_reference) try {
     if (authorization_reference.empty() || authorization_reference.size() > 128)
         return core::Result<bool>::Failure(Invalid("A bounded one-time authorization reference is required."));
     auto scope = BuildApprovalScope(hardware_id, catalog_generation, partitions, destination_reference);
     if (!scope.ok()) return core::Result<bool>::Failure(scope.error());
     return authorizations_.ConsumeApproval(authorization_reference, scope.value());
+} catch (...) {
+    return core::Result<bool>::Failure(
+        {core::ErrorCode::kInternalError, "Approval consumption failed unexpectedly.",
+         "authorization-backup-create", false, false});
 }
 
 }  // namespace adamz::backup

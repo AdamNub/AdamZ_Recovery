@@ -23,7 +23,10 @@ core::Result<bool> AuthorizationRegistry::RegisterApproval(
     const std::string& reference,
     const ApprovalScope& scope,
     const std::string& evidence_reference) {
-    const std::uint64_t now_monotonic_seconds = clock_.NowSeconds();
+    std::uint64_t now_monotonic_seconds = 0;
+    try { now_monotonic_seconds = clock_.NowSeconds(); }
+    catch (...) { return core::Result<bool>::Failure(
+        MakeError(core::ErrorCode::kInternalError, "Trusted monotonic clock failed.")); }
     if (reference.empty() || reference.size() > 128 ||
         scope.caller_id.empty() || scope.operation_type.empty() ||
         scope.target.empty() || scope.parameters_fingerprint.empty() ||
@@ -35,10 +38,23 @@ core::Result<bool> AuthorizationRegistry::RegisterApproval(
                       "Approval reference, live expiry, scope and trusted evidence are required."));
     }
 
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (grants_.find(reference) != grants_.end()) {
+            return core::Result<bool>::Failure(
+                MakeError(core::ErrorCode::kInvalidArgument,
+                          "Approval reference already exists."));
+        }
+    }
+
     // Verify outside the registry lock: platform authentication may block.
     // The verifier contract requires evidence to be one-time and scope-bound.
-    auto verified = verifier_.VerifyAndConsume(scope, evidence_reference,
-                                                now_monotonic_seconds);
+    core::Result<bool> verified = core::Result<bool>::Failure(
+        MakeError(core::ErrorCode::kInternalError, "Trusted presence verification failed."));
+    try { verified = verifier_.VerifyAndConsume(scope, evidence_reference,
+                                                 now_monotonic_seconds); }
+    catch (...) { return core::Result<bool>::Failure(
+        MakeError(core::ErrorCode::kInternalError, "Trusted presence verifier failed.")); }
     if (!verified.ok() || !verified.value()) {
         return core::Result<bool>::Failure(
             MakeError(core::ErrorCode::kPolicyDenied,
@@ -58,7 +74,10 @@ core::Result<bool> AuthorizationRegistry::RegisterApproval(
 core::Result<bool> AuthorizationRegistry::ConsumeApproval(
     const std::string& reference,
     const ApprovalScope& requested_scope) {
-    const std::uint64_t now_monotonic_seconds = clock_.NowSeconds();
+    std::uint64_t now_monotonic_seconds = 0;
+    try { now_monotonic_seconds = clock_.NowSeconds(); }
+    catch (...) { return core::Result<bool>::Failure(
+        MakeError(core::ErrorCode::kInternalError, "Trusted monotonic clock failed.")); }
     if (reference.empty() || now_monotonic_seconds == 0) {
         return core::Result<bool>::Failure(
             MakeError(core::ErrorCode::kAuthorizationRequired,
