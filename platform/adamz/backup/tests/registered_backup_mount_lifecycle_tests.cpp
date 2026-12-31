@@ -38,8 +38,9 @@ public:
     }
     core::Result<bool> QuiesceVerifiedMount(
         const std::string& mount_point, const StorageLocation& location,
-        std::uint64_t mount_generation) override {
-        if (mount_point != "/test/mount" || location.opaque_location_id != "opaque-volume" ||
+        std::uint64_t mount_generation, std::chrono::milliseconds timeout) override {
+        if (timeout <= std::chrono::milliseconds::zero() ||
+            mount_point != "/test/mount" || location.opaque_location_id != "opaque-volume" ||
             mount_generation != generation)
             return core::Result<bool>::Failure(
                 {core::ErrorCode::kPreconditionFailed, "mount identity mismatch", {}, false, false});
