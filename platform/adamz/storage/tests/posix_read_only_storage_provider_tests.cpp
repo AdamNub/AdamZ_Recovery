@@ -102,6 +102,10 @@ int main() {
     auto directory_read = provider.Read(
         location, second.value().entries.front().opaque_entry_id, 0, 1);
     Check(!directory_read.ok(), "directories cannot be opened as file content");
+    auto directory_stat = provider.Stat(location, second.value().entries.front().opaque_entry_id);
+    Check(directory_stat.ok() && directory_stat.value().directory &&
+          !directory_stat.value().readable,
+          "directory metadata never advertises file-content readability");
 
 
     auto cross_location = provider.Stat(
