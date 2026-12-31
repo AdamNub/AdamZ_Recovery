@@ -18,7 +18,7 @@ namespace core = adamz::core;
 namespace {
 void Check(bool value, const char* message) {
     if (!value) {
-        std::cerr << "FAIL: " << message << '\\n';
+        std::cerr << "FAIL: " << message << '\n';
         std::abort();
     }
 }
