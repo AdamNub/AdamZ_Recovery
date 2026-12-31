@@ -587,8 +587,13 @@ core::Result<std::string> PosixFileRestoreService::Restore(
         return core::Result<std::string>::Failure(
             RestoreError(core::ErrorCode::kPreconditionFailed, "Restore target is not a trusted directory."));
     }
+    auto backup_destination =
+        archive_.DestinationReferenceForBackup(backup_reference);
+    if (!backup_destination.ok())
+        return core::Result<std::string>::Failure(backup_destination.error());
     auto enabled = enablement_.IsRestoreEnabled(
-        target_location, target_reference, expected_mount_generation);
+        backup_destination.value(), target_location, target_reference,
+        expected_mount_generation);
     if (!enabled.ok()) return core::Result<std::string>::Failure(enabled.error());
     if (!enabled.value()) return core::Result<std::string>::Failure(
         RestoreError(core::ErrorCode::kUnsupportedCapability,
