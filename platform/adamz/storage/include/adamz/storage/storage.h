@@ -27,6 +27,9 @@ struct StoragePage {
     std::string next_page_token;
 };
 
+// A bounded byte range returned by a read-only provider.
+using StorageReadBuffer = std::vector<std::uint8_t>;
+
 class IStorageService {
 public:
     virtual ~IStorageService() = default;
@@ -34,6 +37,13 @@ public:
         const StorageLocation& location, const std::string& page_token) = 0;
     virtual core::Result<StorageEntry> Stat(
         const StorageLocation& location, const std::string& opaque_entry_id) = 0;
+    // Optional capability. Providers that do not implement content reads fail closed.
+    virtual core::Result<StorageReadBuffer> Read(
+        const StorageLocation&, const std::string&, std::uint64_t, std::uint32_t) {
+        return core::Result<StorageReadBuffer>::Failure(
+            {core::ErrorCode::kUnsupportedCapability,
+             "Storage provider does not support content reads.", {}, false, false});
+    }
     virtual core::Result<bool> Copy(
         const StorageLocation& source, const std::string& source_entry_id,
         const StorageLocation& destination, const std::string& destination_name,
