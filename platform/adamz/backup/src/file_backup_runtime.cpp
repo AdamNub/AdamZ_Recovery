@@ -95,6 +95,7 @@ core::Result<std::string> FileBackupRuntime::Create(
 }
 
 core::Result<std::string> FileBackupRuntime::Restore(
+    const std::string& backup_destination_reference,
     const std::string& backup_reference,
     const storage::StorageLocation& target_location,
     const std::string& target_reference,
@@ -108,6 +109,10 @@ core::Result<std::string> FileBackupRuntime::Restore(
             {core::ErrorCode::kUnsupportedCapability,
              "File/folder restore is disabled because no production restore approval gate is registered.",
              "file-backup-runtime", false, false});
+    }
+    if (ready_destinations_.find(backup_destination_reference) ==
+        ready_destinations_.end()) {
+        return core::Result<std::string>::Failure(NotReady());
     }
     return restore_service_->Restore(
         backup_reference, target_location, target_reference,
