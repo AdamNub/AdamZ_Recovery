@@ -65,6 +65,10 @@ core::Result<bool> RegisteredStorageDirectoryProvider::Register(
         return core::Result<bool>::Failure(
             Invalid("A valid opaque location, directory descriptor and nonzero generation are required."));
     }
+    if (!IsValidStorageMountIdentity(mount_identity)) {
+        return core::Result<bool>::Failure(
+            Invalid("Persistent mount identity must be complete and restart-stable, or entirely unknown."));
+    }
 
     struct stat info {};
     if (fstat(directory_fd, &info) != 0) {
