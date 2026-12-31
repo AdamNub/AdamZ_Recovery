@@ -138,10 +138,18 @@ int BackupMountLifecycleAdapter::OnMount(const char* mount_point) {
         if (registration_ == nullptr) return;
         std::string ignored;
         auto prepared = registration_->PrepareUnmount(mount, &ignored);
-        if (!prepared.ok() || !prepared.value()) return;
-        if (participant_ != nullptr)
-            participant_->OnDestinationUnmounting(destination_reference);
-        archive_.InvalidateDestination(destination_reference);
+        // Invalidate admission even if source quiescence failed. TWRP will
+        // refuse unmount, but no new backup may begin on this destination.
+        bool participant_ok = true;
+        if (participant_ != nullptr) {
+            const auto invalidated =
+                participant_->OnDestinationUnmounting(destination_reference);
+            participant_ok = invalidated.ok() && invalidated.value();
+        }
+        const auto archive_invalidated =
+            archive_.InvalidateDestination(destination_reference);
+        if (!prepared.ok() || !prepared.value() || !participant_ok ||
+            !archive_invalidated.ok()) return;
         auto quiesced = registration_->QuiesceMount(mount, destination_reference);
         if (!quiesced.ok() || !quiesced.value()) return;
         auto released = registration_->ReleaseMount(mount, destination_reference);
@@ -158,9 +166,12 @@ int BackupMountLifecycleAdapter::OnMount(const char* mount_point) {
         const auto participant_recovered =
             participant_->OnDestinationMounted(destination_reference);
         if (!participant_recovered.ok()) {
-            participant_->OnDestinationUnmounting(destination_reference);
-            archive_.InvalidateDestination(destination_reference);
-            cleanup_registered();
+            if (registration_ != nullptr) {
+                cleanup_registered();
+            } else {
+                participant_->OnDestinationUnmounting(destination_reference);
+                archive_.InvalidateDestination(destination_reference);
+            }
             return ADAMZ_BACKUP_MOUNT_FAILED;
         }
     }
