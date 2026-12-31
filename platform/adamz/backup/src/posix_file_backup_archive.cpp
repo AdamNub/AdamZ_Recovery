@@ -281,8 +281,22 @@ core::Result<bool> PosixFileBackupArchive::AddEntry(
         close(check);
     } else {
         auto size=it->second.written_sizes.find(entry.relative_path);
-        if(size==it->second.written_sizes.end()||size->second!=entry.size_bytes) return core::Result<bool>::Failure(
+        const std::uint64_t written = size == it->second.written_sizes.end() ? 0 : size->second;
+        if(written!=entry.size_bytes) return core::Result<bool>::Failure(
             ArchiveError(core::ErrorCode::kIntegrityFailure,"Archived file size does not match streamed bytes."));
+        if(size==it->second.written_sizes.end()) {
+            std::string leaf;
+            auto parent=OpenParent(stagedir.value,"payload/"+entry.relative_path,&leaf,true);
+            if(!parent.ok()) return core::Result<bool>::Failure(parent.error());
+            Fd p(parent.value());
+            int empty=openat(p.value,leaf.c_str(),O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC|O_NOFOLLOW,0600);
+            if(empty<0) return core::Result<bool>::Failure(
+                ArchiveError(core::ErrorCode::kIoFailure,"Create empty staged file failed."));
+            Fd empty_file(empty);
+            if(fsync(empty_file.value)!=0) return core::Result<bool>::Failure(
+                ArchiveError(core::ErrorCode::kIoFailure,"Sync empty staged file failed."));
+            it->second.written_sizes[entry.relative_path]=0;
+        }
     }
     it->second.entries.emplace(entry.relative_path,entry);
     return core::Result<bool>::Success(true);
