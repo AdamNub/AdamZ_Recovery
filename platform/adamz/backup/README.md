@@ -80,3 +80,10 @@ The Android build includes a BoringSSL RAND_bytes token provider. The location p
 `BackupPreflightValidator` requires a verified identity and nonzero catalog generation, validates bounded opaque destinations and unique known partition selections, and calculates expected bytes with overflow checks. Restore preflight requires matching device identity, exact target sizes and a successful integrity-verification precondition. Cross-device restore is not admitted.
 
 Host tests are registered with CMake/CTest and Android recovery Soong. Build declarations are not evidence of a successful build until CI reports a passing result.
+
+
+## Recursive file and folder backup orchestration
+
+The generic `FileBackupService` now provides bounded recursive traversal for explicitly selected opaque file/directory references. It preserves relative paths and basic mode/mtime metadata, streams file bytes in bounded chunks, computes per-file SHA-256 through the existing digest-provider contract, rejects unsafe path components and duplicate paths, detects metadata changes during reads, and requires a one-time approval gate bound to the selected references and destination. Traversal limits bound depth, entries, pagination, path length, chunk size, and total bytes. Archive adapters must publish the data and manifest atomically and abort incomplete staging.
+
+This is an orchestration contract, not yet a complete user-facing file backup/restore feature: a production recursive storage-source adapter, a concrete file-archive writer/reader, safe extraction/restore, and end-to-end tests against those POSIX adapters are still required. The existing read-only storage provider does not yet expose recursive child listing. File/folder restore remains unavailable until extraction uses descriptor-relative, no-follow operations and crash-safe staging.
