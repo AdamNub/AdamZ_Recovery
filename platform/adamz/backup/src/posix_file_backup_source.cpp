@@ -216,9 +216,8 @@ core::Result<std::vector<FileBackupEntry>> PosixFileBackupSource::ListDirectory(
         const auto child_path = relative_path.empty() ? item.name : relative_path + "/" + item.name;
         const auto type = S_ISDIR(item.info.st_mode) ? FileBackupEntryType::kDirectory :
             FileBackupEntryType::kRegularFile;
-        result.push_back({token.value(), item.name, type == FileBackupEntryType::kDirectory ? 0U :
-            static_cast<std::uint64_t>(std::max<off_t>(0, item.info.st_size)),
-            type, type == FileBackupEntryType::kDirectory ? 0U :
+        result.push_back({token.value(), item.name, type,
+            type == FileBackupEntryType::kDirectory ? 0U :
             static_cast<std::uint64_t>(std::max<off_t>(0, item.info.st_size)),
             static_cast<std::uint32_t>(item.info.st_mode & 07777), MtimeNs(item.info),
             static_cast<std::int64_t>(item.info.st_ctim.tv_sec) * 1000000000LL +
