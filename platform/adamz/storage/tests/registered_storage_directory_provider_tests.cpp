@@ -4,10 +4,13 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
 #include <string>
+#include <thread>
 
 using namespace adamz::storage;
 
@@ -54,6 +57,25 @@ int main() {
     Check((fcntl(opened.value().fd, F_GETFD) & FD_CLOEXEC) != 0,
           "returned descriptors are close-on-exec");
 
+    std::atomic<bool> quiesce_started{false};
+    std::atomic<bool> quiesce_finished{false};
+    bool quiesced = false;
+    std::thread quiescer([&] {
+        quiesce_started.store(true);
+        quiesced = provider.Quiesce(location, 1);
+        quiesce_finished.store(true);
+    });
+    while (!quiesce_started.load()) std::this_thread::yield();
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    Check(!quiesce_finished.load(),
+          "quiescence waits while a caller still owns a directory handle");
+    Check(!provider.OpenLocationDirectory(location).ok(),
+          "quiescing locations reject new directory opens");
+    close(opened.value().fd);
+    opened.value().lifetime.reset();
+    quiescer.join();
+    Check(quiesced && quiesce_finished.load(),
+          "quiescence completes after the last descriptor lease is released");
     Check(provider.Unregister(location), "unregister closes retained mount descriptor");
     Check(!provider.OpenLocationDirectory(location).ok(),
           "unregistered location fails closed");
@@ -66,7 +88,7 @@ int main() {
     Check(remounted.ok() && remounted.value().mount_generation == 2,
           "reopened location exposes only the new mount generation");
     close(remounted.value().fd);
-    close(opened.value().fd);
+    remounted.value().lifetime.reset();
     Check(provider.Unregister(location), "second unregistration succeeds");
 
     close(file_fd);
