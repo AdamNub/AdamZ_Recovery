@@ -1,4 +1,6 @@
 #include "adamz/backup/file_backup_runtime.h"
+#include "adamz/backup/backup_mount_lifecycle.h"
+#include "adamz/backup/backup_mount_lifecycle_startup_coordinator.h"
 
 #include <fcntl.h>
 #include <unistd.h>
@@ -70,6 +72,40 @@ public:
         return core::Result<bool>::Success(false);
     }
 };
+class PartitionRecovery final : public backup::IBackupArchiveStartupRecovery {
+public:
+    core::Result<std::uint32_t> RecoverStaleTransactions(
+        const std::string&) override {
+        ++calls;
+        return core::Result<std::uint32_t>::Success(0);
+    }
+    int calls{0};
+};
+class PartitionArchive final : public backup::IBackupArchiveStore {
+public:
+    core::Result<std::string> Begin(const std::string&, const std::string&,
+        std::uint64_t) override {
+        return core::Result<std::string>::Success("unused");
+    }
+    core::Result<bool> WriteChunk(const std::string&, const std::string&,
+        std::uint64_t, const std::vector<std::uint8_t>&) override {
+        return core::Result<bool>::Success(true);
+    }
+    core::Result<std::string> Commit(const std::string&,
+        const backup::BackupManifest&) override {
+        return core::Result<std::string>::Success("unused");
+    }
+    core::Result<bool> Abort(const std::string&) override {
+        return core::Result<bool>::Success(true);
+    }
+    core::Result<backup::BackupManifest> LoadManifest(const std::string&) override {
+        return core::Result<backup::BackupManifest>::Success({});
+    }
+    core::Result<std::vector<std::uint8_t>> ReadChunk(const std::string&,
+        const std::string&, std::uint64_t, std::uint32_t) override {
+        return core::Result<std::vector<std::uint8_t>>::Success({});
+    }
+};
 }  // namespace
 
 int main() {
@@ -106,6 +142,26 @@ int main() {
     if (blocked_after_unmount.ok() ||
         blocked_after_unmount.error().code != core::ErrorCode::kPreconditionFailed)
         return 7;
+
+    // Exercise the actual shared TWRP mount coordinator with this file
+    // runtime registered as its additional backup lifecycle participant.
+    PartitionRecovery partition_recovery;
+    backup::BackupArchiveStartupRecovery partition_gate(partition_recovery);
+    PartitionArchive partition_archive;
+    backup::StartupGatedBackupArchiveStore partition_store(
+        partition_archive, partition_gate);
+    backup::ConfiguredBackupMountDestinationResolver resolver({
+        {"/backup", "destination"},
+    });
+    backup::BackupMountLifecycleStartupCoordinator coordinator(
+        partition_store, resolver, &runtime);
+    if (!coordinator.Start({"/backup"}) || !coordinator.ready() ||
+        !runtime.IsDestinationReady("destination") ||
+        !partition_gate.IsReady("destination") || partition_recovery.calls != 1)
+        return 8;
+    coordinator.Stop();
+    if (runtime.IsDestinationReady("destination") ||
+        partition_gate.IsReady("destination")) return 9;
 
     rmdir(source);
     rmdir(destination);
