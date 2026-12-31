@@ -85,31 +85,33 @@ int main() {
           "failed quiescence keeps trusted registration pinned");
 
     source.quiesce_succeeds = true;
+    Check(lifecycle.PrepareUnmount("/test/mount", &prepared_destination).ok() &&
+          prepared_destination == destination.value(),
+          "source operations are quiesced before archive cleanup");
     auto leased = archives.OpenDestinationDirectoryHandle(destination.value());
     Check(leased.ok(), "archive directory handle retains a broker operation lease");
     close(leased.value().fd);
-    std::atomic<bool> prepare_started{false};
-    std::atomic<bool> prepare_finished{false};
-    bool prepare_ok = false;
-    std::thread prepare([&] {
-        prepare_started.store(true);
-        auto result = lifecycle.PrepareUnmount("/test/mount", &prepared_destination);
-        prepare_ok = result.ok() && result.value();
-        prepare_finished.store(true);
+    std::atomic<bool> drain_started{false};
+    std::atomic<bool> drain_finished{false};
+    bool drain_ok = false;
+    std::thread drain([&] {
+        drain_started.store(true);
+        auto result = lifecycle.QuiesceMount("/test/mount", destination.value());
+        drain_ok = result.ok() && result.value();
+        drain_finished.store(true);
     });
-    while (!prepare_started.load()) std::this_thread::yield();
+    while (!drain_started.load()) std::this_thread::yield();
     std::this_thread::sleep_for(std::chrono::milliseconds(30));
-    Check(!prepare_finished.load(),
-          "mount quiescence waits for outstanding archive directory leases");
+    Check(!drain_finished.load(),
+          "broker quiescence waits for outstanding archive directory leases");
     Check(!archives.OpenDestinationDirectoryHandle(destination.value()).ok(),
           "broker rejects new archive opens after quiescence begins");
     leased.value().lifetime.reset();
-    prepare.join();
-    Check(prepare_ok && prepare_finished.load() &&
-          prepared_destination == destination.value(),
-          "successful quiescence returns the exact destination after all handles drain");
+    drain.join();
+    Check(drain_ok && drain_finished.load(),
+          "broker drain completes after the last descriptor lease is released");
     Check(lifecycle.ReleaseMount("/test/mount", destination.value()).ok(),
-          "quiesced mount unregisters from trusted storage broker");
+          "broker-quiesced mount unregisters from trusted storage broker");
     Check(!archives.OpenDestinationDirectory(destination.value()).ok(),
           "released destination reference no longer resolves");
 
@@ -119,8 +121,9 @@ int main() {
           "remount receives a fresh generation-bound destination reference");
     Check(!archives.OpenDestinationDirectory(destination.value()).ok(),
           "old generation remains invalid after remount");
-    Check(lifecycle.PrepareUnmount("/test/mount", &prepared_destination).ok(),
-          "second mount can be quiesced");
+    Check(lifecycle.PrepareUnmount("/test/mount", &prepared_destination).ok() &&
+          lifecycle.QuiesceMount("/test/mount", remounted.value()).ok(),
+          "second mount source and broker can be quiesced");
     Check(lifecycle.ReleaseMount("/test/mount", remounted.value()).ok(),
           "second mount registration is released");
 
