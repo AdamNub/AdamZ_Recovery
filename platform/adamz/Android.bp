@@ -29,6 +29,7 @@ cc_library_static {
         "customization/src/theme_presets.cpp",
         "customization/src/theme_codec.cpp",
         "customization/src/settings_manager.cpp",
+        "customization/src/settings_profiles.cpp",
         "customization/src/posix_theme_profile_store.cpp",
         "workflows/src/recovery_workflow.cpp",
         "workflows/src/reboot_manager.cpp",
@@ -53,7 +54,9 @@ cc_library_static {
         "core/src/operation_monitor.cpp",
         "core/src/operation_journal.cpp",
         "core/src/task_manager.cpp",
+        "core/src/posix_task_store.cpp",
         "core/src/recovery_session_manager.cpp",
+        "core/src/posix_session_state_store.cpp",
         "storage/src/provider_registry.cpp",
         "storage/src/file_engine.cpp",
         "storage/src/mount_monitor.cpp",
@@ -70,6 +73,7 @@ cc_library_static {
         "backup/src/backup_scheduler.cpp",
         "backup/src/posix_backup_schedule_store.cpp",
         "backup/src/backup_metadata_manager.cpp",
+        "backup/src/posix_backup_metadata_store.cpp",
         "backup/src/streaming_backup_service.cpp",
         "backup/src/file_backup_service.cpp",
         "backup/src/file_backup_runtime.cpp",
@@ -227,6 +231,17 @@ cc_test {
 cc_test {
     name: "adamz_settings_manager_tests",
     srcs: ["customization/tests/settings_manager_tests.cpp"],
+    local_include_dirs: ["core/include", "customization/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_settings_profiles_tests",
+    srcs: ["customization/tests/settings_profiles_tests.cpp"],
     local_include_dirs: ["core/include", "customization/include"],
     static_libs: ["libadamz_core"],
     recovery: true,
@@ -399,8 +414,30 @@ cc_test {
 }
 
 cc_test {
+    name: "adamz_posix_task_store_tests",
+    srcs: ["core/tests/posix_task_store_tests.cpp"],
+    local_include_dirs: ["core/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
     name: "adamz_recovery_session_manager_tests",
     srcs: ["core/tests/recovery_session_manager_tests.cpp"],
+    local_include_dirs: ["core/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_posix_session_state_store_tests",
+    srcs: ["core/tests/posix_session_state_store_tests.cpp"],
     local_include_dirs: ["core/include"],
     static_libs: ["libadamz_core"],
     recovery: true,
@@ -676,6 +713,17 @@ cc_test {
 cc_test {
     name: "adamz_backup_metadata_manager_tests",
     srcs: ["backup/tests/backup_metadata_manager_tests.cpp"],
+    local_include_dirs: ["core/include", "backup/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_posix_backup_metadata_store_tests",
+    srcs: ["backup/tests/posix_backup_metadata_store_tests.cpp"],
     local_include_dirs: ["core/include", "backup/include"],
     static_libs: ["libadamz_core"],
     recovery: true,
