@@ -1,4 +1,5 @@
 #include "adamz/diagnostics/posix_rom_diagnostic_archive_sink.h"
+#include "adamz/diagnostics/posix_diagnostics_retention_manager.h"
 
 #include <cerrno>
 #include <fcntl.h>
@@ -88,7 +89,12 @@ bool PosixRomDiagnosticArchiveSink::Commit(
     struct stat final_stat{};
     if (fstatat(directory.fd, final_name.c_str(), &final_stat,
                 AT_SYMLINK_NOFOLLOW) == 0) {
-        const std::string temp_name = std::string(kTempPrefix) + record.record_id;
+        if (!PosixDiagnosticsRetentionManager::MakeRoomLocked(
+            directory.fd, encoded.size())) {
+        (void)flock(lock.fd, LOCK_UN);
+        return false;
+    }
+    const std::string temp_name = std::string(kTempPrefix) + record.record_id;
         struct stat temp_stat{};
         const bool has_linked_temp =
             fstatat(directory.fd, temp_name.c_str(), &temp_stat,

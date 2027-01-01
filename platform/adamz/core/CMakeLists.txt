@@ -13,6 +13,7 @@ add_library(adamz_core
     ../diagnostics/src/posix_rom_diagnostic_spool.cpp
     ../diagnostics/src/posix_rom_diagnostic_importer.cpp
     ../diagnostics/src/posix_rom_diagnostic_archive_sink.cpp
+    ../diagnostics/src/posix_diagnostics_retention_manager.cpp
     ../diagnostics/src/rom_diagnostics_agent.cpp
     ../diagnostics/src/diagnostic_log_query.cpp
     ../diagnostics/src/diagnostic_log_service.cpp

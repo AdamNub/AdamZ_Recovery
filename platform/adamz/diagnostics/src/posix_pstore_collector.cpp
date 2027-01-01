@@ -1,5 +1,6 @@
 #include "adamz/diagnostics/posix_pstore_collector.h"
 #include "adamz/diagnostics/posix_boot_diagnostics_store.h"
+#include "adamz/diagnostics/posix_diagnostics_retention_manager.h"
 
 #include <cerrno>
 #include <cstdio>
@@ -75,56 +76,6 @@ bool WriteAll(int fd, const char* data, std::size_t size) {
 bool IsArchivedPstoreName(const char* name) {
     return name != nullptr && std::strncmp(name, "pstore-", 7) == 0 &&
            std::strstr(name, ".log") != nullptr;
-}
-bool ArchiveBytes(int dirfd, std::uint64_t* total) {
-    *total = 0;
-    const int duplicate = fcntl(dirfd, F_DUPFD_CLOEXEC, 0);
-    if (duplicate < 0) return false;
-    DirectoryStream stream(fdopendir(duplicate));
-    if (stream.value == nullptr) { close(duplicate); return false; }
-    for (;;) {
-        errno = 0;
-        dirent* entry = readdir(stream.value);
-        if (entry == nullptr) return errno == 0;
-        if (!IsArchivedPstoreName(entry->d_name)) continue;
-        struct stat st{};
-        if (fstatat(dirfd, entry->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0 ||
-            !S_ISREG(st.st_mode) || st.st_uid != geteuid() ||
-            st.st_nlink != 1 || (st.st_mode & 0077) != 0 || st.st_size < 0)
-            return false;
-        *total += static_cast<std::uint64_t>(st.st_size);
-    }
-}
-bool EvictOldestPstore(int dirfd) {
-    const int duplicate = fcntl(dirfd, F_DUPFD_CLOEXEC, 0);
-    if (duplicate < 0) return false;
-    DirectoryStream stream(fdopendir(duplicate));
-    if (stream.value == nullptr) { close(duplicate); return false; }
-    char oldest[192]{};
-    unsigned long long oldest_time = ULLONG_MAX;
-    for (;;) {
-        errno = 0;
-        dirent* entry = readdir(stream.value);
-        if (entry == nullptr) { if (errno != 0) return false; break; }
-        if (!IsArchivedPstoreName(entry->d_name)) continue;
-        char* end = nullptr;
-        const unsigned long long stamp = std::strtoull(entry->d_name + 7, &end, 10);
-        if (end == entry->d_name + 7 || *end != '-') continue;
-        struct stat st{};
-        if (fstatat(dirfd, entry->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0 ||
-            !S_ISREG(st.st_mode) || st.st_uid != geteuid() ||
-            st.st_nlink != 1 || (st.st_mode & 0077) != 0) return false;
-        if (stamp < oldest_time && std::strlen(entry->d_name) < sizeof(oldest)) {
-            oldest_time = stamp;
-            std::strcpy(oldest, entry->d_name);
-        }
-    }
-    if (oldest[0] == '\0') return false;
-    struct stat st{};
-    if (fstatat(dirfd, oldest, &st, AT_SYMLINK_NOFOLLOW) != 0 ||
-        !S_ISREG(st.st_mode) || st.st_uid != geteuid() || st.st_nlink != 1 ||
-        (st.st_mode & 0077) != 0 || unlinkat(dirfd, oldest, 0) != 0) return false;
-    return fsync(dirfd) == 0;
 }
 bool AllDigits(const char* begin, const char* end) {
     if (begin == nullptr || end == nullptr || begin >= end) return false;
@@ -210,13 +161,8 @@ bool RemoveStalePstoreTemps(int dirfd) {
 }
 
 bool MakeArchiveRoom(int dirfd, std::uint64_t incoming) {
-    if (incoming > kMaxCaptureBytes) return false;
-    for (;;) {
-        std::uint64_t used = 0;
-        if (!ArchiveBytes(dirfd, &used)) return false;
-        if (used <= kMaxCaptureBytes - incoming) return true;
-        if (!EvictOldestPstore(dirfd)) return false;
-    }
+    return PosixDiagnosticsRetentionManager::MakeRoomLocked(
+        dirfd, incoming, PosixDiagnosticsRetentionManager::kMaxArchiveBytes);
 }
 
 bool CopyRecord(int source_dir, int destination_dir, const char* name,
