@@ -292,6 +292,15 @@ int main() {
         directories, staging, tokens, archive, digests, approvals, enablement);
     const storage::StorageLocation location{"test-provider", "target"};
 
+    // An unqualified staging provider must fail closed before approval.
+    staging.allow = false;
+    auto unavailable_staging = service.Restore("backup-ref", location, "target-ref", 7,
+        "NoPrivateStaging", {"docs"}, "one-time-approval");
+    assert(!unavailable_staging.ok() &&
+           unavailable_staging.error().code == core::ErrorCode::kUnsupportedCapability &&
+           approvals.calls == 0 && !Exists(root + "/NoPrivateStaging"));
+    staging.allow = true;
+
     // A shared writable target lets another UID replace staging entries.
     // Reject it before consuming approval or creating any restore state.
     assert(chmod(root.c_str(), 0777) == 0);
