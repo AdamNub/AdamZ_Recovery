@@ -1,0 +1,35 @@
+name: Adamz Recovery restore validation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/restore-validation.yml"
+      - "platform/adamz/backup/**"
+      - "platform/adamz/core/CMakeLists.txt"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: adamz-restore-validation
+  cancel-in-progress: false
+
+jobs:
+  restore-validation:
+    name: Build and test universal backup/restore core
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Configure host CMake build
+        run: cmake -S platform/adamz/core -B build/adamz-host -DADAMZ_BUILD_TESTS=ON -DADAMZ_BUILD_FUZZERS=OFF -DCMAKE_BUILD_TYPE=Debug
+
+      - name: Build all host targets
+        run: cmake --build build/adamz-host --parallel 2
+
+      - name: Run complete host test suite
+        run: ctest --test-dir build/adamz-host --output-on-failure --parallel 2
