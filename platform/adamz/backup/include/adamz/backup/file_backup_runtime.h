@@ -28,7 +28,8 @@ public:
                       IBackupDigestProvider& digests,
                       IFileBackupApprovalGate& approvals,
                       FileBackupLimits limits = {},
-                      // All injected restore adapters must outlive this runtime.
+                      // All injected restore adapters must outlive this runtime. If no staging
+                      // provider is supplied, the runtime owns the generic POSIX provider.
                       IFileRestoreApprovalGate* restore_approvals = nullptr,
                       const IFileRestoreEnablementPolicy* restore_enablement = nullptr,
                       IFileRestoreStagingProvider* restore_staging = nullptr);

@@ -78,6 +78,17 @@ public:
         std::uint64_t target_mount_generation) = 0;
 };
 
+// Generic POSIX provider. Creates/opens a reserved mode-0700 child directory
+// under the already-open target root. The target root must not be writable by
+// group/other; same-UID privileged processes are part of the recovery TCB.
+class PosixFileRestoreStagingProvider final : public IFileRestoreStagingProvider {
+public:
+    core::Result<FileRestoreStagingHandle> OpenPrivateStagingDirectory(
+        const storage::StorageLocation& target_location,
+        int target_directory_fd,
+        std::uint64_t target_mount_generation) override;
+};
+
 // POSIX restore implementation. It never overwrites an existing target:
 // selected content is staged below a trusted directory FD and published with
 // renameat2(RENAME_NOREPLACE). Unsupported atomic publication fails closed.

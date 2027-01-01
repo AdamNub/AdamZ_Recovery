@@ -26,10 +26,11 @@ FileBackupRuntime::FileBackupRuntime(
     : source_(std::move(source_location), source_directories, source_tokens),
       archive_(archive_locations, archive_tokens, digests),
       service_(source_, archive_, approvals, digests, limits) {
-    if (restore_approvals != nullptr && restore_enablement != nullptr &&
-        restore_staging != nullptr) {
+    if (restore_approvals != nullptr && restore_enablement != nullptr) {
+        IFileRestoreStagingProvider& staging_provider = restore_staging != nullptr
+            ? *restore_staging : static_cast<IFileRestoreStagingProvider&>(default_restore_staging_);
         restore_service_.reset(new PosixFileRestoreService(
-            source_directories, *restore_staging, source_tokens, archive_, digests,
+            source_directories, staging_provider, source_tokens, archive_, digests,
             *restore_approvals, *restore_enablement));
     }
 }

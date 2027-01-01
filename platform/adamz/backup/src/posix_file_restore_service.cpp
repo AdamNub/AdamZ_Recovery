@@ -35,6 +35,7 @@ constexpr std::uint32_t kMaximumChunk = 1024U * 1024U;
 constexpr std::size_t kMaximumManifestEntries = 100000;
 constexpr std::size_t kMaximumManifestBytes = 32U * 1024U * 1024U;
 constexpr const char* kStagePrefix = ".adamz-restore-tmp-";
+constexpr const char* kPrivateStageDirectory = ".adamz-restore-private";
 
 core::Error RestoreError(core::ErrorCode code, const std::string& message,
                          bool retryable = false, bool partial = false) {
@@ -66,7 +67,8 @@ bool SafeToken(const std::string& token) {
 bool SafeComponent(const std::string& name) {
     if (name.empty() || name.size() > 255 || name == "." || name == ".." ||
         name.back() == '.' || name.back() == ' ' ||
-        name == ".adamz-restore.lock" || name == "manifest.bin" || name == "manifest.tmp" ||
+        name == ".adamz-restore.lock" || name == kPrivateStageDirectory ||
+        name == "manifest.bin" || name == "manifest.tmp" ||
         name.rfind(kStagePrefix, 0) == 0 ||
         name.rfind(".adamz-file-tmp-", 0) == 0 ||
         name.rfind(".adamz-tmp-", 0) == 0) return false;
@@ -588,6 +590,58 @@ bool RecoverStaleStages(int root_fd) {
 core::Result<std::string> ComputeFileRestoreManifestFingerprint(
     const FileBackupManifest& manifest, IBackupDigestProvider& digests) {
     return ManifestFingerprint(manifest, digests);
+}
+
+core::Result<FileRestoreStagingHandle>
+PosixFileRestoreStagingProvider::OpenPrivateStagingDirectory(
+    const storage::StorageLocation& target_location,
+    int target_directory_fd, std::uint64_t target_mount_generation) {
+    (void)target_location;  // The already-open descriptor is the authority.
+    if (target_directory_fd < 0 || target_mount_generation == 0) {
+        return core::Result<FileRestoreStagingHandle>::Failure(
+            RestoreError(core::ErrorCode::kInvalidArgument,
+                         "A live target directory descriptor and mount generation are required."));
+    }
+    struct stat target_status {};
+    if (fstat(target_directory_fd, &target_status) != 0 ||
+        !S_ISDIR(target_status.st_mode) ||
+        (target_status.st_mode & (S_IWGRP | S_IWOTH)) != 0) {
+        return core::Result<FileRestoreStagingHandle>::Failure(
+            RestoreError(core::ErrorCode::kPreconditionFailed,
+                         "Target root is not suitable for a private restore namespace."));
+    }
+    bool created = false;
+    if (mkdirat(target_directory_fd, kPrivateStageDirectory, 0700) == 0) {
+        created = true;
+    } else if (errno != EEXIST) {
+        return core::Result<FileRestoreStagingHandle>::Failure(
+            RestoreError(errno == EROFS ? core::ErrorCode::kUnsupportedCapability
+                                        : core::ErrorCode::kIoFailure,
+                         "Unable to create the private restore namespace.", true));
+    }
+    Fd staging(openat(target_directory_fd, kPrivateStageDirectory,
+                      O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+    struct stat opened {}, named {};
+    if (staging.value < 0 || fstat(staging.value, &opened) != 0 ||
+        fstatat(target_directory_fd, kPrivateStageDirectory, &named,
+                AT_SYMLINK_NOFOLLOW) != 0 ||
+        !S_ISDIR(opened.st_mode) || !S_ISDIR(named.st_mode) ||
+        opened.st_dev != target_status.st_dev || opened.st_ino == target_status.st_ino ||
+        opened.st_dev != named.st_dev || opened.st_ino != named.st_ino ||
+        opened.st_uid != geteuid() || (opened.st_mode & 0777) != 0700) {
+        return core::Result<FileRestoreStagingHandle>::Failure(
+            RestoreError(core::ErrorCode::kUnsupportedCapability,
+                         "Existing private restore namespace failed ownership, mode, or filesystem checks."));
+    }
+    if ((created && fsync(target_directory_fd) != 0) || fsync(staging.value) != 0) {
+        return core::Result<FileRestoreStagingHandle>::Failure(
+            RestoreError(core::ErrorCode::kUnsupportedCapability,
+                         "Target filesystem cannot durably open the private restore namespace."));
+    }
+    const int fd = staging.value;
+    staging.value = -1;
+    return core::Result<FileRestoreStagingHandle>::Success(
+        {fd, target_mount_generation, std::make_shared<int>(target_mount_generation), true});
 }
 
 PosixFileRestoreService::PosixFileRestoreService(
