@@ -11,6 +11,7 @@ add_library(adamz_core
     ../diagnostics/src/boot_diagnostics.cpp
     ../diagnostics/src/rom_diagnostic_record.cpp
     ../diagnostics/src/posix_rom_diagnostic_spool.cpp
+    ../diagnostics/src/posix_rom_diagnostic_importer.cpp
     ../diagnostics/src/diagnostic_log_query.cpp
     ../diagnostics/src/diagnostic_log_service.cpp
     ../diagnostics/src/diagnostic_log_export.cpp
@@ -214,6 +215,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_posix_rom_diagnostic_spool_tests ../diagnostics/tests/posix_rom_diagnostic_spool_tests.cpp)
     target_link_libraries(adamz_posix_rom_diagnostic_spool_tests PRIVATE adamz_core)
     add_test(NAME adamz_posix_rom_diagnostic_spool_tests COMMAND adamz_posix_rom_diagnostic_spool_tests)
+
+    add_executable(adamz_posix_rom_diagnostic_importer_tests ../diagnostics/tests/posix_rom_diagnostic_importer_tests.cpp)
+    target_link_libraries(adamz_posix_rom_diagnostic_importer_tests PRIVATE adamz_core)
+    add_test(NAME adamz_posix_rom_diagnostic_importer_tests COMMAND adamz_posix_rom_diagnostic_importer_tests)
 
     add_executable(adamz_rom_diagnostic_record_tests ../diagnostics/tests/rom_diagnostic_record_tests.cpp)
     target_link_libraries(adamz_rom_diagnostic_record_tests PRIVATE adamz_core)

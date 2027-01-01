@@ -10,6 +10,12 @@ previous-boot failure investigation.
   shared 4 MiB diagnostics budget: a 2 MiB event journal plus a 2 MiB
   pstore snapshot archive, each with whole-record oldest-first retention and bounded
   recent-event retrieval.
+
+- `PosixRomDiagnosticImporter`: validates ROM-side AZDR spool files from a
+  caller-supplied trusted mount, serializes with the ROM spool lock, commits
+  through a durable idempotent sink, and deletes each source only after the
+  sink acknowledges success. This is an importer primitive; the production
+  recovery archive sink and trusted device-adapter handoff are still pending.
 - `PosixPstoreCollector`: copies known Linux pstore/ramoops record files into
   an already-mounted private archive directory.
 - `DiagnosticLogQuery` and `DiagnosticLogService`: bounded severity/source/
@@ -105,6 +111,26 @@ tombstone/dropbox capture, install identity handoff, and automatic import of
 ROM-side records are not yet implemented. These are mandatory Point 3 gates,
 not enabled capabilities. Production registration by a verified device
 adapter and on-device startup/pstore validation also remain pending.
+
+
+## ROM-side import primitive
+
+`PosixRomDiagnosticImporter` scans only a caller-supplied, already-mounted
+private directory. It serializes with the ROM spool writer through the spool's
+inter-process lock, validates regular-file ownership, mode, link count, encoded
+size, filename identity and AZDR checksum, and enforces a bounded source scan
+(2 MiB and 4,096 records). It passes complete decoded records to an
+`IRomDiagnosticImportSink`. The sink must durably commit idempotently by
+`record_id`; the importer removes the source file only after acknowledgement
+and syncs the source directory. If a crash occurs after sink commit but before
+source removal, the sink's idempotency contract makes retry safe.
+
+This is deliberately not yet the production importer pipeline: no production
+sink currently commits full ROM payloads into the shared 4 MiB archive, no
+trusted adapter supplies the mounted source location, and no startup hook
+invokes this importer. The 2 MiB source-spool bound is not added to the 4 MiB
+recovery archive budget; aggregate accounting and end-to-end handoff remain
+mandatory integration work. The importer is not enabled by default.
 
 ## Android ROM-side integration
 
