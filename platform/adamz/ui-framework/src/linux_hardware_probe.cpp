@@ -1,0 +1,233 @@
+#include "adamz/ui/linux_hardware_probe.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cerrno>
+#include <cstdint>
+#include <dirent.h>
+#include <fcntl.h>
+#include <limits>
+#include <sstream>
+#include <sys/stat.h>
+#include <sys/statvfs.h>
+#include <unistd.h>
+
+namespace adamz::ui {
+namespace {
+
+constexpr std::size_t kMaxSysfsFileBytes = 256;
+constexpr std::size_t kMaxMeminfoBytes = 64 * 1024;
+constexpr std::size_t kMaxPowerSupplyEntries = 32;
+
+std::string Trim(std::string value) {
+    while (!value.empty() &&
+           (value.back() == '\n' || value.back() == '\r' ||
+            value.back() == ' ' || value.back() == '\t')) {
+        value.pop_back();
+    }
+    std::size_t start = 0;
+    while (start < value.size() &&
+           (value[start] == ' ' || value[start] == '\t')) {
+        ++start;
+    }
+    return value.substr(start);
+}
+
+std::string ToLowerAscii(std::string value) {
+    std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+    return value;
+}
+
+std::optional<std::string> ReadBoundedFile(const std::string& path, std::size_t max_bytes) {
+    const int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0) return std::nullopt;
+
+    struct stat st {};
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+        close(fd);
+        return std::nullopt;
+    }
+
+    std::string out;
+    char buf[512];
+    while (out.size() <= max_bytes) {
+        const std::size_t chunk = std::min(sizeof(buf), (max_bytes + 1) - out.size());
+        const ssize_t n = read(fd, buf, chunk);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            close(fd);
+            return std::nullopt;
+        }
+        if (n == 0) break;
+        out.append(buf, static_cast<std::size_t>(n));
+    }
+    close(fd);
+    if (out.empty() || out.size() > max_bytes) return std::nullopt;
+    return out;
+}
+
+std::optional<std::int64_t> ParseStrictInt64(const std::string& raw) {
+    const std::string s = Trim(raw);
+    if (s.empty()) return std::nullopt;
+    std::size_t pos = 0;
+    bool negative = false;
+    if (s[0] == '-') {
+        if (s.size() == 1) return std::nullopt;
+        negative = true;
+        pos = 1;
+    }
+    std::uint64_t acc = 0;
+    for (; pos < s.size(); ++pos) {
+        if (!std::isdigit(static_cast<unsigned char>(s[pos]))) return std::nullopt;
+        const std::uint64_t digit = static_cast<std::uint64_t>(s[pos] - '0');
+        if (acc > (static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()) - digit) / 10) {
+            return std::nullopt;
+        }
+        acc = acc * 10 + digit;
+    }
+    const std::int64_t val = static_cast<std::int64_t>(acc);
+    return negative ? -val : val;
+}
+
+BatteryHealth ParseBatteryHealth(const std::string& raw) {
+    const std::string lower = ToLowerAscii(Trim(raw));
+    if (lower == "good") return BatteryHealth::kGood;
+    if (lower == "overheat") return BatteryHealth::kOverheat;
+    if (lower == "dead") return BatteryHealth::kDead;
+    if (lower == "over voltage") return BatteryHealth::kOverVoltage;
+    if (lower == "cold") return BatteryHealth::kCold;
+    return BatteryHealth::kUnknown;
+}
+
+bool IsSafeEntryName(const char* name) {
+    if (!name || name[0] == '\0' || name[0] == '.') return false;
+    for (const char* p = name; *p != '\0'; ++p) {
+        const unsigned char c = static_cast<unsigned char>(*p);
+        if (c == '/' || c == '\\' || c < 0x20 || c == 0x7f) return false;
+    }
+    return true;
+}
+
+std::optional<std::uint64_t> ParseMeminfoKiBLine(const std::string& line,
+                                                 const std::string& key) {
+    if (line.compare(0, key.size(), key) != 0) return std::nullopt;
+    std::istringstream in(line.substr(key.size()));
+    std::uint64_t kib = 0;
+    std::string unit;
+    if (!(in >> kib >> unit) || unit != "kB") return std::nullopt;
+    if (kib > std::numeric_limits<std::uint64_t>::max() / 1024ULL) return std::nullopt;
+    return kib * 1024ULL;
+}
+
+}  // namespace
+
+std::optional<BatterySnapshot> ReadLinuxBatterySnapshot(const std::string& power_supply_dir) {
+    if (power_supply_dir.empty()) return std::nullopt;
+    DIR* dir = opendir(power_supply_dir.c_str());
+    if (!dir) return std::nullopt;
+
+    std::optional<BatterySnapshot> found;
+    std::size_t scanned = 0;
+    while (struct dirent* entry = readdir(dir)) {
+        if (++scanned > kMaxPowerSupplyEntries) break;
+        if (!IsSafeEntryName(entry->d_name)) continue;
+
+        const std::string base = power_supply_dir + "/" + entry->d_name;
+        const auto type = ReadBoundedFile(base + "/type", kMaxSysfsFileBytes);
+        if (!type.has_value() || ToLowerAscii(Trim(*type)) != "battery") continue;
+
+        BatterySnapshot bat;
+        bat.present = true;
+        if (const auto present = ReadBoundedFile(base + "/present", kMaxSysfsFileBytes)) {
+            if (const auto val = ParseStrictInt64(*present)) {
+                bat.present = (*val != 0);
+            }
+        }
+        if (const auto cap = ReadBoundedFile(base + "/capacity", kMaxSysfsFileBytes)) {
+            if (const auto val = ParseStrictInt64(*cap)) {
+                if (*val >= 0 && *val <= 100) bat.percent = static_cast<int>(*val);
+            }
+        }
+        if (const auto status = ReadBoundedFile(base + "/status", kMaxSysfsFileBytes)) {
+            const std::string s = ToLowerAscii(Trim(*status));
+            bat.charging = (s == "charging" || s == "full");
+        }
+        if (const auto temp = ReadBoundedFile(base + "/temp", kMaxSysfsFileBytes)) {
+            if (const auto val = ParseStrictInt64(*temp)) {
+                if (*val >= -500 && *val <= 1200) {
+                    bat.temperature_tenths_c = static_cast<int>(*val);
+                    bat.temperature_known = true;
+                }
+            }
+        }
+        if (const auto volt = ReadBoundedFile(base + "/voltage_now", kMaxSysfsFileBytes)) {
+            if (const auto val = ParseStrictInt64(*volt)) {
+                if (*val > 0 && *val <= 20000000) {
+                    // Linux voltage_now is reported in microvolts.
+                    bat.voltage_mv = static_cast<std::uint32_t>(*val / 1000);
+                }
+            }
+        }
+        if (const auto health = ReadBoundedFile(base + "/health", kMaxSysfsFileBytes)) {
+            bat.health = ParseBatteryHealth(*health);
+        }
+        found = bat;
+        break;
+    }
+
+    closedir(dir);
+    return found;
+}
+
+std::optional<MemorySnapshot> ReadLinuxMemorySnapshot(const std::string& meminfo_path) {
+    if (meminfo_path.empty()) return std::nullopt;
+    const auto text = ReadBoundedFile(meminfo_path, kMaxMeminfoBytes);
+    if (!text.has_value()) return std::nullopt;
+
+    std::optional<std::uint64_t> total;
+    std::optional<std::uint64_t> available;
+    std::optional<std::uint64_t> mem_free;
+
+    std::istringstream in(*text);
+    std::string line;
+    while (std::getline(in, line)) {
+        if (!total.has_value()) {
+            total = ParseMeminfoKiBLine(line, "MemTotal:");
+        }
+        if (!available.has_value()) {
+            available = ParseMeminfoKiBLine(line, "MemAvailable:");
+        }
+        if (!mem_free.has_value()) {
+            mem_free = ParseMeminfoKiBLine(line, "MemFree:");
+        }
+    }
+
+    const auto chosen_avail = available.has_value() ? available : mem_free;
+    if (!total.has_value() || *total == 0 || !chosen_avail.has_value() ||
+        *chosen_avail > *total) {
+        return std::nullopt;
+    }
+    return MemorySnapshot{*total, *chosen_avail};
+}
+
+std::optional<StorageSummarySnapshot> ReadPosixStorageSummary(const std::string& mount_path) {
+    if (mount_path.empty()) return std::nullopt;
+    struct statvfs vfs {};
+    if (statvfs(mount_path.c_str(), &vfs) != 0) return std::nullopt;
+
+    const std::uint64_t block_size =
+        vfs.f_frsize > 0 ? static_cast<std::uint64_t>(vfs.f_frsize)
+                         : static_cast<std::uint64_t>(vfs.f_bsize);
+    if (block_size == 0 || vfs.f_blocks == 0) return std::nullopt;
+
+    const std::uint64_t blocks = static_cast<std::uint64_t>(vfs.f_blocks);
+    const std::uint64_t avail_blocks = static_cast<std::uint64_t>(vfs.f_bavail);
+    if (avail_blocks > blocks) return std::nullopt;
+    if (blocks > std::numeric_limits<std::uint64_t>::max() / block_size) return std::nullopt;
+
+    return StorageSummarySnapshot{blocks * block_size, avail_blocks * block_size};
+}
+
+}  // namespace adamz::ui

@@ -1,0 +1,247 @@
+#include "adamz/storage/posix_safe_file_ops.h"
+
+#include <algorithm>
+#include <cerrno>
+#include <cstdio>
+#include <cstring>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <vector>
+
+namespace adamz::storage {
+namespace {
+
+constexpr std::size_t kCopyBufferSize = 32 * 1024;
+constexpr std::size_t kMaxEntryNameLength = 255;
+
+core::Error MakeError(core::ErrorCode code, const std::string& message) {
+    return {code, message, "posix-safe-file-ops", false, false};
+}
+
+bool IsSafeDirectName(const std::string& name) {
+    if (name.empty() || name.size() > kMaxEntryNameLength || name == "." || name == "..") {
+        return false;
+    }
+    return std::all_of(name.begin(), name.end(), [](unsigned char c) {
+        return c >= 0x20 && c != 0x7f && c != '/' && c != '\\';
+    });
+}
+
+bool WriteAll(int fd, const char* data, std::size_t size) {
+    while (size > 0) {
+        const ssize_t n = write(fd, data, size);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return false;
+        }
+        if (n == 0) return false;
+        data += n;
+        size -= static_cast<std::size_t>(n);
+    }
+    return true;
+}
+
+bool CheckTargetOverwriteAllowed(int dir_fd, const std::string& name, bool allow_overwrite) {
+    struct stat st {};
+    if (fstatat(dir_fd, name.c_str(), &st, AT_SYMLINK_NOFOLLOW) == 0) {
+        // Never overwrite symlinks, directories, or special files.
+        return allow_overwrite && S_ISREG(st.st_mode);
+    }
+    return errno == ENOENT;
+}
+
+bool MakeUniqueTempFileAt(int dir_fd, std::string& temp_name, int& out_fd) {
+    static std::uint64_t counter = 0;
+    const unsigned long pid = static_cast<unsigned long>(getpid());
+    for (int attempt = 0; attempt < 32; ++attempt) {
+        ++counter;
+        temp_name = ".adamz-copy-" + std::to_string(pid) + "-" + std::to_string(counter);
+        const int fd = openat(dir_fd, temp_name.c_str(),
+                              O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW,
+                              S_IRUSR | S_IWUSR);
+        if (fd >= 0) {
+            out_fd = fd;
+            return true;
+        }
+        if (errno != EEXIST) return false;
+    }
+    return false;
+}
+
+}  // namespace
+
+core::Result<std::uint64_t> SafeCopyFileAt(int src_dir_fd,
+                                           const std::string& src_name,
+                                           int dst_dir_fd,
+                                           const std::string& dst_name,
+                                           bool user_confirmed,
+                                           bool allow_overwrite,
+                                           std::uint64_t max_bytes) {
+    if (!user_confirmed) {
+        return core::Result<std::uint64_t>::Failure(
+            MakeError(core::ErrorCode::kAuthorizationRequired,
+                      "User confirmation required before copying file"));
+    }
+    if (src_dir_fd < 0 || dst_dir_fd < 0 ||
+        !IsSafeDirectName(src_name) || !IsSafeDirectName(dst_name) ||
+        max_bytes == 0 || max_bytes > kMaxSafeFileCopyBytes) {
+        return core::Result<std::uint64_t>::Failure(
+            MakeError(core::ErrorCode::kInvalidArgument, "Invalid copy arguments"));
+    }
+    if (src_dir_fd == dst_dir_fd && src_name == dst_name) {
+        return core::Result<std::uint64_t>::Failure(
+            MakeError(core::ErrorCode::kInvalidArgument, "Source and destination are identical"));
+    }
+    if (!CheckTargetOverwriteAllowed(dst_dir_fd, dst_name, allow_overwrite)) {
+        return core::Result<std::uint64_t>::Failure(
+            MakeError(core::ErrorCode::kPolicyDenied,
+                      "Destination already exists or is not a regular file"));
+    }
+
+    const int src_fd = openat(src_dir_fd, src_name.c_str(),
+                              O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    if (src_fd < 0) {
+        return core::Result<std::uint64_t>::Failure(
+            MakeError(core::ErrorCode::kTargetNotFound, "Failed to open source file safely"));
+    }
+
+    struct stat src_st {};
+    if (fstat(src_fd, &src_st) != 0 || !S_ISREG(src_st.st_mode) ||
+        src_st.st_size < 0 || static_cast<std::uint64_t>(src_st.st_size) > max_bytes) {
+        close(src_fd);
+        return core::Result<std::uint64_t>::Failure(
+            MakeError(core::ErrorCode::kPreconditionFailed,
+                      "Source is not a regular file within size limits"));
+    }
+
+    std::string temp_name;
+    int dst_fd = -1;
+    if (!MakeUniqueTempFileAt(dst_dir_fd, temp_name, dst_fd)) {
+        close(src_fd);
+        return core::Result<std::uint64_t>::Failure(
+            MakeError(core::ErrorCode::kIoFailure, "Failed to create staging file"));
+    }
+
+    std::vector<char> buffer(kCopyBufferSize);
+    std::uint64_t total = 0;
+    bool copy_ok = true;
+    while (copy_ok) {
+        const ssize_t n = read(src_fd, buffer.data(), buffer.size());
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            copy_ok = false;
+            break;
+        }
+        if (n == 0) break;
+        const std::uint64_t chunk = static_cast<std::uint64_t>(n);
+        if (chunk > max_bytes - total) {
+            copy_ok = false;
+            break;
+        }
+        if (!WriteAll(dst_fd, buffer.data(), static_cast<std::size_t>(n))) {
+            copy_ok = false;
+            break;
+        }
+        total += chunk;
+    }
+
+    const bool sync_ok = copy_ok && fsync(dst_fd) == 0;
+    const bool close_dst_ok = close(dst_fd) == 0;
+    close(src_fd);
+
+    if (!sync_ok || !close_dst_ok) {
+        unlinkat(dst_dir_fd, temp_name.c_str(), 0);
+        return core::Result<std::uint64_t>::Failure(
+            MakeError(core::ErrorCode::kIoFailure, "Failed to write or sync destination file"));
+    }
+
+    if (!CheckTargetOverwriteAllowed(dst_dir_fd, dst_name, allow_overwrite) ||
+        renameat(dst_dir_fd, temp_name.c_str(), dst_dir_fd, dst_name.c_str()) != 0) {
+        unlinkat(dst_dir_fd, temp_name.c_str(), 0);
+        return core::Result<std::uint64_t>::Failure(
+            MakeError(core::ErrorCode::kIoFailure, "Failed to publish destination file"));
+    }
+
+    if (fsync(dst_dir_fd) != 0) {
+        return core::Result<std::uint64_t>::Failure(
+            MakeError(core::ErrorCode::kIoFailure, "Failed to sync destination directory"));
+    }
+    return core::Result<std::uint64_t>::Success(total);
+}
+
+core::Result<bool> SafeMoveFileAt(int src_dir_fd,
+                                  const std::string& src_name,
+                                  int dst_dir_fd,
+                                  const std::string& dst_name,
+                                  bool user_confirmed,
+                                  bool allow_overwrite) {
+    if (!user_confirmed) {
+        return core::Result<bool>::Failure(
+            MakeError(core::ErrorCode::kAuthorizationRequired,
+                      "User confirmation required before moving file"));
+    }
+    if (src_dir_fd < 0 || dst_dir_fd < 0 ||
+        !IsSafeDirectName(src_name) || !IsSafeDirectName(dst_name)) {
+        return core::Result<bool>::Failure(
+            MakeError(core::ErrorCode::kInvalidArgument, "Invalid move arguments"));
+    }
+    struct stat src_st {};
+    if (fstatat(src_dir_fd, src_name.c_str(), &src_st, AT_SYMLINK_NOFOLLOW) != 0 ||
+        !S_ISREG(src_st.st_mode)) {
+        return core::Result<bool>::Failure(
+            MakeError(core::ErrorCode::kPreconditionFailed,
+                      "Source entry is missing or not a regular file"));
+    }
+    if (!CheckTargetOverwriteAllowed(dst_dir_fd, dst_name, allow_overwrite)) {
+        return core::Result<bool>::Failure(
+            MakeError(core::ErrorCode::kPolicyDenied,
+                      "Destination already exists or is not a regular file"));
+    }
+    if (renameat(src_dir_fd, src_name.c_str(), dst_dir_fd, dst_name.c_str()) != 0) {
+        return core::Result<bool>::Failure(
+            MakeError(core::ErrorCode::kIoFailure, "Failed to move regular file"));
+    }
+    const bool sync_ok = fsync(dst_dir_fd) == 0 &&
+                         (src_dir_fd == dst_dir_fd || fsync(src_dir_fd) == 0);
+    if (!sync_ok) {
+        return core::Result<bool>::Failure(
+            MakeError(core::ErrorCode::kIoFailure, "Failed to sync directories after move"));
+    }
+    return core::Result<bool>::Success(true);
+}
+
+core::Result<bool> SafeDeleteFileAt(int dir_fd,
+                                    const std::string& entry_name,
+                                    bool user_confirmed) {
+    if (!user_confirmed) {
+        return core::Result<bool>::Failure(
+            MakeError(core::ErrorCode::kAuthorizationRequired,
+                      "User confirmation required before deleting file"));
+    }
+    if (dir_fd < 0 || !IsSafeDirectName(entry_name)) {
+        return core::Result<bool>::Failure(
+            MakeError(core::ErrorCode::kInvalidArgument, "Invalid delete arguments"));
+    }
+    struct stat st {};
+    if (fstatat(dir_fd, entry_name.c_str(), &st, AT_SYMLINK_NOFOLLOW) != 0) {
+        return core::Result<bool>::Failure(
+            MakeError(core::ErrorCode::kTargetNotFound, "Target file not found"));
+    }
+    if (!S_ISREG(st.st_mode)) {
+        return core::Result<bool>::Failure(
+            MakeError(core::ErrorCode::kPolicyDenied,
+                      "Refusing to delete symlink, directory, or special file"));
+    }
+    if (unlinkat(dir_fd, entry_name.c_str(), 0) != 0) {
+        return core::Result<bool>::Failure(
+            MakeError(core::ErrorCode::kIoFailure, "Failed to delete regular file"));
+    }
+    if (fsync(dir_fd) != 0) {
+        return core::Result<bool>::Failure(
+            MakeError(core::ErrorCode::kIoFailure, "Failed to sync directory after delete"));
+    }
+    return core::Result<bool>::Success(true);
+}
+
+}  // namespace adamz::storage
