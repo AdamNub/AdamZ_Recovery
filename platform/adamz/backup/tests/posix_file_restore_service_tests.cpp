@@ -588,9 +588,10 @@ int main() {
 
     // Existing targets are never overwritten, even when they are symlinks.
     assert(symlink("/tmp", (root + "/Occupied").c_str()) == 0);
+    const int approvals_before_occupied = approvals.calls;
     auto occupied = service.Restore("backup-ref", location, "target-ref", 7,
                                     "Occupied", {"docs"}, "one-time-approval");
-    assert(!occupied.ok());
+    assert(!occupied.ok() && approvals.calls == approvals_before_occupied);
     struct stat occupied_status {};
     assert(lstat((root + "/Occupied").c_str(), &occupied_status) == 0 &&
            S_ISLNK(occupied_status.st_mode));

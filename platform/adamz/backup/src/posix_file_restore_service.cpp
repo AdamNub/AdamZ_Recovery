@@ -965,6 +965,22 @@ core::Result<std::string> PosixFileRestoreService::Restore(
                          "Stale restore staging could not be safely recovered.", true, true));
         recovery_scan_pending = false;
 
+        // A pre-existing destination is a deterministic precondition failure.
+        // Check it before consuming one-time approval; RENAME_NOREPLACE below
+        // remains the final race-safe guard against a concurrent creator.
+        struct stat existing_target {};
+        if (fstatat(root.value, new_directory_name.c_str(), &existing_target,
+                    AT_SYMLINK_NOFOLLOW) == 0) {
+            return core::Result<std::string>::Failure(
+                RestoreError(core::ErrorCode::kResourceBusy,
+                             "Restore destination already exists; existing content is never overwritten."));
+        }
+        if (errno != ENOENT) {
+            return core::Result<std::string>::Failure(
+                RestoreError(core::ErrorCode::kIoFailure,
+                             "Unable to inspect the requested restore destination.", true));
+        }
+
         auto approved = approvals_.ConsumeRestoreApproval(
             authorization_reference, backup_reference, fingerprint.value(),
             target_reference, expected_mount_generation, new_directory_name, selected_paths);
