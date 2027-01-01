@@ -253,7 +253,10 @@ bool ValidatePayloadTree(
     const std::map<std::string, FileBackupRecord>& expected,
     std::set<std::string>* seen, std::size_t depth = 0) {
     if (directory_fd < 0 || seen == nullptr || depth > 64) return false;
-    const int copy = dup(directory_fd);
+    // dup() shares the caller's directory offset; each recursive validation
+    // needs an independent stream so repeated scans see the complete tree.
+    const int copy = openat(directory_fd, ".",
+                            O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     if (copy < 0) return false;
     ScopedDir directory(fdopendir(copy));
     if (directory.get() == nullptr) {
@@ -352,7 +355,8 @@ core::Result<int> PosixFileBackupArchive::OpenParent(
 }
 bool PosixFileBackupArchive::RemoveTree(int fd, std::size_t depth) {
     if (depth > 64) return false;
-    const int copy=dup(fd);
+    // Do not share fd's directory offset with a prior validation or cleanup.
+    const int copy=openat(fd, ".", O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
     if(copy<0) return false;
     ScopedDir dir(fdopendir(copy));
     if (dir.get() == nullptr) { close(copy); return false; }
@@ -1061,7 +1065,9 @@ core::Result<std::uint32_t> PosixFileBackupArchive::RecoverStaleTransactions(
     if(root.value<0||fstat(root.value,&st)!=0||!S_ISDIR(st.st_mode))
         return core::Result<std::uint32_t>::Failure(
             ArchiveError(core::ErrorCode::kInvalidArgument,"Destination is not an opened directory."));
-    int duplicate=dup(root.value);
+    // A fresh open file description is required: dup() would inherit a
+    // possibly exhausted directory offset from an earlier recovery scan.
+    int duplicate=openat(root.value, ".", O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
     if(duplicate<0) return core::Result<std::uint32_t>::Failure(
         ArchiveError(core::ErrorCode::kIoFailure,"Duplicate destination descriptor failed."));
     ScopedDir dir(fdopendir(duplicate));
