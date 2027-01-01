@@ -12,13 +12,16 @@ namespace adamz::diagnostics {
 
 // POSIX append-only store. The caller must supply an already-mounted,
 // trusted directory dedicated to diagnostics. It never creates/mounts a
-// partition and keeps at most the active and one rotated file.
+// partition, never rotates records, and stops accepting writes at capacity.
 class PosixBootDiagnosticsStore final : public IBootDiagnosticsStore {
 public:
-    explicit PosixBootDiagnosticsStore(std::string directory_path);
+    static constexpr std::uint64_t kDefaultMaxFileBytes = 4ULL * 1024ULL * 1024ULL;
+    explicit PosixBootDiagnosticsStore(
+        std::string directory_path,
+        std::uint64_t max_file_bytes = kDefaultMaxFileBytes);
     bool Initialize();
     bool Append(const BootDiagnosticEvent& event) override;
-    // Returns the newest records from the rotated generation followed by the active file.
+    // Returns the newest records from the active file.
     // max_events is clamped to 1000; output is cleared on failure.
     bool ReadRecent(std::size_t max_events,
                     std::vector<BootDiagnosticEvent>* events);
