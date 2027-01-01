@@ -57,6 +57,10 @@ public:
     virtual core::Result<std::string> Commit(
         const std::string& transaction_reference,
         const BackupManifest& manifest) = 0;
+    // Abort is idempotent: Success(true) means this call settled the
+    // transaction; Success(false) means the provider no longer has it (for
+    // example, it was already committed/aborted); Failure or exception means
+    // cleanup is unconfirmed and the destination must remain gated.
     virtual core::Result<bool> Abort(const std::string& transaction_reference) = 0;
     virtual core::Result<BackupManifest> LoadManifest(
         const std::string& backup_reference) = 0;

@@ -123,12 +123,15 @@ core::Result<std::uint32_t> StartupGatedBackupArchiveStore::RecoverDestination(
         core::Result<bool> aborted = core::Result<bool>::Failure(
             ProviderFailure("Archive abort provider threw during destination recovery.", true));
         try { aborted = archive_.Abort(it->first); } catch (...) {}
-        if (!aborted.ok() || !aborted.value()) {
+        if (!aborted.ok()) {
             return core::Result<std::uint32_t>::Failure(
                 {core::ErrorCode::kRecoveryRequired,
                  "An active backup transaction could not be settled before destination recovery.",
                  "backup-startup-recovery", false, true});
         }
+        // Success(false) means the provider no longer has this transaction
+        // (for example, Commit published it before an exception). Continue to
+        // stale-stage reconciliation rather than retrying an unknown ID.
         it = active_transactions_.erase(it);
     }
     try {
@@ -156,13 +159,14 @@ core::Result<std::uint32_t> StartupGatedBackupArchiveStore::InvalidateDestinatio
         core::Result<bool> aborted = core::Result<bool>::Failure(
             ProviderFailure("Archive abort provider threw during destination unmount.", true));
         try { aborted = archive_.Abort(it->first); } catch (...) {}
-        if (!aborted.ok() || !aborted.value()) {
+        if (!aborted.ok()) {
             return core::Result<std::uint32_t>::Failure(
                 {core::ErrorCode::kRecoveryRequired,
                  "An active backup transaction could not be aborted during destination unmount.",
                  "backup-startup-recovery", false, true});
         }
-        ++aborted_count;
+        if (aborted.value()) ++aborted_count;
+        // Success(false) confirms there is no live provider transaction left.
         it = active_transactions_.erase(it);
     }
     return core::Result<std::uint32_t>::Success(aborted_count);

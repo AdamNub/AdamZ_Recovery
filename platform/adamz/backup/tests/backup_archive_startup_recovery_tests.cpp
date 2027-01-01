@@ -189,6 +189,20 @@ int main() {
           retry_gate.IsReady("storage:retry") && retry_archive.abort_calls == 2,
           "recovery retry settles retained transaction before reopening destination");
 
+    Recovery absent_recovery;
+    BackupArchiveStartupRecovery absent_gate(absent_recovery);
+    Archive absent_archive;
+    StartupGatedBackupArchiveStore absent_store(absent_archive, absent_gate);
+    Check(absent_store.RecoverDestination("storage:absent").ok(),
+          "absent-transaction fixture initially recovers");
+    Check(absent_store.Begin("storage:absent", "device", 1).ok(),
+          "absent-transaction fixture begins a transaction");
+    absent_archive.abort_returns_false = true;
+    auto absent_settled = absent_store.RecoverDestination("storage:absent");
+    Check(absent_settled.ok() && absent_gate.IsReady("storage:absent") &&
+          absent_archive.abort_calls == 1 && absent_recovery.calls == 2,
+          "startup recovery treats provider-confirmed absent transaction as settled and reconciles stale stages");
+
     recovery.succeed = false;
     auto failed = gated.RecoverDestination("storage:usb");
     Check(!failed.ok() && !gate.IsReady("storage:usb"),
