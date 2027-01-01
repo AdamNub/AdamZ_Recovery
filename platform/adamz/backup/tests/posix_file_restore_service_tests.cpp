@@ -88,28 +88,6 @@ private:
     std::string path_;
 };
 
-class StagingProvider final : public backup::IFileRestoreStagingProvider {
-public:
-    explicit StagingProvider(std::string path) : path_(std::move(path)) {}
-    bool allow{true};
-    core::Result<backup::FileRestoreStagingHandle> OpenPrivateStagingDirectory(
-        const storage::StorageLocation&, int target_fd, std::uint64_t generation) override {
-        struct stat target {}, staging {};
-        const int fd = open(path_.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
-        if (!allow || fd < 0 || fstat(fd, &staging) != 0 || fstat(target_fd, &target) != 0 ||
-            staging.st_dev != target.st_dev || staging.st_ino == target.st_ino ||
-            staging.st_uid != geteuid() || (staging.st_mode & 0777) != 0700) {
-            if (fd >= 0) close(fd);
-            return core::Result<backup::FileRestoreStagingHandle>::Failure(
-                Error(core::ErrorCode::kUnsupportedCapability, "private staging namespace is not qualified"));
-        }
-        return core::Result<backup::FileRestoreStagingHandle>::Success(
-            {fd, generation, std::make_shared<int>(generation), true});
-    }
-private:
-    std::string path_;
-};
-
 class Tokens final : public storage::IStorageOpaqueTokenProvider {
 public:
     core::Result<std::string> GenerateToken() override {
@@ -264,11 +242,7 @@ int main() {
     const std::string root(target);
 
     DirectoryProvider directories(root);
-    char staging_template[] = "/tmp/adamz-file-restore-staging-XXXXXX";
-    char* staging_path = mkdtemp(staging_template);
-    assert(staging_path != nullptr);
-    assert(chmod(staging_path, 0700) == 0);
-    StagingProvider staging(staging_path);
+    backup::PosixFileRestoreStagingProvider staging;
     Tokens tokens;
     Digests digests;
     Archive archive;
@@ -292,14 +266,14 @@ int main() {
         directories, staging, tokens, archive, digests, approvals, enablement);
     const storage::StorageLocation location{"test-provider", "target"};
 
-    // An unqualified staging provider must fail closed before approval.
-    staging.allow = false;
-    auto unavailable_staging = service.Restore("backup-ref", location, "target-ref", 7,
-        "NoPrivateStaging", {"docs"}, "one-time-approval");
-    assert(!unavailable_staging.ok() &&
-           unavailable_staging.error().code == core::ErrorCode::kUnsupportedCapability &&
-           approvals.calls == 0 && !Exists(root + "/NoPrivateStaging"));
-    staging.allow = true;
+    // A symlink planted at the reserved private namespace must never be followed.
+    assert(symlink("/tmp", (root + "/.adamz-restore-private").c_str()) == 0);
+    auto unsafe_namespace = service.Restore("backup-ref", location, "target-ref", 7,
+        "UnsafeNamespace", {"docs"}, "one-time-approval");
+    assert(!unsafe_namespace.ok() &&
+           unsafe_namespace.error().code == core::ErrorCode::kUnsupportedCapability &&
+           approvals.calls == 0 && !Exists(root + "/UnsafeNamespace"));
+    assert(unlink((root + "/.adamz-restore-private").c_str()) == 0);
 
     // A shared writable target lets another UID replace staging entries.
     // Reject it before consuming approval or creating any restore state.
@@ -308,7 +282,7 @@ int main() {
         "SharedWritable", {"docs"}, "one-time-approval");
     assert(!shared_writable.ok() &&
            shared_writable.error().code == core::ErrorCode::kPreconditionFailed &&
-           approvals.calls == 0 && !HasStaging(staging_path));
+           approvals.calls == 0 && !HasStaging(root + "/.adamz-restore-private"));
     assert(chmod(root.c_str(), 0700) == 0);
 
     // Locking the directory inode prevents an attacker from replacing a
@@ -317,7 +291,7 @@ int main() {
     assert(competing_lock >= 0 && flock(competing_lock, LOCK_EX | LOCK_NB) == 0);
     auto locked = service.Restore("backup-ref", location, "target-ref", 7,
                                   "Locked", {"docs"}, "one-time-approval");
-    assert(!locked.ok() && !Exists(root + "/Locked") && !HasStaging(staging_path));
+    assert(!locked.ok() && !Exists(root + "/Locked") && !HasStaging(root + "/.adamz-restore-private"));
     assert(approvals.calls == 0);  // Lock contention must not consume approval.
     assert(flock(competing_lock, LOCK_UN) == 0);
     close(competing_lock);
@@ -336,7 +310,7 @@ int main() {
     assert(restored.ok() && restored.value() == "Restored");
     assert(ReadFile(root + "/Restored/docs/hello.txt") == "hello");
     assert(approvals.calls == 1 && !approvals.seen_fingerprint.empty());
-    assert(!HasStaging(staging_path));
+    assert(!HasStaging(root + "/.adamz-restore-private"));
     // The target root must never contain restore staging names anymore.
     assert(!HasStaging(root));
     struct stat target_status {}, restored_status {}, restored_file_status {};
@@ -363,7 +337,7 @@ int main() {
     approvals.accepted_name = "StageSubstitution";
     archive.on_read = [&] {
         if (substituted_stage) return;
-        DIR* scan = opendir(staging_path);
+        DIR* scan = opendir((root + "/.adamz-restore-private").c_str());
         assert(scan != nullptr);
         std::string stage_name;
         while (auto* item = readdir(scan)) {
@@ -375,9 +349,9 @@ int main() {
         }
         closedir(scan);
         assert(!stage_name.empty());
-        assert(std::rename((std::string(staging_path) + "/" + stage_name).c_str(),
-                      (std::string(staging_path) + "/.captured-restore-stage").c_str()) == 0);
-        assert(mkdir((std::string(staging_path) + "/" + stage_name).c_str(), 0700) == 0);
+        assert(std::rename(((root + "/.adamz-restore-private") + "/" + stage_name).c_str(),
+                      ((root + "/.adamz-restore-private") + "/.captured-restore-stage").c_str()) == 0);
+        assert(mkdir(((root + "/.adamz-restore-private") + "/" + stage_name).c_str(), 0700) == 0);
         substituted_stage = true;
     };
     auto substituted = service.Restore("backup-ref", location, "target-ref", 7,
@@ -390,16 +364,16 @@ int main() {
                   << " ok=" << substituted.ok()
                   << " error=" << (substituted.ok() ? -1 : static_cast<int>(substituted.error().code))
                   << " published=" << Exists(root + "/StageSubstitution")
-                  << " staging=" << HasStaging(staging_path) << '\\n';
+                  << " staging=" << HasStaging(root + "/.adamz-restore-private") << '\\n';
     }
     assert(substituted_stage && !substituted.ok() &&
            substituted.error().code == core::ErrorCode::kRecoveryRequired &&
            !Exists(root + "/StageSubstitution"));
-    assert(HasStaging(staging_path) && Exists(std::string(staging_path) + "/.captured-restore-stage/docs/hello.txt"));
-    assert(unlink((std::string(staging_path) + "/.captured-restore-stage/docs/hello.txt").c_str()) == 0);
-    assert(rmdir((std::string(staging_path) + "/.captured-restore-stage/docs").c_str()) == 0);
-    assert(rmdir((std::string(staging_path) + "/.captured-restore-stage").c_str()) == 0);
-    DIR* substituted_scan = opendir(staging_path);
+    assert(HasStaging(root + "/.adamz-restore-private") && Exists((root + "/.adamz-restore-private") + "/.captured-restore-stage/docs/hello.txt"));
+    assert(unlink(((root + "/.adamz-restore-private") + "/.captured-restore-stage/docs/hello.txt").c_str()) == 0);
+    assert(rmdir(((root + "/.adamz-restore-private") + "/.captured-restore-stage/docs").c_str()) == 0);
+    assert(rmdir(((root + "/.adamz-restore-private") + "/.captured-restore-stage").c_str()) == 0);
+    DIR* substituted_scan = opendir((root + "/.adamz-restore-private").c_str());
     assert(substituted_scan != nullptr);
     std::string substituted_name;
     while (auto* item = readdir(substituted_scan)) {
@@ -408,7 +382,7 @@ int main() {
     }
     closedir(substituted_scan);
     assert(!substituted_name.empty());
-    assert(rmdir((std::string(staging_path) + "/" + substituted_name).c_str()) == 0);
+    assert(rmdir(((root + "/.adamz-restore-private") + "/" + substituted_name).c_str()) == 0);
 
     // Exceptions during file streaming preserve the partial stage. Stale
     // stages are not auto-deleted without a durable ownership journal.
@@ -419,15 +393,15 @@ int main() {
         "ExceptionInterrupted", {"docs"}, "one-time-approval");
     assert(!provider_exception.ok() &&
            provider_exception.error().code == core::ErrorCode::kRecoveryRequired &&
-           HasStaging(staging_path));
+           HasStaging(root + "/.adamz-restore-private"));
     approvals.accepted_name = "Restored";
     auto exception_recovery = service.Restore(
         "backup-ref", location, "target-ref", 7,
         "Restored", {"docs"}, "one-time-approval");
     assert(!exception_recovery.ok() &&
            exception_recovery.error().code == core::ErrorCode::kRecoveryRequired &&
-           HasStaging(staging_path));
-    const std::string interrupted_stage = std::string(staging_path) + "/.adamz-restore-tmp-restore-token-3";
+           HasStaging(root + "/.adamz-restore-private"));
+    const std::string interrupted_stage = (root + "/.adamz-restore-private") + "/.adamz-restore-tmp-restore-token-3";
     assert(Exists(interrupted_stage + "/docs"));
     assert(unlink((interrupted_stage + "/docs/hello.txt").c_str()) == 0);
     assert(rmdir((interrupted_stage + "/docs").c_str()) == 0);
@@ -435,7 +409,7 @@ int main() {
 
     // A plausible prefix and private mode do not prove ownership. Preserve
     // unknown stale stages rather than recursively deleting user data.
-    const std::string stale = std::string(staging_path) + "/.adamz-restore-tmp-stale";
+    const std::string stale = (root + "/.adamz-restore-private") + "/.adamz-restore-tmp-stale";
     assert(mkdir(stale.c_str(), 0700) == 0);
     assert(symlink("/tmp", (stale + "/escape").c_str()) == 0);
     const int approvals_before_stale_scan = approvals.calls;
@@ -443,13 +417,13 @@ int main() {
         "Restored", {"docs"}, "one-time-approval");
     assert(!stale_recovered.ok() &&
            stale_recovered.error().code == core::ErrorCode::kRecoveryRequired &&
-           Exists(stale) && HasStaging(staging_path) &&
+           Exists(stale) && HasStaging(root + "/.adamz-restore-private") &&
            approvals.calls == approvals_before_stale_scan);
     assert(unlink((stale + "/escape").c_str()) == 0);
     assert(rmdir(stale.c_str()) == 0);
 
     // Unknown special files are never deleted during stale-stage cleanup.
-    const std::string special_stale = std::string(staging_path) + "/.adamz-restore-tmp-special";
+    const std::string special_stale = (root + "/.adamz-restore-private") + "/.adamz-restore-tmp-special";
     assert(mkdir(special_stale.c_str(), 0700) == 0);
     assert(mkfifo((special_stale + "/do-not-delete").c_str(), 0600) == 0);
     const int approvals_before_special_scan = approvals.calls;
@@ -471,7 +445,7 @@ int main() {
     struct stat occupied_status {};
     assert(lstat((root + "/Occupied").c_str(), &occupied_status) == 0 &&
            S_ISLNK(occupied_status.st_mode));
-    assert(!HasStaging(staging_path));
+    assert(!HasStaging(root + "/.adamz-restore-private"));
     assert(unlink((root + "/Occupied").c_str()) == 0);
 
     // A target from another mount incarnation is rejected before approval.
@@ -487,14 +461,14 @@ int main() {
     auto policy_denied = service.Restore("backup-ref", location, "target-ref", 7,
         "PolicyDenied", {"docs"}, "one-time-approval");
     assert(!policy_denied.ok() && approvals.calls == approvals_before_policy &&
-           !Exists(root + "/PolicyDenied") && !HasStaging(staging_path));
+           !Exists(root + "/PolicyDenied") && !HasStaging(root + "/.adamz-restore-private"));
     enablement.allow = true;
 
     // Approval denial leaves no staging tree or published output.
     approvals.allow = false;
     auto denied = service.Restore("backup-ref", location, "target-ref", 7,
         "Denied", {"docs"}, "one-time-approval");
-    assert(!denied.ok() && !Exists(root + "/Denied") && !HasStaging(staging_path));
+    assert(!denied.ok() && !Exists(root + "/Denied") && !HasStaging(root + "/.adamz-restore-private"));
     approvals.allow = true;
 
     // The archive must verify before approval and before any target mutation.
@@ -503,21 +477,21 @@ int main() {
     auto bad_archive = service.Restore("backup-ref", location, "target-ref", 7,
         "BadArchive", {"docs"}, "one-time-approval");
     assert(!bad_archive.ok() && approvals.calls == approvals_before_verify);
-    assert(!Exists(root + "/BadArchive") && !HasStaging(staging_path));
+    assert(!Exists(root + "/BadArchive") && !HasStaging(root + "/.adamz-restore-private"));
     archive.verified = true;
 
     // Re-check each streamed file against the manifest after archive Verify.
     archive.corrupt_read = true;
     auto corrupt = service.Restore("backup-ref", location, "target-ref", 7,
         "Corrupt", {"docs"}, "one-time-approval");
-    assert(!corrupt.ok() && !Exists(root + "/Corrupt") && !HasStaging(staging_path));
+    assert(!corrupt.ok() && !Exists(root + "/Corrupt") && !HasStaging(root + "/.adamz-restore-private"));
     archive.corrupt_read = false;
 
     // Simulated interruption/read failure must remove private staging.
     archive.fail_read = true;
     auto interrupted = service.Restore("backup-ref", location, "target-ref", 7,
         "Interrupted", {"docs"}, "one-time-approval");
-    assert(!interrupted.ok() && !Exists(root + "/Interrupted") && !HasStaging(staging_path));
+    assert(!interrupted.ok() && !Exists(root + "/Interrupted") && !HasStaging(root + "/.adamz-restore-private"));
     archive.fail_read = false;
 
     // Case-fold collisions and traversal in a manifest are rejected pre-approval.
@@ -533,7 +507,7 @@ int main() {
     archive.manifest.entries[1].relative_path = "../escape";
     auto traversal = service.Restore("backup-ref", location, "target-ref", 7,
         "Traversal", {"docs"}, "one-time-approval");
-    assert(!traversal.ok() && !Exists(root + "/Traversal") && !HasStaging(staging_path));
+    assert(!traversal.ok() && !Exists(root + "/Traversal") && !HasStaging(root + "/.adamz-restore-private"));
     archive.manifest = original;
 
     auto conflicting_parent = file;
@@ -622,6 +596,6 @@ int main() {
     assert(rmdir((root + "/AuthorizedRestore").c_str()) == 0);
 
     RemoveTree(root);
-    assert(rmdir(staging_path) == 0);
+    assert(rmdir((root + "/.adamz-restore-private").c_str()) == 0);
     return 0;
 }
