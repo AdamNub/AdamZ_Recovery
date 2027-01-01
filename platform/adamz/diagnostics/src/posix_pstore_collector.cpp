@@ -229,7 +229,8 @@ bool CopyRecord(int source_dir, int destination_dir, const char* name,
     if (source.value < 0) return false;
     struct stat st{};
     if (fstat(source.value, &st) != 0 || !S_ISREG(st.st_mode) ||
-        st.st_size <= 0) return false;
+        st.st_uid != geteuid() || st.st_nlink != 1 || st.st_size <= 0)
+        return false;
 
     const std::uint64_t source_size = static_cast<std::uint64_t>(st.st_size);
     // A pstore snapshot is one diagnostic record. Never publish a prefix:
@@ -271,6 +272,15 @@ bool CopyRecord(int source_dir, int destination_dir, const char* name,
         }
         left -= static_cast<std::uint64_t>(n);
     }
+    struct stat source_after{}, output_stat{};
+    if (ok) ok = fstat(source.value, &source_after) == 0 &&
+                 source_after.st_dev == st.st_dev &&
+                 source_after.st_ino == st.st_ino &&
+                 source_after.st_size == st.st_size &&
+                 source_after.st_uid == geteuid() && source_after.st_nlink == 1;
+    if (ok) ok = fstat(output.value, &output_stat) == 0 &&
+                 S_ISREG(output_stat.st_mode) && output_stat.st_uid == geteuid() &&
+                 output_stat.st_nlink == 1 && (output_stat.st_mode & 0077) == 0;
     if (ok) ok = fsync(output.value) == 0;
     if (ok) {
         // linkat fails if the final name already exists; never overwrite an
@@ -332,6 +342,11 @@ PstoreCaptureReport PosixPstoreCollector::Capture(
     Fd source(open(pstore_directory_.c_str(),
                    O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
     if (source.value < 0) return report;
+    struct stat source_directory_stat{};
+    if (fstat(source.value, &source_directory_stat) != 0 ||
+        !S_ISDIR(source_directory_stat.st_mode) ||
+        source_directory_stat.st_uid != geteuid() ||
+        (source_directory_stat.st_mode & 0022) != 0) return report;
     report.source_available = true;
 
     const int duplicate = fcntl(source.value, F_DUPFD_CLOEXEC, 0);
