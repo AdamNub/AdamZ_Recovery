@@ -38,6 +38,12 @@ public:
 class IBackupArchiveStore {
 public:
     virtual ~IBackupArchiveStore() = default;
+    // Strong failure guarantee: a returned failure or thrown exception must
+    // not leave an untracked transaction behind. If an implementation cannot
+    // guarantee that for an exception, the caller must treat the destination
+    // as recovery-required and reconcile stale staging before reopening it.
+    // Success must return a unique, non-empty opaque transaction reference
+    // for the lifetime of that transaction; never reuse an active reference.
     virtual core::Result<std::string> Begin(
         const std::string& destination_reference,
         const std::string& hardware_id,
