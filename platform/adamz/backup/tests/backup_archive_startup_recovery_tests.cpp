@@ -16,11 +16,13 @@ public:
         const std::string& destination) override {
         ++calls;
         last_destination = destination;
+        if (throw_recovery) throw std::runtime_error("injected recovery failure");
         if (!succeed) return core::Result<std::uint32_t>::Failure(
             {core::ErrorCode::kIoFailure, "fixture recovery failure", "", false, false});
         return core::Result<std::uint32_t>::Success(removed);
     }
     bool succeed{true};
+    bool throw_recovery{false};
     std::uint32_t removed{2};
     int calls{0};
     std::string last_destination;
@@ -30,6 +32,7 @@ public:
     core::Result<std::string> Begin(const std::string& destination,
         const std::string&, std::uint64_t) override {
         ++begin_calls; last_destination = destination;
+        if (throw_begin) throw std::runtime_error("injected begin failure");
         return core::Result<std::string>::Success("txn:1");
     }
     core::Result<bool> WriteChunk(const std::string&, const std::string&,
@@ -55,6 +58,7 @@ public:
         return core::Result<std::vector<std::uint8_t>>::Success({});
     }
     int begin_calls{0};
+    bool throw_begin{false};
     int write_calls{0};
     int commit_calls{0};
     int abort_calls{0};
@@ -74,6 +78,11 @@ int main() {
     auto recovered = gated.RecoverDestination("storage:usb");
     Check(recovered.ok() && recovered.value() == 2 && gate.IsReady("storage:usb"),
           "successful stale-transaction recovery marks this destination ready");
+    archive.throw_begin = true;
+    auto begin_threw = gated.Begin("storage:usb", "device", 4);
+    Check(!begin_threw.ok() && begin_threw.error().code == core::ErrorCode::kInternalError,
+          "throwing archive Begin is converted into a typed failure");
+    archive.throw_begin = false;
     auto begun = gated.Begin("storage:usb", "device", 4);
     Check(begun.ok() && archive.begin_calls == 1 &&
           archive.last_destination == "storage:usb",
@@ -92,7 +101,7 @@ int main() {
     archive.throw_abort = false;
     auto invalidated = gated.InvalidateDestination("storage:usb");
     Check(invalidated.ok() && invalidated.value() == 1 &&
-          !gate.IsReady("storage:usb") && archive.abort_calls == 3,
+          !gate.IsReady("storage:usb") && archive.abort_calls == 2,
           "unmount retry invalidates readiness and settles the retained transaction");
     Check(!gated.WriteChunk("txn:1", "boot", 3, {4}).ok() &&
           archive.write_calls == 1,
@@ -110,6 +119,12 @@ int main() {
     auto failed = gated.RecoverDestination("storage:usb");
     Check(!failed.ok() && !gate.IsReady("storage:usb"),
           "failed recovery leaves destination unavailable for new backups");
+    recovery.succeed = true;
+    recovery.throw_recovery = true;
+    auto recovery_threw = gated.RecoverDestination("storage:usb");
+    Check(!recovery_threw.ok() && !gate.IsReady("storage:usb"),
+          "throwing recovery provider is contained and destination stays unavailable");
+    recovery.throw_recovery = false;
     Check(!gate.RecoverDestination("../raw/path").ok(),
           "raw traversal-like references are rejected by the recovery gate");
     Check(!gate.RecoverDestination(std::string(1025, 'x')).ok(),

@@ -25,11 +25,15 @@ bool ValidReference(const std::string& value) {
     std::size_t start = 0;
     while (start < value.size()) {
         const auto end = value.find('/', start);
-        const auto component = value.substr(
-            start, end == std::string::npos ? std::string::npos : end - start);
-        if (component.empty() || component == "." || component == "..")
+        const std::size_t component_end =
+            end == std::string::npos ? value.size() : end;
+        const std::size_t length = component_end - start;
+        if (length == 0 ||
+            (length == 1 && value[start] == '.') ||
+            (length == 2 && value[start] == '.' && value[start + 1] == '.'))
             return false;
-        for (unsigned char ch : component) {
+        for (std::size_t i = start; i < component_end; ++i) {
+            const unsigned char ch = static_cast<unsigned char>(value[i]);
             const bool allowed = (ch >= 'a' && ch <= 'z') ||
                 (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') ||
                 ch == ':' || ch == '.' || ch == '_' || ch == '-';
