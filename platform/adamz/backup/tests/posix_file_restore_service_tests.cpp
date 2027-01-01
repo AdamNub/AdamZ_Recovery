@@ -282,7 +282,7 @@ int main() {
         "SharedWritable", {"docs"}, "one-time-approval");
     assert(!shared_writable.ok() &&
            shared_writable.error().code == core::ErrorCode::kPreconditionFailed &&
-           approvals.calls == 0 && !HasStaging(root + "/.adamz-restore-private"));
+           approvals.calls == 0 && !Exists(root + "/.adamz-restore-private"));
     assert(chmod(root.c_str(), 0700) == 0);
 
     // Locking the directory inode prevents an attacker from replacing a
@@ -291,7 +291,7 @@ int main() {
     assert(competing_lock >= 0 && flock(competing_lock, LOCK_EX | LOCK_NB) == 0);
     auto locked = service.Restore("backup-ref", location, "target-ref", 7,
                                   "Locked", {"docs"}, "one-time-approval");
-    assert(!locked.ok() && !Exists(root + "/Locked") && !HasStaging(root + "/.adamz-restore-private"));
+    assert(!locked.ok() && !Exists(root + "/Locked") && !Exists(root + "/.adamz-restore-private"));
     assert(approvals.calls == 0);  // Lock contention must not consume approval.
     assert(flock(competing_lock, LOCK_UN) == 0);
     close(competing_lock);
@@ -595,7 +595,7 @@ int main() {
     assert(rmdir((root + "/AuthorizedRestore/docs").c_str()) == 0);
     assert(rmdir((root + "/AuthorizedRestore").c_str()) == 0);
 
-    RemoveTree(root);
     assert(rmdir((root + "/.adamz-restore-private").c_str()) == 0);
+    RemoveTree(root);
     return 0;
 }
