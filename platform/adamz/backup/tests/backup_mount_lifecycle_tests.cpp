@@ -95,8 +95,15 @@ int main() {
           adamz_backup_notify_mount_succeeded("/still-registered") ==
               ADAMZ_BACKUP_MOUNT_READY,
           "mismatched unregister is reported and cannot detach another owner");
-    Check(adamz_backup_notify_mount_succeeded("/storage/usb") ==
-          ADAMZ_BACKUP_MOUNT_READY && fixture.mounts == 1 &&
+    const int first_mount_status = adamz_backup_notify_mount_succeeded("/storage/usb");
+    if (first_mount_status != ADAMZ_BACKUP_MOUNT_READY || fixture.mounts != 1 ||
+        std::strcmp(fixture.last_mount, "/storage/usb") != 0) {
+        std::cerr << "DEBUG mount bridge: status=" << first_mount_status
+                  << " ready=" << ADAMZ_BACKUP_MOUNT_READY
+                  << " callbacks=" << fixture.mounts
+                  << " last_path=" << fixture.last_mount << '\\n';
+    }
+    Check(first_mount_status == ADAMZ_BACKUP_MOUNT_READY && fixture.mounts == 1 &&
           std::strcmp(fixture.last_mount, "/storage/usb") == 0,
           "successful mount callback receives the TWRP mount point");
     fixture.mount_result = -1;

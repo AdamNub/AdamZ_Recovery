@@ -180,8 +180,18 @@ int main() {
         Check(adamz_backup_notify_mount_succeeded("/data") ==
               ADAMZ_BACKUP_MOUNT_NOT_HANDLED,
               "unconfigured mount points are ignored");
-        Check(adamz_backup_notify_mount_succeeded("/storage/usb") ==
-              ADAMZ_BACKUP_MOUNT_READY && gate.IsReady("storage:usb") &&
+        const int resolver_mount_status = adamz_backup_notify_mount_succeeded("/storage/usb");
+        if (resolver_mount_status != ADAMZ_BACKUP_MOUNT_READY || !gate.IsReady("storage:usb") ||
+            recovery.calls != 1 || recovery.last_destination != "storage:usb" ||
+            participant.mounts != 1 || participant.last_destination != "storage:usb") {
+            std::cerr << "DEBUG resolver mount: status=" << resolver_mount_status
+                      << " ready=" << gate.IsReady("storage:usb")
+                      << " recoveries=" << recovery.calls
+                      << " destination=" << recovery.last_destination
+                      << " participant_mounts=" << participant.mounts
+                      << " participant_destination=" << participant.last_destination << '\\n';
+        }
+        Check(resolver_mount_status == ADAMZ_BACKUP_MOUNT_READY && gate.IsReady("storage:usb") &&
               recovery.calls == 1 && recovery.last_destination == "storage:usb" &&
               participant.mounts == 1 && participant.last_destination == "storage:usb",
               "successful mount recovers archive and all registered participants");
@@ -255,8 +265,16 @@ int main() {
         Check(adamz_backup_notify_mount_succeeded("/unlisted/path") ==
                   ADAMZ_BACKUP_MOUNT_NOT_HANDLED,
               "verified source may decline unrelated mount points");
-        Check(adamz_backup_notify_mount_succeeded("/verified/usb") ==
-                  ADAMZ_BACKUP_MOUNT_READY &&
+        const int trusted_mount_status = adamz_backup_notify_mount_succeeded("/verified/usb");
+        if (trusted_mount_status != ADAMZ_BACKUP_MOUNT_READY ||
+            !trusted_gate.IsReady("trusted:usb:g7")) {
+            std::cerr << "DEBUG trusted mount: status=" << trusted_mount_status
+                      << " ready=" << trusted_gate.IsReady("trusted:usb:g7")
+                      << " recoveries=" << trusted_recovery.calls
+                      << " destination=" << trusted_recovery.last_destination
+                      << " releases=" << registration.releases << '\\n';
+        }
+        Check(trusted_mount_status == ADAMZ_BACKUP_MOUNT_READY &&
               trusted_gate.IsReady("trusted:usb:g7"),
               "verified registration supplies the generation-bound destination");
         Check(adamz_backup_notify_unmount_started("/verified/usb") ==

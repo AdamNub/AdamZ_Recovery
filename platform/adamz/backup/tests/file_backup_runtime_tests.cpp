@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <cstdlib>
+#include <iostream>
 #include <memory>
 #include <string>
 #include <utility>
@@ -266,7 +267,13 @@ int main() {
     auto restored = runtime.Restore(
         "destination", backup.value(), {"test", "source"}, "source-target", 7,
         "Restored", {"hello.txt"}, "one-time-restore");
-    if (!restored.ok() || restored.value() != "Restored") return 15;
+    if (!restored.ok() || restored.value() != "Restored") {
+        std::cerr << "DEBUG file restore runtime: "
+                  << (restored.ok() ? restored.value() : restored.error().message)
+                  << " code=" << (restored.ok() ? -1 : static_cast<int>(restored.error().code))
+                  << '\\n';
+        return 15;
+    }
     const std::string restored_file = std::string(source) + "/Restored/hello.txt";
     const int restored_fd = open(restored_file.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     if (restored_fd < 0) return 16;
