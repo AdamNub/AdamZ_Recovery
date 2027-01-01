@@ -19,6 +19,7 @@ constexpr char kEventLog[] = "boot-diagnostics.bin";
 constexpr char kTempLog[] = ".diagnostics-retention.tmp";
 constexpr char kEventMagic[] = {'A','Z','B','D'};
 constexpr std::size_t kMaxArchiveRecords = 4096;
+constexpr std::uint64_t kMaxPstoreRecordBytes = 512ULL * 1024ULL;
 
 struct Fd {
     explicit Fd(int value = -1) : fd(value) {}
@@ -179,6 +180,12 @@ bool ScanFiles(int dirfd, std::vector<Item>* items, std::uint64_t* total) {
             !S_ISREG(st.st_mode) || st.st_uid != geteuid() ||
             st.st_nlink != 1 || (st.st_mode & 0077) != 0 ||
             st.st_size <= 0) { ok = false; break; }
+        if (kind == Kind::kPstore &&
+            static_cast<std::uint64_t>(st.st_size) > kMaxPstoreRecordBytes) {
+            ok = false;
+            errno = EFBIG;
+            break;
+        }
         if (kind == Kind::kRom) {
             Fd file(openat(dirfd, name.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
             std::vector<std::uint8_t> encoded;

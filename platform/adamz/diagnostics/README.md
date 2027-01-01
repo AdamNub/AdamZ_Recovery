@@ -56,7 +56,10 @@ file and atomically renamed while preserving original append order; pstore
 and AZDR files are removed only after inode identity and ownership checks.
 No committed record is truncated. The manager bounds its scan to 4,096
 complete archive records (including journal frames); an over-limit or
-malformed archive fails closed without evicting records. Startup reconciliation
+malformed archive fails closed without evicting records. Pstore snapshot files
+are also capped at 512 KiB each, matching the collector's capture limit;
+oversized files fail closed and are preserved rather than being treated as
+valid eviction candidates. Startup reconciliation
 removes only verified stale compaction temporaries.
 
 The installed-ROM staging spool has its own 2 MiB bound and independently

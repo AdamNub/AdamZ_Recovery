@@ -94,6 +94,20 @@ int main() {
     assert(stat(rom_path.c_str(), &retained) == 0 &&
            static_cast<std::size_t>(retained.st_size) == encoded.size());
 
+    // Oversized pstore snapshots are not treated as ordinary evictable
+    // records. Fail closed and preserve the complete file for investigation.
+    const std::string oversized_path = std::string(directory) +
+        "/pstore-2002-dmesg-ramoops-1.log";
+    WriteFile(oversized_path,
+              std::vector<std::uint8_t>(512 * 1024 + 1, 'o'));
+    assert(flock(lockfd, LOCK_EX) == 0);
+    assert(!PosixDiagnosticsRetentionManager::MakeRoomLocked(dirfd, 0));
+    assert(flock(lockfd, LOCK_UN) == 0);
+    struct stat oversized_stat{};
+    assert(stat(oversized_path.c_str(), &oversized_stat) == 0 &&
+           oversized_stat.st_size == 512 * 1024 + 1);
+    assert(unlink(oversized_path.c_str()) == 0);
+
     // A hostile or corrupted archive directory with too many tiny records
     // fails closed before eviction; no record is removed to satisfy the scan.
     std::vector<std::string> tiny_paths;
