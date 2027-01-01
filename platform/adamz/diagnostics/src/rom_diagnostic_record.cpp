@@ -3,11 +3,12 @@
 #include <algorithm>
 #include <cstring>
 #include <limits>
+#include <utility>
 
 namespace adamz::diagnostics {
 namespace {
 constexpr std::uint8_t kMagic[] = {'A', 'Z', 'D', 'R'};
-constexpr std::size_t kFixedHeaderBytes = 4 + 2 + 2 + 8 + 8 + 8 + 2 + 2 + 2 + 2 + 4;
+constexpr std::size_t kFixedHeaderBytes = 4 + 2 + 2 + 8 + 8 + 8 + 2 + 2 + 2 + 2 + 2 + 4;
 constexpr std::size_t kChecksumBytes = 4;
 
 void Put16(std::vector<std::uint8_t>* out, std::uint16_t v) {
@@ -96,7 +97,7 @@ bool RomDiagnosticRecordCodec::Encode(const RomDiagnosticRecord& record,
     out.reserve(kFixedHeaderBytes + record.record_id.size() + record.rom_install_id.size() +
                 record.rom_fingerprint.size() + record.boot_session_id.size() +
                 record.source.size() + record.payload.size() + kChecksumBytes);
-    out.insert(out.end(), std::begin(kMagic), std::end(kMagic));
+    out.insert(out.end(), kMagic, kMagic + sizeof(kMagic));
     Put16(&out, record.schema_version);
     Put16(&out, static_cast<std::uint16_t>(record.type));
     Put64(&out, record.timestamp_unix_ms);
