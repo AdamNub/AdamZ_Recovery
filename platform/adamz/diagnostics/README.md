@@ -7,20 +7,20 @@ previous-boot failure investigation.
 
 - `BootDiagnosticsRecorder`: session-scoped, sequenced metadata events.
 - `PosixBootDiagnosticsStore`: checksummed records, owner-only files, a
-  bounded 2 MiB event journal with whole-record oldest-first retention and
-  bounded recent-event retrieval. This is currently a separate allocation,
-  not yet part of one aggregate 4 MiB manager.
+  bounded event journal with whole-record oldest-first retention and bounded
+  recent-event retrieval. It shares recovery archive capacity with pstore and
+  imported ROM records through `PosixDiagnosticsRetentionManager`.
 
 - `PosixRomDiagnosticImporter`: validates ROM-side AZDR spool files from a
   caller-supplied trusted mount, serializes with the ROM spool lock, commits
   through a durable idempotent sink, and deletes each source only after the
-  sink acknowledges success.
+  sink acknowledges success. The source spool has a separate 2 MiB bound.
 - `PosixRomDiagnosticArchiveSink`: preserves complete AZDR records in the
   recovery archive using owner-only files, a shared archive lock, atomic
   no-overwrite publication, idempotent record IDs and crash reconciliation
-  for both pre-publication and link-before-cleanup interruption. It is not
-  yet wired to startup and still needs aggregate retention-manager
-  coordination.
+  for both pre-publication and link-before-cleanup interruption. It reserves
+  shared recovery archive capacity before publishing. It is not yet wired to
+  startup.
 - `PosixPstoreCollector`: copies known Linux pstore/ramoops record files into
   an already-mounted private archive directory.
 - `DiagnosticLogQuery` and `DiagnosticLogService`: bounded severity/source/
@@ -39,33 +39,36 @@ previous-boot failure investigation.
 
 ## Persistent store and retrieval
 
-The POSIX event store uses checksummed records, restrictive owner-only
-permissions, and a bounded 2 MiB event journal. Pstore snapshots currently
-have a separate 2 MiB class-local archive budget in the same private
-directory. Both writers coordinate on the same inter-process lock, but they
-do not yet perform aggregate accounting across event, pstore and imported
-ROM records. Therefore the current implementation must not be described as
-enforcing the mandatory system-wide 4 MiB budget. A shared retention manager
-and durable ROM archive sink remain required. Within each existing store,
-when an append would exceed its class-local capacity, it removes
-the minimum number of oldest complete frames needed to make room, writes the
-surviving complete frames and new frame to a private temporary file, syncs it,
-and atomically renames it over the active log. It never truncates a committed
-record or publishes a partial replacement. A crash before publication leaves
-the previous active log intact; complete pstore temporary snapshots carry
-their intended identity and byte count so initialization can sync and publish
-them, while incomplete or legacy temporary files are removed. Timestamps, boot-session IDs, sequence numbers
-and checksums are preserved for retained records. Retention is automatic and oldest-first within each existing record class.
-The event journal migrates older 4 MiB installations by removing only the
-oldest whole frames needed to meet its 2 MiB allocation. These separate
-limits are an interim implementation and do not satisfy the global retention
-requirement. The UI should disclose that oldest diagnostics may be removed as
-new records arrive. The store repairs only an incomplete final frame at
-EOF; a complete frame with a checksum failure always fails closed. Recent
-retrieval is capped at 1,000 events. The reader revalidates owner, single-link
-regular-file type and restrictive permissions before reading. The query
-service reads only through this verified store path and clears output on
-invalid requests or read failures.
+The recovery archive has a shared 2 MiB budget coordinated by
+`PosixDiagnosticsRetentionManager` under the single
+`boot-diagnostics.lock`. It accounts for complete event-journal frames,
+pstore snapshot files and imported AZDR ROM records. Before a writer publishes
+a new record, it reserves room by evicting the minimum number of oldest
+complete records needed. Event frames are compacted into a synced temporary
+file and atomically renamed while preserving original append order; pstore
+and AZDR files are removed only after inode identity and ownership checks.
+No committed record is truncated. Startup reconciliation removes only
+verified stale compaction temporaries. The manager fails closed on malformed
+or untrusted archive entries.
+
+The installed-ROM staging spool has its own 2 MiB bound and independently
+evicts oldest complete AZDR records. Together, the recovery archive and ROM
+staging spool are bounded to 4 MiB of persistent diagnostics data. The two
+storage pools currently apply oldest-first retention independently rather
+than comparing timestamps across both filesystems; globally chronological
+cross-pool eviction remains a qualification item. During import, the recovery
+sink reserves the full incoming record before publication, so the source and
+destination copies remain within the combined 4 MiB ceiling. Timestamps,
+boot-session IDs, sequence numbers and checksums are preserved for retained
+records. The UI must disclose that oldest diagnostics may be removed as new
+records arrive.
+
+The event journal repairs only an incomplete final frame at EOF; a complete
+frame with a checksum failure always fails closed. Recent retrieval is capped
+at 1,000 events. The reader revalidates owner, single-link regular-file type
+and restrictive permissions before reading. The query service reads only
+through this verified store path and clears output on invalid requests or
+read failures.
 
 ## Filtering and search
 
@@ -141,16 +144,15 @@ size, filename identity and AZDR checksum, and enforces a bounded source scan
 and syncs the source directory. If a crash occurs after sink commit but before
 source removal, the sink's idempotency contract makes retry safe.
 
-The durable archive sink now commits the complete AZDR envelope and payload
-under the recovery archive's `boot-diagnostics.lock`, with atomic
-no-overwrite publication and retry reconciliation for crashes before
-publication and after linking. The importer and sink are still not wired into
-the recovery startup hook, and no trusted adapter supplies the mounted ROM
-spool location. The 2 MiB ROM source-spool bound is separate from recovery
-storage. The event journal, pstore snapshots and imported AZDR files still do
-not share one aggregate 4 MiB oldest-first retention manager. That manager,
-the bounded staging-to-archive handoff and end-to-end integration remain
-mandatory work. The importer is not enabled by default.
+The durable archive sink commits the complete AZDR envelope and payload
+under the recovery archive's `boot-diagnostics.lock`, reserves room through
+the shared 2 MiB recovery retention manager, and reconciles interrupted
+publication. The importer and sink are still not wired into the recovery
+startup hook, and no trusted adapter supplies the mounted ROM spool location.
+The ROM source spool has a separate 2 MiB oldest-first bound. Together these
+pools cap persistent diagnostics at 4 MiB, but eviction is currently
+oldest-first within each pool rather than globally chronological across both
+filesystems. The importer is not enabled by default.
 
 ## Android ROM-side integration
 
