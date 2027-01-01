@@ -128,7 +128,8 @@ BatteryHealth ParseBatteryHealth(const std::string& raw) {
     return BatteryHealth::kUnknown;
 }
 
-bool IsTrustedPowerSupplyClassLink(int root_fd, const char* name) {
+bool GetTrustedPowerSupplyClassTarget(int root_fd, const char* name, std::string* target_out) {
+    if (target_out == nullptr) return false;
     char target[4096];
     const ssize_t length = readlinkat(root_fd, name, target, sizeof(target) - 1);
     if (length <= 0 || static_cast<std::size_t>(length) >= sizeof(target) - 1) return false;
@@ -149,6 +150,7 @@ bool IsTrustedPowerSupplyClassLink(int root_fd, const char* name) {
         if (end == std::string::npos) break;
         start = end + 1;
     }
+    *target_out = resolved;
     return true;
 }
 
@@ -202,13 +204,15 @@ std::optional<BatterySnapshot> ReadLinuxBatterySnapshot(const std::string& power
         if (S_ISDIR(entry_stat.st_mode)) {
             battery_fd = openat(root_fd, entry->d_name,
                                 O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW);
-        } else if (S_ISLNK(entry_stat.st_mode) &&
-                   IsTrustedPowerSupplyClassLink(root_fd, entry->d_name)) {
-            // Standard sysfs class entries are relative links into /sys/devices.
-            // Follow only that exact kernel class-link shape; arbitrary/absolute
-            // links remain rejected.
-            battery_fd = openat(root_fd, entry->d_name,
-                                O_RDONLY | O_CLOEXEC | O_DIRECTORY);
+        } else if (S_ISLNK(entry_stat.st_mode)) {
+            std::string trusted_target;
+            if (GetTrustedPowerSupplyClassTarget(root_fd, entry->d_name, &trusted_target)) {
+                // Open the validated target itself rather than re-following the
+                // class symlink, avoiding a link-target swap between validation
+                // and open. Standard class links resolve into /sys/devices.
+                battery_fd = openat(root_fd, trusted_target.c_str(),
+                                    O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW);
+            }
         }
         if (battery_fd < 0) continue;
         struct stat battery_stat {};
