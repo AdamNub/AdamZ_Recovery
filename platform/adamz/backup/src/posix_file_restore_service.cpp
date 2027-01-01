@@ -445,19 +445,30 @@ bool RemoveStage(int root_fd, const std::string& stage_name, bool require_privat
         opened_status.st_uid != geteuid() ||
         (require_private && (opened_status.st_mode & 0777) != 0700)) return false;
     if (!RemoveTreeContents(stage.value) || fsync(stage.value) != 0) return false;
+    // Do not remove a directory that replaced the staging name while its
+    // contents were being cleaned. Compare the directory entry with the
+    // already-opened inode immediately before the final unlink.
+    struct stat final_named_status {};
+    if (fstatat(root_fd, stage_name.c_str(), &final_named_status,
+                AT_SYMLINK_NOFOLLOW) != 0 ||
+        !S_ISDIR(final_named_status.st_mode) ||
+        final_named_status.st_dev != opened_status.st_dev ||
+        final_named_status.st_ino != opened_status.st_ino ||
+        final_named_status.st_uid != geteuid() ||
+        (require_private && (final_named_status.st_mode & 0777) != 0700)) return false;
     stage.Close();
     return unlinkat(root_fd, stage_name.c_str(), AT_REMOVEDIR) == 0 && fsync(root_fd) == 0;
 }
 
 core::Result<int> OpenParent(int root_fd, const std::string& path) {
     if (path.empty()) {
-        const int duplicate = dup(root_fd);
+        const int duplicate = fcntl(root_fd, F_DUPFD_CLOEXEC, 0);
         return duplicate < 0
             ? core::Result<int>::Failure(RestoreError(
                   core::ErrorCode::kIoFailure, "Unable to duplicate staging directory."))
             : core::Result<int>::Success(duplicate);
     }
-    int current = dup(root_fd);
+    int current = fcntl(root_fd, F_DUPFD_CLOEXEC, 0);
     if (current < 0) return core::Result<int>::Failure(
         RestoreError(core::ErrorCode::kIoFailure, "Unable to duplicate staging directory."));
     std::size_t start = 0;
