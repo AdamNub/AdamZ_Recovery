@@ -44,11 +44,15 @@ int main() {
 
     const std::string extended =
         "password=\"two words\" api_key:XYZ-SECRET "
+        "Authorization: Bearer BEARER-SECRET "
+        "Authorization=Basic BASIC-SECRET "
         "phone_number=+1-202-555-0199 keep=mount-failed";
     payload.assign(extended.begin(), extended.end());
     assert(RedactRomDiagnosticPayload(payload, 4096, &safe));
     assert(safe.find("two words") == std::string::npos);
     assert(safe.find("XYZ-SECRET") == std::string::npos);
+    assert(safe.find("BEARER-SECRET") == std::string::npos);
+    assert(safe.find("BASIC-SECRET") == std::string::npos);
     assert(safe.find("+1-202-555-0199") == std::string::npos);
     assert(safe.find("mount-failed") != std::string::npos);
 

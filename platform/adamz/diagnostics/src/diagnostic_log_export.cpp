@@ -172,6 +172,10 @@ bool RedactRomDiagnosticPayload(const std::vector<std::uint8_t>& payload,
             value.push_back(static_cast<char>(c));
         else value.push_back(' ');
     }
+    static const std::regex authorization_scheme(
+        R"((authorization\s*[=:]\s*(?:bearer|basic)\s+)[^\s,;\r\n]+)",
+        std::regex::icase);
+    value = std::regex_replace(value, authorization_scheme, "$1[REDACTED]");
     static const std::regex credentials(
         R"((password|passwd|token|secret|authorization|cookie|api[_-]?key|access[_-]?key|refresh[_-]?token|client[_-]?secret|private[_-]?key)\s*([=:])\s*("[^"\r\n]*"|'[^'\r\n]*'|[^\s,;\r\n]+))",
         std::regex::icase);
