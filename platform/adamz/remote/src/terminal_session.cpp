@@ -1,6 +1,7 @@
 #include "adamz/remote/terminal_session.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace adamz::remote {
 
