@@ -86,7 +86,7 @@ public:
         if (mount != "/verified/usb" || destination == nullptr)
             return core::Result<bool>::Failure(
                 {core::ErrorCode::kInvalidArgument, "bad mount", "", false, false});
-        *destination = "trusted:usb:g7";
+        *destination = returned_destination;
         if (!quiesce) return core::Result<bool>::Failure(
             {core::ErrorCode::kPreconditionFailed, "operations still active", "", false, false});
         return core::Result<bool>::Success(true);
@@ -96,12 +96,12 @@ public:
         ++broker_quiesces;
         if (!broker_quiesce) return core::Result<bool>::Failure(
             {core::ErrorCode::kPreconditionFailed, "broker still has open handles", "", false, false});
-        return core::Result<bool>::Success(destination == "trusted:usb:g7");
+        return core::Result<bool>::Success(destination == returned_destination);
     }
     core::Result<bool> ReleaseMount(
         const std::string&, const std::string& destination) override {
         ++releases;
-        return core::Result<bool>::Success(destination == "trusted:usb:g7");
+        return core::Result<bool>::Success(destination == returned_destination);
     }
     bool quiesce{false};
     bool broker_quiesce{false};
