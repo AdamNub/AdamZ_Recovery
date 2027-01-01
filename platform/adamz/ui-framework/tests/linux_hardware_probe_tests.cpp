@@ -68,6 +68,20 @@ int main() {
     Check(bat->health == BatteryHealth::kGood, "battery health parsed");
 
     Check(!ReadLinuxBatterySnapshot(root + "/missing").has_value(), "missing ps dir returns nullopt");
+    const std::string external_dir = root + "/external";
+    const std::string symlink_supply = root + "/symlink_supply";
+    const std::string link_only_supply = root + "/link_only_supply";
+    Check(mkdir(external_dir.c_str(), 0700) == 0, "mkdir external battery target");
+    WriteFile(external_dir + "/type", "Battery\\n");
+    Check(symlink(external_dir.c_str(), symlink_supply.c_str()) == 0,
+          "create battery root symlink");
+    Check(mkdir(link_only_supply.c_str(), 0700) == 0, "mkdir link-only supply");
+    Check(symlink(external_dir.c_str(), (link_only_supply + "/battery").c_str()) == 0,
+          "create child battery symlink");
+    Check(!ReadLinuxBatterySnapshot(link_only_supply).has_value(),
+          "symlink battery directory rejected");
+    Check(!ReadLinuxBatterySnapshot(symlink_supply).has_value(),
+          "symlink power-supply root rejected");
 
     WriteFile(mem_path,
               "MemTotal:        8000000 kB\n"
@@ -107,7 +121,7 @@ int main() {
     unlink((bat_dir + "/present").c_str());
     unlink((bat_dir + "/type").c_str());
     unlink((usb_dir + "/type").c_str());
-    rmdir(bat_dir.c_str());
+    unlink((link_only_supply + "/battery").c_str());\n    rmdir(link_only_supply.c_str());\n    unlink(symlink_supply.c_str());\n    unlink((external_dir + "/type").c_str());\n    rmdir(external_dir.c_str());\n    rmdir(bat_dir.c_str());
     rmdir(usb_dir.c_str());
     rmdir(ps_dir.c_str());
     rmdir(root.c_str());

@@ -168,6 +168,15 @@ void TestExportJson() {
     Check(!too_small.ok(), "export exceeding byte limit fails");
 }
 
+void TestSequenceExhaustionFailsClosed() {
+    FailingStore store;
+    auto entry = MakeEntry("max-seq", 100, install::InstallHistoryOutcome::kSucceeded);
+    entry.sequence = UINT64_MAX;
+    store.saved = {entry};
+    install::InstallHistoryService service(10, &store);
+    Check(!service.Initialize().ok(), "maximum persisted sequence rejected to avoid wraparound");
+}
+
 void TestStoreFailureAtomicity() {
     FailingStore store;
     install::InstallHistoryService service(10, &store);
@@ -256,6 +265,7 @@ int main() {
     TestRetentionAndQuery();
     TestExportJson();
     TestStoreFailureAtomicity();
+    TestSequenceExhaustionFailsClosed();
     TestPosixStore();
     std::cout << "All installation history tests passed\n";
     return 0;

@@ -8,6 +8,7 @@
 #include <fcntl.h>
 #include <iomanip>
 #include <locale>
+#include <limits>
 #include <sstream>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -370,6 +371,10 @@ core::Result<bool> InstallHistoryService::Initialize() {
         entries.erase(entries.begin(),
                       entries.begin() + static_cast<std::ptrdiff_t>(entries.size() - max_entries_));
     }
+    if (previous_seq == std::numeric_limits<std::uint64_t>::max()) {
+        return core::Result<bool>::Failure(
+            MakeError(core::ErrorCode::kIntegrityFailure, "Install history sequence space exhausted"));
+    }
     next_sequence_ = previous_seq + 1;
     entries_ = std::move(entries);
     return core::Result<bool>::Success(true);
@@ -382,6 +387,10 @@ core::Result<InstallHistoryEntry> InstallHistoryService::Record(InstallHistoryEn
     }
 
     std::lock_guard<std::mutex> lock(mutex_);
+    if (next_sequence_ == std::numeric_limits<std::uint64_t>::max()) {
+        return core::Result<InstallHistoryEntry>::Failure(
+            MakeError(core::ErrorCode::kPreconditionFailed, "Install history sequence space exhausted"));
+    }
     entry.sequence = next_sequence_;
     std::vector<InstallHistoryEntry> updated = entries_;
     updated.push_back(entry);

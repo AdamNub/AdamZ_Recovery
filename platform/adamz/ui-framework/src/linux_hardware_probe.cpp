@@ -40,8 +40,9 @@ std::string ToLowerAscii(std::string value) {
     return value;
 }
 
-std::optional<std::string> ReadBoundedFile(const std::string& path, std::size_t max_bytes) {
-    const int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+std::optional<std::string> ReadBoundedFileAt(int dir_fd, const char* name, std::size_t max_bytes) {
+    if (dir_fd < 0 || !name || name[0] == '\0') return std::nullopt;
+    const int fd = openat(dir_fd, name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     if (fd < 0) return std::nullopt;
 
     struct stat st {};
@@ -125,36 +126,51 @@ std::optional<std::uint64_t> ParseMeminfoKiBLine(const std::string& line,
 
 std::optional<BatterySnapshot> ReadLinuxBatterySnapshot(const std::string& power_supply_dir) {
     if (power_supply_dir.empty()) return std::nullopt;
-    DIR* dir = opendir(power_supply_dir.c_str());
-    if (!dir) return std::nullopt;
+    const int root_fd = open(power_supply_dir.c_str(),
+                             O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW);
+    if (root_fd < 0) return std::nullopt;
+    const int scan_fd = dup(root_fd);
+    if (scan_fd < 0) {
+        close(root_fd);
+        return std::nullopt;
+    }
+    DIR* dir = fdopendir(scan_fd);
+    if (!dir) {
+        close(scan_fd);
+        close(root_fd);
+        return std::nullopt;
+    }
 
     std::optional<BatterySnapshot> found;
     std::size_t scanned = 0;
     while (struct dirent* entry = readdir(dir)) {
         if (++scanned > kMaxPowerSupplyEntries) break;
         if (!IsSafeEntryName(entry->d_name)) continue;
+        const int battery_fd = openat(root_fd, entry->d_name,
+                                      O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW);
+        if (battery_fd < 0) continue;
 
-        const std::string base = power_supply_dir + "/" + entry->d_name;
-        const auto type = ReadBoundedFile(base + "/type", kMaxSysfsFileBytes);
-        if (!type.has_value() || ToLowerAscii(Trim(*type)) != "battery") continue;
+        const auto type = ReadBoundedFileAt(battery_fd, "type", kMaxSysfsFileBytes);
+        if (!type.has_value() || ToLowerAscii(Trim(*type)) != "battery") {
+            close(battery_fd);
+            continue;
+        }
 
         BatterySnapshot bat;
         bat.present = true;
-        if (const auto present = ReadBoundedFile(base + "/present", kMaxSysfsFileBytes)) {
-            if (const auto val = ParseStrictInt64(*present)) {
-                bat.present = (*val != 0);
-            }
+        if (const auto present = ReadBoundedFileAt(battery_fd, "present", kMaxSysfsFileBytes)) {
+            if (const auto val = ParseStrictInt64(*present)) bat.present = (*val != 0);
         }
-        if (const auto cap = ReadBoundedFile(base + "/capacity", kMaxSysfsFileBytes)) {
+        if (const auto cap = ReadBoundedFileAt(battery_fd, "capacity", kMaxSysfsFileBytes)) {
             if (const auto val = ParseStrictInt64(*cap)) {
                 if (*val >= 0 && *val <= 100) bat.percent = static_cast<int>(*val);
             }
         }
-        if (const auto status = ReadBoundedFile(base + "/status", kMaxSysfsFileBytes)) {
-            const std::string s = ToLowerAscii(Trim(*status));
-            bat.charging = (s == "charging" || s == "full");
+        if (const auto status = ReadBoundedFileAt(battery_fd, "status", kMaxSysfsFileBytes)) {
+            const std::string value = ToLowerAscii(Trim(*status));
+            bat.charging = (value == "charging" || value == "full");
         }
-        if (const auto temp = ReadBoundedFile(base + "/temp", kMaxSysfsFileBytes)) {
+        if (const auto temp = ReadBoundedFileAt(battery_fd, "temp", kMaxSysfsFileBytes)) {
             if (const auto val = ParseStrictInt64(*temp)) {
                 if (*val >= -500 && *val <= 1200) {
                     bat.temperature_tenths_c = static_cast<int>(*val);
@@ -162,22 +178,23 @@ std::optional<BatterySnapshot> ReadLinuxBatterySnapshot(const std::string& power
                 }
             }
         }
-        if (const auto volt = ReadBoundedFile(base + "/voltage_now", kMaxSysfsFileBytes)) {
+        if (const auto volt = ReadBoundedFileAt(battery_fd, "voltage_now", kMaxSysfsFileBytes)) {
             if (const auto val = ParseStrictInt64(*volt)) {
                 if (*val > 0 && *val <= 20000000) {
-                    // Linux voltage_now is reported in microvolts.
                     bat.voltage_mv = static_cast<std::uint32_t>(*val / 1000);
                 }
             }
         }
-        if (const auto health = ReadBoundedFile(base + "/health", kMaxSysfsFileBytes)) {
+        if (const auto health = ReadBoundedFileAt(battery_fd, "health", kMaxSysfsFileBytes)) {
             bat.health = ParseBatteryHealth(*health);
         }
+        close(battery_fd);
         found = bat;
         break;
     }
 
     closedir(dir);
+    close(root_fd);
     return found;
 }
 

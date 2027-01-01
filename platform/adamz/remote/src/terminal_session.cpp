@@ -51,7 +51,7 @@ TerminalHistoryEntry RecoveryTerminalSession::Run(const std::string& command_lin
     if (cmd == "help") {
         entry.allowed = true;
         entry.exit_code = 0;
-        entry.output = "Read-only: ls cat df du uname date id pwd stat free uptime getprop sha256sum help clear";
+        entry.output = "Read-only: uname date id pwd free uptime help clear";
         return Record(std::move(entry));
     }
 

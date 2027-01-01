@@ -45,6 +45,9 @@ int main() {
     auto help = session.Run("help", TerminalPermission::kReadOnly, 11);
     Check(help.allowed && help.exit_code == 0 && exec.calls == 0,
           "built-in help runs locally");
+    Check(help.output.find("ls") == std::string::npos &&
+              help.output.find("uname") != std::string::npos,
+          "help lists only commands allowed by the terminal policy");
 
     // Oversized output truncated cleanly.
     exec.reply = std::string(200, 'x');
