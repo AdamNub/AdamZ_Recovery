@@ -1,0 +1,209 @@
+# Android ROM-Side Diagnostics Agent Integration
+
+**Status: integration specification and illustrative snippets only — not a
+shippable ROM agent.** The ROM-side executable, Android init service,
+SELinux policy, event transport, and recovery importer are not implemented.
+Do not copy the examples into a production ROM and assume capture works. This
+document is the public integration contract for ROM maintainers and contributors.
+
+## Goal
+
+A recovery process cannot reliably collect live Android logs after a ROM has
+already failed to boot. A companion agent must therefore run inside the
+installed ROM, persist boot/session evidence to a private durable location,
+and leave it available for Adamz Recovery to import on the next recovery boot.
+
+The agent is a diagnostics producer only. It must never mount or format
+partitions, modify boot/system/vendor images, change boot slots, clear pstore,
+or perform recovery/restore operations.
+
+## Data flow
+
+```text
+Android init
+    |
+    v
+ROM diagnostics agent
+    |-- boot/session metadata
+    |-- bounded logcat and crash/tombstone snapshots
+    |-- init/service failure observations
+    |-- kernel/pstore references when readable
+    v
+Private persistent diagnostics spool
+    |
+    | next boot enters Adamz Recovery
+    v
+Recovery-side importer (not yet implemented)
+    |-- validate envelope, ownership, size and checksums
+    |-- bind to ROM installation + boot/session identity
+    |-- deduplicate and import complete records only
+    v
+4 MiB recovery diagnostics archive
+    |
+    v
+Search / inspect / redacted export
+```
+
+## Required record envelope
+
+Every record must be independently parseable and carry:
+
+| Field | Requirement |
+|---|---|
+| schema_version | Explicit supported format version |
+| record_id | Unique immutable record identifier |
+| record_type | boot_start, boot_complete, boot_failure, log_snapshot, tombstone, service_failure, pstore_reference, or agent_status |
+| timestamp | UTC wall-clock timestamp plus monotonic elapsed time when available |
+| rom_install_id | Stable opaque identifier for this installed ROM instance; never a device serial |
+| rom_fingerprint | Build fingerprint or a privacy-reviewed equivalent |
+| boot_session_id | Unique ID for this Android boot attempt |
+| sequence | Monotonically increasing within a session where possible |
+| source | Bounded source identifier, such as init, logcat, tombstone or pstore |
+| payload_length | Exact byte length, bounded before allocation |
+| checksum | Integrity check for accidental corruption; not an authenticity claim |
+
+The agent must write records atomically: write a private temporary file,
+fsync it, rename without replacing an existing record, and fsync the parent
+directory. A torn or invalid record is never imported as complete evidence.
+Use a vetted authenticated mechanism if authenticity is later required; do
+not describe an ordinary checksum as authentication.
+
+## ROM init integration example (illustrative)
+
+The following is a **shape example**, not a working service declaration.
+The executable name, arguments, user/group, directories, property triggers,
+and SELinux labels must be finalized with the implementation and reviewed
+against each ROM's init/property service rules.
+
+```rc
+# Illustrative only. No adamz-rom-diagnostics binary is shipped yet.
+on post-fs-data
+    # The ROM/device integration must create and label a private persistent
+    # spool before starting the agent. Never guess a block device or mount.
+    mkdir /data/misc/adamz-diagnostics 0700 system system
+    start adamz-rom-diagnostics
+
+service adamz-rom-diagnostics /system/bin/adamz-rom-diagnostics --daemon
+    class late_start
+    user system
+    group log
+    disabled
+    oneshot
+    # Production policy must explicitly constrain every readable source
+    # and the private spool; do not grant broad root or unrestricted access.
+```
+
+This example deliberately does not prescribe a data partition path for every
+device. The ROM integration must select a persistent location that survives
+the failure modes it intends to diagnose. If the data partition is encrypted
+and unavailable before unlock, pre-unlock capture is not possible from that
+location. Report the limitation rather than silently claiming coverage.
+
+## SELinux and privilege requirements
+
+The production policy must be least-privilege and reviewed per Android
+release/device. At minimum:
+
+- Run under a dedicated service domain and dedicated non-login identity.
+- Give write access only to the agent's private spool.
+- Grant read access only to explicitly selected diagnostic sources that are
+  available to that ROM build.
+- Do not grant unrestricted access to all of /data, application-private data,
+  credentials, keystore material, or unrelated system files.
+- Avoid broad su, root, dac_override, or permissive-domain workarounds.
+- Define and verify file labels, directory ownership, mode and link-count
+  expectations for every spool object.
+- Keep SELinux denials visible in agent status; never recommend disabling
+  SELinux to make capture work.
+
+No ready-to-apply .te or .fc allow rules are provided yet: the final domain,
+executable label, property access, log sources and target Android policy
+version must be determined from the actual agent implementation. Inventing
+broad rules before those are known would be unsafe.
+
+## Capture responsibilities
+
+The eventual agent should:
+
+1. Create a boot-session ID at every Android boot attempt and write a
+   boot_start record as early as its permitted storage becomes available.
+2. Record boot_complete only after the relevant boot-completion condition is
+   observed. A missing completion record after a subsequent boot is evidence
+   of an incomplete prior attempt, not proof of a specific cause.
+3. Capture bounded, allowlisted logcat buffers and relevant crash/tombstone
+   metadata. Do not collect unrestricted app data or secrets.
+4. Observe init/service failures through supported Android interfaces for
+   the target release; do not parse unstable private implementation details
+   without version gates.
+5. Preserve kernel/pstore evidence when available, but do not clear or
+   overwrite the kernel's source records.
+6. Flush complete records promptly and handle sudden power loss.
+7. Expose an agent_status record describing unavailable sources, permission
+   denials, storage exhaustion and capture gaps.
+8. Never silently discard evidence. Any future ROM-side retention policy must
+   be explicit, bounded, documented and coordinated with the recovery archive's
+   4 MiB oldest-complete-record retention policy.
+
+## Recovery import contract
+
+The recovery importer must be implemented before this is considered
+end-to-end functionality. It must:
+
+- Read only from a verified mounted location supplied by a trusted device
+  adapter; never mount or guess paths itself.
+- Treat all ROM-side files as untrusted input.
+- Validate schema version, exact lengths, record type, timestamp bounds,
+  safe identifiers, checksum, ownership, file type, link count and size
+  before parsing or importing.
+- Reject symlinks, hard-linked files, path traversal, duplicate IDs with
+  conflicting contents, malformed records and oversized payloads.
+- Stage and publish imported records transactionally; interrupted imports
+  must be safely retryable and idempotent.
+- Preserve the original boot/session and ROM/install identifiers.
+- Enforce the single 4 MiB recovery archive budget and oldest-complete-record
+  retention. Never truncate a record.
+- Redact sensitive values by default in viewer/export paths and require
+  explicit user authorization for export.
+- Record provenance and import status so the same spool is not imported
+  repeatedly.
+
+The importer must not trust a ROM fingerprint alone as proof of installation
+identity. The install ID must be generated and stored by a trusted install
+workflow, and its handoff/verification contract must be designed before use.
+
+## Compatibility and privacy
+
+Android versions and ROMs expose different log sources and permission models.
+Each source is optional and must be capability-detected. Missing permissions,
+SELinux denials, unavailable pstore, locked encrypted storage, and full
+storage must be reported honestly.
+
+Log data can contain tokens, account identifiers, message contents, paths and
+other sensitive information. The agent must use an allowlist, avoid collecting
+application-private content, restrict spool access, and redact exports. No
+network upload is part of this design.
+
+## Implementation checklist
+
+- [ ] Define versioned record schema and shared producer/importer library.
+- [ ] Implement ROM agent, boot-session identity and durable atomic spool.
+- [ ] Add Android init service integration for supported Android releases.
+- [ ] Add narrowly scoped SELinux domain and file contexts; run enforcing.
+- [ ] Implement bounded logcat, tombstone, init/service and pstore capture.
+- [ ] Define trusted ROM-install identity creation and handoff.
+- [ ] Implement recovery-side validation, transactional import and deduplication.
+- [ ] Add host tests for malformed/torn/oversized records, traversal, symlinks,
+      duplicate IDs, interrupted writes/imports, retention and privacy redaction.
+- [ ] Add Android Soong tests and build the agent against supported API levels.
+- [ ] Validate on real ROM boots, forced boot failures, boot loops, locked-data
+      scenarios, power interruption and full-storage conditions.
+- [ ] Keep the feature disabled until all applicable gates pass.
+
+## Current implementation status
+
+The recovery-side host-testable recorder, checksummed event store, pstore
+snapshot collector, recovery startup coordinator and bounded 4 MiB archive
+foundations exist. The Android ROM-side agent, init/SELinux integration,
+trusted install-ID handoff, ROM spool importer, and end-to-end device tests do
+**not** exist yet. The examples above are integration guidance only and must
+not be represented as implemented or production-ready.

@@ -106,6 +106,10 @@ ROM-side records are not yet implemented. These are mandatory Point 3 gates,
 not enabled capabilities. Production registration by a verified device
 adapter and on-device startup/pstore validation also remain pending.
 
+## Android ROM-side integration
+
+ROM maintainers and contributors should read [ROM-side diagnostics agent integration](ROM_SIDE_INTEGRATION.md) for the planned agent architecture, record envelope, illustrative init-service example, SELinux requirements, recovery-import contract, privacy rules and implementation checklist. That guide is explicitly a specification, not a shipped agent; its snippets are not production-ready.
+
 ## Important limitations
 
 - Failed-boot capture depends on the kernel/bootloader configuring pstore/
