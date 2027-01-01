@@ -2,6 +2,12 @@
 
 Status: **Design only; crash-recovery implementation and power-loss validation are pending. Restore remains disabled.**
 
+## Private staging namespace boundary
+
+The restore service no longer creates its staging directory under the user-visible target root. It obtains a `FileRestoreStagingHandle` from `IFileRestoreStagingProvider`, then independently verifies that the opened staging directory is a distinct directory inode on the same filesystem as the already-open target root, owned by the effective service UID, and mode 0700. The provider must additionally attest that the namespace is private from untrusted writers and retain its lease for the operation. The final no-replace rename is descriptor-relative from that namespace into the target root. Cleanup and stale-stage scans are confined to the private namespace.
+
+This interface is a trust boundary, not proof that a production provider exists. A same-UID privileged process is part of the trusted computing base; mode 0700 alone cannot isolate mutually untrusted processes sharing that UID. The production provider must establish process/namespace isolation or equivalent access control and qualify same-filesystem atomic rename semantics. Until then restore remains disabled.
+
 ## Existing publication behavior
 
 The POSIX file restore service validates the manifest and exact approval scope, verifies archive content, extracts through descriptor-relative no-follow operations into a private staging directory, syncs staged files/directories, and publishes with an atomic no-replace rename. It then syncs the target root and verifies/finalizes the published root directory ownership and mode.

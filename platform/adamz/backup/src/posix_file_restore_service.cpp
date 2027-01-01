@@ -592,13 +592,14 @@ core::Result<std::string> ComputeFileRestoreManifestFingerprint(
 
 PosixFileRestoreService::PosixFileRestoreService(
     storage::IStorageDirectoryProvider& directories,
+    IFileRestoreStagingProvider& staging,
     storage::IStorageOpaqueTokenProvider& tokens,
     IFileBackupArchiveReader& archive,
     IBackupDigestProvider& digests,
     IFileRestoreApprovalGate& approvals,
     const IFileRestoreEnablementPolicy& enablement,
     FileRestoreLimits limits)
-    : directories_(directories), tokens_(tokens), archive_(archive),
+    : directories_(directories), staging_(staging), tokens_(tokens), archive_(archive),
       digests_(digests), approvals_(approvals), enablement_(enablement),
       limits_(limits) {}
 
@@ -671,6 +672,29 @@ core::Result<std::string> PosixFileRestoreService::Restore(
             RestoreError(core::ErrorCode::kUnsupportedCapability,
                          "Target mount has not passed explicit file-restore enablement validation."));
     
+        auto staging_result = staging_.OpenPrivateStagingDirectory(
+            target_location, root.value, expected_mount_generation);
+        if (!staging_result.ok())
+            return core::Result<std::string>::Failure(staging_result.error());
+        auto staging_handle = std::move(staging_result.value());
+        Fd staging_root(staging_handle.fd);
+        staging_handle.fd = -1;
+        struct stat staging_root_status {};
+        if (staging_root.value < 0 || !staging_handle.private_namespace_verified ||
+            staging_handle.mount_generation != expected_mount_generation ||
+            staging_handle.lifetime.use_count() == 0 ||
+            fstat(staging_root.value, &staging_root_status) != 0 ||
+            !S_ISDIR(staging_root_status.st_mode) ||
+            staging_root_status.st_dev != root_status.st_dev ||
+            (staging_root_status.st_dev == root_status.st_dev &&
+             staging_root_status.st_ino == root_status.st_ino) ||
+            staging_root_status.st_uid != geteuid() ||
+            (staging_root_status.st_mode & 0777) != 0700) {
+            return core::Result<std::string>::Failure(
+                RestoreError(core::ErrorCode::kUnsupportedCapability,
+                             "A verified private staging namespace on the target filesystem is required."));
+        }
+
         // Lock the already-open target directory inode itself before consuming
         // one-time approval. Contention must not burn an otherwise valid approval.
         // A named lock file can be replaced on writable external media.
@@ -684,7 +708,7 @@ core::Result<std::string> PosixFileRestoreService::Restore(
         // unresolved stage is a recovery condition, not an authorization
         // failure, and must not burn a valid user approval.
         recovery_scan_pending = true;
-        if (!RecoverStaleStages(root.value)) return core::Result<std::string>::Failure(
+        if (!RecoverStaleStages(staging_root.value)) return core::Result<std::string>::Failure(
             RestoreError(core::ErrorCode::kRecoveryRequired,
                          "Stale restore staging could not be safely recovered.", true, true));
         recovery_scan_pending = false;
@@ -701,13 +725,13 @@ core::Result<std::string> PosixFileRestoreService::Restore(
         if (!SafeToken(token.value())) return core::Result<std::string>::Failure(
             RestoreError(core::ErrorCode::kInternalError, "Restore token provider returned an unsafe token."));
         const std::string stage_name = std::string(kStagePrefix) + token.value();
-        if (mkdirat(root.value, stage_name.c_str(), 0700) != 0) {
+        if (mkdirat(staging_root.value, stage_name.c_str(), 0700) != 0) {
             return core::Result<std::string>::Failure(
                 RestoreError(errno == EEXIST ? core::ErrorCode::kResourceBusy : core::ErrorCode::kIoFailure,
                              "Unable to create private restore staging directory.", true));
         }
         staging_may_exist = true;
-        Fd stage(openat(root.value, stage_name.c_str(),
+        Fd stage(openat(staging_root.value, stage_name.c_str(),
                         O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
         if (stage.value < 0) {
             // The name may have been replaced after mkdirat(). Do not unlink
@@ -730,7 +754,7 @@ core::Result<std::string> PosixFileRestoreService::Restore(
 
         auto fail_and_cleanup = [&](core::Error error) {
             stage.Close();
-            if (!RemoveStage(root.value, stage_name, stage_owner)) {
+            if (!RemoveStage(staging_root.value, stage_name, stage_owner)) {
                 staging_may_exist = true;
                 return core::Result<std::string>::Failure(
                     RestoreError(core::ErrorCode::kRecoveryRequired,
@@ -817,11 +841,11 @@ core::Result<std::string> PosixFileRestoreService::Restore(
                 "Private restore staging could not be verified before publication."));
         }
     
-        // The staging name is in a caller-writable destination. Recheck
-        // that it still names the exact private directory we populated before
-        // atomically publishing it; never publish a substituted directory.
+        // The stage name lives only in the provider-verified private namespace.
+        // The target root is not used as a staging namespace, so untrusted
+        // target-directory writers cannot substitute the source name.
         struct stat staged_name_status {};
-        if (fstatat(root.value, stage_name.c_str(), &staged_name_status,
+        if (fstatat(staging_root.value, stage_name.c_str(), &staged_name_status,
                     AT_SYMLINK_NOFOLLOW) != 0 ||
             !S_ISDIR(staged_name_status.st_mode) ||
             staged_name_status.st_dev != stage_owner.st_dev ||
@@ -835,7 +859,7 @@ core::Result<std::string> PosixFileRestoreService::Restore(
         }
         // Keep the verified staging descriptor open across rename. It is
         // still needed below to verify and durably finalize the published inode.
-        if (RenameNoReplace(root.value, stage_name.c_str(), root.value,
+        if (RenameNoReplace(staging_root.value, stage_name.c_str(), root.value,
                             new_directory_name.c_str()) != 0) {
             const auto code = errno == EEXIST ? core::ErrorCode::kResourceBusy :
                               errno == ENOSYS || errno == EINVAL || errno == EOPNOTSUPP ||
@@ -849,7 +873,7 @@ core::Result<std::string> PosixFileRestoreService::Restore(
         // Keep the original staging descriptor open across rename. Apply
         // ownership and mode through that descriptor, never by reopening a
         // caller-writable name that could have been substituted after publish.
-        if (fsync(root.value) != 0 ||
+        if (fsync(staging_root.value) != 0 || fsync(root.value) != 0 ||
             ((stage_owner.st_uid != root_status.st_uid ||
               stage_owner.st_gid != root_status.st_gid) &&
              fchown(stage.value, root_status.st_uid, root_status.st_gid) != 0) ||

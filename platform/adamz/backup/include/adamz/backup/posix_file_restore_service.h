@@ -55,6 +55,28 @@ struct FileRestoreLimits {
 core::Result<std::string> ComputeFileRestoreManifestFingerprint(
     const FileBackupManifest& manifest, IBackupDigestProvider& digests);
 
+// Supplies a service-private staging namespace on the same filesystem as the target.
+// The implementation is a security boundary: it must return a directory that is
+// not writable by untrusted users/processes, must hold its namespace lease for
+// the operation, and must set private_namespace_verified only after checking
+// ownership and isolation. Same-UID privileged code remains inside the trusted
+// computing base and must not be treated as an adversary this interface can stop.
+struct FileRestoreStagingHandle {
+    int fd{-1};
+    std::uint64_t mount_generation{0};
+    std::shared_ptr<void> lifetime;
+    bool private_namespace_verified{false};
+};
+
+class IFileRestoreStagingProvider {
+public:
+    virtual ~IFileRestoreStagingProvider() = default;
+    virtual core::Result<FileRestoreStagingHandle> OpenPrivateStagingDirectory(
+        const storage::StorageLocation& target_location,
+        int target_directory_fd,
+        std::uint64_t target_mount_generation) = 0;
+};
+
 // POSIX restore implementation. It never overwrites an existing target:
 // selected content is staged below a trusted directory FD and published with
 // renameat2(RENAME_NOREPLACE). Unsupported atomic publication fails closed.
@@ -62,6 +84,7 @@ class PosixFileRestoreService final {
 public:
     PosixFileRestoreService(
         storage::IStorageDirectoryProvider& directories,
+        IFileRestoreStagingProvider& staging,
         storage::IStorageOpaqueTokenProvider& tokens,
         IFileBackupArchiveReader& archive,
         IBackupDigestProvider& digests,
@@ -80,6 +103,7 @@ public:
 
 private:
     storage::IStorageDirectoryProvider& directories_;
+    IFileRestoreStagingProvider& staging_;
     storage::IStorageOpaqueTokenProvider& tokens_;
     IFileBackupArchiveReader& archive_;
     IBackupDigestProvider& digests_;

@@ -88,6 +88,27 @@ private:
     std::string path_;
 };
 
+class StagingProvider final : public backup::IFileRestoreStagingProvider {
+public:
+    explicit StagingProvider(std::string path) : path_(std::move(path)) {}
+    core::Result<backup::FileRestoreStagingHandle> OpenPrivateStagingDirectory(
+        const storage::StorageLocation&, int target_fd, std::uint64_t generation) override {
+        struct stat target {}, staging {};
+        const int fd = open(path_.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+        if (fd < 0 || fstat(fd, &staging) != 0 || fstat(target_fd, &target) != 0 ||
+            staging.st_dev != target.st_dev || staging.st_ino == target.st_ino ||
+            staging.st_uid != geteuid() || (staging.st_mode & 0777) != 0700) {
+            if (fd >= 0) close(fd);
+            return core::Result<backup::FileRestoreStagingHandle>::Failure(
+                Error(core::ErrorCode::kUnsupportedCapability, "private staging namespace is not qualified"));
+        }
+        return core::Result<backup::FileRestoreStagingHandle>::Success(
+            {fd, generation, std::make_shared<int>(generation), true});
+    }
+private:
+    std::string path_;
+};
+
 class Tokens final : public storage::IStorageOpaqueTokenProvider {
 public:
     core::Result<std::string> GenerateToken() override {
@@ -242,6 +263,11 @@ int main() {
     const std::string root(target);
 
     DirectoryProvider directories(root);
+    char staging_template[] = "/tmp/adamz-file-restore-staging-XXXXXX";
+    char* staging_path = mkdtemp(staging_template);
+    assert(staging_path != nullptr);
+    assert(chmod(staging_path, 0700) == 0);
+    StagingProvider staging(staging_path);
     Tokens tokens;
     Digests digests;
     Archive archive;
@@ -262,7 +288,7 @@ int main() {
     Approval approvals;
     Enablement enablement;
     backup::PosixFileRestoreService service(
-        directories, tokens, archive, digests, approvals, enablement);
+        directories, staging, tokens, archive, digests, approvals, enablement);
     const storage::StorageLocation location{"test-provider", "target"};
 
     // A shared writable target lets another UID replace staging entries.
@@ -569,7 +595,7 @@ int main() {
     assert(registry.RegisterApproval(
         "restore-grant-integration", actual_scope.value(), "presence-evidence").ok());
     backup::PosixFileRestoreService authorized_service(
-        directories, tokens, archive, digests, authorization_gate, enablement);
+        directories, staging, tokens, archive, digests, authorization_gate, enablement);
     auto authorized_restore = authorized_service.Restore(
         "backup-ref", location, "target-ref", 7,
         "AuthorizedRestore", {"docs"}, "restore-grant-integration");
@@ -584,5 +610,6 @@ int main() {
     assert(rmdir((root + "/AuthorizedRestore").c_str()) == 0);
 
     RemoveTree(root);
+    assert(rmdir(staging_path) == 0);
     return 0;
 }
