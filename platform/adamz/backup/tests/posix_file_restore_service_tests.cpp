@@ -381,6 +381,7 @@ int main() {
            HasStaging(root));
     const std::string interrupted_stage = root + "/.adamz-restore-tmp-restore-token-3";
     assert(Exists(interrupted_stage + "/docs"));
+    assert(unlink((interrupted_stage + "/docs/hello.txt").c_str()) == 0);
     assert(rmdir((interrupted_stage + "/docs").c_str()) == 0);
     assert(rmdir(interrupted_stage.c_str()) == 0);
 
