@@ -72,6 +72,7 @@ private:
     PosixFileBackupSource source_;
     PosixFileBackupArchive archive_;
     FileBackupService service_;
+    PosixFileRestoreStagingProvider default_restore_staging_;
     std::unique_ptr<PosixFileRestoreService> restore_service_;
     mutable std::mutex mutex_;
     std::set<std::string> ready_destinations_;
