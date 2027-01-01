@@ -42,6 +42,7 @@ bool SafeComponent(const std::string& value) {
         value.back() == '.' || value.back() == ' ' ||
         value == "manifest.bin" || value == "manifest.tmp" ||
         value == ".adamz-restore.lock" ||
+        value == ".adamz-restore-private" ||
         value.rfind(".adamz-restore-tmp-", 0) == 0 ||
         value.rfind(".adamz-file-tmp-", 0) == 0 ||
         value.rfind(".adamz-tmp-", 0) == 0) return false;

@@ -22,6 +22,7 @@ bool Supported(const struct stat& st) {
 }
 bool InternalRestoreOrArchiveArtifact(const std::string& name) {
     return name == ".adamz-restore.lock" ||
+           name == ".adamz-restore-private" ||
            name.rfind(".adamz-restore-tmp-", 0) == 0 ||
            name.rfind(".adamz-file-tmp-", 0) == 0 ||
            name.rfind(".adamz-tmp-", 0) == 0;
