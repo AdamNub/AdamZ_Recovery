@@ -20,10 +20,34 @@ bool IsSafeKey(const std::string& key) {
     });
 }
 
+bool IsValidUtf8(const std::string& value) {
+    std::size_t i = 0;
+    while (i < value.size()) {
+        const unsigned char lead = static_cast<unsigned char>(value[i]);
+        if (lead <= 0x7f) { ++i; continue; }
+        std::size_t continuation = 0;
+        if (lead >= 0xc2 && lead <= 0xdf) continuation = 1;
+        else if (lead >= 0xe0 && lead <= 0xef) continuation = 2;
+        else if (lead >= 0xf0 && lead <= 0xf4) continuation = 3;
+        else return false;
+        if (i + continuation >= value.size()) return false;
+        for (std::size_t j = 1; j <= continuation; ++j) {
+            const unsigned char next = static_cast<unsigned char>(value[i + j]);
+            if (next < 0x80 || next > 0xbf) return false;
+            if (j == 1 && ((lead == 0xe0 && next < 0xa0) ||
+                           (lead == 0xed && next > 0x9f) ||
+                           (lead == 0xf0 && next < 0x90) ||
+                           (lead == 0xf4 && next > 0x8f))) return false;
+        }
+        i += continuation + 1;
+    }
+    return true;
+}
+
 bool IsSafeValue(const std::string& value) {
-    if (value.empty() || value.size() > kMaxLocaleValueLength) return false;
+    if (value.empty() || value.size() > kMaxLocaleValueLength || !IsValidUtf8(value))
+        return false;
     return std::all_of(value.begin(), value.end(), [](unsigned char c) {
-        // Reject ASCII control characters (allow printable ASCII and UTF-8 bytes >= 0x80).
         return c >= 0x20 && c != 0x7f;
     });
 }

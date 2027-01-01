@@ -54,6 +54,12 @@ int main() {
     Check(!catalog.RegisterLocale("es", {{"nav.home", "Ho\nla"}}).ok(),
           "control char in value rejected");
 
+    std::string invalid_utf8 = "bad";
+    invalid_utf8.push_back(static_cast<char>(0xc0));
+    invalid_utf8.push_back(static_cast<char>(0xaf));
+    Check(!catalog.RegisterLocale("es", {{"nav.home", invalid_utf8}}).ok(),
+          "overlong invalid UTF-8 sequence rejected");
+
     // Single-pass placeholder formatting (does not recursively expand {1} inside arg0).
     Check(catalog.SetActiveLocale("en").ok(), "switch back to en");
     Check(catalog.Format("storage.capacity", {"10 GB", "64 GB"}) == "10 GB free of 64 GB",
