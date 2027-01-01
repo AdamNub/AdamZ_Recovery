@@ -1,8 +1,11 @@
 # Android ROM-Side Diagnostics Agent Integration
 
-**Status: integration specification and illustrative snippets only — not a
-shippable ROM agent.** The ROM-side executable, Android init service,
-SELinux policy, event transport, and recovery importer are not implemented.
+**Status: partial producer/importer primitives — not a shippable ROM agent.**
+The shared AZDR codec, bounded POSIX spool, platform-neutral boot lifecycle
+engine and a recovery-side importer primitive exist. The Android executable,
+capture adapters, init service, SELinux policy, trusted install-identity
+handoff, production archive sink and automatic recovery startup integration
+are not implemented.
 Do not copy the examples into a production ROM and assume capture works. This
 document is the public integration contract for ROM maintainers and contributors.
 
@@ -33,10 +36,10 @@ Private persistent diagnostics spool
     |
     | next boot enters Adamz Recovery
     v
-Recovery-side importer (not yet implemented)
+Recovery-side importer primitive
     |-- validate envelope, ownership, size and checksums
-    |-- bind to ROM installation + boot/session identity
-    |-- deduplicate and import complete records only
+    |-- durable idempotent sink contract (production sink pending)
+    |-- trusted install binding and startup integration pending
     v
 4 MiB recovery diagnostics archive
     |
@@ -93,11 +96,13 @@ means wall time was unavailable; monotonic time and boot-session identity
 should still be supplied when available. CRC-32 detects accidental corruption
 only; it does not authenticate the producer or prove installation identity.
 
-The codec is a shared format primitive, not the ROM agent or importer. It
-does not write files, grant access to Android log sources, establish trusted
-install identity, or enable diagnostics capture. The ROM spool writer and
-recovery importer must still implement their separate atomic-publication,
-ownership, path-validation, idempotence and retention contracts.
+The codec is a shared format primitive, not the Android executable or a
+complete import pipeline. It does not grant access to Android log sources,
+establish trusted install identity, or enable diagnostics capture. The
+platform-neutral `RomDiagnosticsAgent` lifecycle engine now builds records
+for boot-start, boot-complete, boot-failure and caller-supplied allowlisted
+capture payloads. Android-specific source collection, boot event wiring,
+trusted identity and service policy remain outside that engine.
 
 ## Durable POSIX spool writer
 
@@ -115,10 +120,12 @@ returning any results.
 
 This is a spool primitive, not the Android service. The directory must be
 created and labeled by the ROM integration; the class never mounts storage,
-chooses a device path, grants log access, or starts itself at boot. The ROM
-agent, trusted install-ID handoff, recovery importer, end-to-end retention
-coordination and Android policy are still outstanding. The spool writer has
-host and Soong test targets, but those tests have not yet been executed.
+chooses a device path, grants log access, or starts itself at boot. The
+platform-neutral lifecycle engine and importer primitive now exist, but the
+trusted install-ID handoff, Android source adapters, service, SELinux policy,
+production archive sink, automatic importer invocation and aggregate
+retention coordination are still outstanding. Host and Soong test targets
+exist; the newly added tests have not yet been executed.
 
 ## ROM spool retention and interrupted-publication recovery
 
@@ -138,9 +145,11 @@ after the atomic no-replace link publishes a complete record but before the
 temporary link is removed, recovery accepts the two links only when they identify
 the same owned inode and removes the temporary name, preserving the final record. Unknown, malformed,
 symlinked, multiply-linked or otherwise inconsistent entries fail closed.
-The spool budget is a staging bound, not a substitute for the recovery archive's
-shared 4 MiB rolling-retention policy; the importer must coordinate transfer
-and source cleanup so imported records are not retained twice indefinitely.
+The spool budget is a staging bound. It is currently separate from the
+recovery event journal and pstore allocations; no single system-wide 4 MiB
+accounting or oldest-first eviction across all record types is implemented
+yet. The importer must coordinate transfer and source cleanup so imported
+records are not retained twice indefinitely.
 
 ## ROM init integration example (illustrative)
 
@@ -214,11 +223,12 @@ The eventual agent should:
 6. Flush complete records promptly and handle sudden power loss.
 7. Expose an agent_status record describing unavailable sources, permission
    denials, storage exhaustion and capture gaps.
-8. Never silently discard evidence. The POSIX staging spool now has an explicit
-   2 MiB ceiling and evicts only oldest complete records; the recovery archive
-   independently enforces its 4 MiB rolling policy. The ROM agent must remain
-   disabled until the importer and storage placement enforce the aggregate
-   system-wide 4 MiB budget without retaining duplicate copies indefinitely.
+8. Never silently discard evidence. The POSIX staging spool has an explicit
+   2 MiB ceiling and evicts only oldest complete records. The recovery event
+   journal and pstore currently have separate class-local allocations; the
+   aggregate 4 MiB rolling policy is not yet implemented. The ROM agent must
+   remain disabled until storage placement and import enforce the aggregate
+   budget without retaining duplicate copies indefinitely.
 
 ## Recovery import contract
 
@@ -262,8 +272,14 @@ network upload is part of this design.
 ## Implementation checklist
 
 - [x] Define the v1 record envelope and shared C++ encode/decode codec (host/Android test targets added; execution still pending).\n- [x] Add the descriptor-relative POSIX spool writer and host/Soong test targets (execution pending).\n- [x] Implement a 2 MiB bounded staging spool with whole-record eviction and crash reconciliation (tests added; execution pending).
-- [ ] Implement transactional recovery importer and aggregate 4 MiB budget coordination.
-- [ ] Implement ROM agent, trusted boot-session/install identity and init/SELinux integration.
+- [x] Add a bounded recovery importer primitive with trusted owner UID, durable
+      idempotent sink contract, source locking and post-commit inode verification
+      (production sink and startup integration pending).
+- [x] Add a platform-neutral ROM boot lifecycle engine with host/Soong test
+      target (tests not yet executed).
+- [ ] Implement production archive sink and aggregate 4 MiB retention manager.
+- [ ] Implement Android capture adapters, trusted boot-session/install identity
+      provider and executable/init/SELinux integration.
 - [ ] Add Android init service integration for supported Android releases.
 - [ ] Add narrowly scoped SELinux domain and file contexts; run enforcing.
 - [ ] Implement bounded logcat, tombstone, init/service and pstore capture.
@@ -279,8 +295,10 @@ network upload is part of this design.
 ## Current implementation status
 
 The recovery-side host-testable recorder, checksummed event store, pstore
-snapshot collector, recovery startup coordinator and bounded 4 MiB archive
-foundations exist. The Android ROM-side agent, init/SELinux integration,
-trusted install-ID handoff, ROM spool importer, and end-to-end device tests do
-**not** exist yet. The examples above are integration guidance only and must
-not be represented as implemented or production-ready.
+snapshot collector, recovery startup coordinator, AZDR codec, bounded ROM
+spool, importer primitive and platform-neutral ROM lifecycle engine exist.
+The single aggregate 4 MiB retention manager, production AZDR archive sink,
+Android capture adapters/executable, init/SELinux integration, trusted
+install-ID handoff, automatic import startup and end-to-end device tests do
+**not** exist yet. The examples above remain integration guidance only and
+must not be represented as production-ready.
