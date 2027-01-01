@@ -145,9 +145,14 @@ bool ScanFiles(int dirfd, std::vector<Item>* items, std::uint64_t* total) {
             name.compare(0, 16, ".rom-import-tmp-") == 0) continue;
         Kind kind;
         std::uint64_t timestamp = 0;
-        if (name.size() > 4 && name.compare(name.size() - 4, 4, ".azdr") == 0) {
+        const bool azdr_name = name.size() > 4 &&
+            name.compare(name.size() - 4, 4, ".azdr") == 0;
+        const bool pstore_name = name.compare(0, 7, "pstore-") == 0 &&
+            name.size() >= 4 && name.compare(name.size() - 4, 4, ".log") == 0;
+        if (azdr_name) {
             kind = Kind::kRom;
-        } else if (ParsePstoreTimestamp(name, &timestamp)) {
+        } else if (pstore_name) {
+            if (!ParsePstoreTimestamp(name, &timestamp)) { ok = false; break; }
             kind = Kind::kPstore;
         } else {
             continue;
