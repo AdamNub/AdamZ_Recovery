@@ -55,6 +55,12 @@ public:
         const std::string& destination_reference,
         const std::vector<std::string>& selected_entry_ids,
         const std::string& authorization_reference);
+    // Reconcile pending file-restore transactions for a mounted target before
+    // advertising restore capability for that target.
+    core::Result<bool> RecoverRestoreTarget(
+        const storage::StorageLocation& target_location,
+        const std::string& target_reference,
+        std::uint64_t expected_mount_generation);
     // Restores selected archive paths into a new directory on a verified,
     // generation-bound storage location. Unavailable without an approval gate.
     core::Result<std::string> Restore(

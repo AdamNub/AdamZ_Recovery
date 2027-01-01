@@ -98,6 +98,21 @@ core::Result<std::string> FileBackupRuntime::Create(
                            authorization_reference);
 }
 
+core::Result<bool> FileBackupRuntime::RecoverRestoreTarget(
+    const storage::StorageLocation& target_location,
+    const std::string& target_reference,
+    std::uint64_t expected_mount_generation) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (restore_service_ == nullptr) {
+        return core::Result<bool>::Failure(
+            {core::ErrorCode::kUnsupportedCapability,
+             "File-restore recovery is unavailable until trusted adapters are registered.",
+             "file-backup-runtime", false, false});
+    }
+    return restore_service_->RecoverPendingTransactions(
+        target_location, target_reference, expected_mount_generation);
+}
+
 core::Result<std::string> FileBackupRuntime::Restore(
     const std::string& backup_destination_reference,
     const std::string& backup_reference,

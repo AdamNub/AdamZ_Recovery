@@ -751,6 +751,63 @@ PosixFileRestoreService::PosixFileRestoreService(
       digests_(digests), approvals_(approvals), enablement_(enablement),
       limits_(limits) {}
 
+core::Result<bool> PosixFileRestoreService::RecoverPendingTransactions(
+    const storage::StorageLocation& target_location,
+    const std::string& target_reference,
+    std::uint64_t expected_mount_generation) {
+    try {
+        if (target_reference.empty() || target_reference.size() > 1024 ||
+            expected_mount_generation == 0) {
+            return core::Result<bool>::Failure(RestoreError(
+                core::ErrorCode::kInvalidArgument, "A bounded target identity and mount generation are required."));
+        }
+        std::lock_guard<std::mutex> operation_lock(mutex_);
+        auto opened = directories_.OpenLocationDirectory(target_location);
+        if (!opened.ok()) return core::Result<bool>::Failure(opened.error());
+        auto handle = std::move(opened.value());
+        Fd root(handle.fd);
+        handle.fd = -1;
+        struct stat root_status{};
+        if (root.value < 0 || handle.mount_generation != expected_mount_generation ||
+            handle.lifetime.use_count() == 0 || fstat(root.value, &root_status) != 0 ||
+            !S_ISDIR(root_status.st_mode) ||
+            (root_status.st_mode & (S_IWGRP | S_IWOTH)) != 0) {
+            return core::Result<bool>::Failure(RestoreError(
+                core::ErrorCode::kPreconditionFailed, "Restore target mount is not safely verified."));
+        }
+        if (flock(root.value, LOCK_EX | LOCK_NB) != 0) {
+            return core::Result<bool>::Failure(RestoreError(
+                core::ErrorCode::kResourceBusy, "Restore target is busy during transaction recovery.", true));
+        }
+        auto staging_result = staging_.OpenPrivateStagingDirectory(
+            target_location, root.value, expected_mount_generation);
+        if (!staging_result.ok()) return core::Result<bool>::Failure(staging_result.error());
+        auto staging_handle = std::move(staging_result.value());
+        Fd staging_root(staging_handle.fd);
+        staging_handle.fd = -1;
+        struct stat staging_status{};
+        if (staging_root.value < 0 || !staging_handle.private_namespace_verified ||
+            staging_handle.mount_generation != expected_mount_generation ||
+            staging_handle.lifetime.use_count() == 0 ||
+            fstat(staging_root.value, &staging_status) != 0 ||
+            !S_ISDIR(staging_status.st_mode) || staging_status.st_dev != root_status.st_dev ||
+            staging_status.st_uid != geteuid() || (staging_status.st_mode & 0777) != 0700) {
+            return core::Result<bool>::Failure(RestoreError(
+                core::ErrorCode::kUnsupportedCapability, "Verified same-filesystem restore staging is unavailable."));
+        }
+        if (!RecoverStaleStages(staging_root.value, root.value)) {
+            return core::Result<bool>::Failure(RestoreError(
+                core::ErrorCode::kRecoveryRequired,
+                "Pending file-restore transactions could not be safely reconciled.", true, true));
+        }
+        return core::Result<bool>::Success(true);
+    } catch (...) {
+        return core::Result<bool>::Failure(RestoreError(
+            core::ErrorCode::kRecoveryRequired,
+            "An unexpected failure interrupted file-restore transaction recovery.", true, true));
+    }
+}
+
 core::Result<std::string> PosixFileRestoreService::Restore(
     const std::string& backup_reference,
     const storage::StorageLocation& target_location,
@@ -895,19 +952,24 @@ core::Result<std::string> PosixFileRestoreService::Restore(
             (journal_status.st_mode & 0777) != 0600 || journal_status.st_nlink != 1 ||
             !WriteJournalRecord(journal.value, &journal_record, 0) ||
             fsync(staging_root.value) != 0) {
+            bool journal_removed = true;
             if (journal.value >= 0 && fstat(journal.value, &journal_status) == 0)
-                (void)RemoveJournal(staging_root.value, journal_name, journal_status);
+                journal_removed = RemoveJournal(staging_root.value, journal_name, journal_status);
+            journal_may_exist = !journal_removed;
             return core::Result<std::string>::Failure(
-                RestoreError(core::ErrorCode::kIoFailure,
-                             "Unable to durably create the restore transaction journal.", true));
+                RestoreError(journal_removed ? core::ErrorCode::kIoFailure
+                                             : core::ErrorCode::kRecoveryRequired,
+                             "Unable to durably create the restore transaction journal.",
+                             true, !journal_removed));
         }
         journal_may_exist = true;
         if (mkdirat(staging_root.value, stage_name.c_str(), 0700) != 0) {
+            const int mkdir_error = errno;
             const bool journal_removed = RemoveJournal(staging_root.value, journal_name, journal_status);
             journal_may_exist = !journal_removed;
             return core::Result<std::string>::Failure(
                 RestoreError(journal_removed
-                    ? (errno == EEXIST ? core::ErrorCode::kResourceBusy : core::ErrorCode::kIoFailure)
+                    ? (mkdir_error == EEXIST ? core::ErrorCode::kResourceBusy : core::ErrorCode::kIoFailure)
                     : core::ErrorCode::kRecoveryRequired,
                     "Unable to create private restore staging directory.", true, !journal_removed));
         }
