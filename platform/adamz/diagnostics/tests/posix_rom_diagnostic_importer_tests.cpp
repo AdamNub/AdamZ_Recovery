@@ -64,6 +64,14 @@ int main() {
     assert(sink.records.begin()->second.payload == record.payload);
     assert(access(source.c_str(), F_OK) != 0);
 
+    // A filename-shaped symlink is untrusted input and must never be followed.
+    const std::string forged = std::string(directory) + "/forged.azdr";
+    assert(symlink("/etc/passwd", forged.c_str()) == 0);
+    assert(!importer.ImportAvailable(&result));
+    assert(result.imported == 0);
+    assert(result.remaining == 1);
+    assert(unlink(forged.c_str()) == 0);
+
     assert(unlink((std::string(directory) + "/.adamz-rom-spool.lock").c_str()) == 0);
     assert(rmdir(directory) == 0);
     return 0;
