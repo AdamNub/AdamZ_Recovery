@@ -134,6 +134,29 @@ int main() {
         dirfd, spool_dirfd, geteuid(), global_budget));
     assert(access(old_spool_path.c_str(), F_OK) != 0);
     assert(stat(pstore_path.c_str(), &retained) == 0 && retained.st_size == 128);
+
+    // A stale, unpublished ROM spool temporary makes global reconciliation
+    // fail closed. It must not be counted as a record or trigger eviction.
+    const std::string stale_temp_path = std::string(spool_directory) +
+        "/.azdr-tmp-interrupted";
+    WriteFile(stale_temp_path, {static_cast<std::uint8_t>('t')});
+    assert(!PosixDiagnosticsRetentionManager::EnforceGlobalLocked(
+        dirfd, spool_dirfd, geteuid(), global_budget));
+    assert(access(stale_temp_path.c_str(), F_OK) == 0);
+    assert(stat(pstore_path.c_str(), &retained) == 0 && retained.st_size == 128);
+    assert(unlink(stale_temp_path.c_str()) == 0);
+
+    // A malformed committed-looking ROM record also fails closed. No valid
+    // archive record is evicted while the spool contains an invalid entry.
+    const std::string corrupt_spool_path = std::string(spool_directory) +
+        "/corrupt-record.azdr";
+    WriteFile(corrupt_spool_path, {static_cast<std::uint8_t>('x')});
+    assert(!PosixDiagnosticsRetentionManager::EnforceGlobalLocked(
+        dirfd, spool_dirfd, geteuid(), global_budget));
+    assert(access(corrupt_spool_path.c_str(), F_OK) == 0);
+    assert(stat(pstore_path.c_str(), &retained) == 0 && retained.st_size == 128);
+    assert(unlink(corrupt_spool_path.c_str()) == 0);
+
     assert(flock(spool_lockfd, LOCK_UN) == 0);
     close(spool_lockfd);
     close(spool_dirfd);
