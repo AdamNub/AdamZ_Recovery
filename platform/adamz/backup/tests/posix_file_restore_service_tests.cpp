@@ -515,6 +515,33 @@ int main() {
            (finalized_published.st_mode & 0777) == 0700 &&
            !Exists(published_journal_path));
 
+    // A torn append after the initial journal record is recoverable only when
+    // the matching stage is still empty; no payload is deleted on guesswork.
+    const std::string empty_stage_name = ".adamz-restore-tmp-empty-crash";
+    const std::string empty_journal_name = ".adamz-restore-journal-empty-crash";
+    const std::string private_path = root + "/.adamz-restore-private";
+    assert(mkdir((private_path + "/" + empty_stage_name).c_str(), 0700) == 0);
+    TestRestoreJournalRecord empty_journal{};
+    std::memcpy(empty_journal.magic, "ADMRSTJ1", 8);
+    empty_journal.version = 1;
+    empty_journal.target_device = static_cast<std::uint64_t>(root_identity.st_dev);
+    empty_journal.target_inode = static_cast<std::uint64_t>(root_identity.st_ino);
+    std::strcpy(empty_journal.stage_name, empty_stage_name.c_str());
+    std::strcpy(empty_journal.final_name, "NeverPublished");
+    empty_journal.checksum = TestJournalChecksum(empty_journal);
+    const int empty_journal_fd = open((private_path + "/" + empty_journal_name).c_str(),
+        O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
+    assert(empty_journal_fd >= 0);
+    assert(write(empty_journal_fd, &empty_journal, sizeof(empty_journal)) ==
+           static_cast<ssize_t>(sizeof(empty_journal)));
+    assert(write(empty_journal_fd, &empty_journal, 17) == 17);
+    assert(fsync(empty_journal_fd) == 0);
+    close(empty_journal_fd);
+    auto torn_journal_recovery = service.RecoverPendingTransactions(location, "target-ref", 7);
+    assert(torn_journal_recovery.ok() && torn_journal_recovery.value() &&
+           !Exists(private_path + "/" + empty_stage_name) &&
+           !Exists(private_path + "/" + empty_journal_name));
+
     // A plausible prefix and private mode do not prove ownership. Preserve
     // unknown stale stages rather than recursively deleting user data.
     const std::string stale = (root + "/.adamz-restore-private") + "/.adamz-restore-tmp-stale";
