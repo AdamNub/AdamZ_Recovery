@@ -140,9 +140,12 @@ to read the Linux per-boot UUID from `/proc/sys/kernel/random/boot_id`. If
 neither source provides a valid ID, session startup fails closed.
 
 The recovery runtime currently records recovery boot sessions and snapshots
-pstore. An initial Android ROM producer executable now exists with init integration,
-bounded logcat snapshots, tombstone capture, pstore snapshots and trusted
-install-ID input. It still requires ROM-specific SELinux policy, installer
+pstore. An initial Android ROM producer executable and an init-service template now
+exist. The executable is built against a small ROM-only diagnostics library,
+not the recovery platform library. It provides bounded logcat snapshots,
+tombstone capture, pstore snapshots and trusted install-ID input. The init
+template is deliberately not installed by the Soong module until ROM-specific
+SELinux and trusted installer integration are qualified. It still requires ROM-specific SELinux policy, installer
 provisioning of the install ID, Soong/API-level builds, runtime qualification
 and stronger capture/deduplication tests before it can be enabled in a release. Automatic import is implemented behind the optional verified
 adapter capability, but has not yet been runtime-qualified on Android. These are mandatory Point 3 gates,

@@ -75,6 +75,26 @@ int main() {
     assert(records[2].timestamp_unix_ms == 1700000000000ULL);
     assert(!agent.StartBootAttempt());
 
+    char failed_path[] = "/tmp/adamz-rom-agent-failed-XXXXXX";
+    char* failed_directory = mkdtemp(failed_path);
+    assert(failed_directory != nullptr);
+    assert(chmod(failed_directory, 0700) == 0);
+    {
+        PosixRomDiagnosticSpool failed_spool(failed_directory);
+        RomDiagnosticsAgent failed_agent(failed_spool, identity, clock);
+        assert(failed_agent.StartBootAttempt());
+        assert(failed_agent.RecordBootFailure({'b', 'a', 'd'}));
+        assert(!failed_agent.RecordCapture(RomDiagnosticRecordType::kLogSnapshot,
+                                           "logcat", {'x'}));
+        std::vector<RomDiagnosticRecord> failed_records;
+        assert(failed_spool.ReadAll(&failed_records));
+        assert(failed_records.size() == 2);
+        for (const auto& record : failed_records)
+            assert(unlink((std::string(failed_directory) + "/" + record.record_id + ".azdr").c_str()) == 0);
+        assert(unlink((std::string(failed_directory) + "/.adamz-rom-spool.lock").c_str()) == 0);
+    }
+    assert(rmdir(failed_directory) == 0);
+
     for (const auto& record : records)
         assert(unlink((std::string(directory) + "/" + record.record_id + ".azdr").c_str()) == 0);
     assert(unlink((std::string(directory) + "/.adamz-rom-spool.lock").c_str()) == 0);

@@ -31,8 +31,10 @@ public:
 };
 
 // Platform-neutral lifecycle engine for the installed-ROM producer. Android
-// init, logcat, tombstone and SELinux adapters remain outside this class.
-// Capture payloads must already be allowlisted and privacy-filtered.
+// Android init, logcat, tombstone and SELinux adapters remain outside this
+// class. Payloads are sensitive diagnostic material: callers must restrict
+// capture sources, keep spool files private and apply reviewed redaction before
+// any user-visible display or export.
 class RomDiagnosticsAgent final {
 public:
     RomDiagnosticsAgent(PosixRomDiagnosticSpool& spool,

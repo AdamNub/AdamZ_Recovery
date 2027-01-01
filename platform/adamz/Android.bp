@@ -1067,12 +1067,25 @@ cc_test {
     cpp_std: "c++17",
 }
 
+cc_library_static {
+    name: "libadamz_rom_diagnostics_core",
+    srcs: [
+        "diagnostics/src/rom_diagnostic_record.cpp",
+        "diagnostics/src/posix_rom_diagnostic_spool.cpp",
+        "diagnostics/src/rom_diagnostics_agent.cpp",
+        "diagnostics/src/posix_rom_diagnostics_identity_provider.cpp",
+    ],
+    local_include_dirs: ["diagnostics/include"],
+    export_include_dirs: ["diagnostics/include"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
 cc_binary {
     name: "adamz-rom-diagnostics",
     srcs: ["diagnostics/android/rom_diagnostics_main.cpp"],
     local_include_dirs: ["diagnostics/include"],
-    static_libs: ["libadamz_core"],
-    init_rc: ["diagnostics/android/adamz-rom-diagnostics.rc"],
+    static_libs: ["libadamz_rom_diagnostics_core"],
     cflags: ["-Wall", "-Wextra", "-Werror"],
     cpp_std: "c++17",
 }

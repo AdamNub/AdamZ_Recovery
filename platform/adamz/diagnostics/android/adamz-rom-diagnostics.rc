@@ -2,7 +2,7 @@ on post-fs-data
     mkdir /data/misc/adamz-diagnostics 0700 system system
     start adamz-rom-diagnostics
 
-service adamz-rom-diagnostics /system/bin/adamz-rom-diagnostics --spool-dir /data/misc/adamz-diagnostics --install-id /data/misc/adamz-diagnostics/install-id --boot-id /proc/sys/kernel/random/boot_id --tombstones /data/tombstones --pstore /sys/fs/pstore
+service adamz-rom-diagnostics /system/bin/adamz-rom-diagnostics --spool-dir /data/misc/adamz-diagnostics --install-id /data/misc/adamz-diagnostics-install-id --boot-id /proc/sys/kernel/random/boot_id --tombstones /data/tombstones --pstore /sys/fs/pstore
     class late_start
     user system
     group log

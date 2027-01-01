@@ -156,10 +156,13 @@ records are not retained twice indefinitely.
 ## ROM init integration example (illustrative)
 
 The following is a **shape example**, not a working service declaration.
-The checked-in service template is under diagnostics/android. The ROM must
-review its init placement, file contexts, directory ownership and least-
-privilege SELinux access before enabling it. The trusted installer must
-provision the owner-only install-id file; the service never invents one.
+The checked-in service template is under diagnostics/android but is not
+automatically installed by the Soong module. A ROM integration may include it
+only after reviewing init placement, file contexts, directory ownership and
+least-privilege SELinux access. The trusted installer must provision the
+owner-only /data/misc/adamz-diagnostics-install-id file; the service never
+invents one. The install-ID file is deliberately outside the spool directory,
+which is reserved for importer-recognized AZDR records and its lock.
 
 ```rc
 # Initial integration template. Review labels and access rules for each ROM.
