@@ -110,6 +110,7 @@ int main() {
     unlink((std::string(source) + "/unrelated-file").c_str());
     unlink(large_path.c_str());
     unlink((std::string(source) + "/pmsg-ramoops-link").c_str());
+    unlink((std::string(destination) + "/boot-diagnostics.lock").c_str());
     assert(rmdir(source) == 0);
     assert(rmdir(destination) == 0);
     return 0;
