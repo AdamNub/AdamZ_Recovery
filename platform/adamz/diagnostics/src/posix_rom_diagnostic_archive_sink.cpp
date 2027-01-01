@@ -99,6 +99,40 @@ bool PosixRomDiagnosticArchiveSink::Commit(
     }
 
     const std::string temp_name = std::string(kTempPrefix) + record.record_id;
+    struct stat stale_stat{};
+    if (fstatat(directory.fd, temp_name.c_str(), &stale_stat,
+                AT_SYMLINK_NOFOLLOW) == 0) {
+        if (!S_ISREG(stale_stat.st_mode) || stale_stat.st_uid != geteuid() ||
+            stale_stat.st_nlink != 1 || (stale_stat.st_mode & 0077) != 0) {
+            (void)flock(lock.fd, LOCK_UN);
+            return false;
+        }
+        std::vector<std::uint8_t> stale_bytes;
+        const bool complete = ReadExisting(directory.fd, temp_name, &stale_bytes);
+        if (complete && stale_bytes == encoded) {
+            const bool published = linkat(directory.fd, temp_name.c_str(),
+                                          directory.fd, final_name.c_str(), 0) == 0;
+            if (published && fsync(directory.fd) == 0 &&
+                unlinkat(directory.fd, temp_name.c_str(), 0) == 0 &&
+                fsync(directory.fd) == 0) {
+                (void)flock(lock.fd, LOCK_UN);
+                return true;
+            }
+            (void)flock(lock.fd, LOCK_UN);
+            return false;
+        }
+        // A partial temporary from a crash before fdatasync/publication is
+        // not a committed diagnostic record. Remove only the verified private
+        // single-link temp; never touch a final record.
+        if (unlinkat(directory.fd, temp_name.c_str(), 0) != 0 ||
+            fsync(directory.fd) != 0) {
+            (void)flock(lock.fd, LOCK_UN);
+            return false;
+        }
+    } else if (errno != ENOENT) {
+        (void)flock(lock.fd, LOCK_UN);
+        return false;
+    }
     Fd temp(openat(directory.fd, temp_name.c_str(),
                    O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600));
     bool ok = temp.fd >= 0;
