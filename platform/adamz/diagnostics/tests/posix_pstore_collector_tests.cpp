@@ -89,9 +89,15 @@ int main() {
     assert(repeated.files_preserved == 0);
     assert(repeated.files_skipped == 4);
 
-    unlink(first.c_str());
-    unlink(second.c_str());
-    unlink(large_snapshot.c_str());
+    DIR* cleanup_archive = opendir(destination);
+    assert(cleanup_archive != nullptr);
+    for (;;) {
+        dirent* entry = readdir(cleanup_archive);
+        if (entry == nullptr) break;
+        if (std::strncmp(entry->d_name, "pstore-", 7) != 0) continue;
+        assert(unlink((std::string(destination) + "/" + entry->d_name).c_str()) == 0);
+    }
+    closedir(cleanup_archive);
     unlink((std::string(source) + "/dmesg-ramoops-0").c_str());
     unlink((std::string(source) + "/console-ramoops-0").c_str());
     unlink((std::string(source) + "/unrelated-file").c_str());
