@@ -24,12 +24,14 @@ add_library(adamz_core
     ../customization/src/theme_engine.cpp
     ../customization/src/posix_theme_profile_store.cpp
     ../workflows/src/recovery_workflow.cpp
+    ../workflows/src/reboot_manager.cpp
     ../ui-framework/src/glass_renderer.cpp
     ../ui-framework/src/navigation.cpp
     ../ui-framework/src/workflow_screens.cpp
     ../ui-framework/src/dashboard.cpp
     ../ui-framework/src/diagnostic_viewer.cpp
     ../ui-framework/src/localization.cpp
+    ../ui-framework/src/hardware_info.cpp
     ../security/src/authorization.cpp
     ../security/src/audit_log.cpp
     ../security/src/posix_audit_sink.cpp
@@ -133,6 +135,10 @@ if(ADAMZ_BUILD_TESTS)
     target_link_libraries(adamz_recovery_workflow_tests PRIVATE adamz_core)
     add_test(NAME adamz_recovery_workflow_tests COMMAND adamz_recovery_workflow_tests)
 
+    add_executable(adamz_reboot_manager_tests ../workflows/tests/reboot_manager_tests.cpp)
+    target_link_libraries(adamz_reboot_manager_tests PRIVATE adamz_core)
+    add_test(NAME adamz_reboot_manager_tests COMMAND adamz_reboot_manager_tests)
+
     add_executable(adamz_theme_engine_tests ../customization/tests/theme_engine_tests.cpp)
     target_link_libraries(adamz_theme_engine_tests PRIVATE adamz_core)
     add_test(NAME adamz_theme_engine_tests COMMAND adamz_theme_engine_tests)
@@ -160,6 +166,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_localization_tests ../ui-framework/tests/localization_tests.cpp)
     target_link_libraries(adamz_localization_tests PRIVATE adamz_core)
     add_test(NAME adamz_localization_tests COMMAND adamz_localization_tests)
+
+    add_executable(adamz_hardware_info_tests ../ui-framework/tests/hardware_info_tests.cpp)
+    target_link_libraries(adamz_hardware_info_tests PRIVATE adamz_core)
+    add_test(NAME adamz_hardware_info_tests COMMAND adamz_hardware_info_tests)
 
     add_executable(adamz_plugin_runtime_tests ../plugin-runtime/tests/plugin_runtime_tests.cpp)
     target_link_libraries(adamz_plugin_runtime_tests PRIVATE adamz_core)
