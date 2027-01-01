@@ -273,13 +273,17 @@ int BackupMountLifecycleAdapter::OnUnmountLocked(const std::string& mount) {
         return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
     }
 
+    // Invalid references may still belong to a partially registered mount.
+    // Drain and release that registration, but never expose the malformed
+    // identifier to archive or participant code.
+    const bool valid_destination = ValidOpaqueDestination(destination_reference);
     bool participant_ok = true;
-    if (!destination_reference.empty() && participant_ != nullptr) {
+    if (valid_destination && participant_ != nullptr) {
         const auto invalidated = participant_->OnDestinationUnmounting(destination_reference);
         participant_ok = invalidated.ok() && invalidated.value();
     }
     if (!participant_ok) return ADAMZ_BACKUP_MOUNT_FAILED;
-    if (!destination_reference.empty()) {
+    if (valid_destination) {
         const auto invalidated = archive_.InvalidateDestination(destination_reference);
         if (!invalidated.ok()) return ADAMZ_BACKUP_MOUNT_FAILED;
     }

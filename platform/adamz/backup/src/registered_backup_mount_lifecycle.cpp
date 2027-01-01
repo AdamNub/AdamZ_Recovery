@@ -18,6 +18,16 @@ core::Error RecoveryRequired(const char* message) {
     return {core::ErrorCode::kRecoveryRequired, message,
             "registered-backup-mount-lifecycle", false, true};
 }
+bool ValidDestinationReference(const std::string& value) {
+    if (value.empty() || value.size() > 512 || value == "." || value == "..")
+        return false;
+    for (unsigned char ch : value) {
+        if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+              (ch >= '0' && ch <= '9') || ch == ':' || ch == '.' ||
+              ch == '_' || ch == '-')) return false;
+    }
+    return true;
+}
 }  // namespace
 
 core::Result<std::string>
@@ -123,15 +133,21 @@ RegisteredBackupMountLifecycle::RegisterVerifiedMount(
             RecoveryRequired(
                 "Destination-reference provider threw and storage registration rollback could not be confirmed."));
     }
-    if (!destination.ok()) {
+    if (!destination.ok() || !ValidDestinationReference(destination.value())) {
+        const bool malformed = destination.ok();
         bool rolled_back = false;
         try { rolled_back = directories_.Unregister(mount.location); } catch (...) {}
         if (rolled_back) {
             registrations_.erase(mount_point);
-            return core::Result<std::string>::Failure(destination.error());
+            return core::Result<std::string>::Failure(
+                malformed ? Invalid("Destination-reference provider returned a malformed opaque identifier.")
+                          : destination.error());
         }
+        // Keep the source/broker registration tracked with an empty reference.
+        // The adapter can still quiesce and release it without forwarding the
+        // malformed value to archive code.
         return core::Result<std::string>::Failure(
-            RecoveryRequired("Destination-reference creation failed and storage registration rollback could not be confirmed."));
+            RecoveryRequired("Destination-reference creation failed or returned malformed data and storage registration rollback could not be confirmed."));
     }
 
     auto retained = registrations_.find(mount_point);
