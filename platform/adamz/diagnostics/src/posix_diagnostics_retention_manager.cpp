@@ -96,7 +96,7 @@ bool ParseEventLog(int dirfd, EventLog* log) {
     if (file.fd < 0) return errno == ENOENT;
     struct stat identity{};
     if (fstat(file.fd, &identity) != 0 ||
-        !ReadAll(file.fd, &log->bytes, kMaxArchiveBytes)) return false;
+        !ReadAll(file.fd, &log->bytes, PosixDiagnosticsRetentionManager::kMaxArchiveBytes)) return false;
     log->exists = true;
     log->device = identity.st_dev;
     log->inode = identity.st_ino;
