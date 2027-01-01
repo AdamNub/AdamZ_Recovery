@@ -33,8 +33,10 @@ add_library(adamz_core
     ../ui-framework/src/dashboard.cpp
     ../ui-framework/src/diagnostic_viewer.cpp
     ../ui-framework/src/localization.cpp
+    ../ui-framework/src/locale_packs.cpp
     ../ui-framework/src/hardware_info.cpp
     ../ui-framework/src/linux_hardware_probe.cpp
+    ../ui-framework/src/crash_report_formatter.cpp
     ../security/src/authorization.cpp
     ../security/src/audit_log.cpp
     ../security/src/posix_audit_sink.cpp
@@ -85,6 +87,7 @@ add_library(adamz_core
     ../network/src/cloud_transfer_engine.cpp
     ../remote/src/session_manager.cpp
     ../remote/src/transport_controls.cpp
+    ../remote/src/terminal_session.cpp
     ../device-framework/src/partition_catalog.cpp
     ../device-framework/src/partition_discovery.cpp
     ../device-framework/src/verified_device_discovery.cpp
@@ -185,6 +188,10 @@ if(ADAMZ_BUILD_TESTS)
     target_link_libraries(adamz_localization_tests PRIVATE adamz_core)
     add_test(NAME adamz_localization_tests COMMAND adamz_localization_tests)
 
+    add_executable(adamz_locale_packs_tests ../ui-framework/tests/locale_packs_tests.cpp)
+    target_link_libraries(adamz_locale_packs_tests PRIVATE adamz_core)
+    add_test(NAME adamz_locale_packs_tests COMMAND adamz_locale_packs_tests)
+
     add_executable(adamz_hardware_info_tests ../ui-framework/tests/hardware_info_tests.cpp)
     target_link_libraries(adamz_hardware_info_tests PRIVATE adamz_core)
     add_test(NAME adamz_hardware_info_tests COMMAND adamz_hardware_info_tests)
@@ -192,6 +199,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_linux_hardware_probe_tests ../ui-framework/tests/linux_hardware_probe_tests.cpp)
     target_link_libraries(adamz_linux_hardware_probe_tests PRIVATE adamz_core)
     add_test(NAME adamz_linux_hardware_probe_tests COMMAND adamz_linux_hardware_probe_tests)
+
+    add_executable(adamz_crash_report_formatter_tests ../ui-framework/tests/crash_report_formatter_tests.cpp)
+    target_link_libraries(adamz_crash_report_formatter_tests PRIVATE adamz_core)
+    add_test(NAME adamz_crash_report_formatter_tests COMMAND adamz_crash_report_formatter_tests)
 
     add_executable(adamz_plugin_runtime_tests ../plugin-runtime/tests/plugin_runtime_tests.cpp)
     target_link_libraries(adamz_plugin_runtime_tests PRIVATE adamz_core)
@@ -430,6 +441,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_transport_controls_tests ../remote/tests/transport_controls_tests.cpp)
     target_link_libraries(adamz_transport_controls_tests PRIVATE adamz_core)
     add_test(NAME adamz_transport_controls_tests COMMAND adamz_transport_controls_tests)
+
+    add_executable(adamz_terminal_session_tests ../remote/tests/terminal_session_tests.cpp)
+    target_link_libraries(adamz_terminal_session_tests PRIVATE adamz_core)
+    add_test(NAME adamz_terminal_session_tests COMMAND adamz_terminal_session_tests)
 
     add_executable(adamz_network_service_tests ../network/tests/network_service_tests.cpp)
     target_link_libraries(adamz_network_service_tests PRIVATE adamz_core)
