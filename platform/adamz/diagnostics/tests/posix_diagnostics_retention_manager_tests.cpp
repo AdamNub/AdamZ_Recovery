@@ -122,13 +122,13 @@ int main() {
     const std::string old_spool_path = std::string(spool_directory) +
         "/" + old_rom.record_id + ".azdr";
     WriteFile(old_spool_path, old_encoded);
-    assert(flock(lockfd, LOCK_EX) == 0);
     const int spool_dirfd = open(spool_directory,
         O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     assert(spool_dirfd >= 0);
     const int spool_lockfd = openat(spool_dirfd, ".adamz-rom-spool.lock",
         O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
     assert(spool_lockfd >= 0 && flock(spool_lockfd, LOCK_EX) == 0);
+    assert(flock(lockfd, LOCK_EX) == 0);
     const std::uint64_t global_budget = encoded.size() + 128;
     assert(PosixDiagnosticsRetentionManager::EnforceGlobalLocked(
         dirfd, spool_dirfd, global_budget));
