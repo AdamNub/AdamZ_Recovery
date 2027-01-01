@@ -208,14 +208,10 @@ PosixPstoreCollector::PosixPstoreCollector(std::string pstore_directory,
 PstoreCaptureReport PosixPstoreCollector::Capture(
         std::uint64_t capture_timestamp) const try {
     PstoreCaptureReport report;
-    if (capture_timestamp == 0 || pstore_directory_.empty() ||
-        archive_directory_.empty()) return report;
+    if (capture_timestamp == 0 || archive_directory_.empty()) return report;
 
-    Fd source(open(pstore_directory_.c_str(),
-                   O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
-    if (source.value < 0) return report;
-    report.source_available = true;
-
+    // Open and reconcile the archive first. This also enforces the pstore
+    // allocation when this kernel exposes no pstore source at all.
     Fd destination(open(archive_directory_.c_str(),
                         O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
     if (destination.value < 0) return report;
@@ -233,6 +229,8 @@ PstoreCaptureReport PosixPstoreCollector::Capture(
         !S_ISREG(lock_stat.st_mode) || lock_stat.st_uid != geteuid() ||
         lock_stat.st_nlink != 1 || (lock_stat.st_mode & 0077) != 0 ||
         flock(lock.value, LOCK_EX) != 0) return report;
+    if (!MakeArchiveRoom(destination.value, 0)) return report;
+
     struct stat active_log{};
     if (fstatat(destination.value, kActiveLog, &active_log, AT_SYMLINK_NOFOLLOW) == 0) {
         if (!S_ISREG(active_log.st_mode) || active_log.st_uid != geteuid() ||
@@ -241,6 +239,12 @@ PstoreCaptureReport PosixPstoreCollector::Capture(
             static_cast<std::uint64_t>(active_log.st_size) >
                 PosixBootDiagnosticsStore::kDefaultMaxFileBytes) return report;
     } else if (errno != ENOENT) return report;
+
+    if (pstore_directory_.empty()) return report;
+    Fd source(open(pstore_directory_.c_str(),
+                   O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+    if (source.value < 0) return report;
+    report.source_available = true;
 
     const int duplicate = fcntl(source.value, F_DUPFD_CLOEXEC, 0);
     if (duplicate < 0) return report;
