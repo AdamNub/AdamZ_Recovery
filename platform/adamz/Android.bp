@@ -19,6 +19,7 @@ cc_library_static {
         "recovery-bridge/src/guarded_bridge.cpp",
         "customization/src/theme_engine.cpp",
         "customization/src/theme_presets.cpp",
+        "customization/src/theme_codec.cpp",
         "customization/src/posix_theme_profile_store.cpp",
         "workflows/src/recovery_workflow.cpp",
         "workflows/src/reboot_manager.cpp",
@@ -28,6 +29,7 @@ cc_library_static {
         "ui-framework/src/diagnostic_viewer.cpp",
         "ui-framework/src/localization.cpp",
         "ui-framework/src/hardware_info.cpp",
+        "ui-framework/src/linux_hardware_probe.cpp",
         "ui-framework/src/dashboard.cpp",
         "security/src/authorization.cpp",
         "security/src/audit_log.cpp",
@@ -190,6 +192,17 @@ cc_test {
 }
 
 cc_test {
+    name: "adamz_theme_codec_tests",
+    srcs: ["customization/tests/theme_codec_tests.cpp"],
+    local_include_dirs: ["core/include", "customization/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
     name: "adamz_workflow_screens_tests",
     srcs: ["ui-framework/tests/workflow_screens_tests.cpp"],
     local_include_dirs: ["ui-framework/include", "workflows/include"],
@@ -247,6 +260,20 @@ cc_test {
 cc_test {
     name: "adamz_hardware_info_tests",
     srcs: ["ui-framework/tests/hardware_info_tests.cpp"],
+    local_include_dirs: [
+        "core/include", "recovery-bridge/include",
+        "device-framework/include", "ui-framework/include",
+    ],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_linux_hardware_probe_tests",
+    srcs: ["ui-framework/tests/linux_hardware_probe_tests.cpp"],
     local_include_dirs: [
         "core/include", "recovery-bridge/include",
         "device-framework/include", "ui-framework/include",

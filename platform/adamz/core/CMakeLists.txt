@@ -23,6 +23,7 @@ add_library(adamz_core
     ../recovery-bridge/src/guarded_bridge.cpp
     ../customization/src/theme_engine.cpp
     ../customization/src/theme_presets.cpp
+    ../customization/src/theme_codec.cpp
     ../customization/src/posix_theme_profile_store.cpp
     ../workflows/src/recovery_workflow.cpp
     ../workflows/src/reboot_manager.cpp
@@ -33,6 +34,7 @@ add_library(adamz_core
     ../ui-framework/src/diagnostic_viewer.cpp
     ../ui-framework/src/localization.cpp
     ../ui-framework/src/hardware_info.cpp
+    ../ui-framework/src/linux_hardware_probe.cpp
     ../security/src/authorization.cpp
     ../security/src/audit_log.cpp
     ../security/src/posix_audit_sink.cpp
@@ -153,6 +155,10 @@ if(ADAMZ_BUILD_TESTS)
     target_link_libraries(adamz_theme_presets_tests PRIVATE adamz_core)
     add_test(NAME adamz_theme_presets_tests COMMAND adamz_theme_presets_tests)
 
+    add_executable(adamz_theme_codec_tests ../customization/tests/theme_codec_tests.cpp)
+    target_link_libraries(adamz_theme_codec_tests PRIVATE adamz_core)
+    add_test(NAME adamz_theme_codec_tests COMMAND adamz_theme_codec_tests)
+
     add_executable(adamz_posix_theme_profile_store_tests ../customization/tests/posix_theme_profile_store_tests.cpp)
     target_link_libraries(adamz_posix_theme_profile_store_tests PRIVATE adamz_core)
     add_test(NAME adamz_posix_theme_profile_store_tests COMMAND adamz_posix_theme_profile_store_tests)
@@ -180,6 +186,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_hardware_info_tests ../ui-framework/tests/hardware_info_tests.cpp)
     target_link_libraries(adamz_hardware_info_tests PRIVATE adamz_core)
     add_test(NAME adamz_hardware_info_tests COMMAND adamz_hardware_info_tests)
+
+    add_executable(adamz_linux_hardware_probe_tests ../ui-framework/tests/linux_hardware_probe_tests.cpp)
+    target_link_libraries(adamz_linux_hardware_probe_tests PRIVATE adamz_core)
+    add_test(NAME adamz_linux_hardware_probe_tests COMMAND adamz_linux_hardware_probe_tests)
 
     add_executable(adamz_plugin_runtime_tests ../plugin-runtime/tests/plugin_runtime_tests.cpp)
     target_link_libraries(adamz_plugin_runtime_tests PRIVATE adamz_core)
