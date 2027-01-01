@@ -34,6 +34,11 @@ public:
     // syntax alone. Once the device partition reader is ready, reopen its
     // shared PartitionReadOperationGate before reporting successful acquisition.
     // The gate must be the same instance injected into the backup partition source.
+    // Acquisition must be exception-safe: if it throws, it must undo any gate
+    // reopening before propagating the exception. If it returns a descriptor
+    // but the universal broker later rejects the identity, QuiesceVerifiedMount
+    // must still be able to close/drain that acquisition using mount_point,
+    // even when the returned location or generation is malformed.
     virtual core::Result<VerifiedBackupMount> AcquireVerifiedMount(
         const std::string& mount_point) = 0;
 
@@ -46,6 +51,9 @@ public:
     // are drained later, after archive transactions have been invalidated. Return
     // failure on timeout so TWRP refuses the unmount; never release the region
     // reader or its block-device handles while the gate has active leases.
+    // This operation is also the rollback path for an acquired mount whose
+    // broker registration or identity validation failed before a destination
+    // reference could be issued.
     virtual core::Result<bool> QuiesceVerifiedMount(
         const std::string& mount_point,
         const storage::StorageLocation& location,
