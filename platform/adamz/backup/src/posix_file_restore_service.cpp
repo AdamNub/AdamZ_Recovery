@@ -429,7 +429,8 @@ bool RemoveTreeContents(int directory_fd, std::size_t depth = 0) {
     return ok;
 }
 
-bool RemoveStage(int root_fd, const std::string& stage_name, bool require_private) {
+bool RemoveStage(int root_fd, const std::string& stage_name, bool require_private,
+                 const struct stat& expected_owner) {
     struct stat named_status {};
     if (fstatat(root_fd, stage_name.c_str(), &named_status, AT_SYMLINK_NOFOLLOW) != 0)
         return errno == ENOENT;
@@ -442,6 +443,8 @@ bool RemoveStage(int root_fd, const std::string& stage_name, bool require_privat
     if (fstat(stage.value, &opened_status) != 0 ||
         opened_status.st_dev != named_status.st_dev ||
         opened_status.st_ino != named_status.st_ino ||
+        opened_status.st_dev != expected_owner.st_dev ||
+        opened_status.st_ino != expected_owner.st_ino ||
         opened_status.st_uid != geteuid() ||
         (require_private && (opened_status.st_mode & 0777) != 0700)) return false;
     if (!RemoveTreeContents(stage.value) || fsync(stage.value) != 0) return false;
@@ -559,39 +562,23 @@ int RenameNoReplace(int old_directory, const char* old_name,
 }
 
 bool RecoverStaleStages(int root_fd) {
-    // A dup() would share root_fd's directory offset, making later recovery
-    // attempts silently skip entries. Open "." for an independent stream.
+    // Without a durable authenticated transaction record, a stage-name
+    // prefix, owner UID and private mode cannot prove that this service owns
+    // the data. Preserve all stale stages and require explicit reconciliation.
     const int copy = openat(root_fd, ".",
                             O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     if (copy < 0) return false;
     ScopedDir directory(fdopendir(copy));
     if (directory.get() == nullptr) { close(copy); return false; }
-    bool ok = true;
     for (;;) {
-        // Only readdir() determines end-of-directory; filesystem operations
-        // below may set errno without indicating a scan failure.
         errno = 0;
         auto* item = readdir(directory.get());
-        if (item == nullptr) {
-            if (errno != 0) ok = false;
-            break;
-        }
+        if (item == nullptr) return errno == 0;
         const std::string name(item->d_name);
-        if (name == "." || name == ".." ||
-            name.rfind(kStagePrefix, 0) != 0) continue;
-        const std::string token = name.substr(std::strlen(kStagePrefix));
-        if (!SafeToken(token)) { ok = false; break; }
-        struct stat status {};
-        if (fstatat(root_fd, name.c_str(), &status, AT_SYMLINK_NOFOLLOW) != 0) {
-            ok = false; break;
-        }
-        if (!S_ISDIR(status.st_mode) || status.st_uid != geteuid() ||
-            (status.st_mode & 0777) != 0700 || !RemoveStage(root_fd, name, true)) {
-            ok = false; break;
-        }
+        if (name != "." && name != ".." &&
+            name.rfind(kStagePrefix, 0) == 0) return false;
     }
-    directory.Close();
-    return ok;
+
 }
 
 }  // namespace
@@ -715,33 +702,27 @@ core::Result<std::string> PosixFileRestoreService::Restore(
         Fd stage(openat(root.value, stage_name.c_str(),
                         O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
         if (stage.value < 0) {
-            if (unlinkat(root.value, stage_name.c_str(), AT_REMOVEDIR) == 0 &&
-                fsync(root.value) == 0) {
-                staging_may_exist = false;
-                return core::Result<std::string>::Failure(
-                    RestoreError(core::ErrorCode::kIoFailure, "Unable to open private restore staging directory."));
-            }
+            // The name may have been replaced after mkdirat(). Do not unlink
+            // an entry whose identity could not be tied to this operation.
             return core::Result<std::string>::Failure(
                 RestoreError(core::ErrorCode::kRecoveryRequired,
-                             "Unable to open or safely remove private restore staging.", true, true));
+                             "Unable to open the created staging directory; its name was preserved for inspection.",
+                             true, true));
         }
-        struct stat stage_status {};
-        if (fchmod(stage.value, 0700) != 0 || fstat(stage.value, &stage_status) != 0 ||
-            stage_status.st_uid != geteuid() || (stage_status.st_mode & 0777) != 0700) {
+        struct stat stage_owner {};
+        if (fchmod(stage.value, 0700) != 0 || fstat(stage.value, &stage_owner) != 0 ||
+            !S_ISDIR(stage_owner.st_mode) || stage_owner.st_uid != geteuid() ||
+            (stage_owner.st_mode & 0777) != 0700) {
             stage.Close();
-            if (RemoveStage(root.value, stage_name, false)) staging_may_exist = false;
             return core::Result<std::string>::Failure(
-                RestoreError(staging_may_exist ? core::ErrorCode::kRecoveryRequired
-                                               : core::ErrorCode::kUnsupportedCapability,
-                             staging_may_exist
-                                 ? "Private restore staging failed verification and cleanup needs recovery."
-                                 : "Target filesystem cannot provide private restore staging.",
-                             staging_may_exist, staging_may_exist));
+                RestoreError(core::ErrorCode::kRecoveryRequired,
+                             "Private restore staging failed verification; the stage was preserved for inspection.",
+                             true, true));
         }
-    
+
         auto fail_and_cleanup = [&](core::Error error) {
             stage.Close();
-            if (!RemoveStage(root.value, stage_name, false)) {
+            if (!RemoveStage(root.value, stage_name, false, stage_owner)) {
                 staging_may_exist = true;
                 return core::Result<std::string>::Failure(
                     RestoreError(core::ErrorCode::kRecoveryRequired,
@@ -751,7 +732,7 @@ core::Result<std::string> PosixFileRestoreService::Restore(
             staging_may_exist = false;
             return core::Result<std::string>::Failure(std::move(error));
         };
-    
+
         // Create every directory before writing files. Parent directories are
         // explicit in the validated manifest and every open is descriptor-relative.
         for (const auto& entry : selection.value()) {
@@ -815,9 +796,13 @@ core::Result<std::string> PosixFileRestoreService::Restore(
             if (!ApplyDirectoryMetadata(stage.value, entry, root_status.st_uid, root_status.st_gid)) return fail_and_cleanup(RestoreError(
                 core::ErrorCode::kIoFailure, "Applying safe directory metadata or syncing failed.", true));
         }
-        struct stat stage_owner {};
-        if (fstat(stage.value, &stage_owner) != 0 ||
-            stage_owner.st_uid != geteuid() || (stage_owner.st_mode & 0777) != 0700 ||
+        struct stat current_stage_status {};
+        if (fstat(stage.value, &current_stage_status) != 0 ||
+            !S_ISDIR(current_stage_status.st_mode) ||
+            current_stage_status.st_dev != stage_owner.st_dev ||
+            current_stage_status.st_ino != stage_owner.st_ino ||
+            current_stage_status.st_uid != geteuid() ||
+            (current_stage_status.st_mode & 0777) != 0700 ||
             fsync(stage.value) != 0) {
             return fail_and_cleanup(RestoreError(
                 core::ErrorCode::kUnsupportedCapability,
@@ -852,30 +837,36 @@ core::Result<std::string> PosixFileRestoreService::Restore(
         }
         staging_may_exist = false;
         publication_started = true;
-        // The tree is now atomically visible but remains root-owned and private.
-        // Persist the rename before assigning the target's owner/group.
-        if (fsync(root.value) != 0) return core::Result<std::string>::Failure(
-            RestoreError(core::ErrorCode::kRecoveryRequired,
-                         "Restore was published but target directory sync failed; inspect the private published directory.",
-                         true, true));
-    
-        Fd published(openat(root.value, new_directory_name.c_str(),
-                            O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+        // Keep the original staging descriptor open across rename. Apply
+        // ownership and mode through that descriptor, never by reopening a
+        // caller-writable name that could have been substituted after publish.
+        if (fsync(root.value) != 0 ||
+            fchown(stage.value, root_status.st_uid, root_status.st_gid) != 0 ||
+            fchmod(stage.value, 0700) != 0) {
+            return core::Result<std::string>::Failure(
+                RestoreError(core::ErrorCode::kRecoveryRequired,
+                             "Restore is published but target-root ownership/permissions need recovery.",
+                             true, true));
+        }
         struct stat published_status {};
-        if (published.value < 0 || fstat(published.value, &published_status) != 0 ||
+        struct stat published_name_status {};
+        if (fstat(stage.value, &published_status) != 0 ||
             !S_ISDIR(published_status.st_mode) ||
-            ((published_status.st_uid != root_status.st_uid ||
-              published_status.st_gid != root_status.st_gid) &&
-             fchown(published.value, root_status.st_uid, root_status.st_gid) != 0) ||
-            fchmod(published.value, 0700) != 0 ||
-            fstat(published.value, &published_status) != 0 ||
+            published_status.st_dev != stage_owner.st_dev ||
+            published_status.st_ino != stage_owner.st_ino ||
             published_status.st_uid != root_status.st_uid ||
             published_status.st_gid != root_status.st_gid ||
             (published_status.st_mode & 0777) != 0700 ||
-            fsync(published.value) != 0 || fsync(root.value) != 0) {
+            fsync(stage.value) != 0 ||
+            fsync(root.value) != 0 ||
+            fstatat(root.value, new_directory_name.c_str(), &published_name_status,
+                    AT_SYMLINK_NOFOLLOW) != 0 ||
+            !S_ISDIR(published_name_status.st_mode) ||
+            published_name_status.st_dev != published_status.st_dev ||
+            published_name_status.st_ino != published_status.st_ino) {
             return core::Result<std::string>::Failure(
                 RestoreError(core::ErrorCode::kRecoveryRequired,
-                             "Restore data is atomically published but target-root ownership/permissions need recovery.",
+                             "Restore is published but its destination name no longer identifies the restored inode.",
                              true, true));
         }
         auto published_result =

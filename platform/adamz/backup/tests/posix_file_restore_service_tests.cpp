@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -55,10 +56,11 @@ public:
 
 class Digests final : public backup::IBackupDigestProvider {
 public:
-    bool throw_next{false};
+    unsigned int calls{0};
+    unsigned int throw_on_call{0};
     core::Result<std::unique_ptr<backup::IBackupDigestSession>> CreateSha256() override {
-        if (throw_next) {
-            throw_next = false;
+        ++calls;
+        if (throw_on_call != 0 && calls == throw_on_call) {
             throw std::runtime_error("injected digest provider failure");
         }
         std::unique_ptr<backup::IBackupDigestSession> value(new DigestSession());
@@ -100,6 +102,7 @@ public:
     bool verified{true};
     bool fail_read{false};
     bool corrupt_read{false};
+    std::function<void()> on_read;
     int verify_calls{0};
     std::string accepted_reference{"backup-ref"};
 
@@ -116,6 +119,7 @@ public:
             return core::Result<std::vector<std::uint8_t>>::Failure(
                 Error(core::ErrorCode::kIoFailure, "injected archive read failure"));
         }
+        if (on_read) on_read();
         std::string bytes = payload.substr(static_cast<std::size_t>(offset), length);
         if (corrupt_read && !bytes.empty()) bytes[0] ^= 1;
         return core::Result<std::vector<std::uint8_t>>::Success(
@@ -302,10 +306,52 @@ int main() {
     approvals.accepted_backup = "backup-ref";
     approvals.accepted_target = "target-ref";
 
-    // Provider exceptions after staging begins must not escape the service or
-    // silently discard partial data. The next restore performs stale-stage
-    // recovery before it can proceed.
-    digests.throw_next = true;
+    // Replace the staging name after the service opens it. The service must
+    // refuse publication when the name no longer identifies its open inode.
+    bool substituted_stage = false;
+    archive.on_read = [&] {
+        if (substituted_stage) return;
+        DIR* scan = opendir(root.c_str());
+        assert(scan != nullptr);
+        std::string stage_name;
+        while (auto* item = readdir(scan)) {
+            const std::string name(item->d_name);
+            if (name.rfind(".adamz-restore-tmp-", 0) == 0) {
+                stage_name = name;
+                break;
+            }
+        }
+        closedir(scan);
+        assert(!stage_name.empty());
+        assert(rename((root + "/" + stage_name).c_str(),
+                      (root + "/.captured-restore-stage").c_str()) == 0);
+        assert(mkdir((root + "/" + stage_name).c_str(), 0700) == 0);
+        substituted_stage = true;
+    };
+    auto substituted = service.Restore("backup-ref", location, "target-ref", 7,
+        "StageSubstitution", {"docs"}, "one-time-approval");
+    archive.on_read = {};
+    assert(substituted_stage && !substituted.ok() &&
+           substituted.error().code == core::ErrorCode::kRecoveryRequired &&
+           !Exists(root + "/StageSubstitution"));
+    assert(HasStaging(root) && Exists(root + "/.captured-restore-stage/docs/hello.txt"));
+    assert(unlink((root + "/.captured-restore-stage/docs/hello.txt").c_str()) == 0);
+    assert(rmdir((root + "/.captured-restore-stage/docs").c_str()) == 0);
+    assert(rmdir((root + "/.captured-restore-stage").c_str()) == 0);
+    DIR* substituted_scan = opendir(root.c_str());
+    assert(substituted_scan != nullptr);
+    std::string substituted_name;
+    while (auto* item = readdir(substituted_scan)) {
+        const std::string name(item->d_name);
+        if (name.rfind(".adamz-restore-tmp-", 0) == 0) substituted_name = name;
+    }
+    closedir(substituted_scan);
+    assert(!substituted_name.empty());
+    assert(rmdir((root + "/" + substituted_name).c_str()) == 0);
+
+    // Exceptions during file streaming preserve the partial stage. Stale
+    // stages are not auto-deleted without a durable ownership journal.
+    digests.throw_on_call = digests.calls + 2;
     auto provider_exception = service.Restore(
         "backup-ref", location, "target-ref", 7,
         "ExceptionInterrupted", {"docs"}, "one-time-approval");
@@ -315,16 +361,26 @@ int main() {
     auto exception_recovery = service.Restore(
         "backup-ref", location, "target-ref", 7,
         "Restored", {"docs"}, "one-time-approval");
-    assert(!exception_recovery.ok() && !HasStaging(root));
+    assert(!exception_recovery.ok() &&
+           exception_recovery.error().code == core::ErrorCode::kRecoveryRequired &&
+           HasStaging(root));
+    const std::string interrupted_stage = root + "/.adamz-restore-tmp-restore-token-3";
+    assert(Exists(interrupted_stage + "/docs"));
+    assert(rmdir((interrupted_stage + "/docs").c_str()) == 0);
+    assert(rmdir(interrupted_stage.c_str()) == 0);
 
-    // Startup recovery removes only a correctly named, private staging tree
-    // and unlinks a symlink inside it without following its target.
+    // A plausible prefix and private mode do not prove ownership. Preserve
+    // unknown stale stages rather than recursively deleting user data.
     const std::string stale = root + "/.adamz-restore-tmp-stale";
     assert(mkdir(stale.c_str(), 0700) == 0);
     assert(symlink("/tmp", (stale + "/escape").c_str()) == 0);
     auto stale_recovered = service.Restore("backup-ref", location, "target-ref", 7,
         "Restored", {"docs"}, "one-time-approval");
-    assert(!stale_recovered.ok() && !Exists(stale) && !HasStaging(root));
+    assert(!stale_recovered.ok() &&
+           stale_recovered.error().code == core::ErrorCode::kRecoveryRequired &&
+           Exists(stale) && HasStaging(root));
+    assert(unlink((stale + "/escape").c_str()) == 0);
+    assert(rmdir(stale.c_str()) == 0);
 
     // Unknown special files are never deleted during stale-stage cleanup.
     const std::string special_stale = root + "/.adamz-restore-tmp-special";
