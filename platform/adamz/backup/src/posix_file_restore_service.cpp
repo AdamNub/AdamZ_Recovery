@@ -429,13 +429,15 @@ bool RemoveTreeContents(int directory_fd, std::size_t depth = 0) {
     return ok;
 }
 
-bool RemoveStage(int root_fd, const std::string& stage_name, bool require_private,
+bool RemoveStage(int root_fd, const std::string& stage_name,
                  const struct stat& expected_owner) {
     struct stat named_status {};
     if (fstatat(root_fd, stage_name.c_str(), &named_status, AT_SYMLINK_NOFOLLOW) != 0)
-        return errno == ENOENT;
+        return false;
     if (!S_ISDIR(named_status.st_mode) || named_status.st_uid != geteuid() ||
-        (require_private && (named_status.st_mode & 0777) != 0700)) return false;
+        (named_status.st_mode & 0777) != 0700 ||
+        named_status.st_dev != expected_owner.st_dev ||
+        named_status.st_ino != expected_owner.st_ino) return false;
     Fd stage(openat(root_fd, stage_name.c_str(),
                     O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
     if (stage.value < 0) return false;
@@ -446,7 +448,7 @@ bool RemoveStage(int root_fd, const std::string& stage_name, bool require_privat
         opened_status.st_dev != expected_owner.st_dev ||
         opened_status.st_ino != expected_owner.st_ino ||
         opened_status.st_uid != geteuid() ||
-        (require_private && (opened_status.st_mode & 0777) != 0700)) return false;
+        (opened_status.st_mode & 0777) != 0700) return false;
     if (!RemoveTreeContents(stage.value) || fsync(stage.value) != 0) return false;
     // Do not remove a directory that replaced the staging name while its
     // contents were being cleaned. Compare the directory entry with the
@@ -458,7 +460,7 @@ bool RemoveStage(int root_fd, const std::string& stage_name, bool require_privat
         final_named_status.st_dev != opened_status.st_dev ||
         final_named_status.st_ino != opened_status.st_ino ||
         final_named_status.st_uid != geteuid() ||
-        (require_private && (final_named_status.st_mode & 0777) != 0700)) return false;
+        (final_named_status.st_mode & 0777) != 0700) return false;
     stage.Close();
     return unlinkat(root_fd, stage_name.c_str(), AT_REMOVEDIR) == 0 && fsync(root_fd) == 0;
 }
@@ -722,7 +724,7 @@ core::Result<std::string> PosixFileRestoreService::Restore(
 
         auto fail_and_cleanup = [&](core::Error error) {
             stage.Close();
-            if (!RemoveStage(root.value, stage_name, false, stage_owner)) {
+            if (!RemoveStage(root.value, stage_name, stage_owner)) {
                 staging_may_exist = true;
                 return core::Result<std::string>::Failure(
                     RestoreError(core::ErrorCode::kRecoveryRequired,
@@ -841,7 +843,9 @@ core::Result<std::string> PosixFileRestoreService::Restore(
         // ownership and mode through that descriptor, never by reopening a
         // caller-writable name that could have been substituted after publish.
         if (fsync(root.value) != 0 ||
-            fchown(stage.value, root_status.st_uid, root_status.st_gid) != 0 ||
+            ((stage_owner.st_uid != root_status.st_uid ||
+              stage_owner.st_gid != root_status.st_gid) &&
+             fchown(stage.value, root_status.st_uid, root_status.st_gid) != 0) ||
             fchmod(stage.value, 0700) != 0) {
             return core::Result<std::string>::Failure(
                 RestoreError(core::ErrorCode::kRecoveryRequired,
