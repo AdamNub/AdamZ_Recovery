@@ -25,6 +25,7 @@ add_library(adamz_core
     ../customization/src/theme_presets.cpp
     ../customization/src/theme_codec.cpp
     ../customization/src/settings_manager.cpp
+    ../customization/src/settings_profiles.cpp
     ../customization/src/posix_theme_profile_store.cpp
     ../workflows/src/recovery_workflow.cpp
     ../workflows/src/reboot_manager.cpp
@@ -49,7 +50,9 @@ add_library(adamz_core
     src/operation_monitor.cpp
     src/operation_journal.cpp
     src/task_manager.cpp
+    src/posix_task_store.cpp
     src/recovery_session_manager.cpp
+    src/posix_session_state_store.cpp
     ../storage/src/provider_registry.cpp
     ../storage/src/file_engine.cpp
     ../storage/src/mount_monitor.cpp
@@ -66,6 +69,7 @@ add_library(adamz_core
     ../backup/src/backup_scheduler.cpp
     ../backup/src/posix_backup_schedule_store.cpp
     ../backup/src/backup_metadata_manager.cpp
+    ../backup/src/posix_backup_metadata_store.cpp
     ../backup/src/streaming_backup_service.cpp
     ../backup/src/file_backup_service.cpp
     ../backup/src/file_backup_runtime.cpp
@@ -176,6 +180,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_settings_manager_tests ../customization/tests/settings_manager_tests.cpp)
     target_link_libraries(adamz_settings_manager_tests PRIVATE adamz_core)
     add_test(NAME adamz_settings_manager_tests COMMAND adamz_settings_manager_tests)
+
+    add_executable(adamz_settings_profiles_tests ../customization/tests/settings_profiles_tests.cpp)
+    target_link_libraries(adamz_settings_profiles_tests PRIVATE adamz_core)
+    add_test(NAME adamz_settings_profiles_tests COMMAND adamz_settings_profiles_tests)
 
     add_executable(adamz_posix_theme_profile_store_tests ../customization/tests/posix_theme_profile_store_tests.cpp)
     target_link_libraries(adamz_posix_theme_profile_store_tests PRIVATE adamz_core)
@@ -301,9 +309,17 @@ if(ADAMZ_BUILD_TESTS)
     target_link_libraries(adamz_task_manager_tests PRIVATE adamz_core)
     add_test(NAME adamz_task_manager_tests COMMAND adamz_task_manager_tests)
 
+    add_executable(adamz_posix_task_store_tests tests/posix_task_store_tests.cpp)
+    target_link_libraries(adamz_posix_task_store_tests PRIVATE adamz_core)
+    add_test(NAME adamz_posix_task_store_tests COMMAND adamz_posix_task_store_tests)
+
     add_executable(adamz_recovery_session_manager_tests tests/recovery_session_manager_tests.cpp)
     target_link_libraries(adamz_recovery_session_manager_tests PRIVATE adamz_core)
     add_test(NAME adamz_recovery_session_manager_tests COMMAND adamz_recovery_session_manager_tests)
+
+    add_executable(adamz_posix_session_state_store_tests tests/posix_session_state_store_tests.cpp)
+    target_link_libraries(adamz_posix_session_state_store_tests PRIVATE adamz_core)
+    add_test(NAME adamz_posix_session_state_store_tests COMMAND adamz_posix_session_state_store_tests)
 
     add_executable(adamz_storage_file_engine_tests ../storage/tests/file_engine_tests.cpp)
     target_link_libraries(adamz_storage_file_engine_tests PRIVATE adamz_core)
@@ -363,6 +379,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_backup_metadata_manager_tests ../backup/tests/backup_metadata_manager_tests.cpp)
     target_link_libraries(adamz_backup_metadata_manager_tests PRIVATE adamz_core)
     add_test(NAME adamz_backup_metadata_manager_tests COMMAND adamz_backup_metadata_manager_tests)
+
+    add_executable(adamz_posix_backup_metadata_store_tests ../backup/tests/posix_backup_metadata_store_tests.cpp)
+    target_link_libraries(adamz_posix_backup_metadata_store_tests PRIVATE adamz_core)
+    add_test(NAME adamz_posix_backup_metadata_store_tests COMMAND adamz_posix_backup_metadata_store_tests)
 
     add_executable(adamz_authorization_backup_create_approval_gate_tests ../backup/tests/authorization_backup_create_approval_gate_tests.cpp)
     target_link_libraries(adamz_authorization_backup_create_approval_gate_tests PRIVATE adamz_core Threads::Threads)
