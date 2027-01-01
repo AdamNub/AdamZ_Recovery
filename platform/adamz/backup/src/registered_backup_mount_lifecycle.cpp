@@ -200,9 +200,15 @@ RegisteredBackupMountLifecycle::RegisterVerifiedMount(
                 malformed ? Invalid("Destination-reference provider returned a malformed opaque identifier.")
                           : destination.error());
         }
-        // Keep the source/broker registration tracked with an empty reference.
-        // The adapter can still quiesce and release it without forwarding the
-        // malformed value to archive code.
+        // Retain a malformed provider-issued token only as an internal
+        // lifecycle key when rollback is uncertain. PrepareUnmount/Quiesce/
+        // Release must match it, while the adapter's validation prevents it
+        // from reaching archive or participant consumers.
+        if (malformed) {
+            const auto pending = registrations_.find(mount_point);
+            if (pending != registrations_.end())
+                pending->second.destination_reference = destination.value();
+        }
         return core::Result<std::string>::Failure(
             RecoveryRequired("Destination-reference creation failed or returned malformed data and storage registration rollback could not be confirmed."));
     }
