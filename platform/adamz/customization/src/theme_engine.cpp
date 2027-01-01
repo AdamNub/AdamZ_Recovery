@@ -34,6 +34,9 @@ ThemeValidation ValidateTheme(const ThemeProfile& p) {
   fail("theme id contains unsupported characters"); break;
  }
  if(p.display_name.empty()||p.display_name.size()>64) fail("theme display name must contain 1..64 characters");
+ for(unsigned char c:p.display_name) if(c<0x20||c==0x7f) {
+  fail("theme display name contains control characters"); break;
+ }
  const std::uint32_t colors[]={p.colors.background,p.colors.surface,p.colors.elevated_surface,
   p.colors.text_primary,p.colors.text_secondary,p.colors.accent,p.colors.border,
   p.colors.success,p.colors.warning,p.colors.danger};

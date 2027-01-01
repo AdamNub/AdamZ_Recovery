@@ -13,6 +13,9 @@ int main(){
  Check(n.Select("install",{"package.inspect"})&&n.SelectedId()=="install","selection retained");
  Check(!n.SetItems({{"dup","One","one",""},{"dup","Two","two",""}}),"duplicate ids rejected");
  Check(!n.SetItems({{"../escape","Bad","bad",""}}),"unsafe id rejected");
+ Check(!n.SetItems({{"bad","Bad\nLabel","bad",""}}),"control characters in navigation label rejected");
+ Check(!n.SetItems({{"bad","Bad","bad icon",""}}),"invalid icon token rejected");
+ Check(!n.SetItems({{"bad","Bad","bad","capability with spaces"}}),"invalid capability token rejected");
  DockModel dock;Check(dock.SetPinnedItems(n,{"home","install","backup"}),"three-item dock accepted");
  Check(dock.VisibleItems(n,{"package.inspect"}).size()==2,"dock hides unavailable destinations");
  Check(!dock.SetPinnedItems(n,{"home","install"}),"dock requires at least three items");
