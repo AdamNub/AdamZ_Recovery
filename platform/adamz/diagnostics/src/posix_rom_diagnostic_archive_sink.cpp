@@ -90,8 +90,29 @@ bool PosixRomDiagnosticArchiveSink::Commit(
         std::vector<std::uint8_t> existing;
         const bool identical = ReadExisting(directory.fd, final_name, &existing) &&
                                existing == encoded;
+        if (!identical) {
+            (void)flock(lock.fd, LOCK_UN);
+            return false;
+        }
+        const std::string temp_name = std::string(kTempPrefix) + record.record_id;
+        struct stat temp_stat{};
+        if (fstatat(directory.fd, temp_name.c_str(), &temp_stat,
+                    AT_SYMLINK_NOFOLLOW) == 0) {
+            if (!S_ISREG(temp_stat.st_mode) || temp_stat.st_uid != geteuid() ||
+                temp_stat.st_nlink != 2 || (temp_stat.st_mode & 0077) != 0 ||
+                temp_stat.st_dev != final_stat.st_dev ||
+                temp_stat.st_ino != final_stat.st_ino ||
+                unlinkat(directory.fd, temp_name.c_str(), 0) != 0 ||
+                fsync(directory.fd) != 0) {
+                (void)flock(lock.fd, LOCK_UN);
+                return false;
+            }
+        } else if (errno != ENOENT) {
+            (void)flock(lock.fd, LOCK_UN);
+            return false;
+        }
         (void)flock(lock.fd, LOCK_UN);
-        return identical;
+        return true;
     }
     if (errno != ENOENT) {
         (void)flock(lock.fd, LOCK_UN);
