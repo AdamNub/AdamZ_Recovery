@@ -83,8 +83,6 @@ int main() {
         (total_before - event_bytes);
     assert(PosixDiagnosticsRetentionManager::MakeRoomLocked(dirfd, incoming));
     assert(flock(lockfd, LOCK_UN) == 0);
-    close(lockfd);
-    close(dirfd);
 
     // The oldest event frame was evicted before the newer pstore and ROM
     // records. No record was truncated and the remaining files are intact.
@@ -110,6 +108,8 @@ int main() {
     assert(flock(lockfd, LOCK_UN) == 0);
     for (const auto& tiny : tiny_paths) assert(access(tiny.c_str(), F_OK) == 0);
     for (const auto& tiny : tiny_paths) assert(unlink(tiny.c_str()) == 0);
+    close(lockfd);
+    close(dirfd);
 
     assert(unlink(pstore_path.c_str()) == 0);
     assert(unlink(rom_path.c_str()) == 0);
