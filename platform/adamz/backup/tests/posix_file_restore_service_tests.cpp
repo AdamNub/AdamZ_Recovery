@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstdint>
+#include <cstdio>
 #include <functional>
 #include <memory>
 #include <stdexcept>
@@ -323,7 +324,7 @@ int main() {
         }
         closedir(scan);
         assert(!stage_name.empty());
-        assert(rename((root + "/" + stage_name).c_str(),
+        assert(std::rename((root + "/" + stage_name).c_str(),
                       (root + "/.captured-restore-stage").c_str()) == 0);
         assert(mkdir((root + "/" + stage_name).c_str(), 0700) == 0);
         substituted_stage = true;
