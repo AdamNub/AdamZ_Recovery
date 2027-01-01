@@ -36,6 +36,7 @@ AuthorizationFileRestoreApprovalGate::BuildApprovalScope(
     std::uint64_t target_mount_generation,
     const std::string& new_directory_name,
     const std::vector<std::string>& selected_paths) {
+    try {
     if (backup_reference.empty() || backup_reference.size() > 1024 ||
         !IsDigest(manifest_digest) || target_reference.empty() ||
         target_reference.size() > 1024 || target_mount_generation == 0 ||
@@ -86,6 +87,12 @@ AuthorizationFileRestoreApprovalGate::BuildApprovalScope(
                    std::to_string(new_directory_name.size()) + ":" + new_directory_name;
     scope.parameters_fingerprint = fingerprint.value();
     return core::Result<security::ApprovalScope>::Success(std::move(scope));
+    } catch (...) {
+        return core::Result<security::ApprovalScope>::Failure(
+            {core::ErrorCode::kInternalError,
+             "Unexpected failure while constructing the exact file-restore approval scope.",
+             "authorization-file-restore", false, false});
+    }
 }
 
 core::Result<bool> AuthorizationFileRestoreApprovalGate::ConsumeRestoreApproval(
@@ -96,6 +103,7 @@ core::Result<bool> AuthorizationFileRestoreApprovalGate::ConsumeRestoreApproval(
     std::uint64_t target_mount_generation,
     const std::string& new_directory_name,
     const std::vector<std::string>& selected_paths) {
+    try {
     if (authorization_reference.empty() || authorization_reference.size() > 512) {
         return core::Result<bool>::Failure(
             Invalid("A bounded one-time authorization reference is required."));
@@ -107,6 +115,12 @@ core::Result<bool> AuthorizationFileRestoreApprovalGate::ConsumeRestoreApproval(
     // The registry checks expiry on the stored grant; expiry is deliberately
     // not part of SameScope and must be set by the UI when registering it.
     return authorizations_.ConsumeApproval(authorization_reference, scope.value());
+    } catch (...) {
+        return core::Result<bool>::Failure(
+            {core::ErrorCode::kInternalError,
+             "Unexpected failure while consuming the exact file-restore approval.",
+             "authorization-file-restore", false, false});
+    }
 }
 
 }  // namespace adamz::backup
