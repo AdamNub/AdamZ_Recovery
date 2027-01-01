@@ -887,7 +887,7 @@ core::Result<std::string> PosixFileRestoreService::Restore(
             current_stage_status.st_ino != stage_owner.st_ino ||
             current_stage_status.st_uid != geteuid() ||
             (current_stage_status.st_mode & 0777) != 0700 ||
-            fsync(stage.value) != 0) {
+            fsync(stage.value) != 0 || fsync(staging_root.value) != 0) {
             return fail_and_cleanup(RestoreError(
                 core::ErrorCode::kUnsupportedCapability,
                 "Private restore staging could not be verified before publication."));
