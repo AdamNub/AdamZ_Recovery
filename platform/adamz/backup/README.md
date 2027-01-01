@@ -165,6 +165,9 @@ Shutdown is now observable and retryable: BackupProductionRuntime::Stop(), Backu
 File backup remains unavailable until the concrete device adapters and trusted approval providers are integrated and the full validation gates pass.
 
 
+- Mount teardown retries now remember each completed participant/archive invalidation stage. If transaction abort or a later drain fails, retry resumes from the unfinished stage rather than calling an already-completed participant teardown twice. A successful invalidation result must explicitly confirm completion.
+- Mount destination identifiers are validated at resolver and verified-registration boundaries. The canonical `adb-dest-v1/<provider-hex>/<location-hex>/<generation>` token is parsed as an opaque versioned reference; it is never interpreted as a filesystem path. Malformed partial registrations are drained/released without forwarding their identifier to archive or participant consumers.
+
 ## Verified mount registration and descriptor quiescence
 
 The mount lifecycle now has a universal production registration path:

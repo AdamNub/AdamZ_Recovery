@@ -308,6 +308,32 @@ int main() {
         Check(throwing_adapter.Shutdown(),
               "shutdown succeeds after exception rollback completed");
     }
+    // The canonical generation-bound reference emitted by the production
+    // archive-location provider is accepted by the mount adapter.
+    Recovery canonical_recovery;
+    BackupArchiveStartupRecovery canonical_gate(canonical_recovery);
+    Archive canonical_archive;
+    StartupGatedBackupArchiveStore canonical_store(canonical_archive, canonical_gate);
+    RegistrationLifecycle canonical_registration;
+    canonical_registration.quiesce = true;
+    canonical_registration.broker_quiesce = true;
+    canonical_registration.returned_destination =
+        "adb-dest-v1/746573742e70726f7669646572/6f70617175652d766f6c756d65/7";
+    {
+        BackupMountLifecycleAdapter canonical_adapter(
+            canonical_store, unused_resolver, nullptr, &canonical_registration);
+        Check(canonical_adapter.Register(), "canonical-reference adapter registers");
+        Check(adamz_backup_notify_mount_succeeded("/verified/usb") ==
+                  ADAMZ_BACKUP_MOUNT_READY &&
+              canonical_recovery.last_destination == canonical_registration.returned_destination,
+              "canonical generation-bound opaque destination reaches archive recovery");
+        Check(adamz_backup_notify_unmount_started("/verified/usb") ==
+                  ADAMZ_BACKUP_MOUNT_READY && canonical_registration.releases == 1,
+              "canonical destination is safely quiesced and released");
+        Check(canonical_adapter.Shutdown(),
+              "canonical-reference adapter shuts down cleanly");
+    }
+
     // A custom verified-mount provider is an extension boundary: malformed
     // opaque destinations must never reach archive recovery.
     Recovery malformed_recovery;
