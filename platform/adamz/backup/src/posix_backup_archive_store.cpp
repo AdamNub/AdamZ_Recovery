@@ -115,12 +115,30 @@ bool IsHexDigest(const std::string& value) {
 
 bool ValidUtc(const std::string& value) {
     if (value.size() != 20 || value[4] != '-' || value[7] != '-' ||
-        value[10] != 'T' || value[13] != ':' || value[16] != ':' || value[19] != 'Z') return false;
+        value[10] != 'T' || value[13] != ':' || value[16] != ':' ||
+        value[19] != 'Z') return false;
     for (std::size_t i = 0; i < value.size(); ++i) {
         if (i == 4 || i == 7 || i == 10 || i == 13 || i == 16 || i == 19) continue;
         if (value[i] < '0' || value[i] > '9') return false;
     }
-    return true;
+    const auto number = [&](std::size_t offset, std::size_t count) {
+        unsigned int result = 0;
+        for (std::size_t i = 0; i < count; ++i)
+            result = result * 10U + static_cast<unsigned int>(value[offset + i] - '0');
+        return result;
+    };
+    const unsigned int year = number(0, 4);
+    const unsigned int month = number(5, 2);
+    const unsigned int day = number(8, 2);
+    const unsigned int hour = number(11, 2);
+    const unsigned int minute = number(14, 2);
+    const unsigned int second = number(17, 2);
+    if (year == 0 || month == 0 || month > 12 || hour > 23 ||
+        minute > 59 || second > 59) return false;
+    constexpr unsigned int days[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    const bool leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    const unsigned int maximum_day = days[month - 1] + ((month == 2 && leap) ? 1U : 0U);
+    return day >= 1 && day <= maximum_day;
 }
 
 bool ValidManifest(const BackupManifest& manifest) {
