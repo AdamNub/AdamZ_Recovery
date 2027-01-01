@@ -95,13 +95,16 @@ returning export data. It does not write files or transmit data: a future
 TWRP-facing UI/runtime must still choose a trusted destination and obtain
 authorization.
 
-Imported ROM records currently support a separate bounded metadata-only JSON
-export after explicit confirmation. It includes record/session identifiers,
-timestamp, sequence, type, source and payload byte count, but deliberately
-omits raw payload bytes, build fingerprint and ROM install ID. Raw ROM payload
-viewing/export remains disabled until a reviewed allowlist/redaction format
-exists; the generic key/value redactor is not treated as sufficient protection
-for arbitrary logcat or tombstone content.
+Imported ROM records support bounded metadata-only JSON export after
+explicit confirmation. It includes record/session identifiers, timestamp,
+sequence, type, source and payload byte count, but deliberately omits raw
+payload bytes, build fingerprint and ROM install ID. The viewer may display a
+bounded best-effort redacted payload for investigation; it neutralizes control
+bytes and masks common credential, device-identity, email, MAC, IP and
+phone-like patterns. This heuristic is not a proof of anonymization and may
+miss sensitive formats or redact ordinary diagnostic values. The UI labels
+the content as best-effort redacted. Raw ROM payload export remains disabled;
+metadata-only export does not include payload bytes.
 
 ## Pstore capture contract
 

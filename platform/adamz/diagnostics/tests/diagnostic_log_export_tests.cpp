@@ -41,6 +41,21 @@ int main() {
     assert(safe.find("AA:BB:CC:DD:EE:FF") == std::string::npos);
     assert(safe.find("192.168.1.22") == std::string::npos);
     assert(safe.find("ordinary failure") != std::string::npos);
+
+    const std::string extended =
+        "password=\"two words\" api_key:XYZ-SECRET "
+        "phone_number=+1-202-555-0199 keep=mount-failed";
+    payload.assign(extended.begin(), extended.end());
+    assert(RedactRomDiagnosticPayload(payload, 4096, &safe));
+    assert(safe.find("two words") == std::string::npos);
+    assert(safe.find("XYZ-SECRET") == std::string::npos);
+    assert(safe.find("+1-202-555-0199") == std::string::npos);
+    assert(safe.find("mount-failed") != std::string::npos);
+
+    payload = {static_cast<std::uint8_t>('a'), 0x01,
+               static_cast<std::uint8_t>('b'), 0x7f};
+    assert(RedactRomDiagnosticPayload(payload, 4096, &safe));
+    assert(safe == "a b ");
     assert(!RedactRomDiagnosticPayload(payload, 1, &safe) && safe.empty());
     return 0;
 }
