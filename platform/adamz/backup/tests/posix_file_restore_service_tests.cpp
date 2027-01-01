@@ -11,6 +11,8 @@
 #include <algorithm>
 #include <cassert>
 #include <cstdint>
+#include <cstddef>
+#include <cstring>
 #include <cstdio>
 #include <functional>
 #include <memory>
