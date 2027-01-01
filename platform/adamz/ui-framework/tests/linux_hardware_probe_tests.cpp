@@ -121,7 +121,12 @@ int main() {
     unlink((bat_dir + "/present").c_str());
     unlink((bat_dir + "/type").c_str());
     unlink((usb_dir + "/type").c_str());
-    unlink((link_only_supply + "/battery").c_str());\n    rmdir(link_only_supply.c_str());\n    unlink(symlink_supply.c_str());\n    unlink((external_dir + "/type").c_str());\n    rmdir(external_dir.c_str());\n    rmdir(bat_dir.c_str());
+    unlink((link_only_supply + "/battery").c_str());
+    rmdir(link_only_supply.c_str());
+    unlink(symlink_supply.c_str());
+    unlink((external_dir + "/type").c_str());
+    rmdir(external_dir.c_str());
+    rmdir(bat_dir.c_str());
     rmdir(usb_dir.c_str());
     rmdir(ps_dir.c_str());
     rmdir(root.c_str());
