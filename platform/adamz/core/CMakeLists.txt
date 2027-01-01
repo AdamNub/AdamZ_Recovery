@@ -22,6 +22,7 @@ add_library(adamz_core
     ../diagnostics/src/recovery_diagnostics_device_adapter.cpp
     ../recovery-bridge/src/guarded_bridge.cpp
     ../customization/src/theme_engine.cpp
+    ../customization/src/theme_presets.cpp
     ../customization/src/posix_theme_profile_store.cpp
     ../workflows/src/recovery_workflow.cpp
     ../workflows/src/reboot_manager.cpp
@@ -147,6 +148,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_theme_engine_tests ../customization/tests/theme_engine_tests.cpp)
     target_link_libraries(adamz_theme_engine_tests PRIVATE adamz_core)
     add_test(NAME adamz_theme_engine_tests COMMAND adamz_theme_engine_tests)
+
+    add_executable(adamz_theme_presets_tests ../customization/tests/theme_presets_tests.cpp)
+    target_link_libraries(adamz_theme_presets_tests PRIVATE adamz_core)
+    add_test(NAME adamz_theme_presets_tests COMMAND adamz_theme_presets_tests)
 
     add_executable(adamz_posix_theme_profile_store_tests ../customization/tests/posix_theme_profile_store_tests.cpp)
     target_link_libraries(adamz_posix_theme_profile_store_tests PRIVATE adamz_core)
