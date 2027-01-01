@@ -151,3 +151,18 @@ The POSIX archive recovery scan no longer deletes orphan-looking staging directo
 ### Partition backup archive stale-stage safety
 
 The partition archive startup scan previously deleted unrecognized `.adamz-tmp-*` directories based on their name and current-process transaction table. That is insufficient to prove cross-process ownership or abandonment after a crash. Recovery now preserves every unowned staging directory and returns `kRecoveryRequired`; active in-process transactions remain skipped. Regression coverage verifies that a staged regular file and symlink remain untouched, that no external target is affected, and that recovery becomes ready only after the test explicitly reconciles its fixture. Automatic cleanup remains deferred pending cross-process exclusion, durable transaction records, restart-recovery rules and fault-injection qualification.
+
+## Contributed recovery platform modules 0.1
+
+The following device-independent C++17 modules and host unit tests are integrated into `platform/adamz/core/CMakeLists.txt` and `platform/adamz/Android.bp`. All compile cleanly with `-std=c++17 -Wall -Wextra -Werror` under `g++` and `clang++` and pass `scripts/validate-adamz-tree.py`; Android Soong builds, native TWRP XML wiring, and hardware validation remain pending.
+
+- **Installation History** (`install/installation_history.*`): thread-safe bounded history tracking with monotonic sequence numbers, conjunctive filtering, escaped JSON export, and a crash-safe mode-`0600` POSIX store with FNV-1a checksum verification.
+- **Package Catalog** (`install/package_catalog.*`): read-only `.zip`/`.azp`/`.img` package discovery over `StorageFileEngine`.
+- **Localization** (`ui-framework/localization.*`): BCP-47 locale catalog with `region -> base -> en` fallback, UTF-8 support, ASCII-safe built-in English defaults, and single-pass placeholder formatting.
+- **Navigation History** (`ui-framework/navigation.*`): bounded back-stack with anchored root, breadcrumbs, and capability-based pruning.
+- **Hardware Information** (`ui-framework/hardware_info.*`): sanitized presenter for device identity, battery, memory, storage, and display snapshots plus binary byte formatting.
+- **Storage Overview & File Manager Presenter** (`storage/storage_overview.*`, `storage/file_manager_presenter.*`): sorted volume overview with low-space flags, plus browse/search/sort and confirmation-gated mutation request validation over `StorageFileEngine`.
+- **Reboot Manager** (`workflows/reboot_manager.*`): capability-, confirmation-, and active-critical-operation-gated reboot coordinator over `IRebootExecutor`.
+- **Backup Scheduler** (`backup/backup_scheduler.*`): validated policy and fail-closed safety evaluator (defaults to unsupported execution).
+- **Transport Controls** (`remote/transport_controls.*`): ADB sideload state machine, read-only-default MTP controller, and deny-by-default `RecoveryTerminalPolicy` blocking shell metacharacters and unallowlisted commands.
+- **Theme Presets & Tokens** (`customization/theme_presets.*`): five WCAG-validated presets (Midnight, Daylight, Electric AMOLED, High Contrast Dark/Light), built-in icon tokens, and monotonic typography scale.
