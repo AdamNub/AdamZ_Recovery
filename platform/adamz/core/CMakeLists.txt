@@ -24,6 +24,7 @@ add_library(adamz_core
     ../customization/src/theme_engine.cpp
     ../customization/src/theme_presets.cpp
     ../customization/src/theme_codec.cpp
+    ../customization/src/settings_manager.cpp
     ../customization/src/posix_theme_profile_store.cpp
     ../workflows/src/recovery_workflow.cpp
     ../workflows/src/reboot_manager.cpp
@@ -37,6 +38,7 @@ add_library(adamz_core
     ../ui-framework/src/hardware_info.cpp
     ../ui-framework/src/linux_hardware_probe.cpp
     ../ui-framework/src/crash_report_formatter.cpp
+    ../ui-framework/src/notification_center.cpp
     ../security/src/authorization.cpp
     ../security/src/audit_log.cpp
     ../security/src/posix_audit_sink.cpp
@@ -46,6 +48,8 @@ add_library(adamz_core
     src/operation_coordinator.cpp
     src/operation_monitor.cpp
     src/operation_journal.cpp
+    src/task_manager.cpp
+    src/recovery_session_manager.cpp
     ../storage/src/provider_registry.cpp
     ../storage/src/file_engine.cpp
     ../storage/src/mount_monitor.cpp
@@ -56,10 +60,12 @@ add_library(adamz_core
     ../storage/src/storage_overview.cpp
     ../storage/src/file_manager_presenter.cpp
     ../storage/src/posix_safe_file_ops.cpp
+    ../storage/src/storage_health_monitor.cpp
     ../backup/src/partition_read_operation_gate.cpp
     ../backup/src/backup_preflight.cpp
     ../backup/src/backup_scheduler.cpp
     ../backup/src/posix_backup_schedule_store.cpp
+    ../backup/src/backup_metadata_manager.cpp
     ../backup/src/streaming_backup_service.cpp
     ../backup/src/file_backup_service.cpp
     ../backup/src/file_backup_runtime.cpp
@@ -84,6 +90,7 @@ add_library(adamz_core
     ../install/src/package_header_inspector.cpp
     ../install/src/package_signature_verifier.cpp
     ../update/src/update_preflight.cpp
+    ../update/src/update_package_verifier.cpp
     ../network/src/network_service.cpp
     ../network/src/cloud_transfer_engine.cpp
     ../remote/src/session_manager.cpp
@@ -121,6 +128,7 @@ add_library(adamz_core
     ../device-framework/src/live_linux_device_discovery.cpp
     ../device-framework/src/logical_metadata.cpp
     ../device-framework/src/logical_metadata_decoder.cpp
+    ../device-framework/src/capability_discovery.cpp
 )
 target_include_directories(adamz_core PUBLIC
     include
@@ -165,6 +173,10 @@ if(ADAMZ_BUILD_TESTS)
     target_link_libraries(adamz_theme_codec_tests PRIVATE adamz_core)
     add_test(NAME adamz_theme_codec_tests COMMAND adamz_theme_codec_tests)
 
+    add_executable(adamz_settings_manager_tests ../customization/tests/settings_manager_tests.cpp)
+    target_link_libraries(adamz_settings_manager_tests PRIVATE adamz_core)
+    add_test(NAME adamz_settings_manager_tests COMMAND adamz_settings_manager_tests)
+
     add_executable(adamz_posix_theme_profile_store_tests ../customization/tests/posix_theme_profile_store_tests.cpp)
     target_link_libraries(adamz_posix_theme_profile_store_tests PRIVATE adamz_core)
     add_test(NAME adamz_posix_theme_profile_store_tests COMMAND adamz_posix_theme_profile_store_tests)
@@ -204,6 +216,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_crash_report_formatter_tests ../ui-framework/tests/crash_report_formatter_tests.cpp)
     target_link_libraries(adamz_crash_report_formatter_tests PRIVATE adamz_core)
     add_test(NAME adamz_crash_report_formatter_tests COMMAND adamz_crash_report_formatter_tests)
+
+    add_executable(adamz_notification_center_tests ../ui-framework/tests/notification_center_tests.cpp)
+    target_link_libraries(adamz_notification_center_tests PRIVATE adamz_core)
+    add_test(NAME adamz_notification_center_tests COMMAND adamz_notification_center_tests)
 
     add_executable(adamz_plugin_runtime_tests ../plugin-runtime/tests/plugin_runtime_tests.cpp)
     target_link_libraries(adamz_plugin_runtime_tests PRIVATE adamz_core)
@@ -281,6 +297,14 @@ if(ADAMZ_BUILD_TESTS)
     target_link_libraries(adamz_operation_journal_tests PRIVATE adamz_core)
     add_test(NAME adamz_operation_journal_tests COMMAND adamz_operation_journal_tests)
 
+    add_executable(adamz_task_manager_tests tests/task_manager_tests.cpp)
+    target_link_libraries(adamz_task_manager_tests PRIVATE adamz_core)
+    add_test(NAME adamz_task_manager_tests COMMAND adamz_task_manager_tests)
+
+    add_executable(adamz_recovery_session_manager_tests tests/recovery_session_manager_tests.cpp)
+    target_link_libraries(adamz_recovery_session_manager_tests PRIVATE adamz_core)
+    add_test(NAME adamz_recovery_session_manager_tests COMMAND adamz_recovery_session_manager_tests)
+
     add_executable(adamz_storage_file_engine_tests ../storage/tests/file_engine_tests.cpp)
     target_link_libraries(adamz_storage_file_engine_tests PRIVATE adamz_core)
     add_test(NAME adamz_storage_file_engine_tests COMMAND adamz_storage_file_engine_tests)
@@ -316,6 +340,10 @@ if(ADAMZ_BUILD_TESTS)
     target_link_libraries(adamz_posix_safe_file_ops_tests PRIVATE adamz_core)
     add_test(NAME adamz_posix_safe_file_ops_tests COMMAND adamz_posix_safe_file_ops_tests)
 
+    add_executable(adamz_storage_health_monitor_tests ../storage/tests/storage_health_monitor_tests.cpp)
+    target_link_libraries(adamz_storage_health_monitor_tests PRIVATE adamz_core)
+    add_test(NAME adamz_storage_health_monitor_tests COMMAND adamz_storage_health_monitor_tests)
+
     add_executable(adamz_partition_read_operation_gate_tests ../backup/tests/partition_read_operation_gate_tests.cpp)
     target_link_libraries(adamz_partition_read_operation_gate_tests PRIVATE adamz_core Threads::Threads)
     add_test(NAME adamz_partition_read_operation_gate_tests COMMAND adamz_partition_read_operation_gate_tests)
@@ -331,6 +359,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_posix_backup_schedule_store_tests ../backup/tests/posix_backup_schedule_store_tests.cpp)
     target_link_libraries(adamz_posix_backup_schedule_store_tests PRIVATE adamz_core)
     add_test(NAME adamz_posix_backup_schedule_store_tests COMMAND adamz_posix_backup_schedule_store_tests)
+
+    add_executable(adamz_backup_metadata_manager_tests ../backup/tests/backup_metadata_manager_tests.cpp)
+    target_link_libraries(adamz_backup_metadata_manager_tests PRIVATE adamz_core)
+    add_test(NAME adamz_backup_metadata_manager_tests COMMAND adamz_backup_metadata_manager_tests)
 
     add_executable(adamz_authorization_backup_create_approval_gate_tests ../backup/tests/authorization_backup_create_approval_gate_tests.cpp)
     target_link_libraries(adamz_authorization_backup_create_approval_gate_tests PRIVATE adamz_core Threads::Threads)
@@ -434,6 +466,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_update_preflight_tests ../update/tests/update_preflight_tests.cpp)
     target_link_libraries(adamz_update_preflight_tests PRIVATE adamz_core)
     add_test(NAME adamz_update_preflight_tests COMMAND adamz_update_preflight_tests)
+
+    add_executable(adamz_update_package_verifier_tests ../update/tests/update_package_verifier_tests.cpp)
+    target_link_libraries(adamz_update_package_verifier_tests PRIVATE adamz_core)
+    add_test(NAME adamz_update_package_verifier_tests COMMAND adamz_update_package_verifier_tests)
 
     add_executable(adamz_cloud_transfer_engine_tests ../network/tests/cloud_transfer_engine_tests.cpp)
     target_link_libraries(adamz_cloud_transfer_engine_tests PRIVATE adamz_core)
@@ -572,6 +608,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_logical_metadata_decoder_tests ../device-framework/tests/logical_metadata_decoder_tests.cpp)
     target_link_libraries(adamz_logical_metadata_decoder_tests PRIVATE adamz_core)
     add_test(NAME adamz_logical_metadata_decoder_tests COMMAND adamz_logical_metadata_decoder_tests)
+
+    add_executable(adamz_capability_discovery_tests ../device-framework/tests/capability_discovery_tests.cpp)
+    target_link_libraries(adamz_capability_discovery_tests PRIVATE adamz_core)
+    add_test(NAME adamz_capability_discovery_tests COMMAND adamz_capability_discovery_tests)
 
     add_executable(adamz_storage_registry_tests ../storage/tests/provider_registry_tests.cpp)
     target_link_libraries(adamz_storage_registry_tests PRIVATE adamz_core)
