@@ -352,7 +352,9 @@ bool ValidateStagedFiles(int directory_fd, const BackupManifest& manifest) {
         }
     }
 
-    const int duplicate = dup(directory_fd);
+    // Keep directory enumeration independent of the caller's shared offset.
+    const int duplicate = openat(directory_fd, ".",
+        O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     if (duplicate < 0) return false;
     ScopedDir directory(fdopendir(duplicate));
     if (directory.get() == nullptr) {
@@ -360,17 +362,20 @@ bool ValidateStagedFiles(int directory_fd, const BackupManifest& manifest) {
         return false;
     }
     bool valid = true;
-    errno = 0;
-    while (auto* entry = readdir(directory.get())) {
+    for (;;) {
+        errno = 0;
+        auto* entry = readdir(directory.get());
+        if (entry == nullptr) {
+            if (errno != 0) valid = false;
+            break;
+        }
         const std::string name(entry->d_name);
         if (name == "." || name == "..") continue;
         if (!expected.count(name)) {
             valid = false;
-            errno = EINVAL;
             break;
         }
     }
-    if (errno != 0) valid = false;
     directory.Close();
     return valid;
 }
@@ -774,8 +779,9 @@ core::Result<bool> PosixBackupArchiveStore::Abort(
     if (raw_directory < 0) return core::Result<bool>::Failure(IoError("open backup staging directory"));
     ScopedFd directory(raw_directory);
 
-    const int duplicate = dup(directory.fd);
-    if (duplicate < 0) return core::Result<bool>::Failure(IoError("duplicate backup staging descriptor"));
+    const int duplicate = openat(directory.fd, ".",
+        O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    if (duplicate < 0) return core::Result<bool>::Failure(IoError("open backup staging stream"));
     ScopedDir entries(fdopendir(duplicate));
     if (entries.get() == nullptr) {
         close(duplicate);
@@ -957,9 +963,12 @@ core::Result<std::uint32_t> PosixBackupArchiveStore::RecoverStaleTransactions(
             Invalid("Destination provider returned a non-directory descriptor."));
     }
 
-    const int duplicate = dup(root.fd);
+    // Recovery may be called repeatedly on the same registered root. A dup
+    // shares its directory offset and could make later scans miss stale stages.
+    const int duplicate = openat(root.fd, ".",
+        O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     if (duplicate < 0) {
-        return core::Result<std::uint32_t>::Failure(IoError("duplicate destination directory"));
+        return core::Result<std::uint32_t>::Failure(IoError("open destination directory stream"));
     }
     ScopedDir entries(fdopendir(duplicate));
     if (entries.get() == nullptr) {
