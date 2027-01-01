@@ -50,6 +50,7 @@ public:
     core::Result<bool> Abort(const std::string&) override {
         ++abort_calls;
         if (throw_abort) throw std::runtime_error("injected abort failure");
+        if (abort_returns_false) return core::Result<bool>::Success(false);
         return core::Result<bool>::Success(true);
     }
     core::Result<BackupManifest> LoadManifest(const std::string&) override {
@@ -67,6 +68,7 @@ public:
     bool throw_commit{false};
     int abort_calls{0};
     bool throw_abort{false};
+    bool abort_returns_false{false};
     std::string last_destination;
 };
 }
