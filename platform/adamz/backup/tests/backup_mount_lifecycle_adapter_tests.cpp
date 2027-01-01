@@ -75,7 +75,7 @@ public:
         if (throw_on_register) throw std::runtime_error("fixture registration exception");
         if (mount != "/verified/usb") return core::Result<std::string>::Failure(
             {core::ErrorCode::kTargetNotFound, "not managed", "", false, false});
-        return core::Result<std::string>::Success("trusted:usb:g7");
+        return core::Result<std::string>::Success(returned_destination);
     }
     core::Result<bool> PrepareUnmount(
         const std::string& mount, std::string* destination) override {
@@ -103,6 +103,7 @@ public:
     bool quiesce{false};
     bool broker_quiesce{false};
     bool throw_on_register{false};
+    std::string returned_destination{"trusted:usb:g7"};
     int registers{0};
     int prepares{0};
     int broker_quiesces{0};
@@ -292,6 +293,29 @@ int main() {
         Check(throwing_adapter.Shutdown(),
               "shutdown succeeds after exception rollback completed");
     }
+    // A custom verified-mount provider is an extension boundary: malformed
+    // opaque destinations must never reach archive recovery.
+    Recovery malformed_recovery;
+    BackupArchiveStartupRecovery malformed_gate(malformed_recovery);
+    Archive malformed_archive;
+    StartupGatedBackupArchiveStore malformed_store(malformed_archive, malformed_gate);
+    RegistrationLifecycle malformed_registration;
+    malformed_registration.quiesce = true;
+    malformed_registration.broker_quiesce = true;
+    malformed_registration.returned_destination = "../outside";
+    {
+        BackupMountLifecycleAdapter malformed_adapter(
+            malformed_store, unused_resolver, nullptr, &malformed_registration);
+        Check(malformed_adapter.Register(), "malformed-reference adapter registers");
+        Check(adamz_backup_notify_mount_succeeded("/verified/usb") ==
+                  ADAMZ_BACKUP_MOUNT_FAILED &&
+              malformed_recovery.calls == 0 &&
+              malformed_registration.releases == 1,
+              "malformed verified destination is rejected and rolled back before archive access");
+        Check(malformed_adapter.Shutdown(),
+              "malformed destination rollback leaves no active mount behind");
+    }
+
     std::cout << "Backup mount lifecycle adapter tests passed\n";
     return 0;
 }

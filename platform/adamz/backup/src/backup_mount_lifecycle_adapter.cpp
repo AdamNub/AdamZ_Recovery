@@ -155,9 +155,13 @@ int BackupMountLifecycleAdapter::OnMount(const char* mount_point) {
     }
 
     std::string destination_reference;
-    if (registration_ == nullptr &&
-        !resolver_.ResolveOpaqueDestination(mount, &destination_reference)) {
-        return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
+    if (registration_ == nullptr) {
+        if (!resolver_.ResolveOpaqueDestination(mount, &destination_reference))
+            return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
+        // Resolver implementations are an extension boundary. Never pass an
+        // arbitrary path or malformed identifier into the archive store.
+        if (!ValidOpaqueDestination(destination_reference))
+            return ADAMZ_BACKUP_MOUNT_FAILED;
     }
 
     // Allocate lifecycle tracking before acquiring a verified descriptor. This
@@ -201,6 +205,13 @@ int BackupMountLifecycleAdapter::OnMount(const char* mount_point) {
             active_mounts_.find(mount)->second.destination_reference =
                 std::move(registered.value());
             destination_reference = active_mounts_.find(mount)->second.destination_reference;
+            // Treat the registrar as an extension boundary too. Keep its
+            // registration tracked so the normal rollback path can release it,
+            // but do not let an invalid reference reach archive recovery.
+            if (!ValidOpaqueDestination(destination_reference)) {
+                cleanup();
+                return ADAMZ_BACKUP_MOUNT_FAILED;
+            }
         } catch (...) {
             cleanup();
             return ADAMZ_BACKUP_MOUNT_FAILED;
