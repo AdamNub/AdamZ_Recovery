@@ -600,8 +600,13 @@ bool WriteJournalRecord(int fd, RestoreJournalRecord* r, off_t offset) {
     r->checksum=JournalChecksum(*r);
     const auto* p=reinterpret_cast<const std::uint8_t*>(r);
     std::size_t n=0;
-    while(n<sizeof(*r)) { auto k=pwrite(fd,p+n,sizeof(*r)-n,offset+static_cast<off_t>(n));
-        if(k<0&&errno==EINTR) continue; if(k<=0) return false; n+=static_cast<std::size_t>(k); }
+    while (n < sizeof(*r)) {
+        const auto k = pwrite(fd, p + n, sizeof(*r) - n,
+                              offset + static_cast<off_t>(n));
+        if (k < 0 && errno == EINTR) continue;
+        if (k <= 0) return false;
+        n += static_cast<std::size_t>(k);
+    }
     return fsync(fd)==0;
 }
 bool RemoveJournal(int root,const std::string& name,const struct stat& expected) {
@@ -655,6 +660,9 @@ bool RecoverStaleStages(int root_fd, int target_fd) {
             selected=r[1];
         }
         const std::string stage(selected.stage_name), final(selected.final_name);
+        const std::string journal_token = journal_name.substr(std::strlen(kJournalPrefix));
+        const std::string stage_token = stage.substr(std::strlen(kStagePrefix));
+        if (journal_token != stage_token) return false;
         struct stat ss{},fs{};
         bool se=fstatat(root_fd,stage.c_str(),&ss,AT_SYMLINK_NOFOLLOW)==0;
         if(!se&&errno!=ENOENT)return false;
@@ -791,6 +799,7 @@ core::Result<bool> PosixFileRestoreService::RecoverPendingTransactions(
             staging_handle.lifetime.use_count() == 0 ||
             fstat(staging_root.value, &staging_status) != 0 ||
             !S_ISDIR(staging_status.st_mode) || staging_status.st_dev != root_status.st_dev ||
+            staging_status.st_ino == root_status.st_ino ||
             staging_status.st_uid != geteuid() || (staging_status.st_mode & 0777) != 0700) {
             return core::Result<bool>::Failure(RestoreError(
                 core::ErrorCode::kUnsupportedCapability, "Verified same-filesystem restore staging is unavailable."));

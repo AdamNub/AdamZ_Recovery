@@ -201,6 +201,20 @@ bool Exists(const std::string& path) {
     return lstat(path.c_str(), &st) == 0;
 }
 
+bool HasJournal(const std::string& root) {
+    const int fd = open(root.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0) return false;
+    DIR* directory = fdopendir(fd);
+    assert(directory != nullptr);
+    bool found = false;
+    while (auto* item = readdir(directory)) {
+        if (std::string(item->d_name).rfind(".adamz-restore-journal-", 0) == 0)
+            found = true;
+    }
+    closedir(directory);
+    return found;
+}
+
 bool HasStaging(const std::string& root) {
     const int fd = open(root.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0) return false;
@@ -311,6 +325,7 @@ int main() {
     assert(ReadFile(root + "/Restored/docs/hello.txt") == "hello");
     assert(approvals.calls == 1 && !approvals.seen_fingerprint.empty());
     assert(!HasStaging(root + "/.adamz-restore-private"));
+    assert(!HasJournal(root + "/.adamz-restore-private"));
     // The target root must never contain restore staging names anymore.
     assert(!HasStaging(root));
     struct stat target_status {}, restored_status {}, restored_file_status {};
@@ -401,6 +416,7 @@ int main() {
     auto exception_recovery = service.RecoverPendingTransactions(location, "target-ref", 7);
     assert(exception_recovery.ok() && exception_recovery.value() &&
            !HasStaging(root + "/.adamz-restore-private") &&
+           !HasJournal(root + "/.adamz-restore-private") &&
            !Exists(root + "/ExceptionInterrupted"));
     digests.throw_on_call = 0;
     approvals.accepted_name = "AfterRecovery";
@@ -408,7 +424,8 @@ int main() {
         "backup-ref", location, "target-ref", 7,
         "AfterRecovery", {"docs"}, "one-time-approval");
     assert(after_recovery.ok() &&
-           ReadFile(root + "/AfterRecovery/docs/hello.txt") == "hello");
+           ReadFile(root + "/AfterRecovery/docs/hello.txt") == "hello" &&
+           !HasJournal(root + "/.adamz-restore-private"));
 
     // A plausible prefix and private mode do not prove ownership. Preserve
     // unknown stale stages rather than recursively deleting user data.
