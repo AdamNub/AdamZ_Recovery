@@ -135,11 +135,10 @@ int main() {
     backup::BackupManifest manifest;
     manifest.device_identity = "realme-rmx3085";
     manifest.created_at_utc = "2026-12-29T08:00:00Z";
+    manifest.items.push_back({"boot", 10, std::string(64, 'a')});
     auto invalid_calendar_manifest = manifest;
     invalid_calendar_manifest.created_at_utc = "2026-02-29T08:00:00Z";
-    assert(!store.Begin(destination, "invalid-calendar", 1).ok());
-
-    manifest.items.push_back({"boot", 10, std::string(64, 'a')});
+    assert(!archive.Commit(transaction.value(), invalid_calendar_manifest).ok());
     auto committed = archive.Commit(transaction.value(), manifest);
     assert(committed.ok());
     assert(committed.value() == "backup-1");
