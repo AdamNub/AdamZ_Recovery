@@ -128,6 +128,30 @@ BatteryHealth ParseBatteryHealth(const std::string& raw) {
     return BatteryHealth::kUnknown;
 }
 
+bool IsTrustedPowerSupplyClassLink(int root_fd, const char* name) {
+    char target[4096];
+    const ssize_t length = readlinkat(root_fd, name, target, sizeof(target) - 1);
+    if (length <= 0 || static_cast<std::size_t>(length) >= sizeof(target) - 1) return false;
+    const std::string resolved(target, static_cast<std::size_t>(length));
+    constexpr const char* kTrustedPrefix = "../../devices/";
+    const std::size_t prefix_size = std::char_traits<char>::length(kTrustedPrefix);
+    if (resolved.compare(0, prefix_size, kTrustedPrefix) != 0) return false;
+    std::size_t start = prefix_size;
+    while (start < resolved.size()) {
+        const std::size_t end = resolved.find('/', start);
+        const std::string component = resolved.substr(
+            start, end == std::string::npos ? std::string::npos : end - start);
+        if (component.empty() || component == "." || component == "..") return false;
+        for (unsigned char c : component) {
+            if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                  (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.')) return false;
+        }
+        if (end == std::string::npos) break;
+        start = end + 1;
+    }
+    return true;
+}
+
 bool IsSafeEntryName(const char* name) {
     if (!name || name[0] == '\0' || name[0] == '.') return false;
     for (const char* p = name; *p != '\0'; ++p) {
@@ -172,9 +196,26 @@ std::optional<BatterySnapshot> ReadLinuxBatterySnapshot(const std::string& power
     while (struct dirent* entry = readdir(dir)) {
         if (++scanned > kMaxPowerSupplyEntries) break;
         if (!IsSafeEntryName(entry->d_name)) continue;
-        const int battery_fd = openat(root_fd, entry->d_name,
-                                      O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW);
+        struct stat entry_stat {};
+        if (fstatat(root_fd, entry->d_name, &entry_stat, AT_SYMLINK_NOFOLLOW) != 0) continue;
+        int battery_fd = -1;
+        if (S_ISDIR(entry_stat.st_mode)) {
+            battery_fd = openat(root_fd, entry->d_name,
+                                O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW);
+        } else if (S_ISLNK(entry_stat.st_mode) &&
+                   IsTrustedPowerSupplyClassLink(root_fd, entry->d_name)) {
+            // Standard sysfs class entries are relative links into /sys/devices.
+            // Follow only that exact kernel class-link shape; arbitrary/absolute
+            // links remain rejected.
+            battery_fd = openat(root_fd, entry->d_name,
+                                O_RDONLY | O_CLOEXEC | O_DIRECTORY);
+        }
         if (battery_fd < 0) continue;
+        struct stat battery_stat {};
+        if (fstat(battery_fd, &battery_stat) != 0 || !S_ISDIR(battery_stat.st_mode)) {
+            close(battery_fd);
+            continue;
+        }
 
         const auto type = ReadBoundedFileAt(battery_fd, "type", kMaxSysfsFileBytes);
         if (!type.has_value() || ToLowerAscii(Trim(*type)) != "battery") {
