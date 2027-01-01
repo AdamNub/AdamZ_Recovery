@@ -28,3 +28,15 @@ The implementation reuses the streaming SHA-256 provider and the existing Ed2551
 - The TWRP workflow UI is not yet connected to a production install backend.
 
 Until these pieces are complete and tested on hardware, package installation and raw partition writes remain disabled.
+
+## Installation history
+
+`InstallHistoryService` tracks package installation metadata, outcomes, timestamps, signer key IDs, target slots, hardware IDs and bounded summaries:
+
+- Assigns monotonic sequence numbers and enforces oldest-first bounded retention (default 256, max 512 entries).
+- Validates package IDs, SHA-256 hex digests, slots, hardware IDs and printable ASCII summaries before recording.
+- Supports conjunctive filtering (outcome, package ID, hardware ID, target slot, timestamp range, case-insensitive text search), ordering and result limits.
+- Provides bounded, escaped JSON export (`ExportInstallHistoryJson`).
+- Uses `PosixInstallHistoryStore` for crash-safe persistence: `O_NOFOLLOW`, single-link regular-file checks, mode `0600`, FNV-1a checksum verification, `fsync`, and atomic rename. Failed saves leave in-memory state and sequence numbers unchanged.
+
+This records metadata and results only; it never opens packages, writes partitions, or authorizes installation. Native TWRP UI wiring and recovery lifecycle integration remain pending.
