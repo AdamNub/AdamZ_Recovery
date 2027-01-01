@@ -3,6 +3,7 @@
 #include "adamz/diagnostics/diagnostic_log_export.h"
 #include "adamz/diagnostics/diagnostic_log_query.h"
 #include "adamz/diagnostics/posix_boot_diagnostics_store.h"
+#include "adamz/diagnostics/posix_rom_diagnostic_archive_reader.h"
 
 #include <cstddef>
 #include <string>
@@ -15,15 +16,18 @@ namespace adamz::diagnostics {
 // user confirmation and choose a trusted destination before exporting.
 class DiagnosticLogService final {
 public:
-    explicit DiagnosticLogService(PosixBootDiagnosticsStore& store) : store_(store) {}
+    explicit DiagnosticLogService(PosixBootDiagnosticsStore& store, PosixRomDiagnosticArchiveReader* rom_reader = nullptr) : store_(store), rom_reader_(rom_reader) {}
 
     bool QueryRecent(const DiagnosticLogQuery& query, std::size_t read_limit,
                      std::vector<BootDiagnosticEvent>* events);
     bool ExportRecentJson(const DiagnosticLogQuery& query, std::size_t read_limit,
                           const DiagnosticExportOptions& options, std::string* output);
+    bool QueryRomRecords(const RomDiagnosticArchiveQuery& query,
+                         std::vector<RomDiagnosticRecord>* records) const;
 
 private:
     PosixBootDiagnosticsStore& store_;
+    PosixRomDiagnosticArchiveReader* rom_reader_;
 };
 
 }  // namespace adamz::diagnostics
