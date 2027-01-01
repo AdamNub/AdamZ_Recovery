@@ -598,6 +598,9 @@ bool ValidJournalRecord(const RestoreJournalRecord& r, const struct stat& target
         std::memchr(r.stage_name,'\0',sizeof(r.stage_name))==nullptr ||
         std::memchr(r.final_name,'\0',sizeof(r.final_name))==nullptr) return false;
     const std::string stage(r.stage_name), final(r.final_name);
+    if (r.stage_inode == 0 && r.stage_device != 0) return false;
+    if (r.stage_inode != 0 &&
+        r.stage_device != static_cast<std::uint64_t>(target.st_dev)) return false;
     return stage.rfind(kStagePrefix,0)==0 &&
         SafeToken(stage.substr(std::strlen(kStagePrefix))) && SafeComponent(final);
 }
@@ -666,8 +669,13 @@ bool RecoverStaleStages(int root_fd, int target_fd) {
     if(copy<0) return false;
     ScopedDir dir(fdopendir(copy)); if(!dir.get()){close(copy);return false;}
     std::vector<std::string> journals, stages;
-    for(;;){errno=0;auto* e=readdir(dir.get());if(!e){if(errno)return false;break;}
-        std::string n(e->d_name);if(n=="."||n=="..")continue;
+    for (;;) {
+        errno = 0;
+        auto* e = readdir(dir.get());
+        if (!e) { if (errno) return false; break; }
+        std::string n(e->d_name);
+        if (n == "." || n == "..") continue;
+        if (journals.size() + stages.size() >= 1024) return false;
         if(n.rfind(kJournalPrefix,0)==0) journals.push_back(n);
         else if(n.rfind(kStagePrefix,0)==0) stages.push_back(n);
         else return false;
