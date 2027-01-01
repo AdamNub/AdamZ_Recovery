@@ -56,6 +56,10 @@ bool RomDiagnosticsAgent::StartBootAttempt() {
             record.type == RomDiagnosticRecordType::kBootFailure) prior.terminal = true;
     }
     if (maximum_sequence == std::numeric_limits<std::uint64_t>::max()) return false;
+    const auto current = prior_sessions.find(identity.boot_session_id);
+    const bool resume_current = current != prior_sessions.end() &&
+                                current->second.started && !current->second.terminal;
+    if (current != prior_sessions.end() && current->second.terminal) return false;
 
     // A prior boot_start without boot_complete is evidence of an interrupted
     // boot attempt. Mark it on the next boot, but never infer a specific cause.
@@ -89,6 +93,10 @@ bool RomDiagnosticsAgent::StartBootAttempt() {
     identity_ = std::move(identity);
     next_sequence_ = maximum_sequence + 1;
     started_ = true;
+    if (resume_current) {
+        active_ = true;
+        return true;
+    }
     if (!AppendLocked(RomDiagnosticRecordType::kBootStart, "init", {})) {
         started_ = false;
         return false;

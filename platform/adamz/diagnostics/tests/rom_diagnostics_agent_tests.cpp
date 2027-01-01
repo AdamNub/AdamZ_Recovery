@@ -42,6 +42,12 @@ int main() {
     assert(agent.StartBootAttempt());
     assert(agent.active());
     assert(agent.next_sequence() == 2);
+    RomDiagnosticsAgent restarted_agent(spool, identity, clock);
+    assert(restarted_agent.StartBootAttempt());
+    assert(restarted_agent.active());
+    std::vector<RomDiagnosticRecord> resumed_records;
+    assert(spool.ReadAll(&resumed_records));
+    assert(resumed_records.size() == 1);
     assert(agent.RecordCapture(RomDiagnosticRecordType::kLogSnapshot,
                                "logcat-main", {'l', 'o', 'g'}));
     assert(agent.next_sequence() == 3);
