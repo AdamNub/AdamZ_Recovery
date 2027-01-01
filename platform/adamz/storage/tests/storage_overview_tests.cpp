@@ -74,6 +74,13 @@ int main() {
     Check(overview.volumes[2].low_space && overview.volumes[2].used_percent == 95,
           "userdata 5% free flagged low space");
 
+    MountStateMonitor huge_monitor;
+    Check(huge_monitor.Update(MakeSnap("huge", "huge-loc", "ext4", MountState::kMountedReadOnly, StorageHealth::kHealthy, UINT64_MAX, UINT64_MAX - 1, 20)).ok(), "update huge volume");
+    Check(huge_monitor.Update(MakeSnap("huge2", "huge-loc2", "ext4", MountState::kMountedReadOnly, StorageHealth::kHealthy, UINT64_MAX, UINT64_MAX, 20)).ok(), "update second huge volume");
+    auto huge = StorageOverviewPresenter(huge_monitor).Build();
+    Check(huge.volumes[0].used_percent == 0, "percentage calculation avoids multiplication overflow");
+    Check(huge.total_bytes == UINT64_MAX && huge.available_bytes == UINT64_MAX, "aggregate capacity saturates instead of wrapping");
+
     Check(std::string(MountStateToString(MountState::kMountedReadOnly)) == "mounted_ro",
           "mount state string");
     Check(std::string(StorageHealthToString(StorageHealth::kLowSpace)) == "low_space",

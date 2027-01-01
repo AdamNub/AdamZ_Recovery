@@ -4,6 +4,12 @@
 #include <limits>
 
 namespace adamz::storage {
+namespace {
+std::uint64_t SaturatingAdd(std::uint64_t a, std::uint64_t b) {
+    return b > std::numeric_limits<std::uint64_t>::max() - a
+               ? std::numeric_limits<std::uint64_t>::max() : a + b;
+}
+}  // namespace
 
 const char* MountStateToString(MountState state) noexcept {
     switch (state) {
@@ -52,17 +58,13 @@ StorageOverviewSummary StorageOverviewPresenter::Build() const {
             view.available_bytes = snap.available_bytes;
             view.used_bytes = snap.total_bytes - snap.available_bytes;
             view.used_percent = static_cast<int>(
-                (view.used_bytes * 100ULL) / snap.total_bytes);
+                (static_cast<long double>(view.used_bytes) * 100.0L) / static_cast<long double>(snap.total_bytes));
             const int free_percent = 100 - view.used_percent;
             view.low_space = snap.health == StorageHealth::kLowSpace ||
                              free_percent <= low_space_threshold_percent_;
 
-            if (snap.total_bytes <= std::numeric_limits<std::uint64_t>::max() - summary.total_bytes) {
-                summary.total_bytes += snap.total_bytes;
-            }
-            if (snap.available_bytes <= std::numeric_limits<std::uint64_t>::max() - summary.available_bytes) {
-                summary.available_bytes += snap.available_bytes;
-            }
+            summary.total_bytes = SaturatingAdd(summary.total_bytes, snap.total_bytes);
+            summary.available_bytes = SaturatingAdd(summary.available_bytes, snap.available_bytes);
         } else {
             view.low_space = snap.health == StorageHealth::kLowSpace;
         }

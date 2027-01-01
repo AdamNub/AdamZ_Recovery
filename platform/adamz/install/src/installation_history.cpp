@@ -508,7 +508,7 @@ core::Result<std::vector<InstallHistoryEntry>> PosixInstallHistoryStore::Load() 
     struct stat st {};
     const bool stat_ok = fstat(fd, &st) == 0;
     const bool safe_file =
-        stat_ok && S_ISREG(st.st_mode) && st.st_nlink == 1 &&
+        stat_ok && S_ISREG(st.st_mode) && st.st_uid == geteuid() && st.st_nlink == 1 &&
         (st.st_mode & (S_IRWXG | S_IRWXO)) == 0 && st.st_size > 0 &&
         static_cast<std::uint64_t>(st.st_size) <= kMaxStoreFileBytes;
     std::string data;

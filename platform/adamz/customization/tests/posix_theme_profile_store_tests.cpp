@@ -26,6 +26,11 @@ int main() {
     struct stat st {};
     Check(stat(path.c_str(), &st) == 0 && (st.st_mode & 0777) == 0600,
           "profile file has private permissions");
+    Check(chmod(path.c_str(), 0644) == 0, "make profile permissive");
+    ThemeProfile rejected;
+    Check(!store.Load(rejected), "permissive profile permissions rejected");
+    Check(chmod(path.c_str(), 0600) == 0, "restore private profile mode");
+
     ThemeProfile restored;
     Check(store.Load(restored), "saved theme loads");
     Check(restored.id == daylight.id && restored.display_name == daylight.display_name,

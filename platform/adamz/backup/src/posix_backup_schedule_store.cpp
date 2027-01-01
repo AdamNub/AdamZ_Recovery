@@ -210,7 +210,7 @@ core::Result<std::vector<BackupSchedulePolicy>> PosixBackupScheduleStore::Load()
     }
     struct stat st {};
     const bool safe = fstat(fd, &st) == 0 && S_ISREG(st.st_mode) &&
-                      st.st_nlink == 1 && (st.st_mode & (S_IRWXG | S_IRWXO)) == 0 &&
+                      st.st_uid == geteuid() && st.st_nlink == 1 && (st.st_mode & (S_IRWXG | S_IRWXO)) == 0 &&
                       st.st_size > 0 && static_cast<std::uint64_t>(st.st_size) <= kMaxStoreBytes;
     std::string data;
     const bool read_ok = safe && ReadAll(fd, data, static_cast<std::size_t>(st.st_size));
