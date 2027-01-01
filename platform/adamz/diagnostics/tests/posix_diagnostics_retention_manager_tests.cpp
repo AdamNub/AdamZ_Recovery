@@ -96,6 +96,21 @@ int main() {
     assert(stat(rom_path.c_str(), &retained) == 0 &&
            static_cast<std::size_t>(retained.st_size) == encoded.size());
 
+    // A hostile or corrupted archive directory with too many tiny records
+    // fails closed before eviction; no record is removed to satisfy the scan.
+    std::vector<std::string> tiny_paths;
+    for (std::size_t i = 0; i < 4097; ++i) {
+        const std::string tiny = std::string(directory) +
+            "/pstore-2001-dmesg-record" + std::to_string(i) + ".log";
+        WriteFile(tiny, {static_cast<std::uint8_t>('x')});
+        tiny_paths.push_back(tiny);
+    }
+    assert(flock(lockfd, LOCK_EX) == 0);
+    assert(!PosixDiagnosticsRetentionManager::MakeRoomLocked(dirfd, 0));
+    assert(flock(lockfd, LOCK_UN) == 0);
+    for (const auto& tiny : tiny_paths) assert(access(tiny.c_str(), F_OK) == 0);
+    for (const auto& tiny : tiny_paths) assert(unlink(tiny.c_str()) == 0);
+
     assert(unlink(pstore_path.c_str()) == 0);
     assert(unlink(rom_path.c_str()) == 0);
     assert(unlink((std::string(directory) + "/boot-diagnostics.bin").c_str()) == 0);

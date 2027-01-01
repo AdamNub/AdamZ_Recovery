@@ -18,6 +18,7 @@ namespace {
 constexpr char kEventLog[] = "boot-diagnostics.bin";
 constexpr char kTempLog[] = ".diagnostics-retention.tmp";
 constexpr char kEventMagic[] = {'A','Z','B','D'};
+constexpr std::size_t kMaxArchiveRecords = 4096;
 
 struct Fd {
     explicit Fd(int value = -1) : fd(value) {}
@@ -110,6 +111,7 @@ bool ParseEventLog(int dirfd, EventLog* log) {
         const std::uint64_t timestamp_seconds = Get64(frame + 16);
         if (timestamp_seconds == 0 ||
             timestamp_seconds > UINT64_MAX / 1000ULL) return false;
+        if (log->records.size() >= kMaxArchiveRecords) return false;
         log->records.push_back({Kind::kEvent, kEventLog,
             timestamp_seconds * 1000ULL, frame_size, offset, frame_size});
         offset += frame_size;
@@ -187,6 +189,7 @@ bool ScanFiles(int dirfd, std::vector<Item>* items, std::uint64_t* total) {
                 name != record.record_id + ".azdr") { ok = false; break; }
             timestamp = record.timestamp_unix_ms;
         }
+        if (items->size() >= kMaxArchiveRecords) { ok = false; errno = E2BIG; break; }
         const auto bytes = static_cast<std::uint64_t>(st.st_size);
         if (*total > UINT64_MAX - bytes) { ok = false; break; }
         *total += bytes;
