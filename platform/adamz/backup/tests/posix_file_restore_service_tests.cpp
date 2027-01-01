@@ -201,6 +201,29 @@ bool Exists(const std::string& path) {
     return lstat(path.c_str(), &st) == 0;
 }
 
+#pragma pack(push, 1)
+struct TestRestoreJournalRecord {
+    char magic[8];
+    std::uint32_t version;
+    std::uint64_t target_device;
+    std::uint64_t target_inode;
+    std::uint64_t stage_device;
+    std::uint64_t stage_inode;
+    char stage_name[96];
+    char final_name[256];
+    std::uint32_t checksum;
+};
+#pragma pack(pop)
+std::uint32_t TestJournalChecksum(const TestRestoreJournalRecord& record) {
+    const auto* bytes = reinterpret_cast<const unsigned char*>(&record);
+    std::uint32_t value = 2166136261U;
+    for (std::size_t i = 0; i < offsetof(TestRestoreJournalRecord, checksum); ++i) {
+        value ^= bytes[i];
+        value *= 16777619U;
+    }
+    return value;
+}
+
 bool HasJournal(const std::string& root) {
     const int fd = open(root.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0) return false;
@@ -452,6 +475,43 @@ int main() {
     assert(after_recovery.ok() &&
            ReadFile(root + "/AfterRecovery/docs/hello.txt") == "hello" &&
            !HasJournal(root + "/.adamz-restore-private"));
+
+    // Simulate a crash after the atomic rename but before journal retirement.
+    // Startup recovery must recognize the exact published inode, finalize its
+    // private top-level permissions, and retire only the matching journal.
+    struct stat root_identity{}, published_identity{};
+    assert(stat(root.c_str(), &root_identity) == 0);
+    assert(mkdir((root + "/CrashPublished").c_str(), 0755) == 0);
+    assert(stat((root + "/CrashPublished").c_str(), &published_identity) == 0);
+    TestRestoreJournalRecord published_journal{};
+    std::memcpy(published_journal.magic, "ADMRSTJ1", 8);
+    published_journal.version = 1;
+    published_journal.target_device = static_cast<std::uint64_t>(root_identity.st_dev);
+    published_journal.target_inode = static_cast<std::uint64_t>(root_identity.st_ino);
+    published_journal.stage_device = static_cast<std::uint64_t>(published_identity.st_dev);
+    published_journal.stage_inode = static_cast<std::uint64_t>(published_identity.st_ino);
+    std::strcpy(published_journal.stage_name, ".adamz-restore-tmp-crash-token");
+    std::strcpy(published_journal.final_name, "CrashPublished");
+    published_journal.checksum = TestJournalChecksum(published_journal);
+    const std::string published_journal_path =
+        (root + "/.adamz-restore-private") + "/.adamz-restore-journal-crash-token";
+    const int published_journal_fd = open(published_journal_path.c_str(),
+        O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
+    assert(published_journal_fd >= 0);
+    assert(write(published_journal_fd, &published_journal, sizeof(published_journal)) ==
+           static_cast<ssize_t>(sizeof(published_journal)));
+    assert(fsync(published_journal_fd) == 0);
+    close(published_journal_fd);
+    const int private_namespace_fd = open((root + "/.adamz-restore-private").c_str(),
+        O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    assert(private_namespace_fd >= 0 && fsync(private_namespace_fd) == 0);
+    close(private_namespace_fd);
+    auto published_recovery = service.RecoverPendingTransactions(location, "target-ref", 7);
+    struct stat finalized_published{};
+    assert(published_recovery.ok() && published_recovery.value() &&
+           stat((root + "/CrashPublished").c_str(), &finalized_published) == 0 &&
+           (finalized_published.st_mode & 0777) == 0700 &&
+           !Exists(published_journal_path));
 
     // A plausible prefix and private mode do not prove ownership. Preserve
     // unknown stale stages rather than recursively deleting user data.
