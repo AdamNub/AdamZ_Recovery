@@ -567,6 +567,7 @@ int RenameNoReplace(int old_directory, const char* old_name,
 
 
 constexpr const char* kJournalPrefix = ".adamz-restore-journal-";
+#pragma pack(push, 1)
 struct RestoreJournalRecord {
     char magic[8];
     std::uint32_t version;
@@ -578,7 +579,9 @@ struct RestoreJournalRecord {
     char final_name[256];
     std::uint32_t checksum;
 };
+#pragma pack(pop)
 static_assert(std::is_trivially_copyable<RestoreJournalRecord>::value, "journal record must be byte-copyable");
+static_assert(sizeof(RestoreJournalRecord) == 400, "restore journal disk layout must remain stable");
 std::uint32_t JournalChecksum(const RestoreJournalRecord& r) {
     const auto* p = reinterpret_cast<const unsigned char*>(&r);
     std::uint32_t h = 2166136261U;

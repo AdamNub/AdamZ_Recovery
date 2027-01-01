@@ -413,6 +413,32 @@ int main() {
     assert(!provider_exception.ok() &&
            provider_exception.error().code == core::ErrorCode::kRecoveryRequired &&
            HasStaging(root + "/.adamz-restore-private"));
+    DIR* journal_scan = opendir((root + "/.adamz-restore-private").c_str());
+    assert(journal_scan != nullptr);
+    std::string journal_name;
+    while (auto* item = readdir(journal_scan)) {
+        const std::string name(item->d_name);
+        if (name.rfind(".adamz-restore-journal-", 0) == 0) journal_name = name;
+    }
+    closedir(journal_scan);
+    assert(!journal_name.empty());
+    const std::string journal_path = (root + "/.adamz-restore-private") + "/" + journal_name;
+    int journal_fd = open(journal_path.c_str(), O_RDWR | O_CLOEXEC | O_NOFOLLOW);
+    assert(journal_fd >= 0);
+    unsigned char original_byte = 0;
+    assert(pread(journal_fd, &original_byte, 1, 40) == 1);
+    const unsigned char damaged_byte = static_cast<unsigned char>(original_byte ^ 0x5a);
+    assert(pwrite(journal_fd, &damaged_byte, 1, 40) == 1 && fsync(journal_fd) == 0);
+    close(journal_fd);
+    auto corrupt_journal = service.RecoverPendingTransactions(location, "target-ref", 7);
+    assert(!corrupt_journal.ok() &&
+           corrupt_journal.error().code == core::ErrorCode::kRecoveryRequired &&
+           HasStaging(root + "/.adamz-restore-private") &&
+           HasJournal(root + "/.adamz-restore-private"));
+    journal_fd = open(journal_path.c_str(), O_WRONLY | O_CLOEXEC | O_NOFOLLOW);
+    assert(journal_fd >= 0);
+    assert(pwrite(journal_fd, &original_byte, 1, 40) == 1 && fsync(journal_fd) == 0);
+    close(journal_fd);
     auto exception_recovery = service.RecoverPendingTransactions(location, "target-ref", 7);
     assert(exception_recovery.ok() && exception_recovery.value() &&
            !HasStaging(root + "/.adamz-restore-private") &&
