@@ -179,7 +179,7 @@ bool RemoveStalePstoreTemps(int dirfd) {
                     static_cast<std::uint64_t>(temp_stat.st_size) == expected_size &&
                     IsPstoreRecord(source_name.c_str());
             if (valid) {
-                Fd temp(openat(dirfd, name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
+                Fd temp(openat(dirfd, name, O_RDWR | O_CLOEXEC | O_NOFOLLOW));
                 struct stat opened{};
                 valid = temp.value >= 0 && fstat(temp.value, &opened) == 0 &&
                         opened.st_dev == temp_stat.st_dev &&
