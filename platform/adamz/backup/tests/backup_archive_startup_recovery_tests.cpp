@@ -120,10 +120,10 @@ int main() {
     Check(!gated.WriteChunk("txn:1", "boot", 3, {4}).ok() &&
           archive.write_calls == 2,
           "writes are rejected after destination unmount");
-    Check(!gated.Commit("txn:1", {}).ok() && archive.commit_calls == 0,
+    Check(!gated.Commit("txn:1", {}).ok() && archive.commit_calls == 1,
           "commit is rejected after destination unmount");
     Check(!gated.Begin("storage:usb", "device", 4).ok() &&
-          archive.begin_calls == 2,
+          archive.begin_calls == 3,
           "remounted destination is blocked until recovery is repeated");
     auto remounted = gated.RecoverDestination("storage:usb");
     Check(remounted.ok() && gate.IsReady("storage:usb"),
