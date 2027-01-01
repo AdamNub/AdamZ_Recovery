@@ -47,8 +47,9 @@ the minimum number of oldest complete frames needed to make room, writes the
 surviving complete frames and new frame to a private temporary file, syncs it,
 and atomically renames it over the active log. It never truncates a committed
 record or publishes a partial replacement. A crash before publication leaves
-the previous active log intact; an unpublished temporary file is validated and
-removed during initialization. Timestamps, boot-session IDs, sequence numbers
+the previous active log intact; complete pstore temporary snapshots carry
+their intended identity and byte count so initialization can sync and publish
+them, while incomplete or legacy temporary files are removed. Timestamps, boot-session IDs, sequence numbers
 and checksums are preserved for retained records. Retention is automatic and oldest-first within each existing record class.
 The event journal migrates older 4 MiB installations by removing only the
 oldest whole frames needed to meet its 2 MiB allocation. These separate
@@ -90,8 +91,12 @@ The collector recognizes `console-ramoops*`, `dmesg-ramoops*`,
 `pmsg-ramoops*`, `ftrace-ramoops*`, and `dmesg-erst*` records. It opens
 entries without following symlinks, accepts regular files only, and copies at
 most 16 records, 512 KiB per record and 2 MiB per capture. Snapshots are
-published using temporary files, fsync and no-overwrite linking. Source pstore
-records are left untouched.
+published using temporary files, fsync and no-overwrite linking. Temporary
+names carry the capture timestamp, source identity and expected byte count;
+startup reconciliation publishes a complete synced temporary snapshot after
+a crash, removes incomplete/legacy temporary files, and verifies inode
+identity when a crash occurred after final linking. Source pstore records are
+left untouched.
 
 ## Recovery startup coordinator
 
