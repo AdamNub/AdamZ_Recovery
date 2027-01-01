@@ -14,8 +14,10 @@ BackupProductionRuntime::BackupProductionRuntime(
     IFileBackupApprovalGate& file_approvals,
     const IBackupClock& clock,
     IFileRestoreApprovalGate* file_restore_approvals,
-    const IFileRestoreEnablementPolicy* file_restore_enablement)
-    : archive_locations_(directories_),
+    const IFileRestoreEnablementPolicy* file_restore_enablement,
+    const storage::IStorageMountIdentityVerifier* mount_identity_verifier)
+    : directories_(mount_identity_verifier),
+      archive_locations_(directories_),
       mount_lifecycle_(verified_mount_source, directories_, archive_locations_),
       file_backup_(std::move(file_source_location), directories_, source_tokens_,
                    archive_locations_, archive_tokens, digests, file_approvals,

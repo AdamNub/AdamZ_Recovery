@@ -31,7 +31,8 @@ public:
         const IBackupClock& clock,
         // Optional restore adapters must outlive this production runtime.
         IFileRestoreApprovalGate* file_restore_approvals = nullptr,
-        const IFileRestoreEnablementPolicy* file_restore_enablement = nullptr);
+        const IFileRestoreEnablementPolicy* file_restore_enablement = nullptr,
+        const storage::IStorageMountIdentityVerifier* mount_identity_verifier = nullptr);
 
     BackupProductionRuntime(const BackupProductionRuntime&) = delete;
     BackupProductionRuntime& operator=(const BackupProductionRuntime&) = delete;
