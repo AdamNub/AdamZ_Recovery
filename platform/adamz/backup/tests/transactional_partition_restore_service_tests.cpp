@@ -55,6 +55,7 @@ class Archive final : public backup::IBackupArchiveStore {
 public:
     Bytes bytes{1, 2, 3, 4};
     backup::BackupManifest manifest;
+    int read_calls{0};
     core::Result<std::string> Begin(const std::string&, const std::string&,
                                     std::uint64_t) override {
         return core::Result<std::string>::Failure(
