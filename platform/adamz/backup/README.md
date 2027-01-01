@@ -168,6 +168,8 @@ File backup remains unavailable until the concrete device adapters and trusted a
 - Mount teardown retries now remember each completed participant/archive invalidation stage. If transaction abort or a later drain fails, retry resumes from the unfinished stage rather than calling an already-completed participant teardown twice. A successful invalidation result must explicitly confirm completion.
 - Mount destination identifiers are validated at resolver and verified-registration boundaries. The canonical `adb-dest-v1/<provider-hex>/<location-hex>/<generation>` token is parsed as an opaque versioned reference; it is never interpreted as a filesystem path. Malformed partial registrations are drained/released without forwarding their identifier to archive or participant consumers.
 
+The production object graph accepts an optional platform `IStorageMountIdentityVerifier` and passes it into the owned registered-directory broker. Device adapters that provide restart-stable filesystem identity evidence must inject a qualified verifier and keep it alive for the full `BackupProductionRuntime` lifetime. Without a verifier, the broker rejects non-empty persistent identity evidence; it does not silently trust caller-supplied device/inode values. The verified-mount source remains responsible for proving that its root descriptor belongs to the exact mounted filesystem.
+
 ## Verified mount registration and descriptor quiescence
 
 The mount lifecycle now has a universal production registration path:
