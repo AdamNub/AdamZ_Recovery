@@ -1,6 +1,7 @@
 #include "adamz/ui/diagnostic_viewer.h"
 
 #include <sstream>
+#include <utility>
 
 namespace adamz::ui {
 namespace {

@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <string>
 #include <sys/stat.h>
+#include <cerrno>
 #include <unistd.h>
 
 int main() {
@@ -60,6 +61,12 @@ int main() {
         query.boot_session_id = "missing";
         assert(reader.Query(query, &results));
         assert(results.empty());
+
+        assert(symlink("reader-record-1.azdr", (std::string(directory) + "/malicious.azdr").c_str()) == 0);
+        query = {};
+        assert(!reader.Query(query, &results));
+        assert(results.empty());
+        assert(unlink((std::string(directory) + "/malicious.azdr").c_str()) == 0);
 
         query = {};
         query.after_timestamp_unix_ms = 1700000001001ULL;
