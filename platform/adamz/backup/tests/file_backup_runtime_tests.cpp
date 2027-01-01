@@ -264,6 +264,11 @@ int main() {
     if (wrong_archive_destination.ok() ||
         wrong_archive_destination.error().code != core::ErrorCode::kPreconditionFailed)
         return 20;
+    // Recovery bootstrap must reconcile the target volume before the UI
+    // advertises file/folder restore for this mount generation.
+    auto target_recovery = runtime.RecoverRestoreTarget(
+        {"test", "source"}, "source-target", 7);
+    if (!target_recovery.ok() || !target_recovery.value()) return 21;
     auto restored = runtime.Restore(
         "destination", backup.value(), {"test", "source"}, "source-target", 7,
         "Restored", {"hello.txt"}, "one-time-restore");
