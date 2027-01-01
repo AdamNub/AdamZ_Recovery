@@ -27,10 +27,13 @@ public:
         const std::vector<std::string>& selected_paths) = 0;
 };
 
-// Separate enablement policy: an approval gate alone must never make restore
-// available. The port receives the exact archive/manifest identity and both
-// mount identities; it returns true only after provenance and filesystem
-// semantics have passed the required production validation gates.
+// Separate enablement policy: an approval gate or staging implementation alone
+// must never make restore available. The port receives the exact archive/manifest
+// identity and both mount identities; it returns true only after provenance,
+// exclusive target control, durable transaction journaling/startup recovery,
+// supported filesystem semantics, and power-loss qualification have passed the
+// required production validation gates. The generic POSIX staging provider is
+// not sufficient evidence for any of those production gates.
 class IFileRestoreEnablementPolicy {
 public:
     virtual ~IFileRestoreEnablementPolicy() = default;
