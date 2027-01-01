@@ -181,8 +181,6 @@ bool CopyRecord(int source_dir, int destination_dir, const char* name,
     if (source_size == 0 || source_size > kMaxFileBytes ||
         source_size > remaining) return false;
     const std::uint64_t amount = source_size;
-    if (!MakeArchiveRoom(destination_dir, amount)) return false;
-
     char final_name[192]{};
     char temporary_name[224]{};
     const int final_len = std::snprintf(final_name, sizeof(final_name),
@@ -194,6 +192,10 @@ bool CopyRecord(int source_dir, int destination_dir, const char* name,
     if (final_len <= 0 || static_cast<std::size_t>(final_len) >= sizeof(final_name) ||
         temp_len <= 0 || static_cast<std::size_t>(temp_len) >= sizeof(temporary_name))
         return false;
+    struct stat existing{};
+    if (fstatat(destination_dir, final_name, &existing, AT_SYMLINK_NOFOLLOW) == 0)
+        return false;
+    if (errno != ENOENT || !MakeArchiveRoom(destination_dir, amount)) return false;
 
     Fd output(openat(destination_dir, temporary_name,
         O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600));
