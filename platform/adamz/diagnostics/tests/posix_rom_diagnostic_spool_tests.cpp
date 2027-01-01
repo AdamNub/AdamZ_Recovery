@@ -130,7 +130,7 @@ int main() {
     assert(unlink(alias.c_str()) == 0);
 
     const std::string hardlink_path = std::string(directory) + "/hardlink.azdr";
-    assert(link(third_path.c_str(), hardlink_path.c_str()) == 0);
+    assert(::link(third_path.c_str(), hardlink_path.c_str()) == 0);
     assert(!spool.ReadAll(&records));
     assert(records.empty());
     assert(unlink(hardlink_path.c_str()) == 0);
