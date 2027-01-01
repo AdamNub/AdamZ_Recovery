@@ -123,11 +123,12 @@ returning any results.
 This is a spool primitive, not the Android service. The directory must be
 created and labeled by the ROM integration; the class never mounts storage,
 chooses a device path, grants log access, or starts itself at boot. The
-platform-neutral lifecycle engine and importer primitive now exist, but the
-trusted install-ID handoff, Android source adapters, service, SELinux policy,
-production archive sink, automatic importer invocation and aggregate
-retention coordination are still outstanding. Host and Soong test targets
-exist; the newly added tests have not yet been executed.
+platform-neutral lifecycle engine, initial Android executable, init template,
+source capture and importer primitives now exist. Trusted install-ID
+provisioning, ROM-specific SELinux policy, production service qualification,
+on-device source access and global cross-pool retention coordination remain
+outstanding. Host and Soong test targets exist; the newly added tests have not
+yet been executed.
 
 ## ROM spool retention and interrupted-publication recovery
 
@@ -155,7 +156,7 @@ records are not retained twice indefinitely.
 
 ## ROM init integration example (illustrative)
 
-The following is a **shape example**, not a working service declaration.
+The following is an integration template, not a ready-to-enable service declaration.
 The checked-in service template is under diagnostics/android but is not
 automatically installed by the Soong module. It specifies the explicit
 `u:r:adamz_rom_diagnostics:s0` domain; without the ROM's matching policy
