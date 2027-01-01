@@ -13,6 +13,22 @@ core::Error Invalid(const char* message) {
     return {core::ErrorCode::kInvalidArgument, message,
             "registered-backup-mount-lifecycle", false, false};
 }
+bool ValidMountPoint(const std::string& value) {
+    if (value.empty() || value.size() > 512 || value.front() != '/' ||
+        (value.size() > 1 && value.back() == '/')) return false;
+    std::size_t start = 1;
+    for (std::size_t i = 1; i <= value.size(); ++i) {
+        if (i < value.size() && value[i] != '/') {
+            const unsigned char ch = static_cast<unsigned char>(value[i]);
+            if (ch < 0x20 || ch == 0x7f) return false;
+            continue;
+        }
+        const std::string segment = value.substr(start, i - start);
+        if (segment.empty() || segment == "." || segment == "..") return false;
+        start = i + 1;
+    }
+    return value == "/" || start == value.size() + 1;
+}
 core::Error Failed(const char* message) {
     return {core::ErrorCode::kPreconditionFailed, message,
             "registered-backup-mount-lifecycle", false, false};
@@ -71,8 +87,7 @@ bool ValidDestinationReference(const std::string& value) {
 core::Result<std::string>
 RegisteredBackupMountLifecycle::RegisterVerifiedMount(
     const std::string& mount_point) {
-    if (mount_point.empty() || mount_point.size() > 512 ||
-        mount_point.front() != '/') {
+    if (!ValidMountPoint(mount_point)) {
         return core::Result<std::string>::Failure(
             Invalid("A validated absolute TWRP mount point is required."));
     }
@@ -144,9 +159,12 @@ RegisteredBackupMountLifecycle::RegisterVerifiedMount(
         }
     }();
     close(mount.directory_fd);
-    if (!registered.ok()) {
+    if (!registered.ok() || !registered.value()) {
         registrations_.erase(mount_point);
-        return core::Result<std::string>::Failure(registered.error());
+        if (!registered.ok())
+            return core::Result<std::string>::Failure(registered.error());
+        return core::Result<std::string>::Failure(
+            Failed("Storage broker did not confirm registration of the verified mount."));
     }
 
     core::Result<std::string> destination =
