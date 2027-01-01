@@ -437,6 +437,20 @@ int main() {
     assert(unlink((special_stale + "/do-not-delete").c_str()) == 0);
     assert(rmdir(special_stale.c_str()) == 0);
 
+    // Any unrecognized entry in the dedicated namespace blocks new restores.
+    const std::string unexpected_entry = (root + "/.adamz-restore-private") + "/unexpected";
+    const int unexpected_fd = open(unexpected_entry.c_str(),
+        O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
+    assert(unexpected_fd >= 0 && write(unexpected_fd, "x", 1) == 1);
+    close(unexpected_fd);
+    const int approvals_before_unexpected = approvals.calls;
+    auto unexpected_recovery = service.Restore("backup-ref", location, "target-ref", 7,
+        "UnexpectedEntry", {"docs"}, "one-time-approval");
+    assert(!unexpected_recovery.ok() &&
+           unexpected_recovery.error().code == core::ErrorCode::kRecoveryRequired &&
+           approvals.calls == approvals_before_unexpected && Exists(unexpected_entry));
+    assert(unlink(unexpected_entry.c_str()) == 0);
+
     // Existing targets are never overwritten, even when they are symlinks.
     assert(symlink("/tmp", (root + "/Occupied").c_str()) == 0);
     auto occupied = service.Restore("backup-ref", location, "target-ref", 7,
