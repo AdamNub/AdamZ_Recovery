@@ -1,5 +1,6 @@
 #include "adamz/diagnostics/posix_rom_diagnostic_importer.h"
 #include "adamz/diagnostics/posix_rom_diagnostic_spool.h"
+#include "adamz/diagnostics/posix_rom_diagnostic_archive_sink.h"
 
 #include <cassert>
 #include <cstdlib>
