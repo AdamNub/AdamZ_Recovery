@@ -373,6 +373,10 @@ int main() {
     assert(unlink(((root + "/.adamz-restore-private") + "/.captured-restore-stage/docs/hello.txt").c_str()) == 0);
     assert(rmdir(((root + "/.adamz-restore-private") + "/.captured-restore-stage/docs").c_str()) == 0);
     assert(rmdir(((root + "/.adamz-restore-private") + "/.captured-restore-stage").c_str()) == 0);
+    // The journal intentionally remains because the staging inode was
+    // substituted. The test performs explicit reconciliation of that record.
+    assert(unlink(((root + "/.adamz-restore-private") +
+                   "/.adamz-restore-journal-restore-token-2").c_str()) == 0);
     DIR* substituted_scan = opendir((root + "/.adamz-restore-private").c_str());
     assert(substituted_scan != nullptr);
     std::string substituted_name;
@@ -384,8 +388,8 @@ int main() {
     assert(!substituted_name.empty());
     assert(rmdir(((root + "/.adamz-restore-private") + "/" + substituted_name).c_str()) == 0);
 
-    // Exceptions during file streaming preserve the partial stage. Stale
-    // stages are not auto-deleted without a durable ownership journal.
+    // A provider exception leaves a durable journal. Recovery on the next
+    // recovery startup safely removes the incomplete staged tree.
     approvals.accepted_name = "ExceptionInterrupted";
     digests.throw_on_call = digests.calls + 2;
     auto provider_exception = service.Restore(
@@ -394,18 +398,17 @@ int main() {
     assert(!provider_exception.ok() &&
            provider_exception.error().code == core::ErrorCode::kRecoveryRequired &&
            HasStaging(root + "/.adamz-restore-private"));
-    approvals.accepted_name = "Restored";
-    auto exception_recovery = service.Restore(
+    auto exception_recovery = service.RecoverPendingTransactions(location, "target-ref", 7);
+    assert(exception_recovery.ok() && exception_recovery.value() &&
+           !HasStaging(root + "/.adamz-restore-private") &&
+           !Exists(root + "/ExceptionInterrupted"));
+    digests.throw_on_call = 0;
+    approvals.accepted_name = "AfterRecovery";
+    auto after_recovery = service.Restore(
         "backup-ref", location, "target-ref", 7,
-        "Restored", {"docs"}, "one-time-approval");
-    assert(!exception_recovery.ok() &&
-           exception_recovery.error().code == core::ErrorCode::kRecoveryRequired &&
-           HasStaging(root + "/.adamz-restore-private"));
-    const std::string interrupted_stage = (root + "/.adamz-restore-private") + "/.adamz-restore-tmp-restore-token-3";
-    assert(Exists(interrupted_stage + "/docs"));
-    assert(unlink((interrupted_stage + "/docs/hello.txt").c_str()) == 0);
-    assert(rmdir((interrupted_stage + "/docs").c_str()) == 0);
-    assert(rmdir(interrupted_stage.c_str()) == 0);
+        "AfterRecovery", {"docs"}, "one-time-approval");
+    assert(after_recovery.ok() &&
+           ReadFile(root + "/AfterRecovery/docs/hello.txt") == "hello");
 
     // A plausible prefix and private mode do not prove ownership. Preserve
     // unknown stale stages rather than recursively deleting user data.
