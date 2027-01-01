@@ -94,6 +94,8 @@ int main() {
           "fixed read-only uname form allowed");
     Check(!terminal.Evaluate("ls -la /sdcard", TerminalPermission::kReadOnly).allowed,
           "arbitrary path inspection remains disabled");
+    auto invalid_permission = terminal.Evaluate("uname -a", static_cast<TerminalPermission>(99));
+    Check(!invalid_permission.allowed, "unknown terminal permission denied");
     auto chained = terminal.Evaluate("ls; rm -rf /", TerminalPermission::kElevated);
     Check(!chained.allowed, "shell chaining rejected even when elevated");
     auto pipe = terminal.Evaluate("cat a | grep b", TerminalPermission::kElevated);

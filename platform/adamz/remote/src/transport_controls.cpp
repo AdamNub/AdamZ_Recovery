@@ -228,6 +228,10 @@ core::Result<bool> MtpSessionController::Disable() {
 
 TerminalDecision RecoveryTerminalPolicy::Evaluate(const std::string& command_line,
                                                   TerminalPermission permission) const {
+    if (permission != TerminalPermission::kReadOnly &&
+        permission != TerminalPermission::kElevated) {
+        return {false, false, {}, "invalid terminal permission"};
+    }
     if (command_line.empty() || command_line.size() > kMaxCommandLength) {
         return {false, false, {}, "command empty or too long"};
     }
