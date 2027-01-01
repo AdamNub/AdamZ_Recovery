@@ -8,6 +8,7 @@ cc_library_static {
         "diagnostics/src/rom_diagnostic_record.cpp",
         "diagnostics/src/posix_rom_diagnostic_spool.cpp",
         "diagnostics/src/posix_rom_diagnostic_importer.cpp",
+        "diagnostics/src/rom_diagnostics_agent.cpp",
         "diagnostics/src/diagnostic_log_query.cpp",
         "diagnostics/src/diagnostic_log_export.cpp",
         "diagnostics/src/diagnostic_log_service.cpp",
@@ -988,6 +989,17 @@ cc_test {
 cc_test {
     name: "adamz_posix_rom_diagnostic_spool_tests",
     srcs: ["diagnostics/tests/posix_rom_diagnostic_spool_tests.cpp"],
+    local_include_dirs: ["diagnostics/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_rom_diagnostics_agent_tests",
+    srcs: ["diagnostics/tests/rom_diagnostics_agent_tests.cpp"],
     local_include_dirs: ["diagnostics/include"],
     static_libs: ["libadamz_core"],
     recovery: true,

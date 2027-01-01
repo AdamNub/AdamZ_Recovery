@@ -1,6 +1,7 @@
 #include "adamz/diagnostics/rom_diagnostics_agent.h"
 
 #include <algorithm>
+#include <limits>
 #include <string>
 #include <utility>
 
@@ -30,14 +31,14 @@ bool RomDiagnosticsAgent::StartBootAttempt() {
         identity.boot_session_id.empty() || !spool_.Initialize()) return false;
 
     std::vector<RomDiagnosticRecord> existing;
-    if (!spool_.ReadAll(&existing, PosixRomDiagnosticSpool::kMaxSourceRecords))
+    if (!spool_.ReadAll(&existing, PosixRomDiagnosticSpool::kMaxRecords))
         return false;
     std::uint64_t maximum_sequence = 0;
     for (const auto& record : existing) {
         if (record.boot_session_id == identity.boot_session_id)
             maximum_sequence = std::max(maximum_sequence, record.sequence);
     }
-    if (maximum_sequence == UINT64_MAX) return false;
+    if (maximum_sequence == std::numeric_limits<std::uint64_t>::max()) return false;
     identity_ = std::move(identity);
     next_sequence_ = maximum_sequence + 1;
     started_ = true;
@@ -88,7 +89,7 @@ bool RomDiagnosticsAgent::RecordCapture(
 bool RomDiagnosticsAgent::AppendLocked(
         RomDiagnosticRecordType type, const std::string& source,
         const std::vector<std::uint8_t>& payload) {
-    if (next_sequence_ == 0 || next_sequence_ == UINT64_MAX ||
+    if (next_sequence_ == 0 || next_sequence_ == std::numeric_limits<std::uint64_t>::max() ||
         payload.size() > RomDiagnosticRecordCodec::kMaxPayloadBytes) return false;
     RomDiagnosticRecord record;
     record.type = type;
