@@ -614,246 +614,248 @@ core::Result<std::string> PosixFileRestoreService::Restore(
     bool publication_started = false;
     bool recovery_scan_pending = false;
     try {
-    std::lock_guard<std::mutex> operation_lock(mutex_);
-    if (backup_reference.empty() || backup_reference.size() > 1024 ||
-        target_reference.empty() || target_reference.size() > 1024 ||
-        expected_mount_generation == 0 || !SafeComponent(new_directory_name) ||
-        authorization_reference.empty() || authorization_reference.size() > 512 ||
-        limits_.chunk_bytes == 0 || limits_.chunk_bytes > kMaximumChunk ||
-        limits_.max_entries == 0 || limits_.max_depth == 0 ||
-        limits_.max_path_bytes == 0 || limits_.max_total_bytes == 0) {
-        return core::Result<std::string>::Failure(
-            RestoreError(core::ErrorCode::kInvalidArgument, "Restore request or configured limits are invalid."));
-    }
-
-    auto manifest_result = archive_.LoadManifest(backup_reference);
-    if (!manifest_result.ok()) return core::Result<std::string>::Failure(manifest_result.error());
-    auto validated = ValidateManifest(manifest_result.value(), limits_);
-    if (!validated.ok()) return core::Result<std::string>::Failure(validated.error());
-    auto selection = SelectEntries(validated.value(), selected_paths, limits_);
-    if (!selection.ok()) return core::Result<std::string>::Failure(selection.error());
-
-    auto verified = archive_.Verify(backup_reference);
-    if (!verified.ok()) return core::Result<std::string>::Failure(verified.error());
-    if (!verified.value()) return core::Result<std::string>::Failure(
-        RestoreError(core::ErrorCode::kIntegrityFailure, "Backup verification failed; restore was not started."));
-
-    auto fingerprint = ComputeFileRestoreManifestFingerprint(manifest_result.value(), digests_);
-    if (!fingerprint.ok()) return core::Result<std::string>::Failure(fingerprint.error());
-
-    auto target_result = directories_.OpenLocationDirectory(target_location);
-    if (!target_result.ok()) return core::Result<std::string>::Failure(target_result.error());
-    auto target_handle = std::move(target_result.value());
-    Fd root(target_handle.fd);
-    target_handle.fd = -1;
-    if (root.value < 0 || target_handle.mount_generation != expected_mount_generation ||
-        target_handle.lifetime.use_count() == 0) {
-        return core::Result<std::string>::Failure(
-            RestoreError(core::ErrorCode::kPreconditionFailed,
-                         "Restore target mount identity or descriptor lease is invalid."));
-    }
-    struct stat root_status {};
-    if (fstat(root.value, &root_status) != 0 || !S_ISDIR(root_status.st_mode)) {
-        return core::Result<std::string>::Failure(
-            RestoreError(core::ErrorCode::kPreconditionFailed, "Restore target is not a trusted directory."));
-    }
-    auto backup_destination =
-        archive_.DestinationReferenceForBackup(backup_reference);
-    if (!backup_destination.ok())
-        return core::Result<std::string>::Failure(backup_destination.error());
-    auto enabled = enablement_.IsRestoreEnabled(
-        backup_reference, fingerprint.value(), backup_destination.value(),
-        target_location, target_reference, expected_mount_generation);
-    if (!enabled.ok()) return core::Result<std::string>::Failure(enabled.error());
-    if (!enabled.value()) return core::Result<std::string>::Failure(
-        RestoreError(core::ErrorCode::kUnsupportedCapability,
-                     "Target mount has not passed explicit file-restore enablement validation."));
-
-    // Lock the already-open target directory inode itself before consuming
-    // one-time approval. Contention must not burn an otherwise valid approval.
-    // A named lock file can be replaced on writable external media.
-    if (flock(root.value, LOCK_EX | LOCK_NB) != 0) {
-        return core::Result<std::string>::Failure(
-            RestoreError(core::ErrorCode::kResourceBusy,
-                         "Restore target is already locked or does not support directory locking.", true));
-    }
-
-    auto approved = approvals_.ConsumeRestoreApproval(
-        authorization_reference, backup_reference, fingerprint.value(),
-        target_reference, expected_mount_generation, new_directory_name, selected_paths);
-    if (!approved.ok()) return core::Result<std::string>::Failure(approved.error());
-    if (!approved.value()) return core::Result<std::string>::Failure(
-        RestoreError(core::ErrorCode::kAuthorizationRequired, "Exact file restore approval was not granted."));
-    recovery_scan_pending = true;
-    if (!RecoverStaleStages(root.value)) return core::Result<std::string>::Failure(
-        RestoreError(core::ErrorCode::kRecoveryRequired,
-                     "Stale restore staging could not be safely recovered.", true, true));
-    recovery_scan_pending = false;
-
-    auto token = tokens_.GenerateToken();
-    if (!token.ok()) return core::Result<std::string>::Failure(token.error());
-    if (!SafeToken(token.value())) return core::Result<std::string>::Failure(
-        RestoreError(core::ErrorCode::kInternalError, "Restore token provider returned an unsafe token."));
-    const std::string stage_name = std::string(kStagePrefix) + token.value();
-    if (mkdirat(root.value, stage_name.c_str(), 0700) != 0) {
-        return core::Result<std::string>::Failure(
-            RestoreError(errno == EEXIST ? core::ErrorCode::kResourceBusy : core::ErrorCode::kIoFailure,
-                         "Unable to create private restore staging directory.", true));
-    }
-    staging_may_exist = true;
-    Fd stage(openat(root.value, stage_name.c_str(),
-                    O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
-    if (stage.value < 0) {
-        if (unlinkat(root.value, stage_name.c_str(), AT_REMOVEDIR) == 0 &&
-            fsync(root.value) == 0) {
-            staging_may_exist = false;
+        std::lock_guard<std::mutex> operation_lock(mutex_);
+        if (backup_reference.empty() || backup_reference.size() > 1024 ||
+            target_reference.empty() || target_reference.size() > 1024 ||
+            expected_mount_generation == 0 || !SafeComponent(new_directory_name) ||
+            authorization_reference.empty() || authorization_reference.size() > 512 ||
+            limits_.chunk_bytes == 0 || limits_.chunk_bytes > kMaximumChunk ||
+            limits_.max_entries == 0 || limits_.max_depth == 0 ||
+            limits_.max_path_bytes == 0 || limits_.max_total_bytes == 0) {
             return core::Result<std::string>::Failure(
-                RestoreError(core::ErrorCode::kIoFailure, "Unable to open private restore staging directory."));
+                RestoreError(core::ErrorCode::kInvalidArgument, "Restore request or configured limits are invalid."));
         }
-        return core::Result<std::string>::Failure(
+    
+        auto manifest_result = archive_.LoadManifest(backup_reference);
+        if (!manifest_result.ok()) return core::Result<std::string>::Failure(manifest_result.error());
+        auto validated = ValidateManifest(manifest_result.value(), limits_);
+        if (!validated.ok()) return core::Result<std::string>::Failure(validated.error());
+        auto selection = SelectEntries(validated.value(), selected_paths, limits_);
+        if (!selection.ok()) return core::Result<std::string>::Failure(selection.error());
+    
+        auto verified = archive_.Verify(backup_reference);
+        if (!verified.ok()) return core::Result<std::string>::Failure(verified.error());
+        if (!verified.value()) return core::Result<std::string>::Failure(
+            RestoreError(core::ErrorCode::kIntegrityFailure, "Backup verification failed; restore was not started."));
+    
+        auto fingerprint = ComputeFileRestoreManifestFingerprint(manifest_result.value(), digests_);
+        if (!fingerprint.ok()) return core::Result<std::string>::Failure(fingerprint.error());
+    
+        auto target_result = directories_.OpenLocationDirectory(target_location);
+        if (!target_result.ok()) return core::Result<std::string>::Failure(target_result.error());
+        auto target_handle = std::move(target_result.value());
+        Fd root(target_handle.fd);
+        target_handle.fd = -1;
+        if (root.value < 0 || target_handle.mount_generation != expected_mount_generation ||
+            target_handle.lifetime.use_count() == 0) {
+            return core::Result<std::string>::Failure(
+                RestoreError(core::ErrorCode::kPreconditionFailed,
+                             "Restore target mount identity or descriptor lease is invalid."));
+        }
+        struct stat root_status {};
+        if (fstat(root.value, &root_status) != 0 || !S_ISDIR(root_status.st_mode)) {
+            return core::Result<std::string>::Failure(
+                RestoreError(core::ErrorCode::kPreconditionFailed, "Restore target is not a trusted directory."));
+        }
+        auto backup_destination =
+            archive_.DestinationReferenceForBackup(backup_reference);
+        if (!backup_destination.ok())
+            return core::Result<std::string>::Failure(backup_destination.error());
+        auto enabled = enablement_.IsRestoreEnabled(
+            backup_reference, fingerprint.value(), backup_destination.value(),
+            target_location, target_reference, expected_mount_generation);
+        if (!enabled.ok()) return core::Result<std::string>::Failure(enabled.error());
+        if (!enabled.value()) return core::Result<std::string>::Failure(
+            RestoreError(core::ErrorCode::kUnsupportedCapability,
+                         "Target mount has not passed explicit file-restore enablement validation."));
+    
+        // Lock the already-open target directory inode itself before consuming
+        // one-time approval. Contention must not burn an otherwise valid approval.
+        // A named lock file can be replaced on writable external media.
+        if (flock(root.value, LOCK_EX | LOCK_NB) != 0) {
+            return core::Result<std::string>::Failure(
+                RestoreError(core::ErrorCode::kResourceBusy,
+                             "Restore target is already locked or does not support directory locking.", true));
+        }
+    
+        auto approved = approvals_.ConsumeRestoreApproval(
+            authorization_reference, backup_reference, fingerprint.value(),
+            target_reference, expected_mount_generation, new_directory_name, selected_paths);
+        if (!approved.ok()) return core::Result<std::string>::Failure(approved.error());
+        if (!approved.value()) return core::Result<std::string>::Failure(
+            RestoreError(core::ErrorCode::kAuthorizationRequired, "Exact file restore approval was not granted."));
+        recovery_scan_pending = true;
+        if (!RecoverStaleStages(root.value)) return core::Result<std::string>::Failure(
             RestoreError(core::ErrorCode::kRecoveryRequired,
-                         "Unable to open or safely remove private restore staging.", true, true));
-    }
-    struct stat stage_status {};
-    if (fchmod(stage.value, 0700) != 0 || fstat(stage.value, &stage_status) != 0 ||
-        stage_status.st_uid != geteuid() || (stage_status.st_mode & 0777) != 0700) {
-        stage.Close();
-        if (RemoveStage(root.value, stage_name, false)) staging_may_exist = false;
-        return core::Result<std::string>::Failure(
-            RestoreError(staging_may_exist ? core::ErrorCode::kRecoveryRequired
-                                           : core::ErrorCode::kUnsupportedCapability,
-                         staging_may_exist
-                             ? "Private restore staging failed verification and cleanup needs recovery."
-                             : "Target filesystem cannot provide private restore staging.",
-                         staging_may_exist, staging_may_exist));
-    }
-
-    auto fail_and_cleanup = [&](core::Error error) {
-        stage.Close();
-        if (!RemoveStage(root.value, stage_name, false)) {
-            staging_may_exist = true;
+                         "Stale restore staging could not be safely recovered.", true, true));
+        recovery_scan_pending = false;
+    
+        auto token = tokens_.GenerateToken();
+        if (!token.ok()) return core::Result<std::string>::Failure(token.error());
+        if (!SafeToken(token.value())) return core::Result<std::string>::Failure(
+            RestoreError(core::ErrorCode::kInternalError, "Restore token provider returned an unsafe token."));
+        const std::string stage_name = std::string(kStagePrefix) + token.value();
+        if (mkdirat(root.value, stage_name.c_str(), 0700) != 0) {
+            return core::Result<std::string>::Failure(
+                RestoreError(errno == EEXIST ? core::ErrorCode::kResourceBusy : core::ErrorCode::kIoFailure,
+                             "Unable to create private restore staging directory.", true));
+        }
+        staging_may_exist = true;
+        Fd stage(openat(root.value, stage_name.c_str(),
+                        O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+        if (stage.value < 0) {
+            if (unlinkat(root.value, stage_name.c_str(), AT_REMOVEDIR) == 0 &&
+                fsync(root.value) == 0) {
+                staging_may_exist = false;
+                return core::Result<std::string>::Failure(
+                    RestoreError(core::ErrorCode::kIoFailure, "Unable to open private restore staging directory."));
+            }
             return core::Result<std::string>::Failure(
                 RestoreError(core::ErrorCode::kRecoveryRequired,
-                             "Restore failed and staging cleanup needs recovery: " + error.message,
-                             true, true));
+                             "Unable to open or safely remove private restore staging.", true, true));
+        }
+        struct stat stage_status {};
+        if (fchmod(stage.value, 0700) != 0 || fstat(stage.value, &stage_status) != 0 ||
+            stage_status.st_uid != geteuid() || (stage_status.st_mode & 0777) != 0700) {
+            stage.Close();
+            if (RemoveStage(root.value, stage_name, false)) staging_may_exist = false;
+            return core::Result<std::string>::Failure(
+                RestoreError(staging_may_exist ? core::ErrorCode::kRecoveryRequired
+                                               : core::ErrorCode::kUnsupportedCapability,
+                             staging_may_exist
+                                 ? "Private restore staging failed verification and cleanup needs recovery."
+                                 : "Target filesystem cannot provide private restore staging.",
+                             staging_may_exist, staging_may_exist));
+        }
+    
+        auto fail_and_cleanup = [&](core::Error error) {
+            stage.Close();
+            if (!RemoveStage(root.value, stage_name, false)) {
+                staging_may_exist = true;
+                return core::Result<std::string>::Failure(
+                    RestoreError(core::ErrorCode::kRecoveryRequired,
+                                 "Restore failed and staging cleanup needs recovery: " + error.message,
+                                 true, true));
+            }
+            staging_may_exist = false;
+            return core::Result<std::string>::Failure(std::move(error));
+        };
+    
+        // Create every directory before writing files. Parent directories are
+        // explicit in the validated manifest and every open is descriptor-relative.
+        for (const auto& entry : selection.value()) {
+            if (entry.type != FileBackupEntryType::kDirectory) continue;
+            auto parent = OpenParent(stage.value, ParentPath(entry.relative_path));
+            if (!parent.ok()) return fail_and_cleanup(parent.error());
+            Fd parent_fd(parent.value());
+            if (mkdirat(parent_fd.value, LeafName(entry.relative_path).c_str(), 0700) != 0) {
+                return fail_and_cleanup(RestoreError(
+                    core::ErrorCode::kIntegrityFailure, "Unable to create selected restore directory."));
+            }
+        }
+    
+        for (const auto& entry : selection.value()) {
+            if (entry.type != FileBackupEntryType::kRegularFile) continue;
+            auto parent = OpenParent(stage.value, ParentPath(entry.relative_path));
+            if (!parent.ok()) return fail_and_cleanup(parent.error());
+            Fd parent_fd(parent.value());
+            Fd output(openat(parent_fd.value, LeafName(entry.relative_path).c_str(),
+                             O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600));
+            if (output.value < 0) return fail_and_cleanup(RestoreError(
+                core::ErrorCode::kIntegrityFailure, "Unable to create staged restore file without following links."));
+    
+            auto digest = digests_.CreateSha256();
+            if (!digest.ok()) return fail_and_cleanup(digest.error());
+            if (!digest.value()) return fail_and_cleanup(RestoreError(
+                core::ErrorCode::kInternalError, "Digest provider returned no restore session."));
+            std::uint64_t offset = 0;
+            while (offset < entry.size_bytes) {
+                const auto amount = static_cast<std::uint32_t>(
+                    std::min<std::uint64_t>(limits_.chunk_bytes, entry.size_bytes - offset));
+                auto bytes = archive_.ReadChunk(backup_reference, entry.relative_path, offset, amount);
+                if (!bytes.ok()) return fail_and_cleanup(bytes.error());
+                if (bytes.value().size() != amount) return fail_and_cleanup(RestoreError(
+                    core::ErrorCode::kIntegrityFailure, "Archive returned a truncated restore chunk."));
+                auto updated = digest.value()->Update(bytes.value());
+                if (!updated.ok()) return fail_and_cleanup(updated.error());
+                if (!updated.value() || !WriteAll(output.value, bytes.value().data(), bytes.value().size())) {
+                    return fail_and_cleanup(RestoreError(
+                        core::ErrorCode::kIoFailure, "Writing staged restore data failed.", true));
+                }
+                offset += amount;
+            }
+            auto actual_digest = digest.value()->Finish();
+            if (!actual_digest.ok()) return fail_and_cleanup(actual_digest.error());
+            if (actual_digest.value() != entry.content_digest) return fail_and_cleanup(RestoreError(
+                core::ErrorCode::kIntegrityFailure, "Restored file digest does not match the approved manifest."));
+            if (!ApplyFileMetadata(output.value, entry, root_status.st_uid, root_status.st_gid)) return fail_and_cleanup(RestoreError(
+                core::ErrorCode::kIoFailure, "Applying safe file metadata or syncing staged data failed.", true));
+        }
+    
+        // Apply directory metadata deepest-first, after children are complete.
+        std::vector<FileBackupRecord> directories;
+        for (const auto& entry : selection.value())
+            if (entry.type == FileBackupEntryType::kDirectory) directories.push_back(entry);
+        std::sort(directories.begin(), directories.end(), [](const auto& a, const auto& b) {
+            return std::count(a.relative_path.begin(), a.relative_path.end(), '/') >
+                   std::count(b.relative_path.begin(), b.relative_path.end(), '/');
+        });
+        for (const auto& entry : directories) {
+            if (!ApplyDirectoryMetadata(stage.value, entry, root_status.st_uid, root_status.st_gid)) return fail_and_cleanup(RestoreError(
+                core::ErrorCode::kIoFailure, "Applying safe directory metadata or syncing failed.", true));
+        }
+        struct stat stage_owner {};
+        if (fstat(stage.value, &stage_owner) != 0 ||
+            stage_owner.st_uid != geteuid() || (stage_owner.st_mode & 0777) != 0700 ||
+            fsync(stage.value) != 0) {
+            return fail_and_cleanup(RestoreError(
+                core::ErrorCode::kUnsupportedCapability,
+                "Private restore staging could not be verified before publication."));
+        }
+    
+        stage.Close();
+        if (RenameNoReplace(root.value, stage_name.c_str(), root.value,
+                            new_directory_name.c_str()) != 0) {
+            const auto code = errno == EEXIST ? core::ErrorCode::kResourceBusy :
+                              errno == ENOSYS || errno == EINVAL || errno == EOPNOTSUPP ||
+                              errno == ENOTSUP ? core::ErrorCode::kUnsupportedCapability :
+                              core::ErrorCode::kIoFailure;
+            return fail_and_cleanup(RestoreError(
+                code, "Atomic no-overwrite restore publication failed.", true));
         }
         staging_may_exist = false;
-        return core::Result<std::string>::Failure(std::move(error));
-    };
-
-    // Create every directory before writing files. Parent directories are
-    // explicit in the validated manifest and every open is descriptor-relative.
-    for (const auto& entry : selection.value()) {
-        if (entry.type != FileBackupEntryType::kDirectory) continue;
-        auto parent = OpenParent(stage.value, ParentPath(entry.relative_path));
-        if (!parent.ok()) return fail_and_cleanup(parent.error());
-        Fd parent_fd(parent.value());
-        if (mkdirat(parent_fd.value, LeafName(entry.relative_path).c_str(), 0700) != 0) {
-            return fail_and_cleanup(RestoreError(
-                core::ErrorCode::kIntegrityFailure, "Unable to create selected restore directory."));
-        }
-    }
-
-    for (const auto& entry : selection.value()) {
-        if (entry.type != FileBackupEntryType::kRegularFile) continue;
-        auto parent = OpenParent(stage.value, ParentPath(entry.relative_path));
-        if (!parent.ok()) return fail_and_cleanup(parent.error());
-        Fd parent_fd(parent.value());
-        Fd output(openat(parent_fd.value, LeafName(entry.relative_path).c_str(),
-                         O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600));
-        if (output.value < 0) return fail_and_cleanup(RestoreError(
-            core::ErrorCode::kIntegrityFailure, "Unable to create staged restore file without following links."));
-
-        auto digest = digests_.CreateSha256();
-        if (!digest.ok()) return fail_and_cleanup(digest.error());
-        if (!digest.value()) return fail_and_cleanup(RestoreError(
-            core::ErrorCode::kInternalError, "Digest provider returned no restore session."));
-        std::uint64_t offset = 0;
-        while (offset < entry.size_bytes) {
-            const auto amount = static_cast<std::uint32_t>(
-                std::min<std::uint64_t>(limits_.chunk_bytes, entry.size_bytes - offset));
-            auto bytes = archive_.ReadChunk(backup_reference, entry.relative_path, offset, amount);
-            if (!bytes.ok()) return fail_and_cleanup(bytes.error());
-            if (bytes.value().size() != amount) return fail_and_cleanup(RestoreError(
-                core::ErrorCode::kIntegrityFailure, "Archive returned a truncated restore chunk."));
-            auto updated = digest.value()->Update(bytes.value());
-            if (!updated.ok()) return fail_and_cleanup(updated.error());
-            if (!updated.value() || !WriteAll(output.value, bytes.value().data(), bytes.value().size())) {
-                return fail_and_cleanup(RestoreError(
-                    core::ErrorCode::kIoFailure, "Writing staged restore data failed.", true));
-            }
-            offset += amount;
-        }
-        auto actual_digest = digest.value()->Finish();
-        if (!actual_digest.ok()) return fail_and_cleanup(actual_digest.error());
-        if (actual_digest.value() != entry.content_digest) return fail_and_cleanup(RestoreError(
-            core::ErrorCode::kIntegrityFailure, "Restored file digest does not match the approved manifest."));
-        if (!ApplyFileMetadata(output.value, entry, root_status.st_uid, root_status.st_gid)) return fail_and_cleanup(RestoreError(
-            core::ErrorCode::kIoFailure, "Applying safe file metadata or syncing staged data failed.", true));
-    }
-
-    // Apply directory metadata deepest-first, after children are complete.
-    std::vector<FileBackupRecord> directories;
-    for (const auto& entry : selection.value())
-        if (entry.type == FileBackupEntryType::kDirectory) directories.push_back(entry);
-    std::sort(directories.begin(), directories.end(), [](const auto& a, const auto& b) {
-        return std::count(a.relative_path.begin(), a.relative_path.end(), '/') >
-               std::count(b.relative_path.begin(), b.relative_path.end(), '/');
-    });
-    for (const auto& entry : directories) {
-        if (!ApplyDirectoryMetadata(stage.value, entry, root_status.st_uid, root_status.st_gid)) return fail_and_cleanup(RestoreError(
-            core::ErrorCode::kIoFailure, "Applying safe directory metadata or syncing failed.", true));
-    }
-    struct stat stage_owner {};
-    if (fstat(stage.value, &stage_owner) != 0 ||
-        stage_owner.st_uid != geteuid() || (stage_owner.st_mode & 0777) != 0700 ||
-        fsync(stage.value) != 0) {
-        return fail_and_cleanup(RestoreError(
-            core::ErrorCode::kUnsupportedCapability,
-            "Private restore staging could not be verified before publication."));
-    }
-
-    stage.Close();
-    if (RenameNoReplace(root.value, stage_name.c_str(), root.value,
-                        new_directory_name.c_str()) != 0) {
-        const auto code = errno == EEXIST ? core::ErrorCode::kResourceBusy :
-                          errno == ENOSYS || errno == EINVAL || errno == EOPNOTSUPP ||
-                          errno == ENOTSUP ? core::ErrorCode::kUnsupportedCapability :
-                          core::ErrorCode::kIoFailure;
-        return fail_and_cleanup(RestoreError(
-            code, "Atomic no-overwrite restore publication failed.", true));
-    }
-    staging_may_exist = false;
-    publication_started = true;
-    // The tree is now atomically visible but remains root-owned and private.
-    // Persist the rename before assigning the target's owner/group.
-    if (fsync(root.value) != 0) return core::Result<std::string>::Failure(
-        RestoreError(core::ErrorCode::kRecoveryRequired,
-                     "Restore was published but target directory sync failed; inspect the private published directory.",
-                     true, true));
-
-    Fd published(openat(root.value, new_directory_name.c_str(),
-                        O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
-    struct stat published_status {};
-    if (published.value < 0 || fstat(published.value, &published_status) != 0 ||
-        !S_ISDIR(published_status.st_mode) ||
-        ((published_status.st_uid != root_status.st_uid ||
-          published_status.st_gid != root_status.st_gid) &&
-         fchown(published.value, root_status.st_uid, root_status.st_gid) != 0) ||
-        fchmod(published.value, 0700) != 0 ||
-        fstat(published.value, &published_status) != 0 ||
-        published_status.st_uid != root_status.st_uid ||
-        published_status.st_gid != root_status.st_gid ||
-        (published_status.st_mode & 0777) != 0700 ||
-        fsync(published.value) != 0 || fsync(root.value) != 0) {
-        return core::Result<std::string>::Failure(
+        publication_started = true;
+        // The tree is now atomically visible but remains root-owned and private.
+        // Persist the rename before assigning the target's owner/group.
+        if (fsync(root.value) != 0) return core::Result<std::string>::Failure(
             RestoreError(core::ErrorCode::kRecoveryRequired,
-                         "Restore data is atomically published but target-root ownership/permissions need recovery.",
+                         "Restore was published but target directory sync failed; inspect the private published directory.",
                          true, true));
-    }
-    publication_started = false;
-    return core::Result<std::string>::Success(new_directory_name);
-    } catch (...) {
+    
+        Fd published(openat(root.value, new_directory_name.c_str(),
+                            O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+        struct stat published_status {};
+        if (published.value < 0 || fstat(published.value, &published_status) != 0 ||
+            !S_ISDIR(published_status.st_mode) ||
+            ((published_status.st_uid != root_status.st_uid ||
+              published_status.st_gid != root_status.st_gid) &&
+             fchown(published.value, root_status.st_uid, root_status.st_gid) != 0) ||
+            fchmod(published.value, 0700) != 0 ||
+            fstat(published.value, &published_status) != 0 ||
+            published_status.st_uid != root_status.st_uid ||
+            published_status.st_gid != root_status.st_gid ||
+            (published_status.st_mode & 0777) != 0700 ||
+            fsync(published.value) != 0 || fsync(root.value) != 0) {
+            return core::Result<std::string>::Failure(
+                RestoreError(core::ErrorCode::kRecoveryRequired,
+                             "Restore data is atomically published but target-root ownership/permissions need recovery.",
+                             true, true));
+        }
+        auto published_result =
+            core::Result<std::string>::Success(new_directory_name);
+        publication_started = false;
+        return published_result;
+        } catch (...) {
         const bool recovery_required =
             staging_may_exist || publication_started || recovery_scan_pending;
         return core::Result<std::string>::Failure(
