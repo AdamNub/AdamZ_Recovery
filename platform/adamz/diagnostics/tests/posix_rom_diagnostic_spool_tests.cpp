@@ -1,6 +1,7 @@
 #include "adamz/diagnostics/posix_rom_diagnostic_spool.h"
 
 #include <cassert>
+#include <fcntl.h>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -15,7 +16,7 @@ int main() {
     assert(directory != nullptr);
     assert(chmod(directory, 0700) == 0);
 
-    PosixRomDiagnosticSpool spool(directory);
+    PosixRomDiagnosticSpool spool(directory, 350);
     assert(spool.Initialize());
 
     RomDiagnosticRecord first;
@@ -43,9 +44,31 @@ int main() {
     second.payload = {'d', 'o', 'n', 'e'};
     assert(spool.Append(second));
 
+    auto third = first;
+    third.record_id = "boot1-failure";
+    third.type = RomDiagnosticRecordType::kBootFailure;
+    third.timestamp_unix_ms += 2000;
+    third.monotonic_elapsed_ms = 2500;
+    third.sequence = 3;
+    third.payload.assign(80, 120);
+    assert(spool.Append(third));
+
     std::vector<RomDiagnosticRecord> records;
     assert(spool.ReadAll(&records));
-    assert(records.size() == 2);
+    assert(!records.empty() && records.size() < 3);
+    for (const auto& record : records) assert(record.record_id != first.record_id);
+
+    const std::string abandoned = std::string(directory) + "/.azdr-tmp-interrupted";
+    const int abandoned_fd = open(abandoned.c_str(), O_WRONLY|O_CREAT|O_EXCL, 0600);
+    assert(abandoned_fd >= 0);
+    const char partial[] = "partial";
+    assert(write(abandoned_fd, partial, sizeof(partial)) == sizeof(partial));
+    assert(fsync(abandoned_fd) == 0);
+    close(abandoned_fd);
+    PosixRomDiagnosticSpool restarted(directory, 350);
+    assert(restarted.Initialize());
+    assert(access(abandoned.c_str(), F_OK) != 0);
+    assert(restarted.ReadAll(&records));
 
     // An untrusted symlink with a valid-looking record filename fails closed.
     const std::string link = std::string(directory) + "/forged.azdr";
@@ -68,9 +91,11 @@ int main() {
     assert(records.empty());
     assert(unlink(hardlink_path.c_str()) == 0);
 
-    assert(unlink(first_path.c_str()) == 0);
+    if (access(first_path.c_str(), F_OK) == 0) assert(unlink(first_path.c_str()) == 0);
     const std::string second_path = std::string(directory) + "/boot1-complete.azdr";
-    assert(unlink(second_path.c_str()) == 0);
+    if (access(second_path.c_str(), F_OK) == 0) assert(unlink(second_path.c_str()) == 0);
+    const std::string third_path = std::string(directory) + "/boot1-failure.azdr";
+    if (access(third_path.c_str(), F_OK) == 0) assert(unlink(third_path.c_str()) == 0);
     const std::string lock_path = std::string(directory) + "/.adamz-rom-spool.lock";
     assert(unlink(lock_path.c_str()) == 0);
     assert(rmdir(directory) == 0);

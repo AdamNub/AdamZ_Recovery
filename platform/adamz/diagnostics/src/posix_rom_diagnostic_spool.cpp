@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstring>
+#include <cstdint>
 #include <dirent.h>
 #include <fcntl.h>
 #include <sys/file.h>
@@ -16,6 +17,9 @@ constexpr char kLockName[] = ".adamz-rom-spool.lock";
 constexpr char kTempPrefix[] = ".azdr-tmp-";
 constexpr char kRecordSuffix[] = ".azdr";
 constexpr std::size_t kMaxRecords = 4096;
+constexpr std::uint64_t kAbsoluteMaxBytes = 2ULL * 1024ULL * 1024ULL;
+
+struct StoredRecord { std::string filename; RomDiagnosticRecord record; std::uint64_t bytes; };
 
 struct Fd {
     explicit Fd(int fd = -1) : value(fd) {}
@@ -120,6 +124,62 @@ bool ReadExisting(int dirfd, const std::string& filename,
     return ReadAll(existing.value, bytes);
 }
 
+
+bool ScanRecords(int dirfd, std::vector<StoredRecord>* stored, std::uint64_t* total) {
+    if (!stored || !total) return false;
+    stored->clear(); *total = 0;
+    int copy = dup(dirfd); if (copy < 0) return false;
+    DIR* d = fdopendir(copy); if (!d) { close(copy); return false; }
+    bool ok = true;
+    for (;;) {
+        errno = 0; dirent* e = readdir(d);
+        if (!e) { if (errno) ok = false; break; }
+        std::string name(e->d_name);
+        if (name.size() <= sizeof(kRecordSuffix)-1 ||
+            name.compare(name.size()-(sizeof(kRecordSuffix)-1), sizeof(kRecordSuffix)-1, kRecordSuffix) != 0) continue;
+        std::string id = name.substr(0, name.size()-(sizeof(kRecordSuffix)-1));
+        struct stat st{};
+        if (!SafeId(id) || fstatat(dirfd,name.c_str(),&st,AT_SYMLINK_NOFOLLOW)!=0 ||
+            !S_ISREG(st.st_mode) || st.st_uid!=geteuid() || st.st_nlink!=1 ||
+            (st.st_mode&0077)!=0 || st.st_size<0 ||
+            static_cast<std::uint64_t>(st.st_size)>RomDiagnosticRecordCodec::kMaxEncodedBytes) {
+            ok=false; errno=EPERM; break;
+        }
+        std::vector<std::uint8_t> bytes;
+        if (!ReadExisting(dirfd,name,&bytes)) { ok=false; break; }
+        RomDiagnosticRecord rec;
+        if (!RomDiagnosticRecordCodec::Decode(bytes.data(),bytes.size(),&rec) || rec.record_id!=id) {
+            ok=false; errno=EINVAL; break;
+        }
+        if (*total > UINT64_MAX-bytes.size()) { ok=false; errno=EOVERFLOW; break; }
+        *total += bytes.size();
+        stored->push_back({name,std::move(rec),static_cast<std::uint64_t>(bytes.size())});
+        if (stored->size()>kMaxRecords) { ok=false; errno=E2BIG; break; }
+    }
+    closedir(d);
+    if (!ok) { stored->clear(); *total=0; }
+    return ok;
+}
+bool EnforceBudget(int dirfd, std::uint64_t limit) {
+    std::vector<StoredRecord> items; std::uint64_t total=0;
+    if (!ScanRecords(dirfd,&items,&total)) return false;
+    std::sort(items.begin(),items.end(),[](const StoredRecord& a,const StoredRecord& b) {
+        if (a.record.timestamp_unix_ms!=b.record.timestamp_unix_ms)
+            return a.record.timestamp_unix_ms<b.record.timestamp_unix_ms;
+        if (a.record.monotonic_elapsed_ms!=b.record.monotonic_elapsed_ms)
+            return a.record.monotonic_elapsed_ms<b.record.monotonic_elapsed_ms;
+        if (a.record.sequence!=b.record.sequence) return a.record.sequence<b.record.sequence;
+        return a.record.record_id<b.record.record_id;
+    });
+    bool changed=false; std::size_t count=items.size();
+    for (const auto& item:items) {
+        if (total<=limit && count<=kMaxRecords) break;
+        if (unlinkat(dirfd,item.filename.c_str(),0)!=0) return false;
+        total-=item.bytes; --count; changed=true;
+    }
+    return !changed || fsync(dirfd)==0;
+}
+
 bool AppendLocked(int dirfd, const RomDiagnosticRecord& record,
                   const std::vector<std::uint8_t>& encoded) {
     const std::string final_name = record.record_id + kRecordSuffix;
@@ -167,8 +227,8 @@ bool AppendLocked(int dirfd, const RomDiagnosticRecord& record,
 }
 }  // namespace
 
-PosixRomDiagnosticSpool::PosixRomDiagnosticSpool(std::string path)
-    : directory_path_(std::move(path)) {}
+PosixRomDiagnosticSpool::PosixRomDiagnosticSpool(std::string path, std::uint64_t max_bytes)
+    : directory_path_(std::move(path)), max_bytes_(max_bytes==0 || max_bytes>kAbsoluteMaxBytes ? kAbsoluteMaxBytes : max_bytes) {}
 
 bool PosixRomDiagnosticSpool::Initialize() try {
     std::lock_guard<std::mutex> guard(mutex_);
@@ -179,7 +239,7 @@ bool PosixRomDiagnosticSpool::Initialize() try {
     if (directory.value < 0 || !PrivateDirectory(directory.value)) return false;
     Fd lock(OpenLock(directory.value));
     if (lock.value < 0 || flock(lock.value, LOCK_EX) != 0) return false;
-    const bool ok = RemoveAbandonedTemps(directory.value);
+    const bool ok = RemoveAbandonedTemps(directory.value) && EnforceBudget(directory.value,max_bytes_);
     (void)flock(lock.value, LOCK_UN);
     initialized_ = ok;
     return ok;
@@ -192,14 +252,15 @@ bool PosixRomDiagnosticSpool::Append(const RomDiagnosticRecord& record) try {
     std::lock_guard<std::mutex> guard(mutex_);
     if (!initialized_) return false;
     std::vector<std::uint8_t> encoded;
-    if (!RomDiagnosticRecordCodec::Encode(record, &encoded)) return false;
+    if (!RomDiagnosticRecordCodec::Encode(record, &encoded) || encoded.size()>max_bytes_) return false;
     Fd directory(open(directory_path_.c_str(),
                       O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
     if (directory.value < 0 || !PrivateDirectory(directory.value)) return false;
     Fd lock(OpenLock(directory.value));
     if (lock.value < 0 || flock(lock.value, LOCK_EX) != 0) return false;
     bool ok = RemoveAbandonedTemps(directory.value) &&
-              AppendLocked(directory.value, record, encoded);
+              AppendLocked(directory.value, record, encoded) &&
+              EnforceBudget(directory.value,max_bytes_);
     (void)flock(lock.value, LOCK_UN);
     if (!ok) initialized_ = false;
     return ok;
@@ -222,37 +283,13 @@ bool PosixRomDiagnosticSpool::ReadAll(
     if (directory.value < 0 || !PrivateDirectory(directory.value)) return false;
     Fd lock(OpenLock(directory.value));
     if (lock.value < 0 || flock(lock.value, LOCK_EX) != 0) return false;
-    const int duplicate = dup(directory.value);
-    if (duplicate < 0) { (void)flock(lock.value, LOCK_UN); return false; }
-    DIR* stream = fdopendir(duplicate);
-    if (stream == nullptr) {
-        close(duplicate); (void)flock(lock.value, LOCK_UN); return false;
+    std::vector<StoredRecord> stored; std::uint64_t total=0;
+    bool ok = ScanRecords(directory.value,&stored,&total) && total<=max_bytes_;
+    if (ok && stored.size()>max_records) { ok=false; errno=E2BIG; }
+    if (ok) {
+        records->reserve(stored.size());
+        for (auto& item:stored) records->push_back(std::move(item.record));
     }
-
-    bool ok = true;
-    errno = 0;
-    while (dirent* entry = readdir(stream)) {
-        const std::string name(entry->d_name);
-        if (name.size() <= sizeof(kRecordSuffix) - 1 ||
-            name.compare(name.size() - (sizeof(kRecordSuffix) - 1),
-                         sizeof(kRecordSuffix) - 1, kRecordSuffix) != 0) continue;
-        const std::string id = name.substr(0, name.size() - (sizeof(kRecordSuffix) - 1));
-        if (!SafeId(id)) { ok = false; errno = EINVAL; break; }
-        struct stat st{};
-        if (fstatat(directory.value, name.c_str(), &st, AT_SYMLINK_NOFOLLOW) != 0 ||
-            !S_ISREG(st.st_mode) || st.st_uid != geteuid() || st.st_nlink != 1 ||
-            (st.st_mode & 0077) != 0) { ok = false; errno = EPERM; break; }
-        std::vector<std::uint8_t> bytes;
-        if (!ReadExisting(directory.value, name, &bytes)) { ok = false; break; }
-        RomDiagnosticRecord record;
-        if (!RomDiagnosticRecordCodec::Decode(bytes.data(), bytes.size(), &record) ||
-            record.record_id != id) { ok = false; errno = EINVAL; break; }
-        records->push_back(std::move(record));
-        if (records->size() > max_records) { ok = false; errno = E2BIG; break; }
-        errno = 0;
-    }
-    if (errno != 0) ok = false;
-    closedir(stream);
     (void)flock(lock.value, LOCK_UN);
     if (!ok) records->clear();
     return ok;

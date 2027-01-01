@@ -2,6 +2,7 @@
 
 #include "adamz/diagnostics/rom_diagnostic_record.h"
 
+#include <cstdint>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -12,7 +13,8 @@ namespace adamz::diagnostics {
 // mounted, trusted, owner-private directory. This class never mounts storage.
 class PosixRomDiagnosticSpool final {
 public:
-    explicit PosixRomDiagnosticSpool(std::string directory_path);
+    static constexpr std::uint64_t kDefaultMaxBytes = 2ULL * 1024ULL * 1024ULL;
+    explicit PosixRomDiagnosticSpool(std::string directory_path, std::uint64_t max_bytes = kDefaultMaxBytes);
     bool Initialize();
     // Idempotent for byte-identical record IDs; conflicting reuse fails.
     bool Append(const RomDiagnosticRecord& record);
@@ -23,6 +25,7 @@ public:
 
 private:
     std::string directory_path_;
+    std::uint64_t max_bytes_;
     std::mutex mutex_;
     bool initialized_{false};
 };
