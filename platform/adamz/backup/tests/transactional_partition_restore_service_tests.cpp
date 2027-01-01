@@ -221,7 +221,8 @@ int main() {
         source, archive, digests, malformed_writer, malformed_approval);
     auto malformed = malformed_service.Restore("archive-1", {"boot"}, "approved");
     assert(!malformed.ok() && malformed_writer.began &&
-           malformed_writer.aborted && !malformed_writer.committed);
+           !malformed_writer.aborted && !malformed_writer.committed &&
+           malformed.error().code == core::ErrorCode::kRecoveryRequired);
 
     Writer uncleanable_writer;
     uncleanable_writer.invalid_reference = true;
@@ -231,7 +232,7 @@ int main() {
         source, archive, digests, uncleanable_writer, uncleanable_approval);
     auto uncleanable = uncleanable_service.Restore(
         "archive-1", {"boot"}, "approved");
-    assert(!uncleanable.ok() && uncleanable_writer.aborted &&
+    assert(!uncleanable.ok() && !uncleanable_writer.aborted &&
            uncleanable.error().code == core::ErrorCode::kRecoveryRequired);
 
     Writer begin_throw_writer;

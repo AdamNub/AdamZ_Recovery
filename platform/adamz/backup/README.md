@@ -50,6 +50,7 @@ orchestrator behind two injected contracts:
   The service re-reads and hashes each chunk while staging, checks device identity
   and catalog generation again before commit, and aborts on read, write, digest or
   stale-catalog failure.
+- If a writer reports success with an empty or oversized transaction reference, the orchestrator does not pass that untrusted value to the destructive abort API. It reports recovery-required and preserves the writer's ambiguous state for reconciliation.
 - I/O is streamed in chunks capped at 1 MiB. Corrupt selected data is rejected
   before approval is consumed or partition writes begin.
 

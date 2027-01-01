@@ -156,21 +156,13 @@ core::Result<std::string> TransactionalPartitionRestoreService::Restore(
             before_write.value(), checked.value().selected_partitions);
         if (!transaction.ok()) return core::Result<std::string>::Failure(transaction.error());
         if (transaction.value().empty() || transaction.value().size() > 512) {
-            try {
-                auto aborted = writer_.AbortRestore(transaction.value());
-                if (!aborted.ok() || !aborted.value()) {
-                    return core::Result<std::string>::Failure(Failure(
-                        core::ErrorCode::kRecoveryRequired,
-                        "Restore writer returned an invalid transaction reference and its staging could not be confirmed aborted."));
-                }
-            } catch (...) {
-                return core::Result<std::string>::Failure(Failure(
-                    core::ErrorCode::kRecoveryRequired,
-                    "Restore writer returned an invalid transaction reference and abort threw; inspect writer state."));
-            }
+            // The writer violated the opaque-reference contract. Do not pass
+            // an empty, oversized, or otherwise untrusted identifier back to
+            // a destructive abort API: it may address the wrong transaction.
+            // Preserve writer state for explicit recovery reconciliation.
             return core::Result<std::string>::Failure(Failure(
                 core::ErrorCode::kRecoveryRequired,
-                "Restore writer returned an invalid transaction reference; its staging was aborted."));
+                "Restore writer returned an invalid transaction reference; staged state is unknown and must be reconciled without guessing an abort target."));
         }
         transaction_reference = std::move(transaction.value());
         transaction_active = true;
