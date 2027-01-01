@@ -726,6 +726,15 @@ core::Result<std::string> PosixFileRestoreService::Restore(
             RestoreError(core::ErrorCode::kUnsupportedCapability,
                          "Target mount has not passed explicit file-restore enablement validation."));
     
+        // Lock the already-open target directory inode itself before consuming
+        // one-time approval. Contention must not burn an otherwise valid approval.
+        // A named lock file can be replaced on writable external media.
+        if (flock(root.value, LOCK_EX | LOCK_NB) != 0) {
+            return core::Result<std::string>::Failure(
+                RestoreError(core::ErrorCode::kResourceBusy,
+                             "Restore target is already locked or does not support directory locking.", true));
+        }
+    
         auto staging_result = staging_.OpenPrivateStagingDirectory(
             target_location, root.value, expected_mount_generation);
         if (!staging_result.ok())
@@ -749,15 +758,6 @@ core::Result<std::string> PosixFileRestoreService::Restore(
                              "A verified private staging namespace on the target filesystem is required."));
         }
 
-        // Lock the already-open target directory inode itself before consuming
-        // one-time approval. Contention must not burn an otherwise valid approval.
-        // A named lock file can be replaced on writable external media.
-        if (flock(root.value, LOCK_EX | LOCK_NB) != 0) {
-            return core::Result<std::string>::Failure(
-                RestoreError(core::ErrorCode::kResourceBusy,
-                             "Restore target is already locked or does not support directory locking.", true));
-        }
-    
         // Reconcile the target before consuming the one-time grant. An
         // unresolved stage is a recovery condition, not an authorization
         // failure, and must not burn a valid user approval.
