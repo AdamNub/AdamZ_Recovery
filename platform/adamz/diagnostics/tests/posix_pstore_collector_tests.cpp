@@ -90,8 +90,9 @@ int main() {
     closedir(archive);
     assert(archive_bytes <= 2ULL * 1024ULL * 1024ULL);
 
-    // A second capture cannot overwrite a snapshot with the same identity.
-    const auto repeated = collector.Capture(1700001234);
+    // A second capture cannot overwrite a retained snapshot with the same identity.
+    // Timestamp 1700001234 was evicted by the 2 MiB retention loop above; check the latest retained capture.
+    const auto repeated = collector.Capture(1700001241);
     assert(repeated.files_preserved == 0);
     assert(repeated.files_skipped == 4);
 
