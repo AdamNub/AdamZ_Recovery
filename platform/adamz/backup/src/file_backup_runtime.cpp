@@ -21,13 +21,15 @@ FileBackupRuntime::FileBackupRuntime(
     IFileBackupApprovalGate& approvals,
     FileBackupLimits limits,
     IFileRestoreApprovalGate* restore_approvals,
-    const IFileRestoreEnablementPolicy* restore_enablement)
+    const IFileRestoreEnablementPolicy* restore_enablement,
+    IFileRestoreStagingProvider* restore_staging)
     : source_(std::move(source_location), source_directories, source_tokens),
       archive_(archive_locations, archive_tokens, digests),
       service_(source_, archive_, approvals, digests, limits) {
-    if (restore_approvals != nullptr && restore_enablement != nullptr) {
+    if (restore_approvals != nullptr && restore_enablement != nullptr &&
+        restore_staging != nullptr) {
         restore_service_.reset(new PosixFileRestoreService(
-            source_directories, source_tokens, archive_, digests,
+            source_directories, *restore_staging, source_tokens, archive_, digests,
             *restore_approvals, *restore_enablement));
     }
 }

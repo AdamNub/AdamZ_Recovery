@@ -40,6 +40,26 @@ public:
 private:
     unsigned int next_{0};
 };
+class RestoreStaging final : public backup::IFileRestoreStagingProvider {
+public:
+    explicit RestoreStaging(std::string path) : path_(std::move(path)) {}
+    core::Result<backup::FileRestoreStagingHandle> OpenPrivateStagingDirectory(
+        const storage::StorageLocation&, int target_fd, std::uint64_t generation) override {
+        const int fd = open(path_.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+        struct stat target {}, stage {};
+        if (fd < 0 || fstat(fd, &stage) != 0 || fstat(target_fd, &target) != 0 ||
+            stage.st_dev != target.st_dev || stage.st_ino == target.st_ino ||
+            stage.st_uid != geteuid() || (stage.st_mode & 0777) != 0700) {
+            if (fd >= 0) close(fd);
+            return core::Result<backup::FileRestoreStagingHandle>::Failure(
+                {core::ErrorCode::kUnsupportedCapability, "private staging unavailable", {}, false, false});
+        }
+        return core::Result<backup::FileRestoreStagingHandle>::Success(
+            {fd, generation, std::make_shared<int>(1), true});
+    }
+private:
+    std::string path_;
+};
 class Locations final : public backup::IBackupArchiveLocationProvider {
 public:
     explicit Locations(std::string path) : path_(std::move(path)) {}
@@ -197,9 +217,14 @@ int main() {
     Approval approvals;
     RestoreApproval restore_approvals;
     RestoreEnablement restore_enablement;
+    char staging_template[] = "/tmp/adamz-file-runtime-staging-XXXXXX";
+    char* staging_path = mkdtemp(staging_template);
+    if (!staging_path || chmod(staging_path, 0700) != 0) return 21;
+    RestoreStaging restore_staging(staging_path);
     backup::FileBackupRuntime runtime(
         {"test", "source"}, directories, tokens, locations, tokens, digests,
-        approvals, backup::FileBackupLimits{}, &restore_approvals, &restore_enablement);
+        approvals, backup::FileBackupLimits{}, &restore_approvals, &restore_enablement,
+        &restore_staging);
 
     if (runtime.IsDestinationReady("destination")) return 2;
     auto blocked = runtime.Create("destination", {"entry"}, "approval");
@@ -304,6 +329,6 @@ int main() {
         unlink((std::string(source) + "/hello.txt").c_str()) != 0 ||
         unlink(restored_file.c_str()) != 0 ||
         rmdir((std::string(source) + "/Restored").c_str()) != 0 ||
-        rmdir(source) != 0 || rmdir(destination) != 0) return 14;
+        rmdir(source) != 0 || rmdir(destination) != 0 || rmdir(staging_path) != 0) return 14;
     return 0;
 }

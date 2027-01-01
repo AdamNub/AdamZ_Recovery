@@ -28,9 +28,10 @@ public:
                       IBackupDigestProvider& digests,
                       IFileBackupApprovalGate& approvals,
                       FileBackupLimits limits = {},
-                      // Both injected restore adapters must outlive this runtime.
+                      // All injected restore adapters must outlive this runtime.
                       IFileRestoreApprovalGate* restore_approvals = nullptr,
-                      const IFileRestoreEnablementPolicy* restore_enablement = nullptr);
+                      const IFileRestoreEnablementPolicy* restore_enablement = nullptr,
+                      IFileRestoreStagingProvider* restore_staging = nullptr);
 
     FileBackupRuntime(const FileBackupRuntime&) = delete;
     FileBackupRuntime& operator=(const FileBackupRuntime&) = delete;
