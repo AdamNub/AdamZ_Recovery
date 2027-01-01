@@ -63,7 +63,7 @@ int main() {
     // Fill the bounded store. Once full, appends must fail closed without
     // rotating, unlinking, or replacing any previously committed record.
     {
-        adamz::diagnostics::PosixBootDiagnosticsStore bounded(dir);
+        adamz::diagnostics::PosixBootDiagnosticsStore bounded(dir, 64 * 1024);
         assert(bounded.Initialize());
         adamz::diagnostics::BootDiagnosticEvent e;
         e.boot_session_id="boot-capacity";
@@ -81,7 +81,7 @@ int main() {
         assert(reached_capacity);
         struct stat before{};
         assert(stat(active_path.c_str(), &before)==0);
-        assert(before.st_size <= 4*1024*1024);
+        assert(before.st_size <= 64 * 1024);
         assert(before.st_size > 0);
         std::string rotated_path=std::string(dir)+"/boot-diagnostics.1.bin";
         assert(access(rotated_path.c_str(), F_OK)!=0);

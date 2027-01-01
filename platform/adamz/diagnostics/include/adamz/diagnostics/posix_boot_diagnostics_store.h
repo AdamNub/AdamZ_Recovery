@@ -2,6 +2,7 @@
 
 #include "adamz/diagnostics/boot_diagnostics.h"
 
+#include <cstdint>
 #include <mutex>
 #include <string>
 #include <utility>
@@ -24,6 +25,7 @@ public:
 
 private:
     std::string directory_path_;
+    std::uint64_t max_file_bytes_;
     std::mutex mutex_;
     bool initialized_{false};
 };

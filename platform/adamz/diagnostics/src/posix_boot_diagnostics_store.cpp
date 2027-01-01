@@ -15,7 +15,6 @@ constexpr char kActive[] = "boot-diagnostics.bin";
 constexpr char kLock[] = "boot-diagnostics.lock";
 constexpr char kMagic[] = {'A','Z','B','D'};
 constexpr std::uint32_t kMaxPayload = 1024;
-constexpr std::uint64_t kMaxFileBytes = 4ULL * 1024ULL * 1024ULL;
 
 struct Fd {
     explicit Fd(int fd = -1) : value(fd) {}
@@ -117,8 +116,8 @@ bool WriteAll(int fd,const std::uint8_t* p,std::size_t n) {
     }
     return true;
 }
-bool ValidateAndRepairFile(int fd,std::uint64_t size) {
-    if(size>kMaxFileBytes) return false;
+bool ValidateAndRepairFile(int fd,std::uint64_t size,std::uint64_t max_file_bytes) {
+    if(size>max_file_bytes) return false;
     std::uint64_t off=0;
     while(off<size) {
         // A short final header is a torn append. Preserve all complete frames
@@ -168,8 +167,11 @@ int OpenLog(int dirfd) {
 }
 } // namespace
 
-PosixBootDiagnosticsStore::PosixBootDiagnosticsStore(std::string path)
-    : directory_path_(std::move(path)) {}
+PosixBootDiagnosticsStore::PosixBootDiagnosticsStore(
+        std::string path, std::uint64_t max_file_bytes)
+    : directory_path_(std::move(path)),
+      max_file_bytes_(max_file_bytes == 0 || max_file_bytes > kDefaultMaxFileBytes
+                          ? kDefaultMaxFileBytes : max_file_bytes) {}
 
 bool PosixBootDiagnosticsStore::Initialize() try {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -185,7 +187,7 @@ bool PosixBootDiagnosticsStore::Initialize() try {
     if(file.value<0) { (void)flock(lockfd.value,LOCK_UN); return false; }
     struct stat fs{};
     bool ok=fstat(file.value,&fs)==0&&fs.st_size>=0&&
-            ValidateAndRepairFile(file.value,static_cast<std::uint64_t>(fs.st_size));
+            ValidateAndRepairFile(file.value,static_cast<std::uint64_t>(fs.st_size),max_file_bytes_);
     if(ok) ok=fsync(dir.value)==0;
     (void)flock(lockfd.value,LOCK_UN);
     initialized_=ok;
@@ -208,13 +210,13 @@ bool PosixBootDiagnosticsStore::Append(const BootDiagnosticEvent& event) try {
     if(file.value<0) { (void)flock(lockfd.value,LOCK_UN); return false; }
     struct stat st{};
     bool ok=fstat(file.value,&st)==0&&st.st_size>=0&&
-            ValidateAndRepairFile(file.value,static_cast<std::uint64_t>(st.st_size));
+            ValidateAndRepairFile(file.value,static_cast<std::uint64_t>(st.st_size),max_file_bytes_);
     // Re-read size after validation because recovery may have truncated only
     // an incomplete final frame. Never rotate or unlink diagnostic history:
     // when the bounded store is full, stop accepting new records and preserve
     // every complete record already committed.
     if(ok) ok=fstat(file.value,&st)==0&&st.st_size>=0;
-    if(ok && static_cast<std::uint64_t>(st.st_size)+frame.size()>kMaxFileBytes) {
+    if(ok && static_cast<std::uint64_t>(st.st_size)+frame.size()>max_file_bytes_) {
         errno=ENOSPC;
         ok=false;
     } else if(ok) {
@@ -257,7 +259,7 @@ bool PosixBootDiagnosticsStore::ReadRecent(
         if (fstat(file.value, &st) != 0 || !S_ISREG(st.st_mode) ||
             st.st_uid != geteuid() || st.st_nlink != 1 ||
             (st.st_mode & 0077) != 0 || st.st_size < 0 ||
-            !ValidateAndRepairFile(file.value, static_cast<std::uint64_t>(st.st_size)) ||
+            !ValidateAndRepairFile(file.value, static_cast<std::uint64_t>(st.st_size), max_file_bytes_) ||
             fstat(file.value, &st) != 0 || st.st_size < 0) {
             ok = false; break;
         }
