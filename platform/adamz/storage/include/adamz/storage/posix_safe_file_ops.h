@@ -13,7 +13,9 @@ constexpr std::uint64_t kMaxSafeFileCopyBytes = 512ULL * 1024ULL * 1024ULL;  // 
 // recovery file-manager backend.
 // - Never follows symlinks (uses O_NOFOLLOW on source and AT_SYMLINK_NOFOLLOW checks).
 // - Operates only on direct regular-file children inside already-open directory fds.
-// - Uses temp file + fsync + atomic rename for copies (never leaves partial targets).
+// - Copies publish a synced staging inode with atomic no-replace linkat semantics.
+// - Move/delete require renameat2(RENAME_NOREPLACE), verify inode identity, and fail closed
+//   when that kernel primitive is unavailable. Explicit overwrite is currently unsupported.
 // - Refuses unconfirmed operations, traversal names, directories, and special files.
 core::Result<std::uint64_t> SafeCopyFileAt(int src_dir_fd,
                                            const std::string& src_name,
