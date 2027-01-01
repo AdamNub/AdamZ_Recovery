@@ -998,9 +998,16 @@ core::Result<std::string> PosixFileRestoreService::Restore(
             (journal_status.st_mode & 0777) != 0600 || journal_status.st_nlink != 1 ||
             !WriteJournalRecord(journal.value, &journal_record, 0) ||
             fsync(staging_root.value) != 0) {
-            bool journal_removed = true;
-            if (journal.value >= 0 && fstat(journal.value, &journal_status) == 0)
-                journal_removed = RemoveJournal(staging_root.value, journal_name, journal_status);
+            bool journal_removed = false;
+            if (journal.value >= 0) {
+                if (fstat(journal.value, &journal_status) == 0)
+                    journal_removed = RemoveJournal(staging_root.value, journal_name, journal_status);
+            } else {
+                struct stat unexpected_journal{};
+                journal_removed =
+                    fstatat(staging_root.value, journal_name.c_str(), &unexpected_journal,
+                            AT_SYMLINK_NOFOLLOW) != 0 && errno == ENOENT;
+            }
             journal_may_exist = !journal_removed;
             return core::Result<std::string>::Failure(
                 RestoreError(journal_removed ? core::ErrorCode::kIoFailure
