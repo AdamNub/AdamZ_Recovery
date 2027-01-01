@@ -701,7 +701,8 @@ core::Result<bool> PosixFileBackupArchive::VerifyStagedFile(
         auto parent = OpenParent(root_fd, "payload/" + entry.relative_path, &leaf, false);
         if (!parent.ok()) return core::Result<bool>::Failure(parent.error());
         Fd parent_fd(parent.value());
-        const int raw = openat(parent_fd.value, leaf.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+        const int raw = openat(parent_fd.value, leaf.c_str(),
+                               O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
         if (raw < 0) return core::Result<bool>::Failure(ArchiveError(
             core::ErrorCode::kIntegrityFailure, "Open staged file for verification failed."));
         Fd file(raw);
@@ -991,11 +992,12 @@ core::Result<std::vector<std::uint8_t>> PosixFileBackupArchive::ReadChunk(
     auto parent=OpenParent(payloadfd.value,path,&leaf,false);
     if(!parent.ok()) return core::Result<std::vector<std::uint8_t>>::Failure(parent.error());
     Fd parentfd(parent.value());
-    int raw=openat(parentfd.value,leaf.c_str(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
+    int raw=openat(parentfd.value,leaf.c_str(),
+                    O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK);
     if(raw<0) return core::Result<std::vector<std::uint8_t>>::Failure(
         ArchiveError(core::ErrorCode::kIoFailure,"Open archived file failed."));
     Fd file(raw); struct stat before{};
-    if(fstat(file.value,&before)!=0||!S_ISREG(before.st_mode)||before.st_size<0||
+    if(fstat(file.value,&before)!=0||!S_ISREG(before.st_mode)||before.st_nlink!=1||before.st_size<0||
        static_cast<std::uint64_t>(before.st_size)!=item->size_bytes)
         return core::Result<std::vector<std::uint8_t>>::Failure(
             ArchiveError(core::ErrorCode::kIntegrityFailure,"Archived file size or type differs from manifest."));
