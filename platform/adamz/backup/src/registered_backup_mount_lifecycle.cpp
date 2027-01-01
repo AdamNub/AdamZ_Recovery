@@ -189,6 +189,19 @@ RegisteredBackupMountLifecycle::RegisterVerifiedMount(
             RecoveryRequired("Storage registration failed and source operations remain pinned for quiescence retry."));
     }
 
+    auto retained = registrations_.find(mount_point);
+    if (retained == registrations_.end()) {
+        // This should be impossible while mutex_ is held, but do not release an
+        // untracked descriptor registration if internal state is inconsistent.
+        return core::Result<std::string>::Failure(
+            RecoveryRequired("Verified mount lifecycle record disappeared after storage registration."));
+    }
+    // Mark broker ownership immediately after Register succeeds. Destination
+    // reference creation can still fail; if its rollback is uncertain, the
+    // pending lifecycle record must know that Quiesce/Release must drain and
+    // unregister this broker entry even though its opaque token is empty.
+    retained->second.broker_registered = true;
+
     core::Result<std::string> destination =
         core::Result<std::string>::Failure(
             {core::ErrorCode::kIoFailure,
@@ -234,15 +247,7 @@ RegisteredBackupMountLifecycle::RegisterVerifiedMount(
             RecoveryRequired("Destination-reference creation failed or returned malformed data and storage registration rollback could not be confirmed."));
     }
 
-    auto retained = registrations_.find(mount_point);
-    if (retained == registrations_.end()) {
-        // This should be impossible while mutex_ is held, but do not release an
-        // untracked descriptor registration if internal state is inconsistent.
-        return core::Result<std::string>::Failure(
-            RecoveryRequired("Verified mount lifecycle record disappeared after storage registration."));
-    }
     retained->second.destination_reference = destination.value();
-    retained->second.broker_registered = true;
     return core::Result<std::string>::Success(retained->second.destination_reference);
 }
 
