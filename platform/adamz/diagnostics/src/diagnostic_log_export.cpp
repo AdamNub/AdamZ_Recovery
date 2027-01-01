@@ -63,17 +63,17 @@ std::string Quote(const std::string& raw, bool redact) {
     std::string out = "\"";
     for (unsigned char c : value) {
         switch (c) {
-            case '"': out += "\\""; break;
-            case '\': out += "\\"; break;
-            case '\b': out += "\b"; break;
-            case '\f': out += "\f"; break;
-            case '\n': out += "\n"; break;
-            case '\r': out += "\r"; break;
-            case '\t': out += "\t"; break;
+            case '"': out.push_back('\\'); out.push_back('"'); break;
+            case '\\': out.push_back('\\'); out.push_back('\\'); break;
+            case '\b': out += "\\b"; break;
+            case '\f': out += "\\f"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
             default:
                 if (c < 0x20) {
                     char escaped[7];
-                    std::snprintf(escaped, sizeof(escaped), "\u%04x", c);
+                    std::snprintf(escaped, sizeof(escaped), "\\u%04x", c);
                     out += escaped;
                 } else out.push_back(static_cast<char>(c));
         }
