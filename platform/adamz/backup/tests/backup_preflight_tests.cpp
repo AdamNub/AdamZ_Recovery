@@ -41,6 +41,16 @@ int main() {
         {"boot", 4096, std::string(64, 'a')},
         {"vendor_boot", 8192, std::string(64, 'b')},
     };
+    auto invalid_calendar = manifest;
+    invalid_calendar.created_at_utc = "2026-02-29T14:30:00Z";
+    assert(!validator.ValidateRestore(device, invalid_calendar, {"boot"}, true).ok());
+    auto invalid_clock = manifest;
+    invalid_clock.created_at_utc = "2026-12-28T24:00:00Z";
+    assert(!validator.ValidateRestore(device, invalid_clock, {"boot"}, true).ok());
+    auto leap_day = manifest;
+    leap_day.created_at_utc = "2024-02-29T23:59:59Z";
+    assert(validator.ValidateRestore(device, leap_day, {"boot"}, true).ok());
+
     auto metadata_only = validator.ValidateRestore(device, manifest, {"boot"}, false);
     assert(metadata_only.ok() && !metadata_only.value().integrity_verified);
     auto restore = validator.ValidateRestore(device, manifest, {"boot", "vendor_boot"}, true);
