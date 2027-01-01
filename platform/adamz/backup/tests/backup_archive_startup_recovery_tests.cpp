@@ -154,6 +154,26 @@ int main() {
           duplicate_archive.abort_calls == 1,
           "startup recovery aborts the tracked transaction before reopening destination");
 
+    // A failed repeated recovery must not preserve readiness from an
+    // earlier successful mount session.
+    Recovery retry_recovery;
+    BackupArchiveStartupRecovery retry_gate(retry_recovery);
+    Archive retry_archive;
+    StartupGatedBackupArchiveStore retry_store(retry_archive, retry_gate);
+    Check(retry_store.RecoverDestination("storage:retry").ok() &&
+          retry_gate.IsReady("storage:retry"),
+          "retry fixture initially becomes ready");
+    Check(retry_store.Begin("storage:retry", "device", 4).ok(),
+          "retry fixture tracks an active transaction");
+    retry_archive.throw_abort = true;
+    auto failed_retry = retry_store.RecoverDestination("storage:retry");
+    Check(!failed_retry.ok() && !retry_gate.IsReady("storage:retry"),
+          "failed recovery abort invalidates previous readiness before returning");
+    retry_archive.throw_abort = false;
+    Check(retry_store.RecoverDestination("storage:retry").ok() &&
+          retry_gate.IsReady("storage:retry") && retry_archive.abort_calls == 2,
+          "recovery retry settles retained transaction before reopening destination");
+
     recovery.succeed = false;
     auto failed = gated.RecoverDestination("storage:usb");
     Check(!failed.ok() && !gate.IsReady("storage:usb"),

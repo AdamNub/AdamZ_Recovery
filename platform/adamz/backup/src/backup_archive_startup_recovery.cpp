@@ -107,7 +107,14 @@ bool BackupArchiveStartupRecovery::Invalidate(
 
 core::Result<std::uint32_t> StartupGatedBackupArchiveStore::RecoverDestination(
     const std::string& destination_reference) {
+    if (!ValidReference(destination_reference)) {
+        return core::Result<std::uint32_t>::Failure(
+            Invalid("A bounded opaque backup destination reference is required."));
+    }
     std::lock_guard<std::mutex> lock(mutex_);
+    // Close admission before settling any retained transaction. If an abort
+    // or stale-stage recovery fails, a previous ready state must not survive.
+    recovery_.Invalidate(destination_reference);
     for (auto it = active_transactions_.begin(); it != active_transactions_.end();) {
         if (it->second != destination_reference) {
             ++it;
