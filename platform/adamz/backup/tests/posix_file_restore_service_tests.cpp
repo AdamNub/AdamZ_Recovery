@@ -11,6 +11,7 @@
 #include <cassert>
 #include <cstdint>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -54,7 +55,12 @@ public:
 
 class Digests final : public backup::IBackupDigestProvider {
 public:
+    bool throw_next{false};
     core::Result<std::unique_ptr<backup::IBackupDigestSession>> CreateSha256() override {
+        if (throw_next) {
+            throw_next = false;
+            throw std::runtime_error("injected digest provider failure");
+        }
         std::unique_ptr<backup::IBackupDigestSession> value(new DigestSession());
         return core::Result<std::unique_ptr<backup::IBackupDigestSession>>::Success(std::move(value));
     }
@@ -295,6 +301,21 @@ int main() {
     enablement.accepted_target = "target-ref";
     approvals.accepted_backup = "backup-ref";
     approvals.accepted_target = "target-ref";
+
+    // Provider exceptions after staging begins must not escape the service or
+    // silently discard partial data. The next restore performs stale-stage
+    // recovery before it can proceed.
+    digests.throw_next = true;
+    auto provider_exception = service.Restore(
+        "backup-ref", location, "target-ref", 7,
+        "ExceptionInterrupted", {"docs"}, "one-time-approval");
+    assert(!provider_exception.ok() &&
+           provider_exception.error().code == core::ErrorCode::kRecoveryRequired &&
+           HasStaging(root));
+    auto exception_recovery = service.Restore(
+        "backup-ref", location, "target-ref", 7,
+        "Restored", {"docs"}, "one-time-approval");
+    assert(!exception_recovery.ok() && !HasStaging(root));
 
     // Startup recovery removes only a correctly named, private staging tree
     // and unlinks a symlink inside it without following its target.
