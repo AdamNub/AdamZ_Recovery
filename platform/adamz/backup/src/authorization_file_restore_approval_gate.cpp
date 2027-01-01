@@ -36,9 +36,9 @@ AuthorizationFileRestoreApprovalGate::BuildApprovalScope(
     std::uint64_t target_mount_generation,
     const std::string& new_directory_name,
     const std::vector<std::string>& selected_paths) {
-    if (backup_reference.empty() || backup_reference.size() > 512 ||
+    if (backup_reference.empty() || backup_reference.size() > 1024 ||
         !IsDigest(manifest_digest) || target_reference.empty() ||
-        target_reference.size() > 512 || target_mount_generation == 0 ||
+        target_reference.size() > 1024 || target_mount_generation == 0 ||
         new_directory_name.empty() || new_directory_name.size() > 255 ||
         selected_paths.empty() || selected_paths.size() > 100000) {
         return core::Result<security::ApprovalScope>::Failure(
@@ -96,7 +96,7 @@ core::Result<bool> AuthorizationFileRestoreApprovalGate::ConsumeRestoreApproval(
     std::uint64_t target_mount_generation,
     const std::string& new_directory_name,
     const std::vector<std::string>& selected_paths) {
-    if (authorization_reference.empty() || authorization_reference.size() > 128) {
+    if (authorization_reference.empty() || authorization_reference.size() > 512) {
         return core::Result<bool>::Failure(
             Invalid("A bounded one-time authorization reference is required."));
     }
