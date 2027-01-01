@@ -140,9 +140,11 @@ to read the Linux per-boot UUID from `/proc/sys/kernel/random/boot_id`. If
 neither source provides a valid ID, session startup fails closed.
 
 The recovery runtime currently records recovery boot sessions and snapshots
-pstore. The installed-ROM side agent, ROM init/SELinux integration, logcat and
-tombstone/dropbox capture, and trusted install identity handoff are not yet
-implemented. Automatic import is implemented behind the optional verified
+pstore. An initial Android ROM producer executable now exists with init integration,
+bounded logcat snapshots, tombstone capture, pstore snapshots and trusted
+install-ID input. It still requires ROM-specific SELinux policy, installer
+provisioning of the install ID, Soong/API-level builds, runtime qualification
+and stronger capture/deduplication tests before it can be enabled in a release. Automatic import is implemented behind the optional verified
 adapter capability, but has not yet been runtime-qualified on Android. These are mandatory Point 3 gates,
 not enabled capabilities. Production registration by a verified device
 adapter and on-device startup/pstore validation also remain pending.

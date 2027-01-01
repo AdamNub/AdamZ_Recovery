@@ -59,7 +59,15 @@ bool RomDiagnosticsAgent::StartBootAttempt() {
     const auto current = prior_sessions.find(identity.boot_session_id);
     const bool resume_current = current != prior_sessions.end() &&
                                 current->second.started && !current->second.terminal;
-    if (current != prior_sessions.end() && current->second.terminal) return false;
+    const bool resume_completed = current != prior_sessions.end() &&
+                                  current->second.started && current->second.terminal &&
+                                  std::any_of(existing.begin(), existing.end(),
+                                      [&](const RomDiagnosticRecord& record) {
+                                          return record.boot_session_id == identity.boot_session_id &&
+                                                 record.type == RomDiagnosticRecordType::kBootComplete;
+                                      });
+    if (current != prior_sessions.end() && current->second.terminal &&
+        !resume_completed) return false;
 
     // A prior boot_start without boot_complete is evidence of an interrupted
     // boot attempt. Mark it on the next boot, but never infer a specific cause.
@@ -97,6 +105,10 @@ bool RomDiagnosticsAgent::StartBootAttempt() {
         active_ = true;
         return true;
     }
+    if (resume_completed) {
+        active_ = false;
+        return true;
+    }
     if (!AppendLocked(RomDiagnosticRecordType::kBootStart, "init", {})) {
         started_ = false;
         return false;
@@ -128,7 +140,10 @@ bool RomDiagnosticsAgent::RecordCapture(
         RomDiagnosticRecordType type, const std::string& source,
         const std::vector<std::uint8_t>& payload) {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (!active_) return false;
+    // Capture continues after boot_complete so crashes and service failures
+    // later in the same Android session remain diagnosable. A terminal
+    // boot_failure, however, disables further writes.
+    if (!started_ || (!active_ && !identity_.boot_session_id.size())) return false;
     switch (type) {
         case RomDiagnosticRecordType::kLogSnapshot:
         case RomDiagnosticRecordType::kTombstone:

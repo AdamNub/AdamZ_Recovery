@@ -1,11 +1,13 @@
 # Android ROM-Side Diagnostics Agent Integration
 
-**Status: recovery-side import primitives are implemented; the ROM producer is not shippable yet.**
+**Status: recovery-side import primitives and an initial Android ROM producer are implemented; the producer is not yet shippable.**
 The shared AZDR codec, bounded POSIX spool, platform-neutral boot lifecycle
 engine, recovery importer, durable archive sink, bounded archive reader and
 opt-in recovery-startup invocation behind a verified device-adapter capability
-exist. The Android executable, capture adapters, init service, SELinux policy
-and trusted install-identity handoff are not implemented.
+exist. An initial Android executable and init service now exist. It collects bounded
+system/crash logcat snapshots, tombstone files and supported pstore files.
+ROM-specific SELinux policy, trusted installer provisioning, Android builds,
+source-access qualification and on-device validation remain outstanding.
 Do not copy the examples into a production ROM and assume capture works. This
 document is the public integration contract for ROM maintainers and contributors.
 
@@ -154,12 +156,13 @@ records are not retained twice indefinitely.
 ## ROM init integration example (illustrative)
 
 The following is a **shape example**, not a working service declaration.
-The executable name, arguments, user/group, directories, property triggers,
-and SELinux labels must be finalized with the implementation and reviewed
-against each ROM's init/property service rules.
+The checked-in service template is under diagnostics/android. The ROM must
+review its init placement, file contexts, directory ownership and least-
+privilege SELinux access before enabling it. The trusted installer must
+provision the owner-only install-id file; the service never invents one.
 
 ```rc
-# Illustrative only. No adamz-rom-diagnostics binary is shipped yet.
+# Initial integration template. Review labels and access rules for each ROM.
 on post-fs-data
     # The ROM/device integration must create and label a private persistent
     # spool before starting the agent. Never guess a block device or mount.
@@ -297,7 +300,8 @@ network upload is part of this design.
       provider and executable/init/SELinux integration.
 - [ ] Add Android init service integration for supported Android releases.
 - [ ] Add narrowly scoped SELinux domain and file contexts; run enforcing.
-- [ ] Implement bounded logcat, tombstone, init/service and pstore capture.
+- [x] Implement initial bounded logcat, tombstone, init/service and pstore capture.
+- [ ] Add durable deduplication and broaden init/service failure classification.
 - [ ] Define trusted ROM-install identity creation and handoff.
 - [x] Implement recovery-side validation, transactional/idempotent import and
       automatic startup invocation behind a verified adapter capability.
@@ -318,7 +322,7 @@ spool, importer, durable archive sink, archive reader, metadata-only ROM export
 and opt-in startup importer exist as host/Soong code. The 2 MiB ROM staging
 spool plus 2 MiB recovery archive bound persistent diagnostics to 4 MiB, but
 cross-pool global chronological eviction is not implemented. Tests have not
-yet been executed. The Android capture adapters/executable, init/SELinux
-integration, trusted install-ID handoff, raw-payload privacy-safe viewing/export
-and end-to-end device tests remain unfinished. The examples above remain
+yet been executed. The initial Android capture executable and init template now exist. ROM-specific
+SELinux policy, trusted install-ID provisioning, raw-payload privacy-safe
+viewing/export and end-to-end device tests remain unfinished. The examples above remain
 integration guidance only and must not be represented as production-ready.

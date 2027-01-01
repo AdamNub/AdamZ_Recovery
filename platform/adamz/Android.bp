@@ -1066,3 +1066,13 @@ cc_test {
     cflags: ["-Wall", "-Wextra", "-Werror"],
     cpp_std: "c++17",
 }
+
+cc_binary {
+    name: "adamz-rom-diagnostics",
+    srcs: ["diagnostics/android/rom_diagnostics_main.cpp"],
+    local_include_dirs: ["diagnostics/include"],
+    static_libs: ["libadamz_core"],
+    init_rc: ["diagnostics/android/adamz-rom-diagnostics.rc"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}

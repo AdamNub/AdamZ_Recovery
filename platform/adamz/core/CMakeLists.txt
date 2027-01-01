@@ -16,6 +16,7 @@ add_library(adamz_core
     ../diagnostics/src/posix_rom_diagnostic_archive_reader.cpp
     ../diagnostics/src/posix_diagnostics_retention_manager.cpp
     ../diagnostics/src/rom_diagnostics_agent.cpp
+    ../diagnostics/src/posix_rom_diagnostics_identity_provider.cpp
     ../diagnostics/src/diagnostic_log_query.cpp
     ../diagnostics/src/diagnostic_log_service.cpp
     ../diagnostics/src/diagnostic_log_export.cpp
