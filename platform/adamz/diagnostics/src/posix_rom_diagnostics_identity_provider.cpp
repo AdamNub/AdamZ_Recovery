@@ -46,20 +46,21 @@ bool ReadTrustedTextFile(const std::string& path, uid_t owner,
 
 PosixRomDiagnosticsIdentityProvider::PosixRomDiagnosticsIdentityProvider(
         std::string install_id_path, std::string boot_id_path,
-        uid_t expected_owner_uid,
+        uid_t expected_install_owner_uid, uid_t expected_boot_owner_uid,
         const IRomDiagnosticsFingerprintProvider& fingerprint_provider)
     : install_id_path_(std::move(install_id_path)),
       boot_id_path_(std::move(boot_id_path)),
-      expected_owner_uid_(expected_owner_uid),
+      expected_install_owner_uid_(expected_install_owner_uid),
+      expected_boot_owner_uid_(expected_boot_owner_uid),
       fingerprint_provider_(fingerprint_provider) {}
 
 bool PosixRomDiagnosticsIdentityProvider::ReadIdentity(
         RomDiagnosticsIdentity* identity) const {
     if (identity == nullptr) return false;
     RomDiagnosticsIdentity candidate;
-    if (!ReadTrustedTextFile(install_id_path_, expected_owner_uid_, true,
+    if (!ReadTrustedTextFile(install_id_path_, expected_install_owner_uid_, true,
                              &candidate.rom_install_id) ||
-        !ReadTrustedTextFile(boot_id_path_, expected_owner_uid_, false,
+        !ReadTrustedTextFile(boot_id_path_, expected_boot_owner_uid_, false,
                              &candidate.boot_session_id) ||
         candidate.boot_session_id.size() > 43 ||
         !fingerprint_provider_.ReadFingerprint(&candidate.rom_fingerprint) ||

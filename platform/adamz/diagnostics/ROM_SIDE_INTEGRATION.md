@@ -262,7 +262,7 @@ import path must:
   repeatedly.
 
 The importer must not trust a ROM fingerprint alone as proof of installation
-identity. The `PosixRomDiagnosticsIdentityProvider` can consume a pre-provisioned install-ID file and boot UUID file supplied by a verified adapter. It enforces no-follow opens, owner/type/link/mode/size checks and strict identifier characters. It does not provision or authenticate the install ID. The ID must still be generated, bound to the installed ROM and stored by a trusted install workflow; the handoff and anti-substitution contract must be verified before production use.
+identity. The `PosixRomDiagnosticsIdentityProvider` can consume a pre-provisioned install-ID file and boot UUID file supplied by a verified adapter. It enforces no-follow opens, separate install-file and boot-interface owner checks plus type/link/mode/size checks and strict identifier characters. It does not provision or authenticate the install ID. The ID must still be generated, bound to the installed ROM and stored by a trusted install workflow; the handoff and anti-substitution contract must be verified before production use.
 The current ROM-record export path is deliberately metadata-only: it omits raw
 payload bytes, build fingerprint and install ID. Raw payload viewing/export
 remains blocked until a reviewed allowlist/redaction format and tests exist.

@@ -40,7 +40,7 @@ int main() {
     Write(boot, "12345678-1234-1234-1234-123456789abc\n", 0644);
 
     Fingerprint fingerprint;
-    PosixRomDiagnosticsIdentityProvider provider(install, boot, getuid(),
+    PosixRomDiagnosticsIdentityProvider provider(install, boot, getuid(), getuid(),
                                                   fingerprint);
     RomDiagnosticsIdentity identity;
     assert(provider.ReadIdentity(&identity));
@@ -62,7 +62,7 @@ int main() {
     // Symlink substitution must fail because every input is opened no-follow.
     const std::string link = std::string(dir) + "/install-link";
     assert(symlink(install.c_str(), link.c_str()) == 0);
-    PosixRomDiagnosticsIdentityProvider symlink_provider(link, boot, getuid(),
+    PosixRomDiagnosticsIdentityProvider symlink_provider(link, boot, getuid(), getuid(),
                                                           fingerprint);
     assert(!symlink_provider.ReadIdentity(&identity));
 

@@ -25,7 +25,7 @@ class PosixRomDiagnosticsIdentityProvider final
 public:
     PosixRomDiagnosticsIdentityProvider(
         std::string install_id_path, std::string boot_id_path,
-        uid_t expected_owner_uid,
+        uid_t expected_install_owner_uid, uid_t expected_boot_owner_uid,
         const IRomDiagnosticsFingerprintProvider& fingerprint_provider);
 
     bool ReadIdentity(RomDiagnosticsIdentity* identity) const override;
@@ -33,7 +33,8 @@ public:
 private:
     std::string install_id_path_;
     std::string boot_id_path_;
-    uid_t expected_owner_uid_;
+    uid_t expected_install_owner_uid_;
+    uid_t expected_boot_owner_uid_;
     const IRomDiagnosticsFingerprintProvider& fingerprint_provider_;
 };
 
