@@ -91,7 +91,7 @@ core::Result<CrashReportSummary> BuildCrashReportSummary(
             safe_headline = "withheld";
         }
         out << "Device: " << safe_headline
-            << " (" << (hardware_view->identity_verified ? "verified" : "unverified") << ")\\n";
+            << " (" << (hardware_view->identity_verified ? "verified" : "unverified") << ")\n";
     }
     out << "Events: " << summary.total_events
         << " (errors=" << summary.error_count
@@ -115,7 +115,7 @@ core::Result<CrashReportSummary> BuildCrashReportSummary(
         }
         std::ostringstream line;
         line << "#" << row.sequence << " [" << safe_severity << "] "
-             << safe_source << " " << safe_code << ": " << safe_summary << "\\n";
+             << safe_source << " " << safe_code << ": " << safe_summary << "\n";
         const std::string entry = line.str();
         if (body.size() + entry.size() + 32 > max_bytes) {
             truncated = true;
