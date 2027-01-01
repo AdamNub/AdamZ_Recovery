@@ -51,6 +51,7 @@ cc_library_static {
         "storage/src/registered_storage_directory_provider.cpp",
         "storage/src/storage_overview.cpp",
         "storage/src/file_manager_presenter.cpp",
+        "storage/src/posix_safe_file_ops.cpp",
         "backup/src/partition_read_operation_gate.cpp",
         "backup/src/backup_preflight.cpp",
         "backup/src/backup_scheduler.cpp",
@@ -416,6 +417,17 @@ cc_test {
 cc_test {
     name: "adamz_file_manager_presenter_tests",
     srcs: ["storage/tests/file_manager_presenter_tests.cpp"],
+    local_include_dirs: ["core/include", "storage/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_posix_safe_file_ops_tests",
+    srcs: ["storage/tests/posix_safe_file_ops_tests.cpp"],
     local_include_dirs: ["core/include", "storage/include"],
     static_libs: ["libadamz_core"],
     recovery: true,

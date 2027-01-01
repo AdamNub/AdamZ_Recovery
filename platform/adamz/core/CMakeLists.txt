@@ -55,6 +55,7 @@ add_library(adamz_core
     ../storage/src/registered_storage_directory_provider.cpp
     ../storage/src/storage_overview.cpp
     ../storage/src/file_manager_presenter.cpp
+    ../storage/src/posix_safe_file_ops.cpp
     ../backup/src/partition_read_operation_gate.cpp
     ../backup/src/backup_preflight.cpp
     ../backup/src/backup_scheduler.cpp
@@ -310,6 +311,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_file_manager_presenter_tests ../storage/tests/file_manager_presenter_tests.cpp)
     target_link_libraries(adamz_file_manager_presenter_tests PRIVATE adamz_core)
     add_test(NAME adamz_file_manager_presenter_tests COMMAND adamz_file_manager_presenter_tests)
+
+    add_executable(adamz_posix_safe_file_ops_tests ../storage/tests/posix_safe_file_ops_tests.cpp)
+    target_link_libraries(adamz_posix_safe_file_ops_tests PRIVATE adamz_core)
+    add_test(NAME adamz_posix_safe_file_ops_tests COMMAND adamz_posix_safe_file_ops_tests)
 
     add_executable(adamz_partition_read_operation_gate_tests ../backup/tests/partition_read_operation_gate_tests.cpp)
     target_link_libraries(adamz_partition_read_operation_gate_tests PRIVATE adamz_core Threads::Threads)
