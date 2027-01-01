@@ -17,6 +17,7 @@ constexpr char kLockName[] = ".adamz-rom-spool.lock";
 constexpr char kTempPrefix[] = ".azdr-tmp-";
 constexpr char kRecordSuffix[] = ".azdr";
 constexpr std::size_t kMaxRecords = 4096;
+constexpr std::size_t kMaxScannedRecords = 40000;
 constexpr std::uint64_t kAbsoluteMaxBytes = 2ULL * 1024ULL * 1024ULL;
 
 struct StoredRecord { std::string filename; RomDiagnosticRecord record; std::uint64_t bytes; };
@@ -95,23 +96,41 @@ bool RemoveAbandonedTemps(int dirfd) {
     DIR* directory = fdopendir(duplicate);
     if (directory == nullptr) { close(duplicate); return false; }
     bool ok = true;
-    errno = 0;
-    while (dirent* entry = readdir(directory)) {
+    for (;;) {
+        errno = 0;
+        dirent* entry = readdir(directory);
+        if (entry == nullptr) {
+            if (errno != 0) ok = false;
+            break;
+        }
         const std::string name(entry->d_name);
         if (name.compare(0, sizeof(kTempPrefix) - 1, kTempPrefix) != 0) continue;
-        struct stat st{};
-        if (fstatat(dirfd, name.c_str(), &st, AT_SYMLINK_NOFOLLOW) != 0) {
+        struct stat temp_st{};
+        if (fstatat(dirfd, name.c_str(), &temp_st, AT_SYMLINK_NOFOLLOW) != 0) {
             if (errno == ENOENT) continue;
             ok = false; break;
         }
-        if (!S_ISREG(st.st_mode) || st.st_uid != geteuid() ||
-            st.st_nlink != 1 || (st.st_mode & 0077) != 0) {
+        if (!S_ISREG(temp_st.st_mode) || temp_st.st_uid != geteuid() ||
+            (temp_st.st_mode & 0077) != 0 ||
+            (temp_st.st_nlink != 1 && temp_st.st_nlink != 2)) {
             errno = EPERM; ok = false; break;
         }
+        if (temp_st.st_nlink == 2) {
+            // Crash after linkat(publication) but before unlinkat(temp):
+            // only accept the extra link when it is the matching final file.
+            const std::string id = name.substr(sizeof(kTempPrefix) - 1);
+            if (!SafeId(id)) { errno = EPERM; ok = false; break; }
+            const std::string final_name = id + kRecordSuffix;
+            struct stat final_st{};
+            if (fstatat(dirfd, final_name.c_str(), &final_st, AT_SYMLINK_NOFOLLOW) != 0 ||
+                !S_ISREG(final_st.st_mode) || final_st.st_uid != geteuid() ||
+                final_st.st_nlink != 2 || (final_st.st_mode & 0077) != 0 ||
+                final_st.st_dev != temp_st.st_dev || final_st.st_ino != temp_st.st_ino) {
+                errno = EPERM; ok = false; break;
+            }
+        }
         if (unlinkat(dirfd, name.c_str(), 0) != 0) { ok = false; break; }
-        errno = 0;
     }
-    if (errno != 0) ok = false;
     closedir(directory);
     if (ok) ok = fsync(dirfd) == 0;
     return ok;
@@ -154,7 +173,7 @@ bool ScanRecords(int dirfd, std::vector<StoredRecord>* stored, std::uint64_t* to
         if (*total > UINT64_MAX-bytes.size()) { ok=false; errno=EOVERFLOW; break; }
         *total += bytes.size();
         stored->push_back({name,std::move(rec),static_cast<std::uint64_t>(bytes.size())});
-        if (stored->size()>kMaxRecords) { ok=false; errno=E2BIG; break; }
+        if (stored->size()>kMaxScannedRecords) { ok=false; errno=E2BIG; break; }
     }
     closedir(d);
     if (!ok) { stored->clear(); *total=0; }

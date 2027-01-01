@@ -70,6 +70,16 @@ int main() {
     assert(access(abandoned.c_str(), F_OK) != 0);
     assert(restarted.ReadAll(&records));
 
+    // Simulate a crash after no-replace link publication but before temp unlink.
+    const std::string published_temp = std::string(directory) + "/.azdr-tmp-boot1-complete";
+    assert(link(second_path.c_str(), published_temp.c_str()) == 0);
+    PosixRomDiagnosticSpool after_publish_crash(directory, 350);
+    assert(after_publish_crash.Initialize());
+    assert(access(published_temp.c_str(), F_OK) != 0);
+    struct stat published_stat{};
+    assert(stat(second_path.c_str(), &published_stat) == 0 && published_stat.st_nlink == 1);
+
+
     // An untrusted symlink with a valid-looking record filename fails closed.
     const std::string link = std::string(directory) + "/forged.azdr";
     assert(symlink("/etc/passwd", link.c_str()) == 0);
@@ -85,14 +95,15 @@ int main() {
     assert(unlink(alias.c_str()) == 0);
 
     const std::string first_path = std::string(directory) + "/boot1-start.azdr";
+    const std::string second_path = std::string(directory) + "/boot1-complete.azdr";
+    const std::string third_path = std::string(directory) + "/boot1-failure.azdr";
     const std::string hardlink_path = std::string(directory) + "/hardlink.azdr";
-    assert(link(first_path.c_str(), hardlink_path.c_str()) == 0);
+    assert(link(second_path.c_str(), hardlink_path.c_str()) == 0);
     assert(!spool.ReadAll(&records));
     assert(records.empty());
     assert(unlink(hardlink_path.c_str()) == 0);
 
     if (access(first_path.c_str(), F_OK) == 0) assert(unlink(first_path.c_str()) == 0);
-    const std::string second_path = std::string(directory) + "/boot1-complete.azdr";
     if (access(second_path.c_str(), F_OK) == 0) assert(unlink(second_path.c_str()) == 0);
     const std::string third_path = std::string(directory) + "/boot1-failure.azdr";
     if (access(third_path.c_str(), F_OK) == 0) assert(unlink(third_path.c_str()) == 0);

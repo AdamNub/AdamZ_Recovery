@@ -120,6 +120,27 @@ agent, trusted install-ID handoff, recovery importer, end-to-end retention
 coordination and Android policy are still outstanding. The spool writer has
 host and Soong test targets, but those tests have not yet been executed.
 
+## ROM spool retention and interrupted-publication recovery
+
+The POSIX ROM spool is independently bounded to at most 2 MiB (configurable
+downward for tests; never configurable above 2 MiB) and 4,096 retained records.
+After a new complete record is durably published, the spool evicts the oldest
+fully decoded records until both limits are satisfied. Ordering uses wall-clock
+timestamp, then monotonic elapsed time, sequence and record ID as deterministic
+tie-breakers. Records are removed as whole files; the spool never truncates a
+record. A single record larger than the configured budget is rejected before
+publication.
+
+Initialization repeats reconciliation after a crash. It removes validated
+incomplete temporary files. If power is lost after the atomic no-replace link
+publishes a complete record but before the temporary link is removed, recovery
+accepts the two links only when they identify the same owned inode and removes
+the temporary name, preserving the complete final record. Unknown, malformed,
+symlinked, multiply-linked or otherwise inconsistent entries fail closed.
+The spool budget is a staging bound, not a substitute for the recovery archive's
+shared 4 MiB rolling-retention policy; the importer must coordinate transfer
+and source cleanup so imported records are not retained twice indefinitely.
+
 ## ROM init integration example (illustrative)
 
 The following is a **shape example**, not a working service declaration.
