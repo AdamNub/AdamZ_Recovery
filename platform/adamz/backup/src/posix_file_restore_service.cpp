@@ -813,6 +813,22 @@ core::Result<std::string> PosixFileRestoreService::Restore(
                 "Private restore staging could not be verified before publication."));
         }
     
+        // The staging name is in a caller-writable destination. Recheck
+        // that it still names the exact private directory we populated before
+        // atomically publishing it; never publish a substituted directory.
+        struct stat staged_name_status {};
+        if (fstatat(root.value, stage_name.c_str(), &staged_name_status,
+                    AT_SYMLINK_NOFOLLOW) != 0 ||
+            !S_ISDIR(staged_name_status.st_mode) ||
+            staged_name_status.st_dev != stage_owner.st_dev ||
+            staged_name_status.st_ino != stage_owner.st_ino ||
+            staged_name_status.st_uid != geteuid() ||
+            (staged_name_status.st_mode & 0777) != 0700) {
+            return core::Result<std::string>::Failure(
+                RestoreError(core::ErrorCode::kRecoveryRequired,
+                             "Restore staging name changed before publication; retained data requires inspection.",
+                             true, true));
+        }
         stage.Close();
         if (RenameNoReplace(root.value, stage_name.c_str(), root.value,
                             new_directory_name.c_str()) != 0) {
