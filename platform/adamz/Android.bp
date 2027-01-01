@@ -1076,6 +1076,8 @@ cc_library_static {
         "diagnostics/src/posix_rom_diagnostic_spool.cpp",
         "diagnostics/src/rom_diagnostics_agent.cpp",
         "diagnostics/src/posix_rom_diagnostics_identity_provider.cpp",
+        "diagnostics/src/posix_rom_diagnostics_install_id_provisioner.cpp",
+        "diagnostics/src/rom_diagnostics_capture.cpp",
     ],
     local_include_dirs: ["diagnostics/include"],
     export_include_dirs: ["diagnostics/include"],
@@ -1089,6 +1091,28 @@ cc_binary {
     srcs: ["diagnostics/android/rom_diagnostics_main.cpp"],
     local_include_dirs: ["diagnostics/include"],
     static_libs: ["libadamz_rom_diagnostics_core"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_rom_diagnostics_install_id_provisioner_tests",
+    srcs: ["diagnostics/tests/posix_rom_diagnostics_install_id_provisioner_tests.cpp"],
+    local_include_dirs: ["diagnostics/include"],
+    static_libs: ["libadamz_rom_diagnostics_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_rom_diagnostics_capture_tests",
+    srcs: ["diagnostics/tests/rom_diagnostics_capture_tests.cpp"],
+    local_include_dirs: ["diagnostics/include"],
+    static_libs: ["libadamz_rom_diagnostics_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
     cflags: ["-Wall", "-Wextra", "-Werror"],
     cpp_std: "c++17",
 }
