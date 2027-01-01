@@ -132,10 +132,11 @@ record. A single record larger than the configured budget is rejected before
 publication.
 
 Initialization repeats reconciliation after a crash. It removes validated
-incomplete temporary files. If power is lost after the atomic no-replace link
-publishes a complete record but before the temporary link is removed, recovery
-accepts the two links only when they identify the same owned inode and removes
-the temporary name, preserving the complete final record. Unknown, malformed,
+incomplete temporary files, but first attempts to decode and publish a complete,
+checksummed temporary record left by a crash before publication. If power is lost
+after the atomic no-replace link publishes a complete record but before the
+temporary link is removed, recovery accepts the two links only when they identify
+the same owned inode and removes the temporary name, preserving the final record. Unknown, malformed,
 symlinked, multiply-linked or otherwise inconsistent entries fail closed.
 The spool budget is a staging bound, not a substitute for the recovery archive's
 shared 4 MiB rolling-retention policy; the importer must coordinate transfer
