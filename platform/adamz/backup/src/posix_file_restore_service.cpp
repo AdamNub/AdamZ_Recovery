@@ -566,9 +566,9 @@ int RenameNoReplace(int old_directory, const char* old_name,
 }
 
 bool RecoverStaleStages(int root_fd) {
-    // Without a durable authenticated transaction record, a stage-name
-    // prefix, owner UID and private mode cannot prove that this service owns
-    // the data. Preserve all stale stages and require explicit reconciliation.
+    // Without a durable transaction record, no entry in this namespace can
+    // be attributed safely to the current operation. Preserve every unexpected
+    // entry and require explicit reconciliation.
     const int copy = openat(root_fd, ".",
                             O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     if (copy < 0) return false;
@@ -579,10 +579,8 @@ bool RecoverStaleStages(int root_fd) {
         auto* item = readdir(directory.get());
         if (item == nullptr) return errno == 0;
         const std::string name(item->d_name);
-        if (name != "." && name != ".." &&
-            name.rfind(kStagePrefix, 0) == 0) return false;
+        if (name != "." && name != "..") return false;
     }
-
 }
 
 }  // namespace
