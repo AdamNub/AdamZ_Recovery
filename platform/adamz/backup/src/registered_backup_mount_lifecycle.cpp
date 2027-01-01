@@ -202,6 +202,26 @@ RegisteredBackupMountLifecycle::RegisterVerifiedMount(
     // unregister this broker entry even though its opaque token is empty.
     retained->second.broker_registered = true;
 
+    auto rollback_registration = [&]() noexcept {
+        if (!retained->second.source_quiesced) {
+            try {
+                auto quiesced = source_.QuiesceVerifiedMount(
+                    mount_point, mount.location, mount.mount_generation,
+                    quiesce_timeout_);
+                if (!quiesced.ok() || !quiesced.value()) return false;
+                retained->second.source_quiesced = true;
+            } catch (...) {
+                return false;
+            }
+        }
+        bool unregistered = false;
+        try { unregistered = directories_.Unregister(mount.location); }
+        catch (...) { unregistered = false; }
+        if (!unregistered) return false;
+        registrations_.erase(retained);
+        return true;
+    };
+
     core::Result<std::string> destination =
         core::Result<std::string>::Failure(
             {core::ErrorCode::kIoFailure,
@@ -211,25 +231,19 @@ RegisteredBackupMountLifecycle::RegisterVerifiedMount(
         destination = archive_locations_.MakeDestinationReference(
             mount.location, mount.mount_generation);
     } catch (...) {
-        bool rolled_back = false;
-        try { rolled_back = directories_.Unregister(mount.location); } catch (...) {}
-        if (rolled_back) {
-            registrations_.erase(mount_point);
+        if (rollback_registration()) {
             return core::Result<std::string>::Failure(
                 {core::ErrorCode::kInternalError,
-                 "Destination-reference provider threw; storage registration was rolled back.",
+                 "Destination-reference provider threw; source operations were quiesced and storage registration was rolled back.",
                  "registered-backup-mount-lifecycle", false, false});
         }
         return core::Result<std::string>::Failure(
             RecoveryRequired(
-                "Destination-reference provider threw and storage registration rollback could not be confirmed."));
+                "Destination-reference provider threw; source quiescence or broker rollback remains pending for retry."));
     }
     if (!destination.ok() || !ValidDestinationReference(destination.value())) {
         const bool malformed = destination.ok();
-        bool rolled_back = false;
-        try { rolled_back = directories_.Unregister(mount.location); } catch (...) {}
-        if (rolled_back) {
-            registrations_.erase(mount_point);
+        if (rollback_registration()) {
             return core::Result<std::string>::Failure(
                 malformed ? Invalid("Destination-reference provider returned a malformed opaque identifier.")
                           : destination.error());
