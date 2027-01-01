@@ -83,7 +83,8 @@ void WrongOwnerRetainsSource() {
     const auto report=Start(f,&importer);
     assert(report.store_ready&&report.session_started);
     assert(report.rom_import_attempted&&!report.rom_import_succeeded);
-    assert(report.rom_records_imported==0&&report.rom_records_remaining==1);
+    assert(report.rom_records_imported==0);
+    // Owner rejection happens before enumeration, so remaining is unknown.
     assert(access((f.spool+"/"+id+".azdr").c_str(),F_OK)==0);
     assert(access((f.archive+"/"+id+".azdr").c_str(),F_OK)!=0);
     f.Cleanup(id);

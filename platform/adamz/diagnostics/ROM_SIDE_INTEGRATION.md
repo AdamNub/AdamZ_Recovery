@@ -326,6 +326,9 @@ network upload is part of this design.
       automatic startup invocation behind a verified adapter capability.
 - [x] Add focused host tests for malformed/torn/oversized records, traversal,
       symlinks, duplicate IDs, interrupted writes/imports and retention.
+- [x] Add startup import-failure tests for missing capability, wrong owner,
+      failed sink commit with successful retry, and corrupt source preservation.
+      Execute them with the full diagnostics suite during validation.
 - [ ] Expand adversarial cross-pool retention and privacy-redaction tests; all
       added diagnostics tests still require execution in the validation run.
 - [x] Add Soong tests for install-ID provisioning and capture normalization; execute them and build the Android agent against supported API levels during validation.
