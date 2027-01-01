@@ -39,7 +39,7 @@ bool ReadRecordAt(int dirfd, const std::string& name, uid_t expected_owner_uid,
     if (file.fd < 0 || record == nullptr || bytes_read == nullptr) return false;
     struct stat st{};
     if (fstat(file.fd, &st) != 0 || !S_ISREG(st.st_mode) ||
-        st.st_uid != geteuid() || st.st_nlink != 1 || (st.st_mode & 0077) != 0 ||
+        st.st_uid != expected_owner_uid || st.st_nlink != 1 || (st.st_mode & 0077) != 0 ||
         st.st_size <= 0 ||
         static_cast<std::uint64_t>(st.st_size) > RomDiagnosticRecordCodec::kMaxEncodedBytes)
         return false;
@@ -65,7 +65,7 @@ int OpenLock(int dirfd, uid_t expected_owner_uid) {
     if (fd < 0) return -1;
     struct stat st{};
     if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
-        st.st_uid != geteuid() || st.st_nlink != 1 || (st.st_mode & 0077) != 0) {
+        st.st_uid != expected_owner_uid || st.st_nlink != 1 || (st.st_mode & 0077) != 0) {
         close(fd);
         errno = EPERM;
         return -1;
