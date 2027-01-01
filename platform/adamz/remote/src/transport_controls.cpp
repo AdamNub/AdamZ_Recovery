@@ -9,6 +9,8 @@ namespace {
 
 constexpr std::size_t kMaxCommandLength = 256;
 constexpr std::size_t kMaxArgvCount = 16;
+constexpr std::uint64_t kMaxSideloadBytes = 8ULL * 1024ULL * 1024ULL * 1024ULL;
+constexpr std::size_t kMaxStatusDetailBytes = 256;
 
 core::Error MakeError(core::ErrorCode code, const std::string& message) {
     return {code, message, "transport-controls", false, false};
@@ -81,12 +83,16 @@ bool IsElevatedCommand(const std::string& /*cmd*/) {
 
 AdbSideloadController::AdbSideloadController(IAdbSideloadBackend& backend,
                                              std::uint64_t max_package_bytes)
-    : backend_(backend), max_package_bytes_(max_package_bytes) {
+    : backend_(backend), max_package_bytes_(std::min(max_package_bytes, kMaxSideloadBytes)) {
     status_.max_bytes = max_package_bytes_;
 }
 
 core::Result<bool> AdbSideloadController::Start(bool capability_supported,
                                                 bool user_confirmed) {
+    if (max_package_bytes_ == 0) {
+        return core::Result<bool>::Failure(
+            MakeError(core::ErrorCode::kInvalidArgument, "ADB sideload size limit must be nonzero"));
+    }
     if (!capability_supported) {
         return core::Result<bool>::Failure(
             MakeError(core::ErrorCode::kUnsupportedCapability, "ADB sideload is unsupported"));
@@ -146,7 +152,12 @@ core::Result<bool> AdbSideloadController::Complete(bool success, const std::stri
             MakeError(core::ErrorCode::kInvalidStateTransition, "Sideload is not active"));
     }
     status_.state = success ? AdbSideloadState::kCompleted : AdbSideloadState::kFailed;
-    status_.detail = detail;
+    if (success && status_.state != AdbSideloadState::kVerifying) {
+        return core::Result<bool>::Failure(
+            MakeError(core::ErrorCode::kInvalidStateTransition,
+                      "Successful sideload completion requires verification"));
+    }
+    status_.detail = detail.substr(0, kMaxStatusDetailBytes);
     return core::Result<bool>::Success(true);
 }
 
@@ -177,7 +188,8 @@ core::Result<bool> MtpSessionController::Enable(const std::string& location_id,
         return core::Result<bool>::Failure(
             MakeError(core::ErrorCode::kUnsupportedCapability, "MTP is not supported"));
     }
-    if (mode == MtpAccessMode::kDisabled || !IsSafeLocationId(location_id)) {
+    if ((mode != MtpAccessMode::kReadOnly && mode != MtpAccessMode::kReadWrite) ||
+        !IsSafeLocationId(location_id)) {
         return core::Result<bool>::Failure(
             MakeError(core::ErrorCode::kInvalidArgument, "Invalid MTP mode or location ID"));
     }
@@ -190,6 +202,10 @@ core::Result<bool> MtpSessionController::Enable(const std::string& location_id,
         return core::Result<bool>::Failure(
             MakeError(core::ErrorCode::kPreconditionFailed,
                       "Read-write MTP requires a writable mounted volume"));
+    }
+    if (status_.active) {
+        return core::Result<bool>::Failure(
+            MakeError(core::ErrorCode::kResourceBusy, "An MTP session is already active"));
     }
     auto enabled = backend_.Enable(location_id, mode);
     if (!enabled.ok()) return enabled;

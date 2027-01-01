@@ -60,6 +60,7 @@ int main() {
     Check(adb.ReportProgress(512).ok() && adb.Status().state == AdbSideloadState::kReceiving,
           "valid progress accepted");
     Check(!adb.ReportProgress(256).ok(), "regressing progress rejected");
+    Check(!adb.Complete(true, "premature").ok(), "successful completion before verification rejected");
     Check(adb.MarkVerifying().ok() && adb.Complete(true, "verified").ok(), "complete succeeds");
     Check(adb.Status().state == AdbSideloadState::kCompleted, "final state completed");
     Check(adb.Start(true, true).ok() && adb.Cancel().ok() && adb_backend.cancels == 1,
@@ -76,16 +77,23 @@ int main() {
           "rw mtp on read-only mount denied");
     Check(!mtp.Enable("../bad", MtpAccessMode::kReadOnly, true, false, true).ok(),
           "unsafe location rejected");
+    Check(!mtp.Enable("userdata", static_cast<MtpAccessMode>(99), true, true, true).ok(),
+          "unknown MTP access mode rejected");
     Check(mtp.Enable("userdata", MtpAccessMode::kReadOnly, true, false, true).ok() &&
               mtp.Status().active && mtp.Status().mode == MtpAccessMode::kReadOnly,
           "read-only mtp enabled");
+    Check(!mtp.Enable("other", MtpAccessMode::kReadOnly, true, false, true).ok(),
+          "second MTP session rejected while first is active");
     Check(mtp.Disable().ok() && !mtp.Status().active && mtp_backend.disables == 1,
           "mtp disabled");
 
     // Terminal policy.
     RecoveryTerminalPolicy terminal;
-    auto ls = terminal.Evaluate("ls -la /sdcard", TerminalPermission::kReadOnly);
-    Check(ls.allowed && ls.argv.size() == 3 && ls.argv[0] == "ls", "read-only ls allowed");
+    auto uname = terminal.Evaluate("uname -a", TerminalPermission::kReadOnly);
+    Check(uname.allowed && uname.argv.size() == 2 && uname.argv[0] == "uname",
+          "fixed read-only uname form allowed");
+    Check(!terminal.Evaluate("ls -la /sdcard", TerminalPermission::kReadOnly).allowed,
+          "arbitrary path inspection remains disabled");
     auto chained = terminal.Evaluate("ls; rm -rf /", TerminalPermission::kElevated);
     Check(!chained.allowed, "shell chaining rejected even when elevated");
     auto pipe = terminal.Evaluate("cat a | grep b", TerminalPermission::kElevated);
@@ -93,9 +101,9 @@ int main() {
     auto subst = terminal.Evaluate("cat $(id)", TerminalPermission::kElevated);
     Check(!subst.allowed, "command substitution rejected");
     auto mount_ro = terminal.Evaluate("mount /system", TerminalPermission::kReadOnly);
-    Check(!mount_ro.allowed && mount_ro.requires_elevated, "mount denied for read-only perm");
+    Check(!mount_ro.allowed, "mount denied for read-only permission");
     auto mount_el = terminal.Evaluate("mount /system", TerminalPermission::kElevated);
-    Check(mount_el.allowed, "mount allowed for elevated perm");
+    Check(!mount_el.allowed, "unstructured mount remains disabled even with elevated permission");
     auto unknown = terminal.Evaluate("rm -rf /data", TerminalPermission::kElevated);
     Check(!unknown.allowed, "destructive unallowlisted command denied");
 
