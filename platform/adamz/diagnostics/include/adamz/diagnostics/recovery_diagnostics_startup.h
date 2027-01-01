@@ -2,6 +2,7 @@
 #include "adamz/diagnostics/boot_diagnostics.h"
 #include "adamz/diagnostics/posix_boot_diagnostics_store.h"
 #include "adamz/diagnostics/posix_pstore_collector.h"
+#include "adamz/diagnostics/posix_rom_diagnostic_importer.h"
 #include <cstdint>
 #include <string>
 #include <utility>
@@ -24,11 +25,13 @@ public:
                                std::string boot_session_id)
         : store_(store), recorder_(recorder), pstore_collector_(pstore_collector),
           boot_session_id_(std::move(boot_session_id)) {}
+    void SetRomImporter(PosixRomDiagnosticImporter* importer) { rom_importer_ = importer; }
     RecoveryDiagnosticsStartupReport Start(std::uint64_t timestamp_unix_seconds);
 private:
     PosixBootDiagnosticsStore& store_;
     BootDiagnosticsRecorder& recorder_;
     const PosixPstoreCollector& pstore_collector_;
     std::string boot_session_id_;
+    PosixRomDiagnosticImporter* rom_importer_{nullptr};
 };
 }  // namespace adamz::diagnostics

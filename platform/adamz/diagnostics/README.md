@@ -118,7 +118,7 @@ fstab partition setup. The factory does not register the global callback
 implicitly. The runtime and its clock must remain alive through dispatch; its
 destructor unregisters a callback that has not yet been dispatched.
 
-The callback initializes the store and snapshots pstore. Diagnostics failure
+The callback initializes the store, imports any verified ROM spool records, then snapshots pstore. ROM import runs first so pstore capture cannot consume the shared archive budget before previous-boot ROM failures are imported. Diagnostics failure
 never blocks recovery. A callback failure is not retried during the same boot.
 The runtime itself does not mount partitions or select a device-specific
 destination.

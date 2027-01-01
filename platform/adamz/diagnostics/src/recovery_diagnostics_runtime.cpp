@@ -41,6 +41,7 @@ RecoveryDiagnosticsRuntime::RecoveryDiagnosticsRuntime(
         rom_sink_ = std::make_unique<PosixRomDiagnosticArchiveSink>(persistent_directory);
         rom_importer_ = std::make_unique<PosixRomDiagnosticImporter>(
             std::move(rom_spool_directory), rom_spool_owner_uid, *rom_sink_);
+        startup_.SetRomImporter(rom_importer_.get());
     }
 }
 RecoveryDiagnosticsRuntime::~RecoveryDiagnosticsRuntime() { UnregisterTwrpStartupHook(); }
@@ -62,20 +63,6 @@ int RecoveryDiagnosticsRuntime::Start() {
     if (started_) return report_.store_ready && report_.session_started
         ? ADAMZ_DIAGNOSTICS_LIFECYCLE_READY : ADAMZ_DIAGNOSTICS_LIFECYCLE_FAILED;
     report_ = startup_.Start(clock_.NowUnixSeconds());
-    if (report_.store_ready && report_.session_started && rom_importer_) {
-        report_.rom_import_attempted = true;
-        RomDiagnosticImportResult imported;
-        report_.rom_import_succeeded = rom_importer_->ImportAvailable(&imported);
-        report_.rom_records_imported = imported.imported;
-        report_.rom_records_remaining = imported.remaining;
-        (void)recorder_.Record(
-            report_.rom_import_succeeded ? DiagnosticSeverity::kInfo : DiagnosticSeverity::kWarning,
-            DiagnosticSource::kRecoveryStartup,
-            report_.rom_import_succeeded ? "rom_diagnostics.import" : "rom_diagnostics.import_failed",
-            report_.rom_import_succeeded
-                ? "Previous Android ROM diagnostics import pass completed"
-                : "ROM diagnostics import failed; uncommitted source records were retained");
-    }
     started_ = report_.store_ready && report_.session_started;
     return started_ ? ADAMZ_DIAGNOSTICS_LIFECYCLE_READY : ADAMZ_DIAGNOSTICS_LIFECYCLE_FAILED;
 }
