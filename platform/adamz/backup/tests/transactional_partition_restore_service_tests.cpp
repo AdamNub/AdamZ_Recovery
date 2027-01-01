@@ -97,6 +97,7 @@ public:
     bool committed{false};
     bool aborted{false};
     bool invalid_reference{false};
+    bool empty_reference{false};
     bool abort_succeeds{true};
     bool throw_begin{false};
     bool throw_write{false};
@@ -110,7 +111,8 @@ public:
         if (throw_begin) throw std::runtime_error("begin exception");
         assert(selected.size() == 1 && selected.front() == "boot");
         return core::Result<std::string>::Success(
-            invalid_reference ? std::string(513, 'x') : "restore-txn");
+            empty_reference ? std::string{} :
+            (invalid_reference ? std::string(513, 'x') : "restore-txn"));
     }
     core::Result<bool> WriteChunk(const std::string&, const std::string& name,
                                   std::uint64_t offset, const Bytes& chunk) override {
@@ -223,6 +225,17 @@ int main() {
     assert(!malformed.ok() && malformed_writer.began &&
            !malformed_writer.aborted && !malformed_writer.committed &&
            malformed.error().code == core::ErrorCode::kRecoveryRequired);
+
+    Writer empty_reference_writer;
+    empty_reference_writer.empty_reference = true;
+    Approvals empty_reference_approval;
+    backup::TransactionalPartitionRestoreService empty_reference_service(
+        source, archive, digests, empty_reference_writer, empty_reference_approval);
+    auto empty_reference = empty_reference_service.Restore(
+        "archive-1", {"boot"}, "approved");
+    assert(!empty_reference.ok() && empty_reference_writer.began &&
+           !empty_reference_writer.aborted &&
+           empty_reference.error().code == core::ErrorCode::kRecoveryRequired);
 
     Writer uncleanable_writer;
     uncleanable_writer.invalid_reference = true;
