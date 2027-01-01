@@ -599,8 +599,8 @@ core::Result<std::string> PosixFileRestoreService::Restore(
     const std::vector<std::string>& selected_paths,
     const std::string& authorization_reference) {
     std::lock_guard<std::mutex> operation_lock(mutex_);
-    if (backup_reference.empty() || backup_reference.size() > 512 ||
-        target_reference.empty() || target_reference.size() > 512 ||
+    if (backup_reference.empty() || backup_reference.size() > 1024 ||
+        target_reference.empty() || target_reference.size() > 1024 ||
         expected_mount_generation == 0 || !SafeComponent(new_directory_name) ||
         authorization_reference.empty() || authorization_reference.size() > 512 ||
         limits_.chunk_bytes == 0 || limits_.chunk_bytes > kMaximumChunk ||
