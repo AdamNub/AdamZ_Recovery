@@ -24,8 +24,11 @@ bool ValidMountPoint(const std::string& value) {
             if (ch < 0x20 || ch == 0x7f) return false;
             continue;
         }
-        const std::string segment = value.substr(start, i - start);
-        if (segment.empty() || segment == "." || segment == "..") return false;
+        const std::size_t length = i - start;
+        if (length == 0 ||
+            (length == 1 && value[start] == '.') ||
+            (length == 2 && value[start] == '.' && value[start + 1] == '.'))
+            return false;
         start = i + 1;
     }
     return value == "/" || start == value.size() + 1;
