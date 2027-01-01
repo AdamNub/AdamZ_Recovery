@@ -89,8 +89,12 @@ core::Result<std::string> BackupArchiveStartupRecovery::BeginIfReady(
     try {
         return archive.Begin(destination_reference, hardware_id, catalog_generation);
     } catch (...) {
+        // Begin may have created durable staging state before throwing. The
+        // transaction reference is unavailable, so do not guess an Abort ID;
+        // close admission and require stale-transaction reconciliation.
+        ready_destinations_.erase(destination_reference);
         return core::Result<std::string>::Failure(
-            ProviderFailure("Archive provider threw while beginning a backup transaction."));
+            ProviderFailure("Archive provider threw while beginning a backup transaction; destination requires reconciliation.", true));
     }
 }
 
@@ -165,6 +169,7 @@ core::Result<std::string> StartupGatedBackupArchiveStore::Begin(
         archive_, destination_reference, hardware_id, catalog_generation);
     if (!begun.ok()) return begun;
     if (begun.value().empty() || begun.value().size() > 512) {
+        recovery_.Invalidate(destination_reference);
         return core::Result<std::string>::Failure(
             {core::ErrorCode::kRecoveryRequired,
              "Archive store returned an invalid transaction reference; transaction state needs reconciliation.",
@@ -174,14 +179,21 @@ core::Result<std::string> StartupGatedBackupArchiveStore::Begin(
         const auto inserted = active_transactions_.emplace(
             begun.value(), destination_reference);
         if (!inserted.second) {
+            // The returned ID aliases a tracked transaction; aborting it could
+            // destroy the existing transaction. Gate the destination until
+            // startup recovery reconciles the ambiguous archive state.
+            recovery_.Invalidate(destination_reference);
             return core::Result<std::string>::Failure(
                 {core::ErrorCode::kRecoveryRequired,
                  "Archive store reused an active transaction reference; destination remains gated for reconciliation.",
                  "backup-startup-recovery", false, true});
         }
     } catch (const std::bad_alloc&) {
-        auto aborted = archive_.Abort(begun.value());
+        core::Result<bool> aborted = core::Result<bool>::Failure(
+            ProviderFailure("Transaction tracking allocation failed and rollback is unconfirmed.", true));
+        try { aborted = archive_.Abort(begun.value()); } catch (...) {}
         if (!aborted.ok() || !aborted.value()) {
+            recovery_.Invalidate(destination_reference);
             return core::Result<std::string>::Failure(
                 {core::ErrorCode::kRecoveryRequired,
                  "Transaction tracking allocation failed and archive rollback could not be confirmed.",

@@ -84,9 +84,15 @@ int main() {
           "successful stale-transaction recovery marks this destination ready");
     archive.throw_begin = true;
     auto begin_threw = gated.Begin("storage:usb", "device", 4);
-    Check(!begin_threw.ok() && begin_threw.error().code == core::ErrorCode::kInternalError,
-          "throwing archive Begin is converted into a typed failure");
+    Check(!begin_threw.ok() &&
+          begin_threw.error().code == core::ErrorCode::kRecoveryRequired &&
+          !gate.IsReady("storage:usb"),
+          "throwing archive Begin closes destination admission because staging outcome is unknown");
     archive.throw_begin = false;
+    Check(!gated.Begin("storage:usb", "device", 4).ok() && archive.begin_calls == 1,
+          "destination cannot begin again until unknown Begin state is reconciled");
+    Check(gated.RecoverDestination("storage:usb").ok() && gate.IsReady("storage:usb"),
+          "mount recovery reconciles a Begin call that threw without returning a transaction ID");
     auto begun = gated.Begin("storage:usb", "device", 4);
     Check(begun.ok() && archive.begin_calls == 2 &&
           archive.last_destination == "storage:usb",
@@ -128,6 +134,29 @@ int main() {
     auto remounted = gated.RecoverDestination("storage:usb");
     Check(remounted.ok() && gate.IsReady("storage:usb"),
           "mount lifecycle performs stale transaction recovery before enabling backups");
+
+    // A duplicate transaction reference is ambiguous. Never abort it,
+    // because that could destroy the already tracked transaction; instead
+    // gate the destination until startup recovery reconciles staging.
+    Recovery duplicate_recovery;
+    BackupArchiveStartupRecovery duplicate_gate(duplicate_recovery);
+    Archive duplicate_archive;
+    StartupGatedBackupArchiveStore duplicate_store(duplicate_archive, duplicate_gate);
+    Check(duplicate_store.RecoverDestination("storage:duplicate").ok(),
+          "duplicate-reference fixture destination recovers before use");
+    Check(duplicate_store.Begin("storage:duplicate", "device", 4).ok(),
+          "first transaction reference is tracked");
+    auto duplicate = duplicate_store.Begin("storage:duplicate", "device", 4);
+    Check(!duplicate.ok() &&
+          duplicate.error().code == core::ErrorCode::kRecoveryRequired &&
+          !duplicate_gate.IsReady("storage:duplicate") &&
+          !duplicate_store.WriteChunk("txn:1", "boot", 0, {1}).ok() &&
+          duplicate_archive.abort_calls == 0,
+          "duplicate transaction reference gates destination without aborting an ambiguous ID");
+    Check(duplicate_store.RecoverDestination("storage:duplicate").ok() &&
+          duplicate_gate.IsReady("storage:duplicate") &&
+          duplicate_archive.abort_calls == 1,
+          "startup recovery aborts the tracked transaction before reopening destination");
 
     recovery.succeed = false;
     auto failed = gated.RecoverDestination("storage:usb");
