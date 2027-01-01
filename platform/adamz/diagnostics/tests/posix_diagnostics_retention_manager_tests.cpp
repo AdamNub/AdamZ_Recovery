@@ -108,6 +108,39 @@ int main() {
            oversized_stat.st_size == 512 * 1024 + 1);
     assert(unlink(oversized_path.c_str()) == 0);
 
+    // Global retention orders complete records across the ROM spool and
+    // recovery archive. The older ROM record is evicted before the newer
+    // recovery pstore snapshot when a small test budget is exceeded.
+    char spool_template[] = "/tmp/adamz-retention-spool-XXXXXX";
+    char* spool_directory = mkdtemp(spool_template);
+    assert(spool_directory != nullptr && chmod(spool_directory, 0700) == 0);
+    RomDiagnosticRecord old_rom = rom;
+    old_rom.record_id = "old-rom-spool";
+    old_rom.timestamp_unix_ms = 1000000;
+    std::vector<std::uint8_t> old_encoded;
+    assert(RomDiagnosticRecordCodec::Encode(old_rom, &old_encoded));
+    const std::string old_spool_path = std::string(spool_directory) +
+        "/" + old_rom.record_id + ".azdr";
+    WriteFile(old_spool_path, old_encoded);
+    assert(flock(lockfd, LOCK_EX) == 0);
+    const int spool_dirfd = open(spool_directory,
+        O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    assert(spool_dirfd >= 0);
+    const int spool_lockfd = openat(spool_dirfd, ".adamz-rom-spool.lock",
+        O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    assert(spool_lockfd >= 0 && flock(spool_lockfd, LOCK_EX) == 0);
+    const std::uint64_t global_budget = encoded.size() + 128;
+    assert(PosixDiagnosticsRetentionManager::EnforceGlobalLocked(
+        dirfd, spool_dirfd, global_budget));
+    assert(access(old_spool_path.c_str(), F_OK) != 0);
+    assert(stat(pstore_path.c_str(), &retained) == 0 && retained.st_size == 128);
+    assert(flock(spool_lockfd, LOCK_UN) == 0);
+    close(spool_lockfd);
+    close(spool_dirfd);
+    assert(flock(lockfd, LOCK_UN) == 0);
+    assert(unlink((std::string(spool_directory) + "/.adamz-rom-spool.lock").c_str()) == 0);
+    assert(rmdir(spool_directory) == 0);
+
     // A hostile or corrupted archive directory with too many tiny records
     // fails closed before eviction; no record is removed to satisfy the scan.
     std::vector<std::string> tiny_paths;

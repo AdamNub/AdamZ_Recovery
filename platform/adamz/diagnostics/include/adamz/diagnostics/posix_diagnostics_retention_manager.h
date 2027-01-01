@@ -16,6 +16,13 @@ public:
                               std::uint64_t max_bytes = kMaxArchiveBytes) {
         return MakeRoomLocked(archive_directory_fd, 0, max_bytes);
     }
+
+    // The caller must hold the ROM spool lock first, then the recovery archive
+    // lock. This fixed order matches the importer (spool -> archive).
+    static constexpr std::uint64_t kMaxCombinedBytes = 4ULL * 1024ULL * 1024ULL;
+    static bool EnforceGlobalLocked(int archive_directory_fd,
+                                    int rom_spool_directory_fd,
+                                    std::uint64_t max_bytes = kMaxCombinedBytes);
 };
 
 }  // namespace adamz::diagnostics

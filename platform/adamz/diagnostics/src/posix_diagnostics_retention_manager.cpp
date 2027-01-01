@@ -40,6 +40,7 @@ struct Item {
     dev_t device{0};
     ino_t inode{0};
     bool evict{false};
+    bool in_rom_spool{false};
 };
 struct EventLog {
     std::vector<std::uint8_t> bytes;
@@ -205,6 +206,53 @@ bool ScanFiles(int dirfd, std::vector<Item>* items, std::uint64_t* total) {
     closedir(stream);
     return ok;
 }
+bool ScanRomSpool(int dirfd, std::vector<Item>* items, std::uint64_t* total) {
+    const int duplicate = fcntl(dirfd, F_DUPFD_CLOEXEC, 0);
+    if (duplicate < 0) return false;
+    DIR* stream = fdopendir(duplicate);
+    if (stream == nullptr) { close(duplicate); return false; }
+    bool ok = true;
+    for (;;) {
+        errno = 0;
+        dirent* entry = readdir(stream);
+        if (entry == nullptr) { if (errno != 0) ok = false; break; }
+        const std::string name(entry->d_name);
+        if (name == "." || name == ".." || name == ".adamz-rom-spool.lock")
+            continue;
+        if (name.compare(0, 10, ".azdr-tmp-") == 0) {
+            // A stale or unpublished spool temporary must be reconciled by
+            // the spool before global retention; never count or delete it.
+            ok = false; errno = EBUSY; break;
+        }
+        if (name.size() <= 5 || name.compare(name.size() - 5, 5, ".azdr") != 0)
+            continue;
+        const std::string id = name.substr(0, name.size() - 5);
+        struct stat st{};
+        if (id.empty() || id.size() > 64 ||
+            fstatat(dirfd, name.c_str(), &st, AT_SYMLINK_NOFOLLOW) != 0 ||
+            !S_ISREG(st.st_mode) || st.st_uid != geteuid() || st.st_nlink != 1 ||
+            (st.st_mode & 0077) != 0 || st.st_size <= 0 ||
+            static_cast<std::uint64_t>(st.st_size) >
+                RomDiagnosticRecordCodec::kMaxEncodedBytes) {
+            ok = false; errno = EPERM; break;
+        }
+        Fd file(openat(dirfd, name.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
+        std::vector<std::uint8_t> encoded;
+        RomDiagnosticRecord record;
+        if (file.fd < 0 ||
+            !ReadAll(file.fd, &encoded, RomDiagnosticRecordCodec::kMaxEncodedBytes) ||
+            !RomDiagnosticRecordCodec::Decode(encoded.data(), encoded.size(), &record) ||
+            record.record_id != id) { ok = false; errno = EINVAL; break; }
+        const auto bytes = static_cast<std::uint64_t>(st.st_size);
+        if (items->size() >= kMaxArchiveRecords ||
+            *total > UINT64_MAX - bytes) { ok = false; errno = E2BIG; break; }
+        *total += bytes;
+        items->push_back({Kind::kRom, name, record.timestamp_unix_ms, bytes,
+                          0, 0, st.st_dev, st.st_ino, false, true});
+    }
+    closedir(stream);
+    return ok;
+}
 bool WriteAll(int fd, const std::uint8_t* data, std::size_t size) {
     std::size_t offset = 0;
     while (offset < size) {
@@ -315,6 +363,61 @@ bool PosixDiagnosticsRetentionManager::MakeRoomLocked(
     }
     if (rewrite_events && !RewriteEventLog(dirfd, log, items)) return false;
     return fsync(dirfd) == 0;
+} catch (...) {
+    return false;
+}
+
+bool PosixDiagnosticsRetentionManager::EnforceGlobalLocked(
+        int archive_dirfd, int spool_dirfd, std::uint64_t max_bytes) try {
+    if (archive_dirfd < 0 || spool_dirfd < 0 || max_bytes == 0 ||
+        max_bytes > kMaxCombinedBytes ||
+        !RemoveStaleRetentionTemp(archive_dirfd)) return false;
+    struct stat archive_stat{}, spool_stat{};
+    if (fstat(archive_dirfd, &archive_stat) != 0 ||
+        fstat(spool_dirfd, &spool_stat) != 0 ||
+        !S_ISDIR(archive_stat.st_mode) || !S_ISDIR(spool_stat.st_mode) ||
+        archive_stat.st_uid != geteuid() || spool_stat.st_uid != geteuid() ||
+        (archive_stat.st_mode & 0077) != 0 || (spool_stat.st_mode & 0077) != 0 ||
+        (archive_stat.st_dev == spool_stat.st_dev &&
+         archive_stat.st_ino == spool_stat.st_ino)) return false;
+
+    EventLog log;
+    if (!ParseEventLog(archive_dirfd, &log)) return false;
+    std::vector<Item> items = log.records;
+    std::uint64_t total = 0;
+    for (const auto& item : items) {
+        if (total > UINT64_MAX - item.bytes) return false;
+        total += item.bytes;
+    }
+    if (!ScanFiles(archive_dirfd, &items, &total) ||
+        !ScanRomSpool(spool_dirfd, &items, &total)) return false;
+
+    std::sort(items.begin(), items.end(), [](const Item& a, const Item& b) {
+        if (a.timestamp_ms != b.timestamp_ms) return a.timestamp_ms < b.timestamp_ms;
+        if (a.kind != b.kind) return static_cast<int>(a.kind) < static_cast<int>(b.kind);
+        if (a.name != b.name) return a.name < b.name;
+        if (a.in_rom_spool != b.in_rom_spool) return a.in_rom_spool < b.in_rom_spool;
+        return a.offset < b.offset;
+    });
+    for (auto& item : items) {
+        if (total <= max_bytes) break;
+        item.evict = true;
+        total -= item.bytes;
+    }
+    if (total > max_bytes) return false;
+
+    bool rewrite_events = false;
+    for (const auto& item : items) {
+        if (!item.evict) continue;
+        if (item.kind == Kind::kEvent) {
+            rewrite_events = true;
+            continue;
+        }
+        const int target = item.in_rom_spool ? spool_dirfd : archive_dirfd;
+        if (!RemoveFile(target, item)) return false;
+    }
+    if (rewrite_events && !RewriteEventLog(archive_dirfd, log, items)) return false;
+    return fsync(archive_dirfd) == 0 && fsync(spool_dirfd) == 0;
 } catch (...) {
     return false;
 }

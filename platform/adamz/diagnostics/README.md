@@ -208,3 +208,15 @@ Host and Android test targets cover recorder validation, persistent-store
 integrity and bounded-capacity preservation, torn-tail recovery, pstore file selection and bounded
 capture, filtering, export redaction/limits, query-service behavior, viewer
 presentation, startup coordination and cross-class retention.
+
+
+A recovery-time global retention pass is available for deployments that have
+both private directories mounted. It requires the caller to hold the ROM spool
+lock first and the recovery archive lock second, then scans both pools and
+evicts the globally oldest complete record(s) until their combined committed
+record bytes are at most 4 MiB. Event-journal frames are compacted atomically;
+AZDR and pstore files are removed only after inode/ownership checks. A stale
+ROM spool temporary causes the pass to fail closed; the spool must reconcile
+its temporary records before this pass. The two directories must be distinct,
+private, and owned by the effective user. This primitive is not yet wired into
+recovery startup/import orchestration and is not production-qualified.
