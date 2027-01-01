@@ -14,6 +14,7 @@ core::Error Invalid(const char* message) {
             "registered-backup-mount-lifecycle", false, false};
 }
 bool ValidMountPoint(const std::string& value) {
+    if (value == "/") return true;
     if (value.empty() || value.size() > 512 || value.front() != '/' ||
         (value.size() > 1 && value.back() == '/')) return false;
     std::size_t start = 1;

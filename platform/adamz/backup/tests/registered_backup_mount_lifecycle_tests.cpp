@@ -101,6 +101,10 @@ int main() {
 
     Check(!lifecycle.RegisterVerifiedMount("/unknown").ok(),
           "unrecognized mount is not registered");
+    Check(!lifecycle.RegisterVerifiedMount("/test/../mount").ok() &&
+          !lifecycle.RegisterVerifiedMount("/test//mount").ok() &&
+          !lifecycle.RegisterVerifiedMount("/test/mount/").ok(),
+          "non-canonical mount paths are rejected before consulting the device source");
     source.identity_valid = false;
     Check(!lifecycle.RegisterVerifiedMount("/test/mount").ok(),
           "platform identity verifier rejects evidence that does not match the root descriptor");
