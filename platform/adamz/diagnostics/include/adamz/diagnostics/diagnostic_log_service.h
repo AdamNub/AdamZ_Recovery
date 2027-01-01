@@ -16,7 +16,9 @@ namespace adamz::diagnostics {
 // user confirmation and choose a trusted destination before exporting.
 class DiagnosticLogService final {
 public:
-    explicit DiagnosticLogService(PosixBootDiagnosticsStore& store, PosixRomDiagnosticArchiveReader* rom_reader = nullptr) : store_(store), rom_reader_(rom_reader) {}
+    explicit DiagnosticLogService(PosixBootDiagnosticsStore& store,
+                                  PosixRomDiagnosticArchiveReader* rom_reader = nullptr)
+        : store_(store), rom_reader_(rom_reader) {}
 
     bool QueryRecent(const DiagnosticLogQuery& query, std::size_t read_limit,
                      std::vector<BootDiagnosticEvent>* events);
@@ -24,6 +26,9 @@ public:
                           const DiagnosticExportOptions& options, std::string* output);
     bool QueryRomRecords(const RomDiagnosticArchiveQuery& query,
                          std::vector<RomDiagnosticRecord>* records) const;
+    bool ExportRomMetadataJson(const RomDiagnosticArchiveQuery& query,
+                               const DiagnosticExportOptions& options,
+                               std::string* output) const;
 
 private:
     PosixBootDiagnosticsStore& store_;

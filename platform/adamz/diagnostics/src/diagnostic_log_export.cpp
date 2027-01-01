@@ -44,8 +44,6 @@ std::string Redact(const std::string& in) {
         while (value_end < in.size() &&
                !std::isspace(static_cast<unsigned char>(in[value_end])) &&
                in[value_end] != ',' && in[value_end] != ';') ++value_end;
-        // Authorization headers commonly use a two-part "Bearer <token>"
-        // or "Basic <credentials>" value. Never leave the second part behind.
         if (Lower(key) == "authorization") {
             const std::string scheme = Lower(in.substr(pos, value_end - pos));
             if (scheme == "bearer" || scheme == "basic") {
@@ -54,12 +52,8 @@ std::string Redact(const std::string& in) {
                     ++pos;
                 while (pos < in.size() && !std::isspace(static_cast<unsigned char>(in[pos])) &&
                        in[pos] != ',' && in[pos] != ';') ++pos;
-            } else {
-                pos = value_end;
-            }
-        } else {
-            pos = value_end;
-        }
+            } else pos = value_end;
+        } else pos = value_end;
     }
     return out;
 }
@@ -111,6 +105,19 @@ const char* Source(DiagnosticSource s) {
     }
     return "unknown";
 }
+const char* RomType(RomDiagnosticRecordType type) {
+    switch (type) {
+        case RomDiagnosticRecordType::kBootStart: return "boot_start";
+        case RomDiagnosticRecordType::kBootComplete: return "boot_complete";
+        case RomDiagnosticRecordType::kBootFailure: return "boot_failure";
+        case RomDiagnosticRecordType::kLogSnapshot: return "log_snapshot";
+        case RomDiagnosticRecordType::kTombstone: return "tombstone";
+        case RomDiagnosticRecordType::kServiceFailure: return "service_failure";
+        case RomDiagnosticRecordType::kPstoreReference: return "pstore_reference";
+        case RomDiagnosticRecordType::kAgentStatus: return "agent_status";
+    }
+    return "unknown";
+}
 std::string Encode(const BootDiagnosticEvent& e, bool redact) {
     return "{\"sequence\":" + std::to_string(e.sequence) +
         ",\"timestamp_unix_seconds\":" + std::to_string(e.timestamp_unix_seconds) +
@@ -120,22 +127,46 @@ std::string Encode(const BootDiagnosticEvent& e, bool redact) {
         ",\"code\":" + Quote(e.code, redact) +
         ",\"summary\":" + Quote(e.summary, redact) + "}";
 }
-}  // namespace
-bool ExportDiagnosticEventsJson(const std::vector<BootDiagnosticEvent>& events,
-        const DiagnosticExportOptions& options, std::string* output) {
+std::string EncodeRomMetadata(const RomDiagnosticRecord& r) {
+    return "{\"record_id\":" + Quote(r.record_id, false) +
+        ",\"timestamp_unix_ms\":" + std::to_string(r.timestamp_unix_ms) +
+        ",\"boot_session_id\":" + Quote(r.boot_session_id, false) +
+        ",\"sequence\":" + std::to_string(r.sequence) +
+        ",\"type\":" + Quote(RomType(r.type), false) +
+        ",\"source\":" + Quote(r.source, false) +
+        ",\"payload_bytes\":" + std::to_string(r.payload.size()) +
+        ",\"payload_included\":false}";
+}
+template <typename T, typename Encoder>
+bool ExportArray(const std::vector<T>& records, const DiagnosticExportOptions& options,
+                 std::string* output, Encoder encode) {
     if (output == nullptr) return false;
     output->clear();
     if (options.max_bytes < 2 || options.max_events == 0) return false;
     output->push_back('[');
-    const std::size_t count = std::min(events.size(), options.max_events);
+    const std::size_t count = std::min(records.size(), options.max_events);
+    std::size_t written = 0;
     for (std::size_t i = 0; i < count; ++i) {
-        const std::string item = Encode(events[i], options.redact_sensitive_values);
-        const std::size_t separator = i == 0 ? 0 : 1;
+        const std::string item = encode(records[i]);
+        const std::size_t separator = written == 0 ? 0 : 1;
         if (output->size() + separator + item.size() + 1 > options.max_bytes) break;
         if (separator) output->push_back(',');
         output->append(item);
+        ++written;
     }
     output->push_back(']');
     return true;
+}
+}  // namespace
+bool ExportDiagnosticEventsJson(const std::vector<BootDiagnosticEvent>& events,
+        const DiagnosticExportOptions& options, std::string* output) {
+    return ExportArray(events, options, output, [&](const BootDiagnosticEvent& event) {
+        return Encode(event, options.redact_sensitive_values);
+    });
+}
+bool ExportRomDiagnosticMetadataJson(
+        const std::vector<RomDiagnosticRecord>& records,
+        const DiagnosticExportOptions& options, std::string* output) {
+    return ExportArray(records, options, output, EncodeRomMetadata);
 }
 }  // namespace adamz::diagnostics

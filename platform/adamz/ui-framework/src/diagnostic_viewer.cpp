@@ -15,7 +15,6 @@ const char* SeverityName(adamz::diagnostics::DiagnosticSeverity value) {
     }
     return "Unknown";
 }
-
 const char* SourceName(adamz::diagnostics::DiagnosticSource value) {
     using adamz::diagnostics::DiagnosticSource;
     switch (value) {
@@ -33,7 +32,6 @@ const char* SourceName(adamz::diagnostics::DiagnosticSource value) {
     }
     return "Unknown";
 }
-
 DiagnosticViewerRow MakeRow(const adamz::diagnostics::BootDiagnosticEvent& event,
                              std::size_t index) {
     DiagnosticViewerRow row;
@@ -47,7 +45,6 @@ DiagnosticViewerRow MakeRow(const adamz::diagnostics::BootDiagnosticEvent& event
     row.summary = event.summary;
     return row;
 }
-
 std::string MakeDetail(const adamz::diagnostics::BootDiagnosticEvent& event) {
     std::ostringstream out;
     out << "Event #" << event.sequence
@@ -99,7 +96,6 @@ bool DiagnosticViewerPresenter::RefreshRomRecords(
     }
     return true;
 }
-
 bool DiagnosticViewerPresenter::SelectRomRecord(
     std::size_t row_index, RomDiagnosticViewerModel* model) const {
     if (model == nullptr || row_index >= rom_records_.size() ||
@@ -121,7 +117,15 @@ bool DiagnosticViewerPresenter::SelectRomRecord(
     model->detail = out.str();
     return true;
 }
-
+bool DiagnosticViewerPresenter::ExportRomMetadata(
+    const adamz::diagnostics::RomDiagnosticArchiveQuery& query,
+    const adamz::diagnostics::DiagnosticExportOptions& options,
+    bool user_confirmed, std::string* json) const {
+    if (json == nullptr) return false;
+    json->clear();
+    if (!user_confirmed) return false;
+    return service_.ExportRomMetadataJson(query, options, json);
+}
 bool DiagnosticViewerPresenter::Refresh(
     const adamz::diagnostics::DiagnosticLogQuery& query, std::size_t read_limit,
     DiagnosticViewerModel* model) {
@@ -130,12 +134,9 @@ bool DiagnosticViewerPresenter::Refresh(
     events_.clear();
     if (!service_.QueryRecent(query, read_limit, &events_)) return false;
     model->rows.reserve(events_.size());
-    for (std::size_t i = 0; i < events_.size(); ++i) {
-        model->rows.push_back(MakeRow(events_[i], i));
-    }
+    for (std::size_t i = 0; i < events_.size(); ++i) model->rows.push_back(MakeRow(events_[i], i));
     return true;
 }
-
 bool DiagnosticViewerPresenter::Select(std::size_t row_index,
                                        DiagnosticViewerModel* model) const {
     if (model == nullptr || row_index >= events_.size() ||
@@ -145,7 +146,6 @@ bool DiagnosticViewerPresenter::Select(std::size_t row_index,
     model->detail = MakeDetail(events_[row_index]);
     return true;
 }
-
 bool DiagnosticViewerPresenter::Export(
     const adamz::diagnostics::DiagnosticLogQuery& query, std::size_t read_limit,
     const adamz::diagnostics::DiagnosticExportOptions& options,
@@ -155,5 +155,4 @@ bool DiagnosticViewerPresenter::Export(
     if (!user_confirmed) return false;
     return service_.ExportRecentJson(query, read_limit, options, json);
 }
-
 }  // namespace adamz::ui

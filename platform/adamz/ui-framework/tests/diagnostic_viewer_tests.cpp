@@ -75,6 +75,24 @@ int main() {
         assert(rom_model.detail.find("viewer-rom-session") != std::string::npos);
         assert(rom_model.detail.find("secret") == std::string::npos);
         assert(!presenter.SelectRomRecord(1, &rom_model));
+
+        output = "stale";
+        assert(!presenter.ExportRomMetadata(rom_query, options, false, &output));
+        assert(output.empty());
+        assert(presenter.ExportRomMetadata(rom_query, options, true, &output));
+        assert(output.find("viewer-rom-failure") != std::string::npos);
+        assert(output.find("viewer-rom-session") != std::string::npos);
+        assert(output.find("\"payload_included\":false") != std::string::npos);
+        assert(output.find("secret") == std::string::npos);
+        assert(output.find("test-build") == std::string::npos);
+        assert(output.find("viewer-install") == std::string::npos);
+
+        options.max_bytes = 8;
+        assert(presenter.ExportRomMetadata(rom_query, options, true, &output));
+        assert(output == "[]");
+        options.max_bytes = 1;
+        assert(!presenter.ExportRomMetadata(rom_query, options, true, &output));
+        assert(output.empty());
         assert(!presenter.Refresh(query, 0, &model));
         assert(model.rows.empty());
         assert(!presenter.Select(0, &model));

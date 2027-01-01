@@ -44,8 +44,6 @@ struct DiagnosticViewerModel {
     std::string detail;
 };
 
-// Presentation model for a native recovery diagnostics page. It contains no
-// filesystem paths or raw log handles; all reads pass through DiagnosticLogService.
 class DiagnosticViewerPresenter final {
 public:
     explicit DiagnosticViewerPresenter(adamz::diagnostics::DiagnosticLogService& service)
@@ -57,9 +55,11 @@ public:
     bool RefreshRomRecords(const adamz::diagnostics::RomDiagnosticArchiveQuery& query,
                            RomDiagnosticViewerModel* model);
     bool SelectRomRecord(std::size_t row_index, RomDiagnosticViewerModel* model) const;
+    // ROM export contains metadata only; raw payload is never exported by this API.
+    bool ExportRomMetadata(const adamz::diagnostics::RomDiagnosticArchiveQuery& query,
+                           const adamz::diagnostics::DiagnosticExportOptions& options,
+                           bool user_confirmed, std::string* json) const;
 
-    // Confirmation is supplied by the visible UI only after the user approves
-    // export. False always rejects and clears output.
     bool Export(const adamz::diagnostics::DiagnosticLogQuery& query,
                 std::size_t read_limit,
                 const adamz::diagnostics::DiagnosticExportOptions& options,
