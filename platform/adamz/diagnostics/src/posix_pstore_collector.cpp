@@ -126,12 +126,24 @@ bool EvictOldestPstore(int dirfd) {
         (st.st_mode & 0077) != 0 || unlinkat(dirfd, oldest, 0) != 0) return false;
     return fsync(dirfd) == 0;
 }
+bool AllDigits(const char* begin, const char* end) {
+    if (begin == nullptr || end == nullptr || begin >= end) return false;
+    for (const char* p = begin; p != end; ++p)
+        if (*p < '0' || *p > '9') return false;
+    return true;
+}
+
+// Reconcile crash-left snapshots. New temporary names encode the intended
+// final identity and exact byte count. A complete, private, synced record is
+// published; an incomplete or legacy temporary is removed as an unpublished
+// partial. A temp left after linkat is removed only after inode identity is
+// checked against the already-published final name.
 bool RemoveStalePstoreTemps(int dirfd) {
     const int duplicate = fcntl(dirfd, F_DUPFD_CLOEXEC, 0);
     if (duplicate < 0) return false;
     DirectoryStream stream(fdopendir(duplicate));
     if (stream.value == nullptr) { close(duplicate); return false; }
-    bool removed = false;
+    bool changed = false;
     for (;;) {
         errno = 0;
         dirent* entry = readdir(stream.value);
@@ -139,15 +151,62 @@ bool RemoveStalePstoreTemps(int dirfd) {
             if (errno != 0) return false;
             break;
         }
-        if (std::strncmp(entry->d_name, ".pstore-tmp-", 12) != 0) continue;
-        struct stat st{};
-        if (fstatat(dirfd, entry->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0 ||
-            !S_ISREG(st.st_mode) || st.st_uid != geteuid() ||
-            st.st_nlink != 1 || (st.st_mode & 0077) != 0 ||
-            unlinkat(dirfd, entry->d_name, 0) != 0) return false;
-        removed = true;
+        const char* name = entry->d_name;
+        if (std::strncmp(name, ".pstore-tmp-", 12) != 0) continue;
+        struct stat temp_stat{};
+        if (fstatat(dirfd, name, &temp_stat, AT_SYMLINK_NOFOLLOW) != 0 ||
+            !S_ISREG(temp_stat.st_mode) || temp_stat.st_uid != geteuid() ||
+            temp_stat.st_nlink != 1 || (temp_stat.st_mode & 0077) != 0 ||
+            temp_stat.st_size <= 0) return false;
+
+        const char* timestamp_begin = name + 12;
+        const char* first = std::strchr(timestamp_begin, '-');
+        const char* second = first == nullptr ? nullptr : std::strchr(first + 1, '-');
+        const char* last = std::strrchr(name, '-');
+        bool valid = first != nullptr && second != nullptr && last != nullptr &&
+                     second < last && AllDigits(timestamp_begin, first) &&
+                     AllDigits(first + 1, second) && AllDigits(last + 1, name + std::strlen(name));
+        if (valid) {
+            const std::string source_name(second + 1,
+                                          static_cast<std::size_t>(last - (second + 1)));
+            char* time_end = nullptr;
+            char* size_end = nullptr;
+            const unsigned long long timestamp = std::strtoull(timestamp_begin, &time_end, 10);
+            const unsigned long long expected_size = std::strtoull(last + 1, &size_end, 10);
+            valid = time_end == first && size_end == name + std::strlen(name) &&
+                    timestamp != 0 && expected_size > 0 &&
+                    expected_size <= kMaxFileBytes &&
+                    static_cast<std::uint64_t>(temp_stat.st_size) == expected_size &&
+                    IsPstoreRecord(source_name.c_str());
+            if (valid) {
+                Fd temp(openat(dirfd, name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
+                struct stat opened{};
+                valid = temp.value >= 0 && fstat(temp.value, &opened) == 0 &&
+                        opened.st_dev == temp_stat.st_dev &&
+                        opened.st_ino == temp_stat.st_ino &&
+                        opened.st_nlink == 1 && fsync(temp.value) == 0;
+                if (valid) {
+                    char final_name[192]{};
+                    const int length = std::snprintf(final_name, sizeof(final_name),
+                        "pstore-%llu-%s.log", timestamp, source_name.c_str());
+                    valid = length > 0 && static_cast<std::size_t>(length) < sizeof(final_name);
+                    if (valid && linkat(dirfd, name, dirfd, final_name, 0) != 0) {
+                        if (errno != EEXIST) return false;
+                        struct stat final_stat{};
+                        if (fstatat(dirfd, final_name, &final_stat, AT_SYMLINK_NOFOLLOW) != 0 ||
+                            !S_ISREG(final_stat.st_mode) ||
+                            final_stat.st_dev != temp_stat.st_dev ||
+                            final_stat.st_ino != temp_stat.st_ino) valid = false;
+                    }
+                }
+            }
+        }
+        // Invalid/incomplete legacy temps are unpublished partial records.
+        // Complete temps are retained only when the encoded metadata matches.
+        if (unlinkat(dirfd, name, 0) != 0) return false;
+        changed = true;
     }
-    return !removed || fsync(dirfd) == 0;
+    return !changed || fsync(dirfd) == 0;
 }
 
 bool MakeArchiveRoom(int dirfd, std::uint64_t incoming) {
@@ -186,7 +245,9 @@ bool CopyRecord(int source_dir, int destination_dir, const char* name,
     const int final_len = std::snprintf(final_name, sizeof(final_name),
         "pstore-%llu-%s.log", static_cast<unsigned long long>(timestamp), name);
     const int temp_len = std::snprintf(temporary_name, sizeof(temporary_name),
-        ".pstore-tmp-%ld-%zu", static_cast<long>(getpid()), index);
+        ".pstore-tmp-%llu-%zu-%s-%llu",
+        static_cast<unsigned long long>(timestamp), index, name,
+        static_cast<unsigned long long>(amount));
     if (final_len <= 0 || static_cast<std::size_t>(final_len) >= sizeof(final_name) ||
         temp_len <= 0 || static_cast<std::size_t>(temp_len) >= sizeof(temporary_name))
         return false;
