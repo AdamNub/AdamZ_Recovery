@@ -79,6 +79,7 @@ add_library(adamz_core
     ../network/src/network_service.cpp
     ../network/src/cloud_transfer_engine.cpp
     ../remote/src/session_manager.cpp
+    ../remote/src/transport_controls.cpp
     ../device-framework/src/partition_catalog.cpp
     ../device-framework/src/partition_discovery.cpp
     ../device-framework/src/verified_device_discovery.cpp
@@ -400,6 +401,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_remote_session_manager_tests ../remote/tests/session_manager_tests.cpp)
     target_link_libraries(adamz_remote_session_manager_tests PRIVATE adamz_core)
     add_test(NAME adamz_remote_session_manager_tests COMMAND adamz_remote_session_manager_tests)
+
+    add_executable(adamz_transport_controls_tests ../remote/tests/transport_controls_tests.cpp)
+    target_link_libraries(adamz_transport_controls_tests PRIVATE adamz_core)
+    add_test(NAME adamz_transport_controls_tests COMMAND adamz_transport_controls_tests)
 
     add_executable(adamz_network_service_tests ../network/tests/network_service_tests.cpp)
     target_link_libraries(adamz_network_service_tests PRIVATE adamz_core)

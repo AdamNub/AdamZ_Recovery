@@ -77,6 +77,7 @@ cc_library_static {
         "network/src/network_service.cpp",
         "network/src/cloud_transfer_engine.cpp",
         "remote/src/session_manager.cpp",
+        "remote/src/transport_controls.cpp",
         "device-framework/src/partition_catalog.cpp",
         "device-framework/src/partition_discovery.cpp",
         "device-framework/src/verified_device_discovery.cpp",
@@ -576,6 +577,17 @@ cc_test {
 cc_test {
     name: "adamz_remote_session_manager_tests",
     srcs: ["remote/tests/session_manager_tests.cpp"],
+    local_include_dirs: ["core/include", "remote/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_transport_controls_tests",
+    srcs: ["remote/tests/transport_controls_tests.cpp"],
     local_include_dirs: ["core/include", "remote/include"],
     static_libs: ["libadamz_core"],
     recovery: true,
