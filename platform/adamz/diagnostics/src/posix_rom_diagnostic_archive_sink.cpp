@@ -125,8 +125,9 @@ bool PosixRomDiagnosticArchiveSink::Commit(
             (void)flock(lock.fd, LOCK_UN);
             return false;
         }
+        const bool durable = fsync(directory.fd) == 0;
         (void)flock(lock.fd, LOCK_UN);
-        return true;
+        return durable;
     }
     if (errno != ENOENT) {
         (void)flock(lock.fd, LOCK_UN);
