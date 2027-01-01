@@ -61,6 +61,22 @@ class Clock final : public IBackupClock {
 public:
     std::string NowUtc() const override { return "2026-12-31T00:00:00Z"; }
 };
+class FixtureMountIdentityVerifier final
+    : public IStorageMountIdentityVerifier {
+public:
+    core::Result<bool> Verify(
+        int directory_fd, const StorageMountIdentity& identity) const override {
+        struct stat info {};
+        if (fstat(directory_fd, &info) != 0)
+            return core::Result<bool>::Failure(
+                {core::ErrorCode::kIoFailure, "fixture fstat failed", "", false, false});
+        return core::Result<bool>::Success(
+            identity.filesystem_identity == "production-fixture-filesystem" &&
+            identity.root_device_id == static_cast<std::uint64_t>(info.st_dev) &&
+            identity.root_inode_id == static_cast<std::uint64_t>(info.st_ino) &&
+            identity.stable_across_restart);
+    }
+};
 class VerifiedMounts final : public IBackupVerifiedMountSource {
 public:
     explicit VerifiedMounts(std::string root) : root_(std::move(root)) {}
@@ -72,8 +88,17 @@ public:
         const int fd = open(root_.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
         if (fd < 0) return core::Result<VerifiedBackupMount>::Failure(
             {core::ErrorCode::kIoFailure, "test root open failed", "", false, false});
+        struct stat info {};
+        if (fstat(fd, &info) != 0) {
+            close(fd);
+            return core::Result<VerifiedBackupMount>::Failure(
+                {core::ErrorCode::kIoFailure, "test root stat failed", "", false, false});
+        }
         return core::Result<VerifiedBackupMount>::Success(
-            {{"test.provider", "test-volume"}, fd, generation});
+            {{"test.provider", "test-volume"}, fd, generation,
+             {"production-fixture-filesystem",
+              static_cast<std::uint64_t>(info.st_dev),
+              static_cast<std::uint64_t>(info.st_ino), true}});
     }
     core::Result<bool> QuiesceVerifiedMount(
         const std::string& mount_point, const StorageLocation& location,
@@ -110,11 +135,13 @@ int main() {
     PartitionApprovals partition_approvals;
     FileApprovals file_approvals;
     Clock clock;
+    FixtureMountIdentityVerifier identity_verifier;
 
     {
         BackupProductionRuntime runtime(
             source_location, verified_mounts, tokens, digests, partitions,
-            partition_approvals, file_approvals, clock);
+            partition_approvals, file_approvals, clock,
+            nullptr, nullptr, &identity_verifier);
         if (!runtime.RegisterTwrpRuntimeInitializer()) { std::cerr << "production runtime test failed at stage 2\n"; return 2; }
         if (adamz_backup_initialize_runtime() != ADAMZ_BACKUP_MOUNT_READY)
             { std::cerr << "production runtime test failed at stage 3\n"; return 3; }
