@@ -15,7 +15,7 @@ namespace adamz::diagnostics {
 // partition. At capacity it atomically removes oldest complete records only.
 class PosixBootDiagnosticsStore final : public IBootDiagnosticsStore {
 public:
-    static constexpr std::uint64_t kDefaultMaxFileBytes = 4ULL * 1024ULL * 1024ULL;
+    static constexpr std::uint64_t kDefaultMaxFileBytes = 2ULL * 1024ULL * 1024ULL;
     explicit PosixBootDiagnosticsStore(
         std::string directory_path,
         std::uint64_t max_file_bytes = kDefaultMaxFileBytes);

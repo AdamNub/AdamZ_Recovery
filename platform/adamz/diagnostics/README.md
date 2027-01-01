@@ -7,7 +7,8 @@ previous-boot failure investigation.
 
 - `BootDiagnosticsRecorder`: session-scoped, sequenced metadata events.
 - `PosixBootDiagnosticsStore`: checksummed records, owner-only files, a
-  bounded 4 MiB active log, whole-record rolling retention and bounded
+  shared 4 MiB diagnostics budget: a 2 MiB event journal plus a 2 MiB
+  pstore snapshot archive, each with whole-record oldest-first retention and bounded
   recent-event retrieval.
 - `PosixPstoreCollector`: copies known Linux pstore/ramoops record files into
   an already-mounted private archive directory.
@@ -28,16 +29,19 @@ previous-boot failure investigation.
 ## Persistent store and retrieval
 
 The POSIX store uses checksummed records, restrictive owner-only permissions,
-and a bounded 4 MiB active log. When an append would exceed capacity, it removes
+and a bounded 2 MiB event journal. Pstore snapshots have a separate 2 MiB
+archive budget in the same private directory, so the combined diagnostics
+footprint is capped at 4 MiB. Both writers coordinate on the same inter-process
+lock. When an append would exceed capacity, it removes
 the minimum number of oldest complete frames needed to make room, writes the
 surviving complete frames and new frame to a private temporary file, syncs it,
 and atomically renames it over the active log. It never truncates a committed
 record or publishes a partial replacement. A crash before publication leaves
 the previous active log intact; an unpublished temporary file is validated and
 removed during initialization. Timestamps, boot-session IDs, sequence numbers
-and checksums are preserved for retained records. Retention is automatic and
-oldest-first; the UI should disclose that the oldest records may be removed as
-new diagnostics arrive. The store repairs only an incomplete final frame at
+and checksums are preserved for retained records. Retention is automatic and oldest-first within each record class; pstore
+snapshots are evicted before the event journal is compacted. The UI should
+disclose that oldest diagnostics may be removed as new records arrive. The store repairs only an incomplete final frame at
 EOF; a complete frame with a checksum failure always fails closed. Recent
 retrieval is capped at 1,000 events. The reader revalidates owner, single-link
 regular-file type and restrictive permissions before reading. The query

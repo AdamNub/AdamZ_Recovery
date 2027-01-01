@@ -1,10 +1,14 @@
 #include "adamz/diagnostics/posix_pstore_collector.h"
+#include "adamz/diagnostics/posix_boot_diagnostics_store.h"
 
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
 #include <dirent.h>
 #include <fcntl.h>
+#include <sys/file.h>
+#include <cstdlib>
+#include <climits>
 #include <memory>
 #include <string>
 #include <sys/stat.h>
@@ -16,6 +20,8 @@ namespace {
 constexpr std::size_t kMaxFiles = 16;
 constexpr std::uint64_t kMaxFileBytes = 512ULL * 1024ULL;
 constexpr std::uint64_t kMaxCaptureBytes = 2ULL * 1024ULL * 1024ULL;
+constexpr char kActiveLog[] = "boot-diagnostics.bin";
+constexpr char kDiagnosticsLock[] = "boot-diagnostics.lock";
 constexpr std::size_t kMaxName = 96;
 
 struct Fd {
@@ -66,6 +72,70 @@ bool WriteAll(int fd, const char* data, std::size_t size) {
     return true;
 }
 
+bool IsArchivedPstoreName(const char* name) {
+    return name != nullptr && std::strncmp(name, "pstore-", 7) == 0 &&
+           std::strstr(name, ".log") != nullptr;
+}
+bool ArchiveBytes(int dirfd, std::uint64_t* total) {
+    *total = 0;
+    const int duplicate = fcntl(dirfd, F_DUPFD_CLOEXEC, 0);
+    if (duplicate < 0) return false;
+    DirectoryStream stream(fdopendir(duplicate));
+    if (stream.value == nullptr) { close(duplicate); return false; }
+    for (;;) {
+        errno = 0;
+        dirent* entry = readdir(stream.value);
+        if (entry == nullptr) return errno == 0;
+        if (!IsArchivedPstoreName(entry->d_name)) continue;
+        struct stat st{};
+        if (fstatat(dirfd, entry->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0 ||
+            !S_ISREG(st.st_mode) || st.st_uid != geteuid() ||
+            st.st_nlink != 1 || (st.st_mode & 0077) != 0 || st.st_size < 0)
+            return false;
+        *total += static_cast<std::uint64_t>(st.st_size);
+    }
+}
+bool EvictOldestPstore(int dirfd) {
+    const int duplicate = fcntl(dirfd, F_DUPFD_CLOEXEC, 0);
+    if (duplicate < 0) return false;
+    DirectoryStream stream(fdopendir(duplicate));
+    if (stream.value == nullptr) { close(duplicate); return false; }
+    char oldest[192]{};
+    unsigned long long oldest_time = ULLONG_MAX;
+    for (;;) {
+        errno = 0;
+        dirent* entry = readdir(stream.value);
+        if (entry == nullptr) { if (errno != 0) return false; break; }
+        if (!IsArchivedPstoreName(entry->d_name)) continue;
+        char* end = nullptr;
+        const unsigned long long stamp = std::strtoull(entry->d_name + 7, &end, 10);
+        if (end == entry->d_name + 7 || *end != '-') continue;
+        struct stat st{};
+        if (fstatat(dirfd, entry->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0 ||
+            !S_ISREG(st.st_mode) || st.st_uid != geteuid() ||
+            st.st_nlink != 1 || (st.st_mode & 0077) != 0) return false;
+        if (stamp < oldest_time && std::strlen(entry->d_name) < sizeof(oldest)) {
+            oldest_time = stamp;
+            std::strcpy(oldest, entry->d_name);
+        }
+    }
+    if (oldest[0] == '\0') return false;
+    struct stat st{};
+    if (fstatat(dirfd, oldest, &st, AT_SYMLINK_NOFOLLOW) != 0 ||
+        !S_ISREG(st.st_mode) || st.st_uid != geteuid() || st.st_nlink != 1 ||
+        (st.st_mode & 0077) != 0 || unlinkat(dirfd, oldest, 0) != 0) return false;
+    return fsync(dirfd) == 0;
+}
+bool MakeArchiveRoom(int dirfd, std::uint64_t incoming) {
+    if (incoming > kMaxCaptureBytes) return false;
+    for (;;) {
+        std::uint64_t used = 0;
+        if (!ArchiveBytes(dirfd, &used)) return false;
+        if (used <= kMaxCaptureBytes - incoming) return true;
+        if (!EvictOldestPstore(dirfd)) return false;
+    }
+}
+
 bool CopyRecord(int source_dir, int destination_dir, const char* name,
                 std::uint64_t timestamp, std::size_t index,
                 std::uint64_t remaining, std::uint64_t& copied,
@@ -83,7 +153,7 @@ bool CopyRecord(int source_dir, int destination_dir, const char* name,
                                     ? source_size : kMaxFileBytes;
     const std::uint64_t amount = limit < remaining ? limit : remaining;
     truncated = amount < source_size;
-    if (amount == 0) return false;
+    if (amount == 0 || !MakeArchiveRoom(destination_dir, amount)) return false;
 
     char final_name[192]{};
     char temporary_name[224]{};
@@ -156,6 +226,22 @@ PstoreCaptureReport PosixPstoreCollector::Capture(
         (destination_stat.st_mode & 0077) != 0) return report;
     report.destination_available = true;
 
+    Fd lock(openat(destination.value, kDiagnosticsLock,
+                   O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600));
+    struct stat lock_stat{};
+    if (lock.value < 0 || fstat(lock.value, &lock_stat) != 0 ||
+        !S_ISREG(lock_stat.st_mode) || lock_stat.st_uid != geteuid() ||
+        lock_stat.st_nlink != 1 || (lock_stat.st_mode & 0077) != 0 ||
+        flock(lock.value, LOCK_EX) != 0) return report;
+    struct stat active_log{};
+    if (fstatat(destination.value, kActiveLog, &active_log, AT_SYMLINK_NOFOLLOW) == 0) {
+        if (!S_ISREG(active_log.st_mode) || active_log.st_uid != geteuid() ||
+            active_log.st_nlink != 1 || (active_log.st_mode & 0077) != 0 ||
+            active_log.st_size < 0 ||
+            static_cast<std::uint64_t>(active_log.st_size) >
+                PosixBootDiagnosticsStore::kDefaultMaxFileBytes) return report;
+    } else if (errno != ENOENT) return report;
+
     const int duplicate = fcntl(source.value, F_DUPFD_CLOEXEC, 0);
     if (duplicate < 0) return report;
     DirectoryStream stream(fdopendir(duplicate));
@@ -194,6 +280,7 @@ PstoreCaptureReport PosixPstoreCollector::Capture(
         }
         ++index;
     }
+    (void)flock(lock.value, LOCK_UN);
     return report;
 } catch (...) {
     // The collector is best-effort and must never propagate allocation or

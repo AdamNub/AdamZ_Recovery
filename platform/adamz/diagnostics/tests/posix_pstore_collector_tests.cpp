@@ -6,6 +6,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <dirent.h>
+#include <cstring>
 
 namespace {
 void WriteFile(const std::string& path, const std::string& value) {
@@ -61,6 +63,26 @@ int main() {
         "/pstore-1700001234-ftrace-ramoops-0.log";
     assert(stat(large_snapshot.c_str(), &st) == 0 && st.st_size == 512 * 1024);
     assert(access((std::string(source) + "/dmesg-ramoops-0").c_str(), F_OK) == 0);
+
+    // Repeated captures share a bounded archive budget. Oldest complete
+    // snapshots are evicted while source pstore records remain untouched.
+    for (std::uint64_t stamp=1700001235; stamp<1700001242; ++stamp)
+        (void)collector.Capture(stamp);
+    DIR* archive = opendir(destination);
+    assert(archive != nullptr);
+    std::uint64_t archive_bytes = 0;
+    for (;;) {
+        dirent* entry = readdir(archive);
+        if (entry == nullptr) break;
+        if (std::strncmp(entry->d_name, "pstore-", 7) != 0) continue;
+        struct stat archived{};
+        const std::string archived_path = std::string(destination) + "/" + entry->d_name;
+        assert(lstat(archived_path.c_str(), &archived) == 0);
+        assert(S_ISREG(archived.st_mode) && archived.st_nlink == 1);
+        archive_bytes += static_cast<std::uint64_t>(archived.st_size);
+    }
+    closedir(archive);
+    assert(archive_bytes <= 2ULL * 1024ULL * 1024ULL);
 
     // A second capture cannot overwrite a snapshot with the same identity.
     const auto repeated = collector.Capture(1700001234);

@@ -275,6 +275,7 @@ bool PosixBootDiagnosticsStore::Append(const BootDiagnosticEvent& event) try {
     if(dir.value<0) return false;
     Fd lockfd(OpenLock(dir.value));
     if(lockfd.value<0||flock(lockfd.value,LOCK_EX)!=0) return false;
+    if (!RemoveStaleCompactionTemp(dir.value)) { (void)flock(lockfd.value, LOCK_UN); return false; }
     Fd file(OpenLog(dir.value));
     if(file.value<0) { (void)flock(lockfd.value,LOCK_UN); return false; }
     struct stat st{};
