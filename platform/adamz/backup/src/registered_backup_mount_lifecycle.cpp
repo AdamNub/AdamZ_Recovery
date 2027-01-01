@@ -161,48 +161,16 @@ RegisteredBackupMountLifecycle::RegisterVerifiedMount(
     }();
     close(mount.directory_fd);
     if (!registered.ok() || !registered.value()) {
-        // Registration failure is not assumed to mean either "nothing
-        // happened" or "partially installed". Probe the exact location and
-        // generation before deciding whether a rollback is required; never
-        // unregister a different incarnation that happens to share a key.
-        bool our_registration_present = false;
-        try {
-            auto probe = directories_.OpenLocationDirectory(mount.location);
-            if (probe.ok()) {
-                our_registration_present =
-                    probe.value().mount_generation == mount.mount_generation &&
-                    probe.value().mount_identity.filesystem_identity ==
-                        mount.mount_identity.filesystem_identity &&
-                    probe.value().mount_identity.root_device_id ==
-                        mount.mount_identity.root_device_id &&
-                    probe.value().mount_identity.root_inode_id ==
-                        mount.mount_identity.root_inode_id;
-                close(probe.value().fd);
-                probe.value().lifetime.reset();
-            }
-        } catch (...) {
-            return core::Result<std::string>::Failure(
-                RecoveryRequired("Storage broker registration failed and its state could not be inspected; mount remains pinned."));
-        }
-        if (!our_registration_present) {
-            registrations_.erase(mount_point);
-            if (!registered.ok())
-                return core::Result<std::string>::Failure(registered.error());
-            return core::Result<std::string>::Failure(
-                Failed("Storage broker declined registration without installing this mount incarnation."));
-        }
-        bool rolled_back = false;
-        try { rolled_back = directories_.Unregister(mount.location); }
-        catch (...) { rolled_back = false; }
-        if (rolled_back) {
-            registrations_.erase(mount_point);
-            if (!registered.ok())
-                return core::Result<std::string>::Failure(registered.error());
-            return core::Result<std::string>::Failure(
-                Failed("Storage broker registration was rolled back after an incomplete result."));
-        }
+        // RegisteredStorageDirectoryProvider::Register is transactional: it
+        // closes its duplicate and removes any provisional map entry on every
+        // reported failure. Do not probe-and-unregister by key here, because
+        // that could remove a pre-existing registration owned by another
+        // mount incarnation.
+        registrations_.erase(mount_point);
+        if (!registered.ok())
+            return core::Result<std::string>::Failure(registered.error());
         return core::Result<std::string>::Failure(
-            RecoveryRequired("Storage broker partially registered this mount and rollback could not be confirmed; mount remains pinned for cleanup retry."));
+            Failed("Storage broker declined registration without changing its registry."));
     }
 
     core::Result<std::string> destination =
