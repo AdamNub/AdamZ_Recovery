@@ -9,11 +9,11 @@
 namespace adamz::diagnostics {
 namespace {
 std::string MakeRecordId(const std::string& session, std::uint64_t sequence) {
-    // Android boot-session identifiers are UUID-shaped in production. A
-    // bounded prefix plus the monotonic per-session sequence keeps filenames
-    // within AZDR's 64-byte identifier limit without embedding install data.
-    const std::string prefix = session.substr(0, 32);
-    return prefix + "-" + std::to_string(sequence);
+    // UUID-shaped boot IDs (36 bytes) plus a separator and uint64 sequence
+    // fit within AZDR's 64-byte record identifier limit. Preserve the full
+    // session ID: truncating it can collide across distinct boot attempts.
+    if (session.empty() || session.size() > 43) return {};
+    return session + "-" + std::to_string(sequence);
 }
 }  // namespace
 
@@ -29,7 +29,8 @@ bool RomDiagnosticsAgent::StartBootAttempt() {
     RomDiagnosticsIdentity identity;
     if (!identity_provider_.ReadIdentity(&identity) ||
         identity.rom_install_id.empty() || identity.rom_fingerprint.empty() ||
-        identity.boot_session_id.empty() || !spool_.Initialize()) return false;
+        identity.boot_session_id.empty() || identity.boot_session_id.size() > 43 ||
+        !spool_.Initialize()) return false;
 
     std::vector<RomDiagnosticRecord> existing;
     if (!spool_.ReadAll(&existing, PosixRomDiagnosticSpool::kMaxRecords))
@@ -71,6 +72,7 @@ bool RomDiagnosticsAgent::StartBootAttempt() {
         RomDiagnosticRecord failure;
         failure.type = RomDiagnosticRecordType::kBootFailure;
         failure.record_id = MakeRecordId(session_id, prior.maximum_sequence + 1);
+        if (failure.record_id.empty()) return false;
         failure.timestamp_unix_ms = clock_.NowUnixMilliseconds();
         // Monotonic clocks reset across boots; do not misattribute the current
         // boot's elapsed time to the previous session.
@@ -139,6 +141,7 @@ bool RomDiagnosticsAgent::AppendLocked(
     RomDiagnosticRecord record;
     record.type = type;
     record.record_id = MakeRecordId(identity_.boot_session_id, next_sequence_);
+    if (record.record_id.empty()) return false;
     record.timestamp_unix_ms = clock_.NowUnixMilliseconds();
     record.monotonic_elapsed_ms = clock_.NowMonotonicMilliseconds();
     record.rom_install_id = identity_.rom_install_id;
