@@ -292,18 +292,34 @@ int BackupMountLifecycleAdapter::OnUnmount(const char* mount_point) {
 int BackupMountLifecycleAdapter::OnUnmountLocked(const std::string& mount) {
     std::string destination_reference;
     const auto active = active_mounts_.find(mount);
+    auto invalidate_admission = [&](const std::string& reference) {
+        if (!ValidOpaqueDestination(reference)) return true;
+        if (participant_ != nullptr &&
+            (active == active_mounts_.end() || !active->second.participant_unmounted)) {
+            const auto invalidated = participant_->OnDestinationUnmounting(reference);
+            if (!invalidated.ok() || !invalidated.value()) return false;
+            if (active != active_mounts_.end())
+                active->second.participant_unmounted = true;
+        }
+        if (active == active_mounts_.end() || !active->second.archive_invalidated) {
+            const auto invalidated = archive_.InvalidateDestination(reference);
+            if (!invalidated.ok() || !invalidated.value()) return false;
+            if (active != active_mounts_.end())
+                active->second.archive_invalidated = true;
+        }
+        return true;
+    };
+
     if (registration_ != nullptr) {
         auto prepared = registration_->PrepareUnmount(mount, &destination_reference);
         if (!prepared.ok()) {
-            // The provider may have filled the output before reporting a
-            // quiescence failure. Fall back to our retained pending reference.
+            // Even when source quiescence fails, close backup admission first.
+            // Record completed invalidations so a later retry never invokes a
+            // participant twice after a partial teardown.
             if (destination_reference.empty() && active != active_mounts_.end())
                 destination_reference = active->second.destination_reference;
-            if (!destination_reference.empty()) {
-                if (participant_ != nullptr)
-                    participant_->OnDestinationUnmounting(destination_reference);
-                archive_.InvalidateDestination(destination_reference);
-            }
+            if (!invalidate_admission(destination_reference))
+                return ADAMZ_BACKUP_MOUNT_FAILED;
             return ADAMZ_BACKUP_MOUNT_FAILED;
         }
         if (!prepared.value()) return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
@@ -311,20 +327,10 @@ int BackupMountLifecycleAdapter::OnUnmountLocked(const std::string& mount) {
         return ADAMZ_BACKUP_MOUNT_NOT_HANDLED;
     }
 
-    // Invalid references may still belong to a partially registered mount.
-    // Drain and release that registration, but never expose the malformed
-    // identifier to archive or participant code.
-    const bool valid_destination = ValidOpaqueDestination(destination_reference);
-    bool participant_ok = true;
-    if (valid_destination && participant_ != nullptr) {
-        const auto invalidated = participant_->OnDestinationUnmounting(destination_reference);
-        participant_ok = invalidated.ok() && invalidated.value();
-    }
-    if (!participant_ok) return ADAMZ_BACKUP_MOUNT_FAILED;
-    if (valid_destination) {
-        const auto invalidated = archive_.InvalidateDestination(destination_reference);
-        if (!invalidated.ok()) return ADAMZ_BACKUP_MOUNT_FAILED;
-    }
+    // A malformed reference may still belong to a partially registered mount.
+    // Drain and release that registration, but never forward it to consumers.
+    if (!invalidate_admission(destination_reference))
+        return ADAMZ_BACKUP_MOUNT_FAILED;
 
     if (registration_ != nullptr) {
         auto quiesced = registration_->QuiesceMount(mount, destination_reference);

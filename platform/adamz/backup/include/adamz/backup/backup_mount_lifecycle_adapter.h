@@ -99,6 +99,8 @@ private:
     struct ActiveMount {
         std::string destination_reference;
         bool ready{false};
+        bool participant_unmounted{false};
+        bool archive_invalidated{false};
     };
     // Includes pending mounts whose rollback could not be completed, so Stop()
     // can retry cleanup instead of losing their trusted registration.
