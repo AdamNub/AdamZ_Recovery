@@ -74,8 +74,8 @@ int main() {
     Check(ReadFile(dir + "/copy.txt") == "hello recovery", "copied content matches");
     Check(!SafeCopyFileAt(dfd, "alpha.txt", dfd, "copy.txt", true, false).ok(),
           "overwrite refused when disabled");
-    Check(SafeCopyFileAt(dfd, "alpha.txt", dfd, "copy.txt", true, true).ok(),
-          "overwrite allowed when explicit");
+    auto overwrite = SafeCopyFileAt(dfd, "alpha.txt", dfd, "copy.txt", true, true);
+    Check(!overwrite.ok(), "overwrite disabled until race-safe replacement exists");
 
     // Safe copy enforces max_bytes cap.
     Check(!SafeCopyFileAt(dfd, "alpha.txt", dfd, "tiny.txt", true, false, 4).ok(),

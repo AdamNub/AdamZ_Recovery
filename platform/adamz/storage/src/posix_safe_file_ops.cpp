@@ -1,6 +1,7 @@
 #include "adamz/storage/posix_safe_file_ops.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
@@ -42,21 +43,18 @@ bool WriteAll(int fd, const char* data, std::size_t size) {
     return true;
 }
 
-bool CheckTargetOverwriteAllowed(int dir_fd, const std::string& name, bool allow_overwrite) {
+bool TargetDoesNotExist(int dir_fd, const std::string& name) {
     struct stat st {};
-    if (fstatat(dir_fd, name.c_str(), &st, AT_SYMLINK_NOFOLLOW) == 0) {
-        // Never overwrite symlinks, directories, or special files.
-        return allow_overwrite && S_ISREG(st.st_mode);
-    }
+    if (fstatat(dir_fd, name.c_str(), &st, AT_SYMLINK_NOFOLLOW) == 0) return false;
     return errno == ENOENT;
 }
 
 bool MakeUniqueTempFileAt(int dir_fd, std::string& temp_name, int& out_fd) {
-    static std::uint64_t counter = 0;
+    static std::atomic<std::uint64_t> counter{0};
     const unsigned long pid = static_cast<unsigned long>(getpid());
     for (int attempt = 0; attempt < 32; ++attempt) {
-        ++counter;
-        temp_name = ".adamz-copy-" + std::to_string(pid) + "-" + std::to_string(counter);
+        const std::uint64_t sequence = counter.fetch_add(1, std::memory_order_relaxed) + 1;
+        temp_name = ".adamz-copy-" + std::to_string(pid) + "-" + std::to_string(sequence);
         const int fd = openat(dir_fd, temp_name.c_str(),
                               O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW,
                               S_IRUSR | S_IWUSR);
@@ -89,11 +87,16 @@ core::Result<std::uint64_t> SafeCopyFileAt(int src_dir_fd,
         return core::Result<std::uint64_t>::Failure(
             MakeError(core::ErrorCode::kInvalidArgument, "Invalid copy arguments"));
     }
+    if (allow_overwrite) {
+        return core::Result<std::uint64_t>::Failure(
+            MakeError(core::ErrorCode::kUnsupportedCapability,
+                      "Atomic replacement is disabled until a race-safe replacement policy is available"));
+    }
     if (src_dir_fd == dst_dir_fd && src_name == dst_name) {
         return core::Result<std::uint64_t>::Failure(
             MakeError(core::ErrorCode::kInvalidArgument, "Source and destination are identical"));
     }
-    if (!CheckTargetOverwriteAllowed(dst_dir_fd, dst_name, allow_overwrite)) {
+    if (!TargetDoesNotExist(dst_dir_fd, dst_name)) {
         return core::Result<std::uint64_t>::Failure(
             MakeError(core::ErrorCode::kPolicyDenied,
                       "Destination already exists or is not a regular file"));
@@ -156,8 +159,10 @@ core::Result<std::uint64_t> SafeCopyFileAt(int src_dir_fd,
             MakeError(core::ErrorCode::kIoFailure, "Failed to write or sync destination file"));
     }
 
-    if (!CheckTargetOverwriteAllowed(dst_dir_fd, dst_name, allow_overwrite) ||
-        renameat(dst_dir_fd, temp_name.c_str(), dst_dir_fd, dst_name.c_str()) != 0) {
+    // linkat publishes without replacing a destination created after our initial
+    // check. The temporary and final names refer to the same synced inode.
+    if (linkat(dst_dir_fd, temp_name.c_str(), dst_dir_fd, dst_name.c_str(), 0) != 0 ||
+        unlinkat(dst_dir_fd, temp_name.c_str(), 0) != 0) {
         unlinkat(dst_dir_fd, temp_name.c_str(), 0);
         return core::Result<std::uint64_t>::Failure(
             MakeError(core::ErrorCode::kIoFailure, "Failed to publish destination file"));
