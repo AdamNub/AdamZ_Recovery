@@ -72,10 +72,11 @@ std::uint32_t Crc32(const std::uint8_t* p, std::size_t n) {
     }
     return ~crc;
 }
-bool ReadAll(int fd, std::vector<std::uint8_t>* bytes, std::uint64_t maximum) {
+bool ReadAll(int fd, std::vector<std::uint8_t>* bytes, std::uint64_t maximum,
+             uid_t expected_owner_uid = geteuid()) {
     struct stat st{};
     if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
-        st.st_uid != geteuid() || st.st_nlink != 1 ||
+        st.st_uid != expected_owner_uid || st.st_nlink != 1 ||
         (st.st_mode & 0077) != 0 || st.st_size < 0 ||
         static_cast<std::uint64_t>(st.st_size) > maximum) return false;
     bytes->resize(static_cast<std::size_t>(st.st_size));
@@ -241,7 +242,8 @@ bool ScanRomSpool(int dirfd, uid_t expected_owner_uid, std::vector<Item>* items,
         std::vector<std::uint8_t> encoded;
         RomDiagnosticRecord record;
         if (file.fd < 0 ||
-            !ReadAll(file.fd, &encoded, RomDiagnosticRecordCodec::kMaxEncodedBytes) ||
+            !ReadAll(file.fd, &encoded, RomDiagnosticRecordCodec::kMaxEncodedBytes,
+                     expected_owner_uid) ||
             !RomDiagnosticRecordCodec::Decode(encoded.data(), encoded.size(), &record) ||
             record.record_id != id) { ok = false; errno = EINVAL; break; }
         const auto bytes = static_cast<std::uint64_t>(st.st_size);

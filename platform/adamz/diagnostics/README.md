@@ -210,13 +210,16 @@ capture, filtering, export redaction/limits, query-service behavior, viewer
 presentation, startup coordination and cross-class retention.
 
 
-A recovery-time global retention pass is available for deployments that have
-both private directories mounted. It requires the caller to hold the ROM spool
-lock first and the recovery archive lock second, then scans both pools and
-evicts the globally oldest complete record(s) until their combined committed
-record bytes are at most 4 MiB. Event-journal frames are compacted atomically;
-AZDR and pstore files are removed only after inode/ownership checks. A stale
-ROM spool temporary causes the pass to fail closed; the spool must reconcile
-its temporary records before this pass. The two directories must be distinct,
-private, and owned by the effective user. This primitive is not yet wired into
-recovery startup/import orchestration and is not production-qualified.
+Recovery startup now invokes the global retention pass after ROM import and
+pstore capture when a ROM spool directory is configured. The pass acquires the
+ROM spool lock first and the recovery archive lock second, scans both pools,
+and evicts the globally oldest complete record(s) until their combined
+committed record bytes are at most 4 MiB. Event-journal frames are compacted
+atomically; AZDR and pstore files are removed only after inode/ownership
+checks. The archive must be owned by the recovery process and the ROM spool
+must be owned by the explicitly configured ROM service UID. A stale ROM spool
+temporary causes the pass to fail closed; the spool must reconcile its
+temporary records before this pass. Both directories must be private and
+distinct. Startup reports whether the global pass was attempted and succeeded.
+This integration is implemented but remains uncompiled, untested, and not
+production-qualified.
