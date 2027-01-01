@@ -207,7 +207,7 @@ RegisteredBackupMountLifecycle::RegisterVerifiedMount(
         if (malformed) {
             const auto pending = registrations_.find(mount_point);
             if (pending != registrations_.end())
-                pending->second.destination_reference = destination.value();
+                pending->second.destination_reference = std::move(destination.value());
         }
         return core::Result<std::string>::Failure(
             RecoveryRequired("Destination-reference creation failed or returned malformed data and storage registration rollback could not be confirmed."));
