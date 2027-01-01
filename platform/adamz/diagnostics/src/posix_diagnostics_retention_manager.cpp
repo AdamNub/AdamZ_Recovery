@@ -117,15 +117,30 @@ bool ParseEventLog(int dirfd, EventLog* log) {
     return true;
 }
 bool ParsePstoreTimestamp(const std::string& name, std::uint64_t* timestamp) {
-    if (name.compare(0, 7, "pstore-") != 0) return false;
+    if (name.compare(0, 7, "pstore-") != 0 ||
+        name.size() <= 12 || name.compare(name.size() - 4, 4, ".log") != 0)
+        return false;
     const char* begin = name.c_str() + 7;
-    char* end = nullptr;
+    const char* end_digits = std::strchr(begin, '-');
+    if (end_digits == nullptr || end_digits == begin) return false;
+    for (const char* p = begin; p != end_digits; ++p)
+        if (*p < '0' || *p > '9') return false;
+    const char* source = end_digits + 1;
+    const char* source_end = name.c_str() + name.size() - 4;
+    if (source >= source_end) return false;
+    for (const char* p = source; p != source_end; ++p) {
+        const char c = *p;
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+              (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.'))
+            return false;
+    }
+    char* parsed_end = nullptr;
     errno = 0;
-    const unsigned long long value = std::strtoull(begin, &end, 10);
-    if (errno != 0 || end == begin || *end != '-' || value == 0 ||
+    const unsigned long long value = std::strtoull(begin, &parsed_end, 10);
+    if (errno != 0 || parsed_end != end_digits || value == 0 ||
         value > UINT64_MAX / 1000ULL) return false;
     *timestamp = static_cast<std::uint64_t>(value) * 1000ULL;
-    return name.size() > 12 && name.compare(name.size() - 4, 4, ".log") == 0;
+    return true;
 }
 bool ScanFiles(int dirfd, std::vector<Item>* items, std::uint64_t* total) {
     const int duplicate = fcntl(dirfd, F_DUPFD_CLOEXEC, 0);
