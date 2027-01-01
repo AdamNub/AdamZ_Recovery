@@ -297,8 +297,9 @@ network upload is part of this design.
 The recovery-side host-testable recorder, checksummed event store, pstore
 snapshot collector, recovery startup coordinator, AZDR codec, bounded ROM
 spool, importer primitive and platform-neutral ROM lifecycle engine exist.
-The single aggregate 4 MiB retention manager, production AZDR archive sink,
-Android capture adapters/executable, init/SELinux integration, trusted
-install-ID handoff, automatic import startup and end-to-end device tests do
-**not** exist yet. The examples above remain integration guidance only and
+The shared recovery-archive retention manager and durable AZDR archive sink
+now exist as host/Soong code, but their tests have not been executed. The
+cross-filesystem global-oldest coordinator, Android capture
+adapters/executable, init/SELinux integration, trusted install-ID handoff,
+automatic import startup and end-to-end device tests do **not** exist yet. The examples above remain integration guidance only and
 must not be represented as production-ready.
