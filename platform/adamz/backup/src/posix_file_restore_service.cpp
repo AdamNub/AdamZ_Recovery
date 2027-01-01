@@ -637,6 +637,29 @@ bool RemoveEmptyUnidentifiedStage(int root,const std::string& name) {
     fd.Close(); return unlinkat(root,name.c_str(),AT_REMOVEDIR)==0&&fsync(root)==0;
 }
 
+bool FinalizePublishedRestore(int target_fd, const std::string& final_name,
+                             const RestoreJournalRecord& record,
+                             const struct stat& target_status) {
+    Fd published(openat(target_fd, final_name.c_str(),
+                        O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+    struct stat before{};
+    if (published.value < 0 || fstat(published.value, &before) != 0 ||
+        !S_ISDIR(before.st_mode) ||
+        before.st_dev != static_cast<dev_t>(record.stage_device) ||
+        before.st_ino != static_cast<ino_t>(record.stage_inode)) return false;
+    if ((before.st_uid != target_status.st_uid || before.st_gid != target_status.st_gid) &&
+        fchown(published.value, target_status.st_uid, target_status.st_gid) != 0) return false;
+    if (fchmod(published.value, 0700) != 0 || fsync(published.value) != 0) return false;
+    struct stat after{}, named{};
+    return fstat(published.value, &after) == 0 &&
+        after.st_dev == before.st_dev && after.st_ino == before.st_ino &&
+        after.st_uid == target_status.st_uid && after.st_gid == target_status.st_gid &&
+        (after.st_mode & 0777) == 0700 &&
+        fstatat(target_fd, final_name.c_str(), &named, AT_SYMLINK_NOFOLLOW) == 0 &&
+        S_ISDIR(named.st_mode) && named.st_dev == after.st_dev &&
+        named.st_ino == after.st_ino && fsync(target_fd) == 0;
+}
+
 bool RecoverStaleStages(int root_fd, int target_fd) {
     struct stat target{}; if(fstat(target_fd,&target)!=0||!S_ISDIR(target.st_mode)) return false;
     const int copy=openat(root_fd,".",O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
@@ -683,7 +706,8 @@ bool RecoverStaleStages(int root_fd, int target_fd) {
         } else if(fe){
             if(selected.stage_inode==0||!S_ISDIR(fs.st_mode)||
                fs.st_dev!=static_cast<dev_t>(selected.stage_device)||
-               fs.st_ino!=static_cast<ino_t>(selected.stage_inode)) return false;
+               fs.st_ino!=static_cast<ino_t>(selected.stage_inode) ||
+               !FinalizePublishedRestore(target_fd, final, selected, target)) return false;
         }
         if(!RemoveJournal(root_fd,name,js)) return false;
         stages.erase(std::remove(stages.begin(),stages.end(),stage),stages.end());
