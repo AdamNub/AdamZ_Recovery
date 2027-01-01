@@ -68,7 +68,7 @@ bool ReadBoundedFileAt(int dirfd, const char* name, std::vector<std::uint8_t>* b
     const int fd = openat(dirfd, name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0) return false;
     struct stat st{};
-    bool ok = fstat(fd, &st) == 0 && S_ISREG(st.st_mode) &&
+    bool ok = fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_nlink == 1 &&
               st.st_size >= 0 && static_cast<std::uint64_t>(st.st_size) <= limit;
     if (ok) {
         bytes->assign(static_cast<std::size_t>(st.st_size), 0);
@@ -97,10 +97,11 @@ bool RunLogcat(std::vector<std::uint8_t>* output) {
         close(pipefd[0]);
         const int flags = fcntl(pipefd[1], F_GETFL);
         if (flags >= 0) (void)fcntl(pipefd[1], F_SETFL, flags & ~O_NONBLOCK);
-        if (dup2(pipefd[1], STDOUT_FILENO) < 0) _exit(126);
+        if (dup2(pipefd[1], STDOUT_FILENO) < 0 ||
+            dup2(pipefd[1], STDERR_FILENO) < 0) _exit(126);
         close(pipefd[1]);
         execl("/system/bin/logcat", "logcat", "-d", "-v", "threadtime",
-              "-b", "system", "-b", "crash", "-t", "500",
+              "-b", "main", "-b", "system", "-b", "crash", "-t", "500",
               static_cast<char*>(nullptr));
         _exit(127);
     }
@@ -191,6 +192,7 @@ void CaptureTombstones(const std::string& path, RomDiagnosticsAgent* agent,
         dirent* entry = readdir(dir);
         if (entry == nullptr || captured >= kMaxTombstonesPerPass) break;
         if (std::strncmp(entry->d_name, "tombstone_", 10) != 0) continue;
+        ++captured;
         struct stat st{};
         if (fstatat(dirfd, entry->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0 ||
             !S_ISREG(st.st_mode) || st.st_size <= 0 ||
@@ -207,7 +209,6 @@ void CaptureTombstones(const std::string& path, RomDiagnosticsAgent* agent,
                              "tombstone", payload))
             (void)agent->RecordCapture(RomDiagnosticRecordType::kTombstone,
                                        "tombstone", payload);
-        ++captured;
     }
     closedir(dir);
     close(dirfd);
@@ -234,6 +235,7 @@ void CapturePstore(const std::string& path, RomDiagnosticsAgent* agent,
         dirent* entry = readdir(dir);
         if (entry == nullptr || captured >= kMaxPstorePerPass) break;
         if (!IsPstoreName(entry->d_name)) continue;
+        ++captured;
         std::vector<std::uint8_t> bytes;
         struct stat st{};
         if (!ReadBoundedFileAt(dirfd, entry->d_name, &bytes, kFileLimit, &st) ||
@@ -247,7 +249,6 @@ void CapturePstore(const std::string& path, RomDiagnosticsAgent* agent,
                              "pstore", payload))
             (void)agent->RecordCapture(RomDiagnosticRecordType::kPstoreReference,
                                        "pstore", payload);
-        ++captured;
     }
     closedir(dir);
     close(dirfd);
@@ -293,7 +294,8 @@ void CaptureLogs(RomDiagnosticsAgent* agent, PosixRomDiagnosticSpool& spool) {
 
 bool ParseArgs(int argc, char** argv, std::string* spool, std::string* install,
                std::string* boot, std::string* tombstones, std::string* pstore) {
-    if (!spool || !install || !boot || !tombstones || !pstore) return false;
+    if (!spool || !install || !boot || !tombstones || !pstore ||
+        argc < 2 || (argc - 1) % 2 != 0) return false;
     for (int i = 1; i + 1 < argc; i += 2) {
         const std::string key(argv[i]);
         const std::string value(argv[i + 1]);

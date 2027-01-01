@@ -157,7 +157,9 @@ records are not retained twice indefinitely.
 
 The following is a **shape example**, not a working service declaration.
 The checked-in service template is under diagnostics/android but is not
-automatically installed by the Soong module. A ROM integration may include it
+automatically installed by the Soong module. It specifies the explicit
+`u:r:adamz_rom_diagnostics:s0` domain; without the ROM's matching policy
+definition, init must not be configured to start the service. A ROM integration may include it
 only after reviewing init placement, file contexts, directory ownership and
 least-privilege SELinux access. The trusted installer must provision the
 owner-only /data/misc/adamz-diagnostics-install-id file; the service never
@@ -303,7 +305,10 @@ network upload is part of this design.
       executable target with bounded logcat, tombstone, init/service and pstore capture.
 - [x] Add an init-service template; it is deliberately not installed by the
       Soong module until the ROM-specific security gate is approved.
-- [ ] Add narrowly scoped SELinux domain and file contexts; run enforcing.
+- [ ] Define the adamz_rom_diagnostics domain, executable/data/identity
+      file contexts and narrowly scoped source-read permissions; run enforcing.
+      The init template sets an explicit seclabel and will fail closed until
+      that domain exists.
 - [x] Add exact-payload deduplication for logcat, tombstone and pstore records.
 - [ ] Broaden init/service failure classification and add source-adapter tests.
 - [ ] Define trusted ROM-install identity creation and handoff.

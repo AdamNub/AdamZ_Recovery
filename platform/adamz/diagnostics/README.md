@@ -142,8 +142,9 @@ neither source provides a valid ID, session startup fails closed.
 The recovery runtime currently records recovery boot sessions and snapshots
 pstore. An initial Android ROM producer executable and an init-service template now
 exist. The executable is built against a small ROM-only diagnostics library,
-not the recovery platform library. It provides bounded logcat snapshots,
-tombstone capture, pstore snapshots and trusted install-ID input. The init
+not the recovery platform library. It provides bounded main/system/crash logcat snapshots, tombstone capture, pstore
+snapshots and trusted install-ID input. Capture payloads are sensitive and
+remain private; raw log payload export is not enabled. The init
 template is deliberately not installed by the Soong module until ROM-specific
 SELinux and trusted installer integration are qualified. It still requires ROM-specific SELinux policy, installer
 provisioning of the install ID, Soong/API-level builds, runtime qualification

@@ -6,4 +6,5 @@ service adamz-rom-diagnostics /system/bin/adamz-rom-diagnostics --spool-dir /dat
     class late_start
     user system
     group log
+    seclabel u:r:adamz_rom_diagnostics:s0
     disabled
