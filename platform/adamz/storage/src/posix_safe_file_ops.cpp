@@ -184,17 +184,25 @@ core::Result<std::uint64_t> SafeCopyFileAt(int src_dir_fd,
     }
 
     // linkat publishes without replacing a destination created after our initial
-    // check. The temporary and final names refer to the same synced inode.
-    if (linkat(dst_dir_fd, temp_name.c_str(), dst_dir_fd, dst_name.c_str(), 0) != 0 ||
-        unlinkat(dst_dir_fd, temp_name.c_str(), 0) != 0) {
+    // check. Once this succeeds, the destination is committed: failure to remove
+    // the extra staging name must not be reported as a failed copy (the caller
+    // could otherwise retry while the final file is already present).
+    if (linkat(dst_dir_fd, temp_name.c_str(), dst_dir_fd, dst_name.c_str(), 0) != 0) {
+        const int saved_errno = errno;
         unlinkat(dst_dir_fd, temp_name.c_str(), 0);
+        errno = saved_errno;
         return core::Result<std::uint64_t>::Failure(
             MakeError(core::ErrorCode::kIoFailure, "Failed to publish destination file"));
     }
 
+    // A failed unlink leaves only a private, uniquely named staging hardlink.
+    // The published destination remains valid and must be reported as success.
+    (void)unlinkat(dst_dir_fd, temp_name.c_str(), 0);
+
     if (fsync(dst_dir_fd) != 0) {
         return core::Result<std::uint64_t>::Failure(
-            MakeError(core::ErrorCode::kIoFailure, "Failed to sync destination directory"));
+            MakeError(core::ErrorCode::kIoFailure,
+                      "Destination was published but directory durability is uncertain"));
     }
     return core::Result<std::uint64_t>::Success(total);
 }
