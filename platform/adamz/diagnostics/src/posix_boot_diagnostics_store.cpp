@@ -166,7 +166,7 @@ bool RemoveStaleCompactionTemp(int dirfd) {
 bool CompactAndAppend(int dirfd, int oldfd, std::uint64_t old_size,
                       const std::vector<std::uint8_t>& new_frame,
                       std::uint64_t max_file_bytes) {
-    if (new_frame.empty() || new_frame.size() > max_file_bytes ||
+    if (new_frame.size() > max_file_bytes ||
         !RemoveStaleCompactionTemp(dirfd)) return false;
     std::uint64_t drop = 0;
     while (old_size - drop + new_frame.size() > max_file_bytes) {
@@ -255,8 +255,26 @@ bool PosixBootDiagnosticsStore::Initialize() try {
     Fd file(OpenLog(dir.value));
     if(file.value<0) { (void)flock(lockfd.value,LOCK_UN); return false; }
     struct stat fs{};
+    constexpr std::uint64_t kLegacyMaxFileBytes = 4ULL * 1024ULL * 1024ULL;
     bool ok=fstat(file.value,&fs)==0&&fs.st_size>=0&&
-            ValidateAndRepairFile(file.value,static_cast<std::uint64_t>(fs.st_size),max_file_bytes_);
+            ValidateAndRepairFile(file.value,static_cast<std::uint64_t>(fs.st_size),
+                                  kLegacyMaxFileBytes);
+    // Migrate the former 4 MiB event-only journal into the new 2 MiB
+    // partition without losing frame integrity. Only oldest complete frames
+    // are removed; the new compacted file is atomically published.
+    if(ok && static_cast<std::uint64_t>(fs.st_size)>max_file_bytes_) {
+        const std::vector<std::uint8_t> no_new_record;
+        ok=CompactAndAppend(dir.value,file.value,
+                            static_cast<std::uint64_t>(fs.st_size),
+                            no_new_record,max_file_bytes_);
+        if(ok) {
+            file.Close();
+            file.value=OpenLog(dir.value);
+            ok=file.value>=0 && fstat(file.value,&fs)==0 && fs.st_size>=0 &&
+               ValidateAndRepairFile(file.value,static_cast<std::uint64_t>(fs.st_size),
+                                     max_file_bytes_);
+        }
+    }
     if(ok) ok=fsync(dir.value)==0;
     (void)flock(lockfd.value,LOCK_UN);
     initialized_=ok;

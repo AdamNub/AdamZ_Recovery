@@ -39,9 +39,10 @@ and atomically renames it over the active log. It never truncates a committed
 record or publishes a partial replacement. A crash before publication leaves
 the previous active log intact; an unpublished temporary file is validated and
 removed during initialization. Timestamps, boot-session IDs, sequence numbers
-and checksums are preserved for retained records. Retention is automatic and oldest-first within each record class; pstore
-snapshots are evicted before the event journal is compacted. The UI should
-disclose that oldest diagnostics may be removed as new records arrive. The store repairs only an incomplete final frame at
+and checksums are preserved for retained records. Retention is automatic and oldest-first within each record class. The event
+journal migrates older 4 MiB installations by removing only the oldest whole
+frames needed to meet its new 2 MiB allocation. The UI should disclose that
+oldest diagnostics may be removed as new records arrive. The store repairs only an incomplete final frame at
 EOF; a complete frame with a checksum failure always fails closed. Recent
 retrieval is capped at 1,000 events. The reader revalidates owner, single-link
 regular-file type and restrictive permissions before reading. The query
