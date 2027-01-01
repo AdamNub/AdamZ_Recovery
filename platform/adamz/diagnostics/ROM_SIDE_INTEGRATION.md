@@ -99,6 +99,27 @@ install identity, or enable diagnostics capture. The ROM spool writer and
 recovery importer must still implement their separate atomic-publication,
 ownership, path-validation, idempotence and retention contracts.
 
+## Durable POSIX spool writer
+
+The recovery/host-side library now includes
+`adamz/diagnostics/posix_rom_diagnostic_spool.h` and
+`diagnostics/src/posix_rom_diagnostic_spool.cpp`. It writes one immutable
+AZDR record per file beneath a caller-supplied, already-mounted private
+directory. The implementation uses descriptor-relative operations,
+`O_NOFOLLOW`, owner/mode/link-count checks, an inter-process lock,
+private temporary files, file sync, no-replace hard-link publication and
+parent-directory sync. Repeating an identical record ID is idempotent;
+reusing an ID with different bytes fails. Abandoned private temporary files
+are cleaned during initialization, and reads validate every record before
+returning any results.
+
+This is a spool primitive, not the Android service. The directory must be
+created and labeled by the ROM integration; the class never mounts storage,
+chooses a device path, grants log access, or starts itself at boot. The ROM
+agent, trusted install-ID handoff, recovery importer, end-to-end retention
+coordination and Android policy are still outstanding. The spool writer has
+host and Soong test targets, but those tests have not yet been executed.
+
 ## ROM init integration example (illustrative)
 
 The following is a **shape example**, not a working service declaration.
@@ -216,7 +237,7 @@ network upload is part of this design.
 
 ## Implementation checklist
 
-- [x] Define the v1 record envelope and shared C++ encode/decode codec (host/Android test targets added; execution still pending).\n- [ ] Implement the durable ROM spool writer and recovery importer using the shared codec.
+- [x] Define the v1 record envelope and shared C++ encode/decode codec (host/Android test targets added; execution still pending).\n- [x] Add the descriptor-relative POSIX spool writer and host/Soong test targets (execution pending).\n- [ ] Implement bounded ROM-side retention and recovery importer using the shared codec.
 - [ ] Implement ROM agent, boot-session identity and durable atomic spool.
 - [ ] Add Android init service integration for supported Android releases.
 - [ ] Add narrowly scoped SELinux domain and file contexts; run enforcing.
