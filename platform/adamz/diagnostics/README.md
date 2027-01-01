@@ -93,6 +93,14 @@ returning export data. It does not write files or transmit data: a future
 TWRP-facing UI/runtime must still choose a trusted destination and obtain
 authorization.
 
+Imported ROM records currently support a separate bounded metadata-only JSON
+export after explicit confirmation. It includes record/session identifiers,
+timestamp, sequence, type, source and payload byte count, but deliberately
+omits raw payload bytes, build fingerprint and ROM install ID. Raw ROM payload
+viewing/export remains disabled until a reviewed allowlist/redaction format
+exists; the generic key/value redactor is not treated as sufficient protection
+for arbitrary logcat or tombstone content.
+
 ## Pstore capture contract
 
 The caller supplies both directories. A typical Linux pstore source is
