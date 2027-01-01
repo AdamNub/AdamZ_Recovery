@@ -138,6 +138,8 @@ int main() {
     if (access(first_path.c_str(), F_OK) == 0) assert(unlink(first_path.c_str()) == 0);
     if (access(second_path.c_str(), F_OK) == 0) assert(unlink(second_path.c_str()) == 0);
     if (access(third_path.c_str(), F_OK) == 0) assert(unlink(third_path.c_str()) == 0);
+    const std::string recovered_path = std::string(directory) + "/boot1-recovered.azdr";
+    if (access(recovered_path.c_str(), F_OK) == 0) assert(unlink(recovered_path.c_str()) == 0);
     const std::string lock_path = std::string(directory) + "/.adamz-rom-spool.lock";
     assert(unlink(lock_path.c_str()) == 0);
     assert(rmdir(directory) == 0);
