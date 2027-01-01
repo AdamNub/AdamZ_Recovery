@@ -38,11 +38,13 @@ public:
     core::Result<bool> WriteChunk(const std::string&, const std::string&,
         std::uint64_t, const std::vector<std::uint8_t>&) override {
         ++write_calls;
+        if (throw_write) throw std::runtime_error("injected write failure");
         return core::Result<bool>::Success(true);
     }
     core::Result<std::string> Commit(const std::string&,
         const BackupManifest&) override {
         ++commit_calls;
+        if (throw_commit) throw std::runtime_error("injected commit failure");
         return core::Result<std::string>::Success("backup:1");
     }
     core::Result<bool> Abort(const std::string&) override {
@@ -60,7 +62,9 @@ public:
     int begin_calls{0};
     bool throw_begin{false};
     int write_calls{0};
+    bool throw_write{false};
     int commit_calls{0};
+    bool throw_commit{false};
     int abort_calls{0};
     bool throw_abort{false};
     std::string last_destination;
@@ -91,9 +95,19 @@ int main() {
     Check(!duplicate_reference.ok() &&
           duplicate_reference.error().code == core::ErrorCode::kRecoveryRequired,
           "a reused active transaction reference is rejected without overwriting tracking");
+    archive.throw_write = true;
+    auto write_threw = gated.WriteChunk("txn:1", "boot", 0, {1, 2, 3});
+    Check(!write_threw.ok() && write_threw.error().code == core::ErrorCode::kRecoveryRequired,
+          "throwing archive write is reported as requiring transaction reconciliation");
+    archive.throw_write = false;
     Check(gated.WriteChunk("txn:1", "boot", 0, {1, 2, 3}).ok() &&
-          archive.write_calls == 1,
-          "active transaction can write while its destination is mounted");
+          archive.write_calls == 2,
+          "active transaction can write after a contained provider failure");
+    archive.throw_commit = true;
+    auto commit_threw = gated.Commit("txn:1", {});
+    Check(!commit_threw.ok() && commit_threw.error().code == core::ErrorCode::kRecoveryRequired,
+          "throwing archive commit reports unknown publication outcome and retains tracking");
+    archive.throw_commit = false;
     archive.throw_abort = true;
     auto abort_threw = gated.InvalidateDestination("storage:usb");
     Check(!abort_threw.ok() && !gate.IsReady("storage:usb"),
@@ -104,7 +118,7 @@ int main() {
           !gate.IsReady("storage:usb") && archive.abort_calls == 2,
           "unmount retry invalidates readiness and settles the retained transaction");
     Check(!gated.WriteChunk("txn:1", "boot", 3, {4}).ok() &&
-          archive.write_calls == 1,
+          archive.write_calls == 2,
           "writes are rejected after destination unmount");
     Check(!gated.Commit("txn:1", {}).ok() && archive.commit_calls == 0,
           "commit is rejected after destination unmount");
