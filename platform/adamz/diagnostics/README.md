@@ -54,9 +54,10 @@ a new record, it reserves room by evicting the minimum number of oldest
 complete records needed. Event frames are compacted into a synced temporary
 file and atomically renamed while preserving original append order; pstore
 and AZDR files are removed only after inode identity and ownership checks.
-No committed record is truncated. Startup reconciliation removes only
-verified stale compaction temporaries. The manager fails closed on malformed
-or untrusted archive entries.
+No committed record is truncated. The manager bounds its scan to 4,096
+complete archive records (including journal frames); an over-limit or
+malformed archive fails closed without evicting records. Startup reconciliation
+removes only verified stale compaction temporaries.
 
 The installed-ROM staging spool has its own 2 MiB bound and independently
 evicts oldest complete AZDR records. Together, the recovery archive and ROM
