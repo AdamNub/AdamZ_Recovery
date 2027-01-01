@@ -63,17 +63,17 @@ std::string Quote(const std::string& raw, bool redact) {
     std::string out = "\"";
     for (unsigned char c : value) {
         switch (c) {
-            case '"': out += "\\\""; break;
-            case '\\': out += "\\\\"; break;
-            case '\b': out += "\\b"; break;
-            case '\f': out += "\\f"; break;
-            case '\n': out += "\\n"; break;
-            case '\r': out += "\\r"; break;
-            case '\t': out += "\\t"; break;
+            case '"': out += "\\""; break;
+            case '\': out += "\\"; break;
+            case '\b': out += "\b"; break;
+            case '\f': out += "\f"; break;
+            case '\n': out += "\n"; break;
+            case '\r': out += "\r"; break;
+            case '\t': out += "\t"; break;
             default:
                 if (c < 0x20) {
                     char escaped[7];
-                    std::snprintf(escaped, sizeof(escaped), "\\u%04x", c);
+                    std::snprintf(escaped, sizeof(escaped), "\u%04x", c);
                     out += escaped;
                 } else out.push_back(static_cast<char>(c));
         }
@@ -168,23 +168,23 @@ bool RedactRomDiagnosticPayload(const std::vector<std::uint8_t>& payload,
     std::string value;
     value.reserve(payload.size());
     for (std::uint8_t c : payload) {
-        if (c == '\\n' || c == '\\r' || c == '\\t' || (c >= 0x20 && c != 0x7f))
+        if (c == '\n' || c == '\r' || c == '\t' || (c >= 0x20 && c != 0x7f))
             value.push_back(static_cast<char>(c));
         else value.push_back(' ');
     }
     static const std::regex credentials(
-        R"((password|passwd|token|secret|authorization|cookie|api[_-]?key|access[_-]?key|refresh[_-]?token|client[_-]?secret|private[_-]?key)\\s*([=:])\\s*("[^"\\r\\n]*"|'[^'\\r\\n]*'|[^\\s,;\\r\\n]+))",
+        R"((password|passwd|token|secret|authorization|cookie|api[_-]?key|access[_-]?key|refresh[_-]?token|client[_-]?secret|private[_-]?key)\s*([=:])\s*("[^"\r\n]*"|'[^'\r\n]*'|[^\s,;\r\n]+))",
         std::regex::icase);
     value = std::regex_replace(value, credentials, "$1$2[REDACTED]");
     static const std::regex identity(
-        R"((imei|imsi|serial(?:_number)?|android_id|device_id|subscriber_id|phone(?:_number)?)\\s*([=:])\\s*[^\\s,;\\r\\n]+)",
+        R"((imei|imsi|serial(?:_number)?|android_id|device_id|subscriber_id|phone(?:_number)?)\s*([=:])\s*[^\s,;\r\n]+)",
         std::regex::icase);
     value = std::regex_replace(value, identity, "$1$2[REDACTED]");
-    static const std::regex email(R"([A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,})", std::regex::icase);
+    static const std::regex email(R"([A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})", std::regex::icase);
     value = std::regex_replace(value, email, "[EMAIL]");
     static const std::regex mac(R"((?:[0-9A-F]{2}:){5}[0-9A-F]{2})", std::regex::icase);
     value = std::regex_replace(value, mac, "[MAC]");
-    static const std::regex ipv4(R"((?:[0-9]{1,3}\\.){3}[0-9]{1,3})");
+    static const std::regex ipv4(R"((?:[0-9]{1,3}\.){3}[0-9]{1,3})");
     value = std::regex_replace(value, ipv4, "[IP]");
     static const std::regex long_number(R"([0-9]{14,16})");
     value = std::regex_replace(value, long_number, "[LONG_NUMBER]");

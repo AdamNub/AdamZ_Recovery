@@ -19,8 +19,8 @@ bool ExportDiagnosticEventsJson(const std::vector<BootDiagnosticEvent>& events,
 bool RedactRomDiagnosticPayload(const std::vector<std::uint8_t>& payload,
                                 std::size_t max_output_bytes, std::string* output);
 // Exports ROM record metadata only. Raw payload, build fingerprint and install
-// identity are deliberately excluded until a reviewed payload-redaction format
-// exists. Callers must obtain explicit user confirmation before exposing it.
+// identity are deliberately excluded from export. Callers must obtain explicit
+// user confirmation before exposing metadata.
 bool ExportRomDiagnosticMetadataJson(
     const std::vector<RomDiagnosticRecord>& records,
     const DiagnosticExportOptions& options, std::string* output);
