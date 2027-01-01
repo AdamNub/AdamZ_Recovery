@@ -212,7 +212,11 @@ The eventual agent should:
    boot_start record as early as its permitted storage becomes available.
 2. Record boot_complete only after the relevant boot-completion condition is
    observed. A missing completion record after a subsequent boot is evidence
-   of an incomplete prior attempt, not proof of a specific cause.
+   of an incomplete prior attempt, not proof of a specific cause. The
+   platform-neutral lifecycle engine now detects prior sessions with a
+   boot_start but no terminal event and appends a boot_failure marker on the
+   next boot, explicitly recording that the cause is unknown. It excludes
+   the current session so an agent restart does not misclassify the same boot.
 3. Capture bounded, allowlisted logcat buffers and relevant crash/tombstone
    metadata. Do not collect unrestricted app data or secrets.
 4. Observe init/service failures through supported Android interfaces for

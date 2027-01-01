@@ -4,6 +4,7 @@
 #include <limits>
 #include <string>
 #include <utility>
+#include <unordered_map>
 
 namespace adamz::diagnostics {
 namespace {
@@ -33,12 +34,56 @@ bool RomDiagnosticsAgent::StartBootAttempt() {
     std::vector<RomDiagnosticRecord> existing;
     if (!spool_.ReadAll(&existing, PosixRomDiagnosticSpool::kMaxRecords))
         return false;
+    struct PriorSession {
+        std::uint64_t maximum_sequence{0};
+        bool started{false};
+        bool terminal{false};
+        std::string install_id;
+        std::string fingerprint;
+    };
+    std::unordered_map<std::string, PriorSession> prior_sessions;
     std::uint64_t maximum_sequence = 0;
     for (const auto& record : existing) {
         if (record.boot_session_id == identity.boot_session_id)
             maximum_sequence = std::max(maximum_sequence, record.sequence);
+        auto& prior = prior_sessions[record.boot_session_id];
+        prior.maximum_sequence = std::max(prior.maximum_sequence, record.sequence);
+        if (prior.install_id.empty()) prior.install_id = record.rom_install_id;
+        if (prior.fingerprint.empty()) prior.fingerprint = record.rom_fingerprint;
+        if (record.type == RomDiagnosticRecordType::kBootStart) prior.started = true;
+        if (record.type == RomDiagnosticRecordType::kBootComplete ||
+            record.type == RomDiagnosticRecordType::kBootFailure) prior.terminal = true;
     }
     if (maximum_sequence == std::numeric_limits<std::uint64_t>::max()) return false;
+
+    // A prior boot_start without boot_complete is evidence of an interrupted
+    // boot attempt. Mark it on the next boot, but never infer a specific cause.
+    // The current session is excluded so restarting this agent is idempotent.
+    static const std::uint8_t interrupted[] =
+        "Previous boot attempt ended without a boot_complete record; cause unknown";
+    for (const auto& entry : prior_sessions) {
+        const auto& session_id = entry.first;
+        const auto& prior = entry.second;
+        if (session_id.empty() || session_id == identity.boot_session_id ||
+            !prior.started || prior.terminal) continue;
+        if (prior.maximum_sequence == std::numeric_limits<std::uint64_t>::max())
+            return false;
+        RomDiagnosticRecord failure;
+        failure.type = RomDiagnosticRecordType::kBootFailure;
+        failure.record_id = MakeRecordId(session_id, prior.maximum_sequence + 1);
+        failure.timestamp_unix_ms = clock_.NowUnixMilliseconds();
+        // Monotonic clocks reset across boots; do not misattribute the current
+        // boot's elapsed time to the previous session.
+        failure.monotonic_elapsed_ms = 0;
+        failure.rom_install_id = prior.install_id;
+        failure.rom_fingerprint = prior.fingerprint;
+        failure.boot_session_id = session_id;
+        failure.sequence = prior.maximum_sequence + 1;
+        failure.source = "agent";
+        failure.payload.assign(interrupted, interrupted + sizeof(interrupted) - 1);
+        if (!spool_.Append(failure)) return false;
+    }
+
     identity_ = std::move(identity);
     next_sequence_ = maximum_sequence + 1;
     started_ = true;
