@@ -195,6 +195,10 @@ if(ADAMZ_BUILD_TESTS)
     target_link_libraries(adamz_recovery_diagnostics_device_adapter_tests PRIVATE adamz_core)
     add_test(NAME adamz_recovery_diagnostics_device_adapter_tests COMMAND adamz_recovery_diagnostics_device_adapter_tests)
 
+    add_executable(adamz_recovery_diagnostics_import_failure_tests ../diagnostics/tests/recovery_diagnostics_import_failure_tests.cpp)
+    target_link_libraries(adamz_recovery_diagnostics_import_failure_tests PRIVATE adamz_core)
+    add_test(NAME adamz_recovery_diagnostics_import_failure_tests COMMAND adamz_recovery_diagnostics_import_failure_tests)
+
     add_executable(adamz_recovery_diagnostics_startup_tests ../diagnostics/tests/recovery_diagnostics_startup_tests.cpp)
     target_link_libraries(adamz_recovery_diagnostics_startup_tests PRIVATE adamz_core)
     add_test(NAME adamz_recovery_diagnostics_startup_tests COMMAND adamz_recovery_diagnostics_startup_tests)

@@ -1116,3 +1116,14 @@ cc_test {
     cflags: ["-Wall", "-Wextra", "-Werror"],
     cpp_std: "c++17",
 }
+
+cc_test {
+    name: "adamz_recovery_diagnostics_import_failure_tests",
+    srcs: ["diagnostics/tests/recovery_diagnostics_import_failure_tests.cpp"],
+    local_include_dirs: ["diagnostics/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}

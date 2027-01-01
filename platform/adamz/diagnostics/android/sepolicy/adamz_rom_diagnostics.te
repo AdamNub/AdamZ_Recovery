@@ -1,0 +1,15 @@
+# Device-integrator template. Compile against the target ROM's policy.
+type adamz_rom_diagnostics, domain;
+type adamz_rom_diagnostics_exec, exec_type, file_type, system_file_type;
+type adamz_rom_diagnostics_data_file, file_type, data_file_type;
+type adamz_rom_diagnostics_identity_file, file_type, data_file_type;
+init_daemon_domain(adamz_rom_diagnostics)
+# Private spool and pre-provisioned identity only.
+allow adamz_rom_diagnostics adamz_rom_diagnostics_data_file:dir create_dir_perms;
+allow adamz_rom_diagnostics adamz_rom_diagnostics_data_file:file create_file_perms;
+allow adamz_rom_diagnostics misc_data_file:dir search;
+allow adamz_rom_diagnostics adamz_rom_diagnostics_identity_file:dir search;
+allow adamz_rom_diagnostics adamz_rom_diagnostics_identity_file:file r_file_perms;
+read_logd(adamz_rom_diagnostics)
+# No generic proc/sysfs/tombstone access, DAC override, root, or permissive mode.
+# Add read-only source permissions only after inspecting actual target labels.

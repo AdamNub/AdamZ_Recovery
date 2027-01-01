@@ -172,7 +172,7 @@ automatically installed by the Soong module. It specifies the explicit
 definition, init must not be configured to start the service. A ROM integration may include it
 only after reviewing init placement, file contexts, directory ownership and
 least-privilege SELinux access. The trusted installer must provision the
-owner-only /data/misc/adamz-diagnostics-install-id file; the service never
+owner-only /data/misc/adamz-diagnostics-identity/install-id file; the service never
 invents one. The install-ID file is deliberately outside the spool directory,
 which is reserved for importer-recognized AZDR records and its lock.
 
@@ -315,10 +315,10 @@ network upload is part of this design.
       executable target with bounded logcat, tombstone, init/service and pstore capture.
 - [x] Add an init-service template; it is deliberately not installed by the
       Soong module until the ROM-specific security gate is approved.
-- [ ] Define the adamz_rom_diagnostics domain, executable/data/identity
-      file contexts and narrowly scoped source-read permissions; run enforcing.
-      The init template sets an explicit seclabel and will fail closed until
-      that domain exists.
+- [x] Add a narrowly scoped SELinux domain and executable/spool/identity
+      context template; keep it opt-in and deny generic proc/sysfs/tombstone
+      access. Target-specific source labels and enforcing qualification remain
+      required before enabling the service.
 - [x] Add exact-payload deduplication for logcat, tombstone and pstore records.
 - [x] Extract bounded file-capture normalization and current init/service-failure classification into shared host-testable helpers with host/Soong tests; broader failure classification remains pending.
 - [x] Add trusted installer-side UUIDv4 install-ID provisioning with private atomic publication and explicit expected-old-ID rotation; wiring it into the production installer remains pending.
@@ -341,7 +341,7 @@ spool, importer, durable archive sink, archive reader, metadata-only ROM export
 and opt-in startup importer exist as host/Soong code. The 2 MiB ROM staging
 spool plus 2 MiB recovery archive bound persistent diagnostics to 4 MiB, but
 cross-pool global chronological eviction is not implemented. Tests have not
-yet been executed. The initial Android capture executable and init template now exist. ROM-specific
-SELinux policy, trusted install-ID provisioning, raw-payload privacy-safe
+yet been executed. The initial Android capture executable and init template now exist. Target-ROM SELinux source-label integration and enforcing qualification,
+trusted install-ID installer handoff, raw-payload privacy-safe
 viewing/export and end-to-end device tests remain unfinished. The examples above remain
 integration guidance only and must not be represented as production-ready.
