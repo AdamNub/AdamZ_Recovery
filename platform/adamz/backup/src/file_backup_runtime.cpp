@@ -45,6 +45,7 @@ core::Result<std::uint32_t> FileBackupRuntime::RecoverDestination(
     }
     std::lock_guard<std::mutex> lock(mutex_);
     ready_destinations_.erase(destination_reference);
+    ready_restore_targets_.erase(destination_reference);
     auto recovered = archive_.RecoverStaleTransactions(destination_reference);
     if (!recovered.ok()) return recovered;
     ready_destinations_.insert(destination_reference);

@@ -264,6 +264,13 @@ int main() {
     if (wrong_archive_destination.ok() ||
         wrong_archive_destination.error().code != core::ErrorCode::kPreconditionFailed)
         return 20;
+    auto restore_before_target_recovery = runtime.Restore(
+        "destination", backup.value(), {"test", "source"}, "source-target", 7,
+        "BeforeTargetRecovery", {"hello.txt"}, "one-time-restore");
+    if (restore_before_target_recovery.ok() ||
+        restore_before_target_recovery.error().code != core::ErrorCode::kPreconditionFailed)
+        return 22;
+
     // Recovery bootstrap must reconcile the target volume before the UI
     // advertises file/folder restore for this mount generation.
     auto target_recovery = runtime.RecoverRestoreTarget(
@@ -286,6 +293,14 @@ int main() {
     const ssize_t restored_size = read(restored_fd, restored_contents, sizeof(restored_contents));
     close(restored_fd);
     if (restored_size != 5 || std::string(restored_contents, 5) != "hello") return 17;
+    if (!runtime.InvalidateRestoreTarget("source-target", 7)) return 23;
+    auto stale_target_restore = runtime.Restore(
+        "destination", backup.value(), {"test", "source"}, "source-target", 7,
+        "AfterTargetInvalidation", {"hello.txt"}, "one-time-restore");
+    if (stale_target_restore.ok() ||
+        stale_target_restore.error().code != core::ErrorCode::kPreconditionFailed ||
+        access((std::string(source) + "/AfterTargetInvalidation").c_str(), F_OK) == 0)
+        return 24;
 
     coordinator.Stop();
     if (runtime.IsDestinationReady("destination") ||
