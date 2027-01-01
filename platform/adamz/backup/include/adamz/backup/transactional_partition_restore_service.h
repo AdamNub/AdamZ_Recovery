@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -8,10 +9,14 @@
 
 namespace adamz::backup {
 
-// A writer implementation must stage all writes privately. CommitRestore must
-// publish the complete selected partition set atomically, or restore the
-// previous contents before returning failure. Implementations that cannot
-// guarantee this contract must not be registered as a restore capability.
+// A writer implementation must stage all writes privately. BeginRestore has
+// a strong exception guarantee: on an error result or exception it must leave
+// no transaction behind. After success, the returned reference identifies all
+// staging. AbortRestore is idempotent and returns true only after cleanup is
+// durable. CommitRestore publishes the complete set atomically, or restores
+// the previous contents before returning an error result. If CommitRestore
+// throws, its outcome is unknown and the caller must report recovery-required.
+// Implementations unable to guarantee these rules must not be registered.
 class ITransactionalPartitionWriter {
 public:
     virtual ~ITransactionalPartitionWriter() = default;
@@ -72,6 +77,7 @@ private:
     IBackupDigestProvider& digests_;
     ITransactionalPartitionWriter& writer_;
     IBackupRestoreApprovalGate& approvals_;
+    std::mutex operation_mutex_;
 };
 
 }  // namespace adamz::backup

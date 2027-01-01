@@ -111,11 +111,6 @@ core::Result<RestorePreflightResult> BackupPreflightValidator::ValidateRestore(
         return core::Result<RestorePreflightResult>::Failure(
             Denied("Restore requires a verified device identity and current partition catalog."));
     }
-    if (!integrity_verified) {
-        return core::Result<RestorePreflightResult>::Failure(
-            core::Error{core::ErrorCode::kIntegrityFailure,
-                        "Backup integrity verification has not succeeded.", "", false, false});
-    }
     if (manifest.format_version != 1 || manifest.device_identity.empty() ||
         manifest.device_identity != device.identity.hardware_id ||
         !ValidUtcTimestamp(manifest.created_at_utc) || manifest.items.empty() ||
@@ -147,7 +142,7 @@ core::Result<RestorePreflightResult> BackupPreflightValidator::ValidateRestore(
     RestorePreflightResult result;
     result.hardware_id = device.identity.hardware_id;
     result.catalog_generation = device.catalog_generation;
-    result.integrity_verified = true;
+    result.integrity_verified = integrity_verified;
     std::set<std::string> selected;
     for (const auto& name : selected_partitions) {
         if (!ValidName(name) || !selected.insert(name).second) {

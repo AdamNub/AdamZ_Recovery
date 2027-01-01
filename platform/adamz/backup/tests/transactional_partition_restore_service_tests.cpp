@@ -4,6 +4,7 @@
 #include <map>
 #include <memory>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -95,17 +96,23 @@ public:
     bool aborted{false};
     bool invalid_reference{false};
     bool abort_succeeds{true};
+    bool throw_begin{false};
+    bool throw_write{false};
+    bool throw_abort{false};
+    bool throw_commit{false};
     Bytes staged;
     core::Result<std::string> BeginRestore(
         const backup::BackupDeviceSnapshot&,
         const std::vector<std::string>& selected) override {
         began = true;
+        if (throw_begin) throw std::runtime_error("begin exception");
         assert(selected.size() == 1 && selected.front() == "boot");
         return core::Result<std::string>::Success(
             invalid_reference ? std::string(513, 'x') : "restore-txn");
     }
     core::Result<bool> WriteChunk(const std::string&, const std::string& name,
                                   std::uint64_t offset, const Bytes& chunk) override {
+        if (throw_write) throw std::runtime_error("write exception");
         if (fail_write) return core::Result<bool>::Failure(
             {core::ErrorCode::kIoFailure, "write failed", {}, false, false});
         assert(name == "boot" && offset == staged.size());
@@ -115,11 +122,13 @@ public:
     core::Result<std::string> CommitRestore(
         const std::string&, const std::string& hardware, std::uint64_t generation) override {
         assert(hardware == "generic-device" && generation == 7);
+        if (throw_commit) throw std::runtime_error("commit exception");
         committed = true;
         return core::Result<std::string>::Success("restore-result");
     }
     core::Result<bool> AbortRestore(const std::string&) override {
         aborted = true;
+        if (throw_abort) throw std::runtime_error("abort exception");
         if (!abort_succeeds) return core::Result<bool>::Failure(
             {core::ErrorCode::kIoFailure, "abort failed", {}, false, true});
         staged.clear();
@@ -208,6 +217,43 @@ int main() {
         "archive-1", {"boot"}, "approved");
     assert(!uncleanable.ok() && uncleanable_writer.aborted &&
            uncleanable.error().code == core::ErrorCode::kRecoveryRequired);
+
+    Writer begin_throw_writer;
+    begin_throw_writer.throw_begin = true;
+    Approvals begin_throw_approval;
+    backup::TransactionalPartitionRestoreService begin_throw_service(
+        source, archive, digests, begin_throw_writer, begin_throw_approval);
+    auto begin_throw = begin_throw_service.Restore("archive-1", {"boot"}, "approved");
+    assert(!begin_throw.ok() && begin_throw.error().code == core::ErrorCode::kInternalError &&
+           begin_throw_writer.began && !begin_throw_writer.aborted);
+
+    Writer write_throw_writer;
+    write_throw_writer.throw_write = true;
+    Approvals write_throw_approval;
+    backup::TransactionalPartitionRestoreService write_throw_service(
+        source, archive, digests, write_throw_writer, write_throw_approval);
+    auto write_throw = write_throw_service.Restore("archive-1", {"boot"}, "approved");
+    assert(!write_throw.ok() && write_throw_writer.aborted &&
+           write_throw.error().code == core::ErrorCode::kInternalError);
+
+    Writer abort_throw_writer;
+    abort_throw_writer.throw_write = true;
+    abort_throw_writer.throw_abort = true;
+    Approvals abort_throw_approval;
+    backup::TransactionalPartitionRestoreService abort_throw_service(
+        source, archive, digests, abort_throw_writer, abort_throw_approval);
+    auto abort_throw = abort_throw_service.Restore("archive-1", {"boot"}, "approved");
+    assert(!abort_throw.ok() && abort_throw_writer.aborted &&
+           abort_throw.error().code == core::ErrorCode::kRecoveryRequired);
+
+    Writer commit_throw_writer;
+    commit_throw_writer.throw_commit = true;
+    Approvals commit_throw_approval;
+    backup::TransactionalPartitionRestoreService commit_throw_service(
+        source, archive, digests, commit_throw_writer, commit_throw_approval);
+    auto commit_throw = commit_throw_service.Restore("archive-1", {"boot"}, "approved");
+    assert(!commit_throw.ok() && !commit_throw_writer.aborted &&
+           commit_throw.error().code == core::ErrorCode::kRecoveryRequired);
 
     Archive corrupt_archive;
     Configure(source, corrupt_archive);

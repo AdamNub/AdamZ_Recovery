@@ -41,7 +41,8 @@ int main() {
         {"boot", 4096, std::string(64, 'a')},
         {"vendor_boot", 8192, std::string(64, 'b')},
     };
-    assert(!validator.ValidateRestore(device, manifest, {"boot"}, false).ok());
+    auto metadata_only = validator.ValidateRestore(device, manifest, {"boot"}, false);
+    assert(metadata_only.ok() && !metadata_only.value().integrity_verified);
     auto restore = validator.ValidateRestore(device, manifest, {"boot", "vendor_boot"}, true);
     assert(restore.ok());
     assert(restore.value().expected_bytes == 12288);
