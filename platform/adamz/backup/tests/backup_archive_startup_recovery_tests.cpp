@@ -2,6 +2,7 @@
 
 #include <cstdlib>
 #include <iostream>
+#include <stdexcept>
 
 using namespace adamz::backup;
 namespace core = adamz::core;
@@ -43,6 +44,7 @@ public:
     }
     core::Result<bool> Abort(const std::string&) override {
         ++abort_calls;
+        if (throw_abort) throw std::runtime_error("injected abort failure");
         return core::Result<bool>::Success(true);
     }
     core::Result<BackupManifest> LoadManifest(const std::string&) override {
@@ -56,6 +58,7 @@ public:
     int write_calls{0};
     int commit_calls{0};
     int abort_calls{0};
+    bool throw_abort{false};
     std::string last_destination;
 };
 }
@@ -82,10 +85,15 @@ int main() {
     Check(gated.WriteChunk("txn:1", "boot", 0, {1, 2, 3}).ok() &&
           archive.write_calls == 1,
           "active transaction can write while its destination is mounted");
+    archive.throw_abort = true;
+    auto abort_threw = gated.InvalidateDestination("storage:usb");
+    Check(!abort_threw.ok() && !gate.IsReady("storage:usb"),
+          "throwing abort fails closed and leaves the transaction tracked for retry");
+    archive.throw_abort = false;
     auto invalidated = gated.InvalidateDestination("storage:usb");
     Check(invalidated.ok() && invalidated.value() == 1 &&
-          !gate.IsReady("storage:usb") && archive.abort_calls == 1,
-          "unmount invalidates readiness and aborts active transactions");
+          !gate.IsReady("storage:usb") && archive.abort_calls == 3,
+          "unmount retry invalidates readiness and settles the retained transaction");
     Check(!gated.WriteChunk("txn:1", "boot", 3, {4}).ok() &&
           archive.write_calls == 1,
           "writes are rejected after destination unmount");

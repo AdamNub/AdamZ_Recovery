@@ -13,6 +13,11 @@ core::Error NotReady() {
             "Backup destination startup recovery has not completed for this mount.",
             "backup-startup-recovery", false, false};
 }
+core::Error ProviderFailure(const char* message, bool recovery_required = false) {
+    return {recovery_required ? core::ErrorCode::kRecoveryRequired
+                              : core::ErrorCode::kInternalError,
+            message, "backup-startup-recovery", false, recovery_required};
+}
 bool ValidReference(const std::string& value) {
     if (value.empty() || value.size() > 1024 || value.front() == '/' ||
         value.back() == '/' || value.find("//") != std::string::npos)
@@ -45,12 +50,18 @@ core::Result<std::uint32_t> BackupArchiveStartupRecovery::RecoverDestination(
     }
     std::lock_guard<std::mutex> lock(mutex_);
     ready_destinations_.erase(destination_reference);
-    auto recovered = recovery_.RecoverStaleTransactions(destination_reference);
-    if (!recovered.ok()) {
-        return core::Result<std::uint32_t>::Failure(recovered.error());
+    try {
+        auto recovered = recovery_.RecoverStaleTransactions(destination_reference);
+        if (!recovered.ok()) {
+            return core::Result<std::uint32_t>::Failure(recovered.error());
+        }
+        ready_destinations_.insert(destination_reference);
+        return recovered;
+    } catch (...) {
+        ready_destinations_.erase(destination_reference);
+        return core::Result<std::uint32_t>::Failure(
+            ProviderFailure("Startup recovery provider threw; destination remains unavailable."));
     }
-    ready_destinations_.insert(destination_reference);
-    return recovered;
 }
 
 bool BackupArchiveStartupRecovery::IsReady(
@@ -71,7 +82,12 @@ core::Result<std::string> BackupArchiveStartupRecovery::BeginIfReady(
     if (ready_destinations_.find(destination_reference) == ready_destinations_.end()) {
         return core::Result<std::string>::Failure(NotReady());
     }
-    return archive.Begin(destination_reference, hardware_id, catalog_generation);
+    try {
+        return archive.Begin(destination_reference, hardware_id, catalog_generation);
+    } catch (...) {
+        return core::Result<std::string>::Failure(
+            ProviderFailure("Archive provider threw while beginning a backup transaction."));
+    }
 }
 
 bool BackupArchiveStartupRecovery::Invalidate(
@@ -89,16 +105,23 @@ core::Result<std::uint32_t> StartupGatedBackupArchiveStore::RecoverDestination(
             ++it;
             continue;
         }
-        auto aborted = archive_.Abort(it->first);
+        core::Result<bool> aborted = core::Result<bool>::Failure(
+            ProviderFailure("Archive abort provider threw during destination recovery.", true));
+        try { aborted = archive_.Abort(it->first); } catch (...) {}
         if (!aborted.ok() || !aborted.value()) {
             return core::Result<std::uint32_t>::Failure(
-                {core::ErrorCode::kIoFailure,
+                {core::ErrorCode::kRecoveryRequired,
                  "An active backup transaction could not be settled before destination recovery.",
                  "backup-startup-recovery", false, true});
         }
         it = active_transactions_.erase(it);
     }
-    return recovery_.RecoverDestination(destination_reference);
+    try {
+        return recovery_.RecoverDestination(destination_reference);
+    } catch (...) {
+        return core::Result<std::uint32_t>::Failure(
+            ProviderFailure("Destination recovery threw; destination remains unavailable."));
+    }
 }
 
 core::Result<std::uint32_t> StartupGatedBackupArchiveStore::InvalidateDestination(
@@ -115,10 +138,12 @@ core::Result<std::uint32_t> StartupGatedBackupArchiveStore::InvalidateDestinatio
             ++it;
             continue;
         }
-        auto aborted = archive_.Abort(it->first);
+        core::Result<bool> aborted = core::Result<bool>::Failure(
+            ProviderFailure("Archive abort provider threw during destination unmount.", true));
+        try { aborted = archive_.Abort(it->first); } catch (...) {}
         if (!aborted.ok() || !aborted.value()) {
             return core::Result<std::uint32_t>::Failure(
-                {core::ErrorCode::kIoFailure,
+                {core::ErrorCode::kRecoveryRequired,
                  "An active backup transaction could not be aborted during destination unmount.",
                  "backup-startup-recovery", false, true});
         }
