@@ -126,6 +126,30 @@ bool EvictOldestPstore(int dirfd) {
         (st.st_mode & 0077) != 0 || unlinkat(dirfd, oldest, 0) != 0) return false;
     return fsync(dirfd) == 0;
 }
+bool RemoveStalePstoreTemps(int dirfd) {
+    const int duplicate = fcntl(dirfd, F_DUPFD_CLOEXEC, 0);
+    if (duplicate < 0) return false;
+    DirectoryStream stream(fdopendir(duplicate));
+    if (stream.value == nullptr) { close(duplicate); return false; }
+    bool removed = false;
+    for (;;) {
+        errno = 0;
+        dirent* entry = readdir(stream.value);
+        if (entry == nullptr) {
+            if (errno != 0) return false;
+            break;
+        }
+        if (std::strncmp(entry->d_name, ".pstore-tmp-", 12) != 0) continue;
+        struct stat st{};
+        if (fstatat(dirfd, entry->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0 ||
+            !S_ISREG(st.st_mode) || st.st_uid != geteuid() ||
+            st.st_nlink != 1 || (st.st_mode & 0077) != 0 ||
+            unlinkat(dirfd, entry->d_name, 0) != 0) return false;
+        removed = true;
+    }
+    return !removed || fsync(dirfd) == 0;
+}
+
 bool MakeArchiveRoom(int dirfd, std::uint64_t incoming) {
     if (incoming > kMaxCaptureBytes) return false;
     for (;;) {
@@ -229,7 +253,8 @@ PstoreCaptureReport PosixPstoreCollector::Capture(
         !S_ISREG(lock_stat.st_mode) || lock_stat.st_uid != geteuid() ||
         lock_stat.st_nlink != 1 || (lock_stat.st_mode & 0077) != 0 ||
         flock(lock.value, LOCK_EX) != 0) return report;
-    if (!MakeArchiveRoom(destination.value, 0)) return report;
+    if (!RemoveStalePstoreTemps(destination.value) ||
+        !MakeArchiveRoom(destination.value, 0)) return report;
 
     struct stat active_log{};
     if (fstatat(destination.value, kActiveLog, &active_log, AT_SYMLINK_NOFOLLOW) == 0) {
