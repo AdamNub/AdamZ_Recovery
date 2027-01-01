@@ -762,6 +762,7 @@ core::Result<std::string> PosixFileRestoreService::Restore(
     bool staging_may_exist = false;
     bool publication_started = false;
     bool recovery_scan_pending = false;
+    bool journal_may_exist = false;
     try {
         std::lock_guard<std::mutex> operation_lock(mutex_);
         if (backup_reference.empty() || backup_reference.size() > 1024 ||
@@ -873,10 +874,42 @@ core::Result<std::string> PosixFileRestoreService::Restore(
         if (!SafeToken(token.value())) return core::Result<std::string>::Failure(
             RestoreError(core::ErrorCode::kInternalError, "Restore token provider returned an unsafe token."));
         const std::string stage_name = std::string(kStagePrefix) + token.value();
-        if (mkdirat(staging_root.value, stage_name.c_str(), 0700) != 0) {
+        const std::string journal_name = std::string(kJournalPrefix) + token.value();
+        RestoreJournalRecord journal_record{};
+        std::memcpy(journal_record.magic, "ADMRSTJ1", 8);
+        journal_record.version = 1;
+        journal_record.target_device = static_cast<std::uint64_t>(root_status.st_dev);
+        journal_record.target_inode = static_cast<std::uint64_t>(root_status.st_ino);
+        if (stage_name.size() >= sizeof(journal_record.stage_name) ||
+            new_directory_name.size() >= sizeof(journal_record.final_name)) {
             return core::Result<std::string>::Failure(
-                RestoreError(errno == EEXIST ? core::ErrorCode::kResourceBusy : core::ErrorCode::kIoFailure,
-                             "Unable to create private restore staging directory.", true));
+                RestoreError(core::ErrorCode::kInvalidArgument, "Restore journal identity exceeds bounds."));
+        }
+        std::memcpy(journal_record.stage_name, stage_name.c_str(), stage_name.size() + 1);
+        std::memcpy(journal_record.final_name, new_directory_name.c_str(), new_directory_name.size() + 1);
+        Fd journal(openat(staging_root.value, journal_name.c_str(),
+                          O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600));
+        struct stat journal_status{};
+        if (journal.value < 0 || fstat(journal.value, &journal_status) != 0 ||
+            !S_ISREG(journal_status.st_mode) || journal_status.st_uid != geteuid() ||
+            (journal_status.st_mode & 0777) != 0600 || journal_status.st_nlink != 1 ||
+            !WriteJournalRecord(journal.value, &journal_record, 0) ||
+            fsync(staging_root.value) != 0) {
+            if (journal.value >= 0 && fstat(journal.value, &journal_status) == 0)
+                (void)RemoveJournal(staging_root.value, journal_name, journal_status);
+            return core::Result<std::string>::Failure(
+                RestoreError(core::ErrorCode::kIoFailure,
+                             "Unable to durably create the restore transaction journal.", true));
+        }
+        journal_may_exist = true;
+        if (mkdirat(staging_root.value, stage_name.c_str(), 0700) != 0) {
+            const bool journal_removed = RemoveJournal(staging_root.value, journal_name, journal_status);
+            journal_may_exist = !journal_removed;
+            return core::Result<std::string>::Failure(
+                RestoreError(journal_removed
+                    ? (errno == EEXIST ? core::ErrorCode::kResourceBusy : core::ErrorCode::kIoFailure)
+                    : core::ErrorCode::kRecoveryRequired,
+                    "Unable to create private restore staging directory.", true, !journal_removed));
         }
         staging_may_exist = true;
         Fd stage(openat(staging_root.value, stage_name.c_str(),
@@ -896,7 +929,17 @@ core::Result<std::string> PosixFileRestoreService::Restore(
             stage.Close();
             return core::Result<std::string>::Failure(
                 RestoreError(core::ErrorCode::kRecoveryRequired,
-                             "Private restore staging failed verification; the stage was preserved for inspection.",
+                             "Private restore staging failed verification; the journal and stage were preserved.",
+                             true, true));
+        }
+        journal_record.stage_device = static_cast<std::uint64_t>(stage_owner.st_dev);
+        journal_record.stage_inode = static_cast<std::uint64_t>(stage_owner.st_ino);
+        if (!WriteJournalRecord(journal.value, &journal_record,
+                                static_cast<off_t>(sizeof(RestoreJournalRecord))) ||
+            fsync(staging_root.value) != 0) {
+            return core::Result<std::string>::Failure(
+                RestoreError(core::ErrorCode::kRecoveryRequired,
+                             "Restore staging identity could not be durably journaled.",
                              true, true));
         }
 
@@ -910,6 +953,14 @@ core::Result<std::string> PosixFileRestoreService::Restore(
                                  true, true));
             }
             staging_may_exist = false;
+            if (!RemoveJournal(staging_root.value, journal_name, journal_status)) {
+                journal_may_exist = true;
+                return core::Result<std::string>::Failure(
+                    RestoreError(core::ErrorCode::kRecoveryRequired,
+                                 "Restore staging was cleaned but its journal needs recovery.",
+                                 true, true));
+            }
+            journal_may_exist = false;
             return core::Result<std::string>::Failure(std::move(error));
         };
 
@@ -1052,13 +1103,21 @@ core::Result<std::string> PosixFileRestoreService::Restore(
                              "Restore is published but its destination name no longer identifies the restored inode.",
                              true, true));
         }
+        if (!RemoveJournal(staging_root.value, journal_name, journal_status)) {
+            journal_may_exist = true;
+            return core::Result<std::string>::Failure(
+                RestoreError(core::ErrorCode::kRecoveryRequired,
+                             "Restore was published but its durable journal could not be retired.",
+                             true, true));
+        }
+        journal_may_exist = false;
         auto published_result =
             core::Result<std::string>::Success(new_directory_name);
         publication_started = false;
         return published_result;
         } catch (...) {
         const bool recovery_required =
-            staging_may_exist || publication_started || recovery_scan_pending;
+            staging_may_exist || publication_started || recovery_scan_pending || journal_may_exist;
         return core::Result<std::string>::Failure(
             RestoreError(recovery_required ? core::ErrorCode::kRecoveryRequired
                                            : core::ErrorCode::kInternalError,
