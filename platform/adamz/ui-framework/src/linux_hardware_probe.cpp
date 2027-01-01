@@ -40,6 +40,32 @@ std::string ToLowerAscii(std::string value) {
     return value;
 }
 
+std::optional<std::string> ReadBoundedFile(const std::string& path, std::size_t max_bytes) {
+    const int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    if (fd < 0) return std::nullopt;
+    struct stat st {};
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+        close(fd);
+        return std::nullopt;
+    }
+    std::string out;
+    char buf[512];
+    while (out.size() <= max_bytes) {
+        const std::size_t chunk = std::min(sizeof(buf), (max_bytes + 1) - out.size());
+        const ssize_t n = read(fd, buf, chunk);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            close(fd);
+            return std::nullopt;
+        }
+        if (n == 0) break;
+        out.append(buf, static_cast<std::size_t>(n));
+    }
+    close(fd);
+    if (out.empty() || out.size() > max_bytes) return std::nullopt;
+    return out;
+}
+
 std::optional<std::string> ReadBoundedFileAt(int dir_fd, const char* name, std::size_t max_bytes) {
     if (dir_fd < 0 || !name || name[0] == '\0') return std::nullopt;
     const int fd = openat(dir_fd, name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
