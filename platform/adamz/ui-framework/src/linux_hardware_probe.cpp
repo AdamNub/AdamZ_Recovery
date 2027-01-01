@@ -145,7 +145,7 @@ bool GetTrustedPowerSupplyClassTarget(int root_fd, const char* name, std::string
         if (component.empty() || component == "." || component == "..") return false;
         for (unsigned char c : component) {
             if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-                  (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.')) return false;
+                  (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.' || c == ':')) return false;
         }
         if (end == std::string::npos) break;
         start = end + 1;
