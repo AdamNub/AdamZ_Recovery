@@ -14,8 +14,12 @@ previous-boot failure investigation.
 - `PosixRomDiagnosticImporter`: validates ROM-side AZDR spool files from a
   caller-supplied trusted mount, serializes with the ROM spool lock, commits
   through a durable idempotent sink, and deletes each source only after the
-  sink acknowledges success. This is an importer primitive; the production
-  recovery archive sink and trusted device-adapter handoff are still pending.
+  sink acknowledges success.
+- `PosixRomDiagnosticArchiveSink`: preserves complete AZDR records in the
+  recovery archive using owner-only files, a shared archive lock, atomic
+  no-overwrite publication, idempotent record IDs and crash reconciliation.
+  It is not yet wired to startup and still needs aggregate retention-manager
+  coordination.
 - `PosixPstoreCollector`: copies known Linux pstore/ramoops record files into
   an already-mounted private archive directory.
 - `DiagnosticLogQuery` and `DiagnosticLogService`: bounded severity/source/
@@ -136,15 +140,16 @@ size, filename identity and AZDR checksum, and enforces a bounded source scan
 and syncs the source directory. If a crash occurs after sink commit but before
 source removal, the sink's idempotency contract makes retry safe.
 
-This is deliberately not yet the production importer pipeline: no production
-sink currently commits full ROM payloads into the shared 4 MiB archive, no
-trusted adapter supplies the mounted source location, and no startup hook
-invokes this importer. The 2 MiB source-spool bound is a separate staging allocation and is not
-included in a global budget today. Together with the separate recovery event
-and pstore allocations, this means aggregate accounting is not yet enforced.
-The shared retention manager, archive sink, bounded staging-to-archive
-handoff and end-to-end integration remain mandatory work. The importer is
-not enabled by default.
+The durable archive sink now commits the complete AZDR envelope and payload
+under the recovery archive's `boot-diagnostics.lock`, with atomic
+no-overwrite publication and retry reconciliation for crashes before
+publication and after linking. The importer and sink are still not wired into
+the recovery startup hook, and no trusted adapter supplies the mounted ROM
+spool location. The 2 MiB ROM source-spool bound is separate from recovery
+storage. The event journal, pstore snapshots and imported AZDR files still do
+not share one aggregate 4 MiB oldest-first retention manager. That manager,
+the bounded staging-to-archive handoff and end-to-end integration remain
+mandatory work. The importer is not enabled by default.
 
 ## Android ROM-side integration
 
