@@ -61,13 +61,13 @@ int main() {
 
     // A boot ID must be a canonical 36-character UUID, not merely a safe path
     // component. Reject short, long and incorrectly punctuated values.
-    Write(boot, "not-a-uuid\\n", 0644);
+    Write(boot, "not-a-uuid\n", 0644);
     assert(!provider.ReadIdentity(&identity));
-    Write(boot, "12345678-1234-1234-1234-123456789abz\\n", 0644);
+    Write(boot, "12345678-1234-1234-1234-123456789abz\n", 0644);
     assert(!provider.ReadIdentity(&identity));
-    Write(boot, "123456781234-1234-1234-123456789abc\\n", 0644);
+    Write(boot, "123456781234-1234-1234-123456789abc\n", 0644);
     assert(!provider.ReadIdentity(&identity));
-    Write(boot, "12345678-1234-1234-1234-123456789abc\\n", 0644);
+    Write(boot, "12345678-1234-1234-1234-123456789abc\n", 0644);
     assert(provider.ReadIdentity(&identity));
 
     // Symlink substitution must fail because every input is opened no-follow.
