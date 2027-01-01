@@ -161,11 +161,25 @@ RegisteredBackupMountLifecycle::RegisterVerifiedMount(
     }();
     close(mount.directory_fd);
     if (!registered.ok() || !registered.value()) {
-        registrations_.erase(mount_point);
-        if (!registered.ok())
-            return core::Result<std::string>::Failure(registered.error());
+        // A broker implementation may fail after partially installing its
+        // descriptor registration. Attempt an explicit rollback, but retain
+        // the lifecycle record if that rollback cannot be confirmed so the
+        // adapter can keep the physical unmount guarded and retry cleanup.
+        bool rolled_back = false;
+        try {
+            rolled_back = directories_.Unregister(mount.location);
+        } catch (...) {
+            rolled_back = false;
+        }
+        if (rolled_back) {
+            registrations_.erase(mount_point);
+            if (!registered.ok())
+                return core::Result<std::string>::Failure(registered.error());
+            return core::Result<std::string>::Failure(
+                Failed("Storage broker declined registration; partial registration was rolled back."));
+        }
         return core::Result<std::string>::Failure(
-            Failed("Storage broker did not confirm registration of the verified mount."));
+            RecoveryRequired("Storage broker registration failed and rollback could not be confirmed; mount remains pinned for cleanup retry."));
     }
 
     core::Result<std::string> destination =
