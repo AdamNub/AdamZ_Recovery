@@ -117,6 +117,7 @@ int main() {
         assert(unlink((std::string(destination) + "/" + entry->d_name).c_str()) == 0);
     }
     closedir(cleanup_archive);
+    assert(unlink((std::string(destination) + "/boot-diagnostics.lock").c_str()) == 0);
     unlink((std::string(source) + "/dmesg-ramoops-0").c_str());
     unlink((std::string(source) + "/console-ramoops-0").c_str());
     unlink((std::string(source) + "/unrelated-file").c_str());
