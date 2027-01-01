@@ -1,7 +1,44 @@
 #include "adamz/diagnostics/recovery_diagnostics_runtime.h"
 #include "adamz/diagnostics/recovery_diagnostics_lifecycle.h"
 
+#include <cerrno>
+#include <fcntl.h>
+#include <unistd.h>
+
 namespace adamz::diagnostics {
+
+namespace {
+std::string ResolveBootSessionId(std::string requested) {
+    if (!requested.empty()) return requested;
+    // Linux exposes a per-kernel-boot UUID. It is stable for this boot and
+    // changes across reboot, so it is a suitable fallback session identifier.
+    const int fd = open("/proc/sys/kernel/random/boot_id",
+                        O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0) return {};
+    char value[64]{};
+    std::size_t used = 0;
+    while (used < sizeof(value) - 1) {
+        const ssize_t count = read(fd, value + used, sizeof(value) - 1 - used);
+        if (count < 0 && errno == EINTR) continue;
+        if (count <= 0) break;
+        used += static_cast<std::size_t>(count);
+    }
+    close(fd);
+    while (used > 0 && (value[used - 1] == '\n' || value[used - 1] == '\r'))
+        --used;
+    if (used != 36) return {};
+    for (std::size_t i = 0; i < used; ++i) {
+        const char c = value[i];
+        const bool hyphen = i == 8 || i == 13 || i == 18 || i == 23;
+        const bool hex = (c >= '0' && c <= '9') ||
+                         (c >= 'a' && c <= 'f') ||
+                         (c >= 'A' && c <= 'F');
+        if ((hyphen && c != '-') || (!hyphen && !hex)) return {};
+    }
+    return std::string("linux-") + std::string(value, used);
+}
+}  // namespace
+
 
 RecoveryDiagnosticsRuntime::RecoveryDiagnosticsRuntime(
         std::string persistent_directory, std::string pstore_directory,
@@ -9,7 +46,8 @@ RecoveryDiagnosticsRuntime::RecoveryDiagnosticsRuntime(
     : store_(persistent_directory),
       recorder_(store_, clock),
       pstore_collector_(std::move(pstore_directory), std::move(persistent_directory)),
-      startup_(store_, recorder_, pstore_collector_, std::move(boot_session_id)),
+      startup_(store_, recorder_, pstore_collector_,
+               ResolveBootSessionId(std::move(boot_session_id))),
       clock_(clock) {}
 
 RecoveryDiagnosticsRuntime::~RecoveryDiagnosticsRuntime() {
