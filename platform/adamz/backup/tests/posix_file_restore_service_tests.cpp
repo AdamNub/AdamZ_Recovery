@@ -332,6 +332,15 @@ int main() {
     auto substituted = service.Restore("backup-ref", location, "target-ref", 7,
         "StageSubstitution", {"docs"}, "one-time-approval");
     archive.on_read = {};
+    if (!substituted_stage || substituted.ok() ||
+        substituted.error().code != core::ErrorCode::kRecoveryRequired ||
+        Exists(root + "/StageSubstitution")) {
+        std::cerr << "DEBUG stage substitution: hook=" << substituted_stage
+                  << " ok=" << substituted.ok()
+                  << " error=" << (substituted.ok() ? -1 : static_cast<int>(substituted.error().code))
+                  << " published=" << Exists(root + "/StageSubstitution")
+                  << " staging=" << HasStaging(root) << '\\n';
+    }
     assert(substituted_stage && !substituted.ok() &&
            substituted.error().code == core::ErrorCode::kRecoveryRequired &&
            !Exists(root + "/StageSubstitution"));

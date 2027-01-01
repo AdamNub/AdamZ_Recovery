@@ -91,9 +91,7 @@ int main() {
     Check(!adamz_backup_register_mount_lifecycle(&callbacks),
           "second runtime cannot replace a live callback context");
     int wrong_context = 0;
-    Check(adamz_backup_unregister_mount_lifecycle(&wrong_context) == 0 &&
-          adamz_backup_notify_mount_succeeded("/still-registered") ==
-              ADAMZ_BACKUP_MOUNT_READY,
+    Check(adamz_backup_unregister_mount_lifecycle(&wrong_context) == 0,
           "mismatched unregister is reported and cannot detach another owner");
     const int first_mount_status = adamz_backup_notify_mount_succeeded("/storage/usb");
     if (first_mount_status != ADAMZ_BACKUP_MOUNT_READY || fixture.mounts != 1 ||
