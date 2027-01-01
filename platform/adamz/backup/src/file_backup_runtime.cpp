@@ -54,7 +54,9 @@ core::Result<std::uint32_t> FileBackupRuntime::RecoverDestination(
 bool FileBackupRuntime::InvalidateDestination(
     const std::string& destination_reference) {
     std::lock_guard<std::mutex> lock(mutex_);
-    return ready_destinations_.erase(destination_reference) == 1;
+    const bool removed = ready_destinations_.erase(destination_reference) == 1;
+    (void)ready_restore_targets_.erase(destination_reference);
+    return removed;
 }
 
 core::Result<std::uint32_t> FileBackupRuntime::OnDestinationMounted(
@@ -65,6 +67,7 @@ core::Result<std::uint32_t> FileBackupRuntime::OnDestinationMounted(
 core::Result<bool> FileBackupRuntime::OnDestinationUnmounting(
     const std::string& destination_reference) {
     InvalidateDestination(destination_reference);
+    (void)InvalidateRestoreTarget(destination_reference, 0);
     return core::Result<bool>::Success(true);
 }
 
@@ -109,8 +112,22 @@ core::Result<bool> FileBackupRuntime::RecoverRestoreTarget(
              "File-restore recovery is unavailable until trusted adapters are registered.",
              "file-backup-runtime", false, false});
     }
-    return restore_service_->RecoverPendingTransactions(
+    ready_restore_targets_.erase(target_reference);
+    auto recovered = restore_service_->RecoverPendingTransactions(
         target_location, target_reference, expected_mount_generation);
+    if (!recovered.ok()) return recovered;
+    ready_restore_targets_[target_reference] = expected_mount_generation;
+    return recovered;
+}
+
+bool FileBackupRuntime::InvalidateRestoreTarget(
+    const std::string& target_reference, std::uint64_t mount_generation) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto found = ready_restore_targets_.find(target_reference);
+    if (found == ready_restore_targets_.end() ||
+        (mount_generation != 0 && found->second != mount_generation)) return false;
+    ready_restore_targets_.erase(found);
+    return true;
 }
 
 core::Result<std::string> FileBackupRuntime::Restore(
@@ -127,6 +144,14 @@ core::Result<std::string> FileBackupRuntime::Restore(
         return core::Result<std::string>::Failure(
             {core::ErrorCode::kUnsupportedCapability,
              "File/folder restore is disabled until trusted approval and validated capability policy are registered.",
+             "file-backup-runtime", false, false});
+    }
+    const auto target_ready = ready_restore_targets_.find(target_reference);
+    if (target_ready == ready_restore_targets_.end() ||
+        target_ready->second != expected_mount_generation) {
+        return core::Result<std::string>::Failure(
+            {core::ErrorCode::kPreconditionFailed,
+             "Restore target has not completed startup transaction recovery for this mount generation.",
              "file-backup-runtime", false, false});
     }
     auto resolved_destination =

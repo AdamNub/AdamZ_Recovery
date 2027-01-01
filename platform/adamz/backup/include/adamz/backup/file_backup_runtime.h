@@ -2,6 +2,7 @@
 
 #include <memory>
 #include <mutex>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -61,6 +62,8 @@ public:
         const storage::StorageLocation& target_location,
         const std::string& target_reference,
         std::uint64_t expected_mount_generation);
+    bool InvalidateRestoreTarget(const std::string& target_reference,
+                                 std::uint64_t mount_generation);
     // Restores selected archive paths into a new directory on a verified,
     // generation-bound storage location. Unavailable without an approval gate.
     core::Result<std::string> Restore(
@@ -82,6 +85,7 @@ private:
     std::unique_ptr<PosixFileRestoreService> restore_service_;
     mutable std::mutex mutex_;
     std::set<std::string> ready_destinations_;
+    std::map<std::string, std::uint64_t> ready_restore_targets_;
 };
 
 }  // namespace adamz::backup
