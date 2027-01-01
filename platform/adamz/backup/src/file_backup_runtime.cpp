@@ -145,6 +145,13 @@ bool FileBackupRuntime::InvalidateRestoreTarget(
     return true;
 }
 
+bool FileBackupRuntime::IsRestoreTargetReady(
+    const std::string& target_reference, std::uint64_t mount_generation) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto found = ready_restore_targets_.find(target_reference);
+    return found != ready_restore_targets_.end() && found->second == mount_generation;
+}
+
 core::Result<std::string> FileBackupRuntime::Restore(
     const std::string& backup_destination_reference,
     const std::string& backup_reference,

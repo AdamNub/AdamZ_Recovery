@@ -275,7 +275,8 @@ int main() {
     // advertises file/folder restore for this mount generation.
     auto target_recovery = runtime.RecoverRestoreTarget(
         {"test", "source"}, "source-target", 7);
-    if (!target_recovery.ok() || !target_recovery.value()) return 21;
+    if (!target_recovery.ok() || !target_recovery.value() ||
+        !runtime.IsRestoreTargetReady("source-target", 7)) return 21;
     auto restored = runtime.Restore(
         "destination", backup.value(), {"test", "source"}, "source-target", 7,
         "Restored", {"hello.txt"}, "one-time-restore");
@@ -293,7 +294,8 @@ int main() {
     const ssize_t restored_size = read(restored_fd, restored_contents, sizeof(restored_contents));
     close(restored_fd);
     if (restored_size != 5 || std::string(restored_contents, 5) != "hello") return 17;
-    if (!runtime.InvalidateRestoreTarget("source-target", 7)) return 23;
+    if (!runtime.InvalidateRestoreTarget("source-target", 7) ||
+        runtime.IsRestoreTargetReady("source-target", 7)) return 23;
     auto stale_target_restore = runtime.Restore(
         "destination", backup.value(), {"test", "source"}, "source-target", 7,
         "AfterTargetInvalidation", {"hello.txt"}, "one-time-restore");

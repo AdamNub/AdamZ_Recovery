@@ -64,6 +64,8 @@ public:
         std::uint64_t expected_mount_generation);
     bool InvalidateRestoreTarget(const std::string& target_reference,
                                  std::uint64_t mount_generation);
+    bool IsRestoreTargetReady(const std::string& target_reference,
+                              std::uint64_t mount_generation) const;
     // Restores selected archive paths into a new directory on a verified,
     // generation-bound storage location. Unavailable without an approval gate.
     core::Result<std::string> Restore(
