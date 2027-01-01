@@ -88,15 +88,22 @@ int main() {
           "maximum-size opaque location registers");
     auto maximum_destination = archives.MakeDestinationReference(maximum_location, 1);
     Check(maximum_destination.ok() && maximum_destination.value().size() > 512 &&
-          maximum_destination.value().size() <= 1024 &&
-          archives.OpenDestinationDirectory(maximum_destination.value()).ok(),
+          maximum_destination.value().size() <= 1024,
+          "maximum-size destination reference is created within the platform bound");
+    auto maximum_destination_open =
+        archives.OpenDestinationDirectory(maximum_destination.value());
+    Check(maximum_destination_open.ok(),
           "maximum-size destination reference is accepted and resolved");
+    if (maximum_destination_open.ok()) close(maximum_destination_open.value());
     auto maximum_backup = archives.MakeBackupReference(
         maximum_destination.value(), "FileBackup-max");
     Check(maximum_backup.ok() && maximum_backup.value().size() > 512 &&
-          maximum_backup.value().size() <= 1024 &&
-          archives.OpenBackupDirectory(maximum_backup.value()).ok(),
+          maximum_backup.value().size() <= 1024,
+          "maximum-size backup reference is created within the platform bound");
+    auto maximum_backup_open = archives.OpenBackupDirectory(maximum_backup.value());
+    Check(maximum_backup_open.ok(),
           "maximum-size backup reference is accepted and resolved");
+    if (maximum_backup_open.ok()) close(maximum_backup_open.value());
     Check(directories.Unregister(maximum_location),
           "maximum-size location unregisters");
     Check(unlinkat(first_fd, "FileBackup-max", AT_REMOVEDIR) == 0,
