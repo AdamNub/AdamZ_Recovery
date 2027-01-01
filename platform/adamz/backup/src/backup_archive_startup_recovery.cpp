@@ -265,6 +265,10 @@ core::Result<bool> StartupGatedBackupArchiveStore::Abort(
             // A failed or negative abort leaves transaction state uncertain.
             // Close the destination until startup recovery settles it.
             recovery_.Invalidate(destination_reference);
+            if (aborted.ok()) {
+                return core::Result<bool>::Failure(
+                    ProviderFailure("Archive abort did not confirm transaction cleanup; destination requires reconciliation.", true));
+            }
         }
         return aborted;
     } catch (...) {

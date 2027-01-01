@@ -118,6 +118,13 @@ int main() {
     archive.throw_commit = false;
     Check(!gated.Abort("unissued:transaction").ok() && archive.abort_calls == 1,
           "unissued transaction references are rejected without calling the archive provider");
+    archive.abort_returns_false = true;
+    auto abort_unconfirmed = gated.Abort(commit_transaction.value());
+    Check(!abort_unconfirmed.ok() &&
+          abort_unconfirmed.error().code == core::ErrorCode::kRecoveryRequired &&
+          !gate.IsReady("storage:usb"),
+          "negative abort result is converted to recovery-required and closes admission");
+    archive.abort_returns_false = false;
     archive.throw_abort = true;
     auto abort_threw = gated.InvalidateDestination("storage:usb");
     Check(!abort_threw.ok() && !gate.IsReady("storage:usb"),
@@ -125,7 +132,7 @@ int main() {
     archive.throw_abort = false;
     auto invalidated = gated.InvalidateDestination("storage:usb");
     Check(invalidated.ok() && invalidated.value() == 1 &&
-          !gate.IsReady("storage:usb") && archive.abort_calls == 3,
+          !gate.IsReady("storage:usb") && archive.abort_calls == 4,
           "unmount retry invalidates readiness and settles the retained transaction");
     Check(!gated.WriteChunk(commit_transaction.value(), "boot", 3, {4}).ok() &&
           archive.write_calls == 1,
