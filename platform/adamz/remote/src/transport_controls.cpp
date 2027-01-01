@@ -153,12 +153,12 @@ core::Result<bool> AdbSideloadController::Complete(bool success, const std::stri
         return core::Result<bool>::Failure(
             MakeError(core::ErrorCode::kInvalidStateTransition, "Sideload is not active"));
     }
-    status_.state = success ? AdbSideloadState::kCompleted : AdbSideloadState::kFailed;
     if (success && status_.state != AdbSideloadState::kVerifying) {
         return core::Result<bool>::Failure(
             MakeError(core::ErrorCode::kInvalidStateTransition,
                       "Successful sideload completion requires verification"));
     }
+    status_.state = success ? AdbSideloadState::kCompleted : AdbSideloadState::kFailed;
     status_.detail = detail.substr(0, kMaxStatusDetailBytes);
     return core::Result<bool>::Success(true);
 }
