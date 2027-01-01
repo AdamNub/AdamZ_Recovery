@@ -16,6 +16,7 @@ previous-boot failure investigation.
   through a durable idempotent sink, and deletes each source only after the
   sink acknowledges success. The source spool has a separate 2 MiB bound.
 - `RecoveryDiagnosticsRuntime`: optionally imports the previous Android ROM spool during recovery startup after the recovery archive is initialized, when a verified adapter supplies the mounted spool path and expected owner UID. Import outcome and counts are exposed in the startup report.
+- `PosixRomDiagnosticArchiveReader`: bounded, lock-coordinated search and retrieval of complete imported AZDR records by ROM install, boot session, fingerprint, source, type, timestamp and text.
 - `PosixRomDiagnosticArchiveSink`: preserves complete AZDR records in the
   recovery archive using owner-only files, a shared archive lock, atomic
   no-overwrite publication, idempotent record IDs and crash reconciliation
@@ -68,10 +69,11 @@ records arrive.
 
 The event journal repairs only an incomplete final frame at EOF; a complete
 frame with a checksum failure always fails closed. Recent retrieval is capped
-at 1,000 events. The reader revalidates owner, single-link regular-file type
-and restrictive permissions before reading. The query service reads only
-through this verified store path and clears output on invalid requests or
-read failures.
+at 1,000 events. The event reader revalidates owner, single-link regular-file type
+and restrictive permissions before reading. The AZDR archive reader applies
+the same checks, validates the envelope checksum and filename/record identity,
+and serializes reads with archive writers. It returns complete records; UI and
+export layers must still apply privacy policy before exposing payload bytes.
 
 ## Filtering and search
 

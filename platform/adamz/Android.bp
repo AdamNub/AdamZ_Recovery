@@ -9,6 +9,7 @@ cc_library_static {
         "diagnostics/src/posix_rom_diagnostic_spool.cpp",
         "diagnostics/src/posix_rom_diagnostic_importer.cpp",
         "diagnostics/src/posix_rom_diagnostic_archive_sink.cpp",
+        "diagnostics/src/posix_rom_diagnostic_archive_reader.cpp",
         "diagnostics/src/posix_diagnostics_retention_manager.cpp",
         "diagnostics/src/rom_diagnostics_agent.cpp",
         "diagnostics/src/diagnostic_log_query.cpp",
@@ -1024,6 +1025,17 @@ cc_test {
 cc_test {
     name: "adamz_posix_rom_diagnostic_archive_sink_tests",
     srcs: ["diagnostics/tests/posix_rom_diagnostic_archive_sink_tests.cpp"],
+    local_include_dirs: ["diagnostics/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_posix_rom_diagnostic_archive_reader_tests",
+    srcs: ["diagnostics/tests/posix_rom_diagnostic_archive_reader_tests.cpp"],
     local_include_dirs: ["diagnostics/include"],
     static_libs: ["libadamz_core"],
     recovery: true,

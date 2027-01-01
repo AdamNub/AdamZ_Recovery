@@ -232,8 +232,8 @@ The eventual agent should:
 
 ## Recovery import contract
 
-The recovery-side importer, durable archive sink and startup hook are now
-implemented as opt-in platform primitives. The trusted device adapter must
+The recovery-side importer, durable archive sink, startup hook and bounded
+AZDR archive reader are implemented as opt-in platform primitives. The trusted device adapter must
 supply an already-mounted spool and its verified owner UID. This does not make
 the ROM capture agent or complete end-to-end feature production-ready. The
 import path must:
@@ -283,6 +283,7 @@ network upload is part of this design.
       opt-in recovery-startup integration (host/Android tests pending).
 - [x] Add a platform-neutral ROM boot lifecycle engine with host/Soong test
       target (tests not yet executed).
+- [x] Implement bounded, lock-coordinated search/retrieval of imported AZDR records by install, session, fingerprint, source, type, time and text.
 - [x] Implement durable archive sink and shared 2 MiB recovery retention
       manager; separate 2 MiB ROM spool keeps combined persistent data bounded
       to 4 MiB (cross-pool global oldest-first ordering still pending).
@@ -306,9 +307,9 @@ network upload is part of this design.
 The recovery-side host-testable recorder, checksummed event store, pstore
 snapshot collector, recovery startup coordinator, AZDR codec, bounded ROM
 spool, importer primitive and platform-neutral ROM lifecycle engine exist.
-The shared recovery-archive retention manager, durable AZDR archive sink and
-opt-in startup importer now exist as host/Soong code; tests have not yet been
-executed. The cross-filesystem global-oldest coordinator, Android capture
+The shared recovery-archive retention manager, durable AZDR archive sink,
+bounded AZDR archive reader and opt-in startup importer now exist as host/Soong
+code; tests have not yet been executed. The cross-filesystem global-oldest coordinator, Android capture
 adapters/executable, init/SELinux integration, trusted install-ID handoff,
 ROM-side capture and end-to-end device tests remain unfinished. The examples
 above remain integration guidance only and must not be represented as

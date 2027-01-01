@@ -231,6 +231,10 @@ if(ADAMZ_BUILD_TESTS)
     target_link_libraries(adamz_posix_rom_diagnostic_archive_sink_tests PRIVATE adamz_core)
     add_test(NAME adamz_posix_rom_diagnostic_archive_sink_tests COMMAND adamz_posix_rom_diagnostic_archive_sink_tests)
 
+    add_executable(adamz_posix_rom_diagnostic_archive_reader_tests ../diagnostics/tests/posix_rom_diagnostic_archive_reader_tests.cpp)
+    target_link_libraries(adamz_posix_rom_diagnostic_archive_reader_tests PRIVATE adamz_core)
+    add_test(NAME adamz_posix_rom_diagnostic_archive_reader_tests COMMAND adamz_posix_rom_diagnostic_archive_reader_tests)
+
     add_executable(adamz_rom_diagnostics_agent_tests ../diagnostics/tests/rom_diagnostics_agent_tests.cpp)
     target_link_libraries(adamz_rom_diagnostics_agent_tests PRIVATE adamz_core)
     add_test(NAME adamz_rom_diagnostics_agent_tests COMMAND adamz_rom_diagnostics_agent_tests)
