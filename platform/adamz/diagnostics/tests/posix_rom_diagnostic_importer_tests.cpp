@@ -3,6 +3,7 @@
 
 #include <cassert>
 #include <cstdlib>
+#include <cstdio>
 #include <map>
 #include <string>
 #include <sys/stat.h>
@@ -12,6 +13,8 @@ namespace {
 class Sink final : public adamz::diagnostics::IRomDiagnosticImportSink {
 public:
     bool fail{false};
+    std::string replace_path;
+    bool replace_after_commit{false};
     std::map<std::string, adamz::diagnostics::RomDiagnosticRecord> records;
 
     bool Commit(const adamz::diagnostics::RomDiagnosticRecord& record) override {
@@ -19,6 +22,12 @@ public:
         const auto found = records.find(record.record_id);
         if (found != records.end()) return found->second.payload == record.payload;
         records.emplace(record.record_id, record);
+        if (replace_after_commit) {
+            const std::string held = replace_path + ".held";
+            if (rename(replace_path.c_str(), held.c_str()) != 0 ||
+                symlink("/etc/passwd", replace_path.c_str()) != 0) return false;
+            replace_after_commit = false;
+        }
         return true;
     }
 };
@@ -63,6 +72,21 @@ int main() {
     assert(sink.records.size() == 1);
     assert(sink.records.begin()->second.payload == record.payload);
     assert(access(source.c_str(), F_OK) != 0);
+
+    // A same-UID actor can replace a directory entry while the durable
+    // sink callback runs. The importer must not unlink that replacement.
+    RomDiagnosticRecord raced = record;
+    raced.record_id = "boot-session-2-failure";
+    raced.sequence = 2;
+    assert(spool.Append(raced));
+    const std::string raced_path = std::string(directory) + "/" + raced.record_id + ".azdr";
+    sink.replace_path = raced_path;
+    sink.replace_after_commit = true;
+    assert(!importer.ImportAvailable(&result));
+    assert(access(raced_path.c_str(), F_OK) == 0);
+    assert(access((raced_path + ".held").c_str(), F_OK) == 0);
+    assert(unlink(raced_path.c_str()) == 0);
+    assert(unlink((raced_path + ".held").c_str()) == 0);
 
     // A filename-shaped symlink is untrusted input and must never be followed.
     const std::string forged = std::string(directory) + "/forged.azdr";
