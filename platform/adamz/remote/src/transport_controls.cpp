@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cctype>
 #include <sstream>
+#include <iterator>
+#include <utility>
 
 namespace adamz::remote {
 namespace {

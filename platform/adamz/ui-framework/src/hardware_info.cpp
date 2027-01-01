@@ -1,6 +1,8 @@
 #include "adamz/ui/hardware_info.h"
 
+#include <algorithm>
 #include <cstdio>
+#include <utility>
 #include <iomanip>
 #include <locale>
 #include <sstream>
