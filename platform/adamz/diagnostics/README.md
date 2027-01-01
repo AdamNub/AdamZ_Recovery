@@ -17,8 +17,9 @@ previous-boot failure investigation.
   sink acknowledges success.
 - `PosixRomDiagnosticArchiveSink`: preserves complete AZDR records in the
   recovery archive using owner-only files, a shared archive lock, atomic
-  no-overwrite publication, idempotent record IDs and crash reconciliation.
-  It is not yet wired to startup and still needs aggregate retention-manager
+  no-overwrite publication, idempotent record IDs and crash reconciliation
+  for both pre-publication and link-before-cleanup interruption. It is not
+  yet wired to startup and still needs aggregate retention-manager
   coordination.
 - `PosixPstoreCollector`: copies known Linux pstore/ramoops record files into
   an already-mounted private archive directory.
