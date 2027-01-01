@@ -61,7 +61,7 @@ bool ReadRecordAt(int dirfd, const std::string& name, uid_t expected_owner_uid,
 
 int OpenLock(int dirfd, uid_t expected_owner_uid) {
     const int fd = openat(dirfd, kLockName,
-                          O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+                          O_RDWR | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0) return -1;
     struct stat st{};
     if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
