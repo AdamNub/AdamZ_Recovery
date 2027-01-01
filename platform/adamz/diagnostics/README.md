@@ -42,7 +42,9 @@ previous-boot failure investigation.
 - `RecoveryDiagnosticsStartup`: coordinates persistent-store initialization,
   recovery session creation, a startup event and initial pstore capture.
 
-## Trusted ROM identity input\n\n`PosixRomDiagnosticsIdentityProvider` reads a pre-provisioned install ID from a caller-supplied trusted file and the current Linux boot UUID from a caller-supplied kernel interface. Both inputs are opened with no-follow semantics and checked for regular-file type, expected owner, single-link identity, bounded size and safe permissions; the install ID additionally requires owner-only permissions. A separate platform adapter supplies the build fingerprint. The provider does not create or authenticate install IDs: a trusted installer must provision the file, and a verified device adapter must select its path and expected owner. A fingerprint alone is never accepted as install identity.\n\n## Persistent store and retrieval
+## Trusted ROM identity input
+
+`PosixRomDiagnosticsIdentityProvider` reads a pre-provisioned install ID from a caller-supplied trusted file and the current Linux boot UUID from a caller-supplied kernel interface. Both inputs are opened with no-follow semantics and checked for regular-file type, expected owner, single-link identity, bounded size and safe permissions; the install ID additionally requires owner-only permissions. A separate platform adapter supplies the build fingerprint. The provider does not create or authenticate install IDs: a trusted installer must provision the file, and a verified device adapter must select its path and expected owner. A fingerprint alone is never accepted as install identity.\n\n## Persistent store and retrieval
 
 The recovery archive has a shared 2 MiB budget coordinated by
 `PosixDiagnosticsRetentionManager` under the single

@@ -1002,6 +1002,17 @@ cc_test {
 }
 
 cc_test {
+    name: "adamz_posix_rom_diagnostics_identity_provider_tests",
+    srcs: ["diagnostics/tests/posix_rom_diagnostics_identity_provider_tests.cpp"],
+    local_include_dirs: ["diagnostics/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
     name: "adamz_rom_diagnostics_agent_tests",
     srcs: ["diagnostics/tests/rom_diagnostics_agent_tests.cpp"],
     local_include_dirs: ["diagnostics/include"],
