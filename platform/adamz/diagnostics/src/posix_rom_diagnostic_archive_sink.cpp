@@ -89,12 +89,7 @@ bool PosixRomDiagnosticArchiveSink::Commit(
     struct stat final_stat{};
     if (fstatat(directory.fd, final_name.c_str(), &final_stat,
                 AT_SYMLINK_NOFOLLOW) == 0) {
-        if (!PosixDiagnosticsRetentionManager::MakeRoomLocked(
-            directory.fd, encoded.size())) {
-        (void)flock(lock.fd, LOCK_UN);
-        return false;
-    }
-    const std::string temp_name = std::string(kTempPrefix) + record.record_id;
+        const std::string temp_name = std::string(kTempPrefix) + record.record_id;
         struct stat temp_stat{};
         const bool has_linked_temp =
             fstatat(directory.fd, temp_name.c_str(), &temp_stat,
@@ -146,6 +141,11 @@ bool PosixRomDiagnosticArchiveSink::Commit(
         std::vector<std::uint8_t> stale_bytes;
         const bool complete = ReadExisting(directory.fd, temp_name, &stale_bytes);
         if (complete && stale_bytes == encoded) {
+            if (!PosixDiagnosticsRetentionManager::MakeRoomLocked(
+                    directory.fd, encoded.size())) {
+                (void)flock(lock.fd, LOCK_UN);
+                return false;
+            }
             const bool published = linkat(directory.fd, temp_name.c_str(),
                                           directory.fd, final_name.c_str(), 0) == 0;
             if (published && fsync(directory.fd) == 0 &&
@@ -166,6 +166,11 @@ bool PosixRomDiagnosticArchiveSink::Commit(
             return false;
         }
     } else if (errno != ENOENT) {
+        (void)flock(lock.fd, LOCK_UN);
+        return false;
+    }
+    if (!PosixDiagnosticsRetentionManager::MakeRoomLocked(
+            directory.fd, encoded.size())) {
         (void)flock(lock.fd, LOCK_UN);
         return false;
     }
