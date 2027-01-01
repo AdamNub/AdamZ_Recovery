@@ -102,14 +102,22 @@ int main() {
     Check(!write_threw.ok() && write_threw.error().code == core::ErrorCode::kRecoveryRequired,
           "throwing archive write is reported as requiring transaction reconciliation");
     archive.throw_write = false;
-    Check(gated.WriteChunk("txn:1", "boot", 0, {1, 2, 3}).ok() &&
-          archive.write_calls == 2,
-          "active transaction can write after a contained provider failure");
+    Check(!gated.WriteChunk("txn:1", "boot", 0, {1, 2, 3}).ok() &&
+          archive.write_calls == 1 && !gate.IsReady("storage:usb"),
+          "write exception closes destination admission and blocks further writes");
+    Check(gated.RecoverDestination("storage:usb").ok() && gate.IsReady("storage:usb") &&
+          archive.abort_calls == 1,
+          "startup recovery settles the transaction after an ambiguous write");
+    auto commit_transaction = gated.Begin("storage:usb", "device", 4);
+    Check(commit_transaction.ok(), "new transaction begins after write recovery");
     archive.throw_commit = true;
-    auto commit_threw = gated.Commit("txn:1", {});
-    Check(!commit_threw.ok() && commit_threw.error().code == core::ErrorCode::kRecoveryRequired,
-          "throwing archive commit reports unknown publication outcome and retains tracking");
+    auto commit_threw = gated.Commit(commit_transaction.value(), {});
+    Check(!commit_threw.ok() && commit_threw.error().code == core::ErrorCode::kRecoveryRequired &&
+          !gate.IsReady("storage:usb"),
+          "throwing archive commit closes admission because publication outcome is unknown");
     archive.throw_commit = false;
+    Check(!gated.Abort("unissued:transaction").ok() && archive.abort_calls == 1,
+          "unissued transaction references are rejected without calling the archive provider");
     archive.throw_abort = true;
     auto abort_threw = gated.InvalidateDestination("storage:usb");
     Check(!abort_threw.ok() && !gate.IsReady("storage:usb"),
@@ -117,15 +125,15 @@ int main() {
     archive.throw_abort = false;
     auto invalidated = gated.InvalidateDestination("storage:usb");
     Check(invalidated.ok() && invalidated.value() == 1 &&
-          !gate.IsReady("storage:usb") && archive.abort_calls == 2,
+          !gate.IsReady("storage:usb") && archive.abort_calls == 3,
           "unmount retry invalidates readiness and settles the retained transaction");
-    Check(!gated.WriteChunk("txn:1", "boot", 3, {4}).ok() &&
-          archive.write_calls == 2,
+    Check(!gated.WriteChunk(commit_transaction.value(), "boot", 3, {4}).ok() &&
+          archive.write_calls == 1,
           "writes are rejected after destination unmount");
-    Check(!gated.Commit("txn:1", {}).ok() && archive.commit_calls == 1,
+    Check(!gated.Commit(commit_transaction.value(), {}).ok() && archive.commit_calls == 1,
           "commit is rejected after destination unmount");
     Check(!gated.Begin("storage:usb", "device", 4).ok() &&
-          archive.begin_calls == 2,
+          archive.begin_calls == 3,
           "remounted destination is blocked until recovery is repeated");
     auto remounted = gated.RecoverDestination("storage:usb");
     Check(remounted.ok() && gate.IsReady("storage:usb"),

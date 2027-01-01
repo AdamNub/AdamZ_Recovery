@@ -224,8 +224,9 @@ core::Result<bool> StartupGatedBackupArchiveStore::WriteChunk(
     }
     try { return archive_.WriteChunk(transaction_reference, logical_partition, offset, bytes); }
     catch (...) {
+        recovery_.Invalidate(it->second);
         return core::Result<bool>::Failure(
-            ProviderFailure("Archive provider threw while writing; transaction requires reconciliation.", true));
+            ProviderFailure("Archive provider threw while writing; destination requires reconciliation.", true));
     }
 }
 
@@ -241,21 +242,35 @@ core::Result<std::string> StartupGatedBackupArchiveStore::Commit(
         if (committed.ok()) active_transactions_.erase(it);
         return committed;
     } catch (...) {
+        recovery_.Invalidate(it->second);
         return core::Result<std::string>::Failure(
-            ProviderFailure("Archive commit threw; publication outcome is unknown and requires reconciliation.", true));
+            ProviderFailure("Archive commit threw; publication outcome is unknown and destination requires reconciliation.", true));
     }
 }
 
 core::Result<bool> StartupGatedBackupArchiveStore::Abort(
     const std::string& transaction_reference) {
     std::lock_guard<std::mutex> lock(mutex_);
+    const auto it = active_transactions_.find(transaction_reference);
+    if (it == active_transactions_.end()) {
+        return core::Result<bool>::Failure(
+            Invalid("Only a transaction reference issued by this runtime may be aborted."));
+    }
+    const std::string destination_reference = it->second;
     try {
         auto aborted = archive_.Abort(transaction_reference);
-        if (aborted.ok() && aborted.value()) active_transactions_.erase(transaction_reference);
+        if (aborted.ok() && aborted.value()) {
+            active_transactions_.erase(it);
+        } else {
+            // A failed or negative abort leaves transaction state uncertain.
+            // Close the destination until startup recovery settles it.
+            recovery_.Invalidate(destination_reference);
+        }
         return aborted;
     } catch (...) {
+        recovery_.Invalidate(destination_reference);
         return core::Result<bool>::Failure(
-            ProviderFailure("Archive abort threw; transaction state requires reconciliation.", true));
+            ProviderFailure("Archive abort threw; destination requires reconciliation.", true));
     }
 }
 
