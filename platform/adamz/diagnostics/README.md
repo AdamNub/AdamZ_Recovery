@@ -7,9 +7,9 @@ previous-boot failure investigation.
 
 - `BootDiagnosticsRecorder`: session-scoped, sequenced metadata events.
 - `PosixBootDiagnosticsStore`: checksummed records, owner-only files, a
-  shared 4 MiB diagnostics budget: a 2 MiB event journal plus a 2 MiB
-  pstore snapshot archive, each with whole-record oldest-first retention and bounded
-  recent-event retrieval.
+  bounded 2 MiB event journal with whole-record oldest-first retention and
+  bounded recent-event retrieval. This is currently a separate allocation,
+  not yet part of one aggregate 4 MiB manager.
 
 - `PosixRomDiagnosticImporter`: validates ROM-side AZDR spool files from a
   caller-supplied trusted mount, serializes with the ROM spool lock, commits
@@ -34,21 +34,27 @@ previous-boot failure investigation.
 
 ## Persistent store and retrieval
 
-The POSIX store uses checksummed records, restrictive owner-only permissions,
-and a bounded 2 MiB event journal. Pstore snapshots have a separate 2 MiB
-archive budget in the same private directory, so the combined diagnostics
-footprint is capped at 4 MiB. Both writers coordinate on the same inter-process
-lock. When an append would exceed capacity, it removes
+The POSIX event store uses checksummed records, restrictive owner-only
+permissions, and a bounded 2 MiB event journal. Pstore snapshots currently
+have a separate 2 MiB class-local archive budget in the same private
+directory. Both writers coordinate on the same inter-process lock, but they
+do not yet perform aggregate accounting across event, pstore and imported
+ROM records. Therefore the current implementation must not be described as
+enforcing the mandatory system-wide 4 MiB budget. A shared retention manager
+and durable ROM archive sink remain required. Within each existing store,
+when an append would exceed its class-local capacity, it removes
 the minimum number of oldest complete frames needed to make room, writes the
 surviving complete frames and new frame to a private temporary file, syncs it,
 and atomically renames it over the active log. It never truncates a committed
 record or publishes a partial replacement. A crash before publication leaves
 the previous active log intact; an unpublished temporary file is validated and
 removed during initialization. Timestamps, boot-session IDs, sequence numbers
-and checksums are preserved for retained records. Retention is automatic and oldest-first within each record class. The event
-journal migrates older 4 MiB installations by removing only the oldest whole
-frames needed to meet its new 2 MiB allocation. The UI should disclose that
-oldest diagnostics may be removed as new records arrive. The store repairs only an incomplete final frame at
+and checksums are preserved for retained records. Retention is automatic and oldest-first within each existing record class.
+The event journal migrates older 4 MiB installations by removing only the
+oldest whole frames needed to meet its 2 MiB allocation. These separate
+limits are an interim implementation and do not satisfy the global retention
+requirement. The UI should disclose that oldest diagnostics may be removed as
+new records arrive. The store repairs only an incomplete final frame at
 EOF; a complete frame with a checksum failure always fails closed. Recent
 retrieval is capped at 1,000 events. The reader revalidates owner, single-link
 regular-file type and restrictive permissions before reading. The query
@@ -128,9 +134,12 @@ source removal, the sink's idempotency contract makes retry safe.
 This is deliberately not yet the production importer pipeline: no production
 sink currently commits full ROM payloads into the shared 4 MiB archive, no
 trusted adapter supplies the mounted source location, and no startup hook
-invokes this importer. The 2 MiB source-spool bound is not added to the 4 MiB
-recovery archive budget; aggregate accounting and end-to-end handoff remain
-mandatory integration work. The importer is not enabled by default.
+invokes this importer. The 2 MiB source-spool bound is a separate staging allocation and is not
+included in a global budget today. Together with the separate recovery event
+and pstore allocations, this means aggregate accounting is not yet enforced.
+The shared retention manager, archive sink, bounded staging-to-archive
+handoff and end-to-end integration remain mandatory work. The importer is
+not enabled by default.
 
 ## Android ROM-side integration
 
