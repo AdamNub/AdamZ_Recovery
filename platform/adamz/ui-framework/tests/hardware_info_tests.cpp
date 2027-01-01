@@ -81,11 +81,11 @@ int main() {
     Check(FindRow(view.sections[4], "Resolution") == "1080x2400", "display resolution");
 
     device::DeviceInspectionReport hostile_report;
-    hostile_report.product = "Device\\nInjected";
+    hostile_report.product = "Device\nInjected";
     hostile_report.manufacturer = std::string(300, 'X');
     auto sanitized_view = presenter.Build(hostile_report, std::nullopt, std::nullopt,
                                           std::nullopt, std::nullopt);
-    Check(sanitized_view.headline.find('\\n') == std::string::npos,
+    Check(sanitized_view.headline.find('\n') == std::string::npos,
           "device headline control characters removed");
     Check(FindRow(sanitized_view.sections[0], "Manufacturer").size() == 128,
           "device identity display values are bounded");

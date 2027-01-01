@@ -72,7 +72,7 @@ int main() {
     const std::string symlink_supply = root + "/symlink_supply";
     const std::string link_only_supply = root + "/link_only_supply";
     Check(mkdir(external_dir.c_str(), 0700) == 0, "mkdir external battery target");
-    WriteFile(external_dir + "/type", "Battery\\n");
+    WriteFile(external_dir + "/type", "Battery\n");
     Check(symlink(external_dir.c_str(), symlink_supply.c_str()) == 0,
           "create battery root symlink");
     Check(mkdir(link_only_supply.c_str(), 0700) == 0, "mkdir link-only supply");
