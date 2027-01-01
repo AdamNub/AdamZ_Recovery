@@ -152,6 +152,7 @@ This register is intentionally retained in the repository so deferred work is no
 
 - The mount adapter creates an opaque destination reference from a registered `StorageLocation` and its exact mount generation.
 - Destination references encode the provider/location identifiers and generation; backup references additionally bind one validated archive directory name.
+- Destination and backup references share a 1024-byte platform-wide bound, matching the maximum encoded provider/location identifiers and archive name; transaction tokens remain separately bounded to 512 bytes. Every lifecycle, archive and service layer uses the same reference limit.
 - Every open resolves the opaque location through `IStorageDirectoryProvider` and rejects a mount-generation mismatch, so references from a previous mount cannot silently resolve against a replacement volume.
 - Backup directories are opened relative to the registered root with `openat(O_DIRECTORY | O_NOFOLLOW)`; symlinks, traversal components, malformed references and wrong reference types are rejected.
 - The provider returns owned descriptors and never accepts or exposes raw paths.
