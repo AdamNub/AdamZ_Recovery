@@ -22,7 +22,7 @@ struct ScopedDir {
     ScopedDir(const ScopedDir&) = delete;
     ScopedDir& operator=(const ScopedDir&) = delete;
     DIR* get() const noexcept { return directory; }
-    void Close() noexcept { if (directory != nullptr) { directory.Close(); directory = nullptr; } }
+    void Close() noexcept { if (directory != nullptr) { closedir(directory); directory = nullptr; } }
     DIR* directory{nullptr};
 };
 
