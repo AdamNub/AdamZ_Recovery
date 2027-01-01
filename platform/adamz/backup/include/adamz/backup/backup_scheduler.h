@@ -40,6 +40,7 @@ enum class ScheduleDecisionReason {
     kDue,
     kDisabled,
     kExecutionUnsupported,
+    kClockUnavailable,
     kIdentityUnverified,
     kBatteryUnknownOrLow,
     kChargingRequired,

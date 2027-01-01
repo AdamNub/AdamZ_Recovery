@@ -37,6 +37,7 @@ const char* ScheduleReasonToString(ScheduleDecisionReason reason) noexcept {
         case ScheduleDecisionReason::kDue: return "due";
         case ScheduleDecisionReason::kDisabled: return "disabled";
         case ScheduleDecisionReason::kExecutionUnsupported: return "execution_unsupported";
+        case ScheduleDecisionReason::kClockUnavailable: return "clock_unavailable";
         case ScheduleDecisionReason::kIdentityUnverified: return "identity_unverified";
         case ScheduleDecisionReason::kBatteryUnknownOrLow: return "battery_unknown_or_low";
         case ScheduleDecisionReason::kChargingRequired: return "charging_required";
@@ -65,9 +66,16 @@ core::Result<bool> ValidateBackupSchedulePolicy(const BackupSchedulePolicy& poli
         return core::Result<bool>::Failure(
             MakeError(core::ErrorCode::kInvalidArgument, "Retention count out of bounds"));
     }
-    if (policy.destination_reference.empty() || policy.destination_reference.size() > 256) {
+    if (policy.destination_reference.empty() || policy.destination_reference.size() > 256 ||
+        !std::all_of(policy.destination_reference.begin(), policy.destination_reference.end(),
+                     [](unsigned char c) {
+                         return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                                (c >= '0' && c <= '9') || c == '_' || c == '-' ||
+                                c == '.' || c == ':';
+                     })) {
         return core::Result<bool>::Failure(
-            MakeError(core::ErrorCode::kInvalidArgument, "Destination reference is invalid"));
+            MakeError(core::ErrorCode::kInvalidArgument,
+                      "Destination reference must be a bounded opaque token"));
     }
     if (policy.partitions.empty() || policy.partitions.size() > kMaxScheduledPartitions) {
         return core::Result<bool>::Failure(
@@ -92,6 +100,9 @@ BackupScheduleDecision EvaluateBackupSchedule(const BackupSchedulePolicy& policy
     }
     if (!context.execution_supported) {
         return {false, ScheduleDecisionReason::kExecutionUnsupported, next_due};
+    }
+    if (context.now_unix_seconds == 0) {
+        return {false, ScheduleDecisionReason::kClockUnavailable, next_due};
     }
     if (policy.require_verified_identity && !context.identity_verified) {
         return {false, ScheduleDecisionReason::kIdentityUnverified, next_due};
