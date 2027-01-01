@@ -74,6 +74,8 @@ int main() {
     Check(symlink(out_path.c_str(), sym_path.c_str()) == 0, "symlink created");
     Check(!ExportCrashReportFile(sym_path, report.value().formatted_text, true).ok(),
           "symlink destination refused");
+    Check(!ExportCrashReportFile(out_path, report.value().formatted_text, true).ok(),
+          "existing destination is never replaced");
 
     unlink(sym_path.c_str());
     unlink(out_path.c_str());

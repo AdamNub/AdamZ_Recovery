@@ -1,4 +1,5 @@
 #include "adamz/ui/crash_report_formatter.h"
+#include "adamz/diagnostics/diagnostic_log_export.h"
 
 #include <algorithm>
 #include <cctype>
@@ -150,7 +151,8 @@ core::Result<bool> ExportCrashReportFile(const std::string& destination_path,
                           WriteAll(fd, report_content.data(), report_content.size()) &&
                           fsync(fd) == 0;
     const bool close_ok = close(fd) == 0;
-    bool committed = write_ok && close_ok && rename(actual_temp.c_str(), destination_path.c_str()) == 0;
+    bool committed = write_ok && close_ok && link(actual_temp.c_str(), destination_path.c_str()) == 0 &&
+                      unlink(actual_temp.c_str()) == 0;
     if (committed) {
         const int dir_fd = open(ParentDirectory(destination_path).c_str(),
                                 O_RDONLY | O_CLOEXEC | O_DIRECTORY);
