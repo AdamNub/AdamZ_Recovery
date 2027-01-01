@@ -113,19 +113,20 @@ int main() {
 
     // If source quiescence also fails after broker registration is rejected,
     // retain a source-only lifecycle record so unmount can retry safely.
+    std::string source_only_destination;
     source.quiesce_succeeds = false;
     auto pending_source_only = lifecycle.RegisterVerifiedMount("/test/mount");
     Check(!pending_source_only.ok() &&
           pending_source_only.error().code == core::ErrorCode::kRecoveryRequired,
           "failed source-only rollback is reported as recovery-required");
-    Check(!lifecycle.PrepareUnmount("/test/mount", &prepared_destination).ok(),
+    Check(!lifecycle.PrepareUnmount("/test/mount", &source_only_destination).ok(),
           "source-only pending registration remains pinned while quiescence fails");
     source.quiesce_succeeds = true;
-    Check(lifecycle.PrepareUnmount("/test/mount", &prepared_destination).ok() &&
-          prepared_destination.empty(),
+    Check(lifecycle.PrepareUnmount("/test/mount", &source_only_destination).ok() &&
+          source_only_destination.empty(),
           "source-only pending registration retries source quiescence without a broker reference");
-    Check(lifecycle.QuiesceMount("/test/mount", prepared_destination).ok() &&
-          lifecycle.ReleaseMount("/test/mount", prepared_destination).ok(),
+    Check(lifecycle.QuiesceMount("/test/mount", source_only_destination).ok() &&
+          lifecycle.ReleaseMount("/test/mount", source_only_destination).ok(),
           "source-only pending registration is released after source drain without broker operations");
 
     source.identity_valid = true;
