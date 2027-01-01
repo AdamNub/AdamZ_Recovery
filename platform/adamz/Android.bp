@@ -24,6 +24,7 @@ cc_library_static {
         "ui-framework/src/navigation.cpp",
         "ui-framework/src/workflow_screens.cpp",
         "ui-framework/src/diagnostic_viewer.cpp",
+        "ui-framework/src/localization.cpp",
         "ui-framework/src/dashboard.cpp",
         "security/src/authorization.cpp",
         "security/src/audit_log.cpp",
@@ -195,6 +196,17 @@ cc_test {
     name: "adamz_ui_framework_tests",
     srcs: ["ui-framework/tests/ui_framework_tests.cpp"],
     local_include_dirs: ["ui-framework/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_localization_tests",
+    srcs: ["ui-framework/tests/localization_tests.cpp"],
+    local_include_dirs: ["core/include", "ui-framework/include"],
     static_libs: ["libadamz_core"],
     recovery: true,
     test_suites: ["device-tests"],

@@ -29,6 +29,7 @@ add_library(adamz_core
     ../ui-framework/src/workflow_screens.cpp
     ../ui-framework/src/dashboard.cpp
     ../ui-framework/src/diagnostic_viewer.cpp
+    ../ui-framework/src/localization.cpp
     ../security/src/authorization.cpp
     ../security/src/audit_log.cpp
     ../security/src/posix_audit_sink.cpp
@@ -155,6 +156,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_ui_framework_tests ../ui-framework/tests/ui_framework_tests.cpp)
     target_link_libraries(adamz_ui_framework_tests PRIVATE adamz_core)
     add_test(NAME adamz_ui_framework_tests COMMAND adamz_ui_framework_tests)
+
+    add_executable(adamz_localization_tests ../ui-framework/tests/localization_tests.cpp)
+    target_link_libraries(adamz_localization_tests PRIVATE adamz_core)
+    add_test(NAME adamz_localization_tests COMMAND adamz_localization_tests)
 
     add_executable(adamz_plugin_runtime_tests ../plugin-runtime/tests/plugin_runtime_tests.cpp)
     target_link_libraries(adamz_plugin_runtime_tests PRIVATE adamz_core)
