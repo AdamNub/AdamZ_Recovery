@@ -192,10 +192,14 @@ bool RewriteEventLog(int dirfd, const EventLog& log,
                      O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600));
     if (output.fd < 0) return false;
     bool ok = fchmod(output.fd, 0600) == 0;
-    for (const auto& item : items) {
-        if (item.kind != Kind::kEvent || item.evict) continue;
-        const auto* frame = log.bytes.data() + item.offset;
-        ok = ok && WriteAll(output.fd, frame, static_cast<std::size_t>(item.length));
+    std::vector<const Item*> event_items;
+    for (const auto& item : items)
+        if (item.kind == Kind::kEvent && !item.evict) event_items.push_back(&item);
+    std::sort(event_items.begin(), event_items.end(),
+              [](const Item* a, const Item* b) { return a->offset < b->offset; });
+    for (const Item* item : event_items) {
+        const auto* frame = log.bytes.data() + item->offset;
+        ok = ok && WriteAll(output.fd, frame, static_cast<std::size_t>(item->length));
         if (!ok) break;
     }
     if (ok) ok = fdatasync(output.fd) == 0;
