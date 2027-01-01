@@ -95,9 +95,16 @@ never blocks recovery. A callback failure is not retried during the same boot.
 The runtime itself does not mount partitions or select a device-specific
 destination.
 
-The runtime composition and callback are host-tested. Production registration
-by a verified device adapter and on-device startup/pstore validation remain
-pending.
+When the adapter does not provide a boot-session ID, the runtime attempts
+to read the Linux per-boot UUID from `/proc/sys/kernel/random/boot_id`. If
+neither source provides a valid ID, session startup fails closed.
+
+The recovery runtime currently records recovery boot sessions and snapshots
+pstore. The installed-ROM side agent, ROM init/SELinux integration, logcat and
+tombstone/dropbox capture, install identity handoff, and automatic import of
+ROM-side records are not yet implemented. These are mandatory Point 3 gates,
+not enabled capabilities. Production registration by a verified device
+adapter and on-device startup/pstore validation also remain pending.
 
 ## Important limitations
 

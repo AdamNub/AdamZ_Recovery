@@ -32,7 +32,10 @@ callback as a side effect. The device integration owner must:
 
 1. Verify the active device profile and persistent destination.
 2. Create and retain the runtime with
-   `CreateRecoveryDiagnosticsRuntime(adapter, clock, boot_session_id)`.
+   `CreateRecoveryDiagnosticsRuntime(adapter, clock, boot_session_id)`. Supply
+   a unique session ID when available; an empty value falls back to the Linux
+   per-boot UUID. This identifies the recovery kernel boot only; the ROM-side
+   agent must record its own boot session and link it to the installed ROM.
 3. Call `runtime->RegisterTwrpStartupHook()` and check that it succeeds.
 4. Keep the runtime and clock alive through TWRP startup.
 5. Allow the TWRP startup patch to dispatch the callback after fstab partition
