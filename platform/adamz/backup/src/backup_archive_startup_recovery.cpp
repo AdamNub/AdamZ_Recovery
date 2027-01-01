@@ -203,7 +203,11 @@ core::Result<bool> StartupGatedBackupArchiveStore::WriteChunk(
     if (it == active_transactions_.end() || !recovery_.IsReady(it->second)) {
         return core::Result<bool>::Failure(NotReady());
     }
-    return archive_.WriteChunk(transaction_reference, logical_partition, offset, bytes);
+    try { return archive_.WriteChunk(transaction_reference, logical_partition, offset, bytes); }
+    catch (...) {
+        return core::Result<bool>::Failure(
+            ProviderFailure("Archive provider threw while writing; transaction requires reconciliation.", true));
+    }
 }
 
 core::Result<std::string> StartupGatedBackupArchiveStore::Commit(
@@ -213,28 +217,46 @@ core::Result<std::string> StartupGatedBackupArchiveStore::Commit(
     if (it == active_transactions_.end() || !recovery_.IsReady(it->second)) {
         return core::Result<std::string>::Failure(NotReady());
     }
-    auto committed = archive_.Commit(transaction_reference, manifest);
-    if (committed.ok()) active_transactions_.erase(it);
-    return committed;
+    try {
+        auto committed = archive_.Commit(transaction_reference, manifest);
+        if (committed.ok()) active_transactions_.erase(it);
+        return committed;
+    } catch (...) {
+        return core::Result<std::string>::Failure(
+            ProviderFailure("Archive commit threw; publication outcome is unknown and requires reconciliation.", true));
+    }
 }
 
 core::Result<bool> StartupGatedBackupArchiveStore::Abort(
     const std::string& transaction_reference) {
     std::lock_guard<std::mutex> lock(mutex_);
-    auto aborted = archive_.Abort(transaction_reference);
-    if (aborted.ok() && aborted.value()) active_transactions_.erase(transaction_reference);
-    return aborted;
+    try {
+        auto aborted = archive_.Abort(transaction_reference);
+        if (aborted.ok() && aborted.value()) active_transactions_.erase(transaction_reference);
+        return aborted;
+    } catch (...) {
+        return core::Result<bool>::Failure(
+            ProviderFailure("Archive abort threw; transaction state requires reconciliation.", true));
+    }
 }
 
 core::Result<BackupManifest> StartupGatedBackupArchiveStore::LoadManifest(
     const std::string& backup_reference) {
-    return archive_.LoadManifest(backup_reference);
+    try { return archive_.LoadManifest(backup_reference); }
+    catch (...) {
+        return core::Result<BackupManifest>::Failure(
+            ProviderFailure("Archive provider threw while loading a backup manifest."));
+    }
 }
 
 core::Result<std::vector<std::uint8_t>> StartupGatedBackupArchiveStore::ReadChunk(
     const std::string& backup_reference, const std::string& logical_partition,
     std::uint64_t offset, std::uint32_t length) {
-    return archive_.ReadChunk(backup_reference, logical_partition, offset, length);
+    try { return archive_.ReadChunk(backup_reference, logical_partition, offset, length); }
+    catch (...) {
+        return core::Result<std::vector<std::uint8_t>>::Failure(
+            ProviderFailure("Archive provider threw while reading backup data."));
+    }
 }
 
 }  // namespace adamz::backup
