@@ -653,9 +653,11 @@ core::Result<std::string> PosixFileRestoreService::Restore(
                              "Restore target mount identity or descriptor lease is invalid."));
         }
         struct stat root_status {};
-        if (fstat(root.value, &root_status) != 0 || !S_ISDIR(root_status.st_mode)) {
+        if (fstat(root.value, &root_status) != 0 || !S_ISDIR(root_status.st_mode) ||
+            (root_status.st_mode & (S_IWGRP | S_IWOTH)) != 0) {
             return core::Result<std::string>::Failure(
-                RestoreError(core::ErrorCode::kPreconditionFailed, "Restore target is not a trusted directory."));
+                RestoreError(core::ErrorCode::kPreconditionFailed,
+                             "Restore target must be a directory that is not group- or world-writable."));
         }
         auto backup_destination =
             archive_.DestinationReferenceForBackup(backup_reference);

@@ -265,6 +265,16 @@ int main() {
         directories, tokens, archive, digests, approvals, enablement);
     const storage::StorageLocation location{"test-provider", "target"};
 
+    // A shared writable target lets another UID replace staging entries.
+    // Reject it before consuming approval or creating any restore state.
+    assert(chmod(root.c_str(), 0777) == 0);
+    auto shared_writable = service.Restore("backup-ref", location, "target-ref", 7,
+        "SharedWritable", {"docs"}, "one-time-approval");
+    assert(!shared_writable.ok() &&
+           shared_writable.error().code == core::ErrorCode::kPreconditionFailed &&
+           approvals.calls == 0 && !HasStaging(root));
+    assert(chmod(root.c_str(), 0700) == 0);
+
     // Locking the directory inode prevents an attacker from replacing a
     // named lock file on writable external media to bypass serialization.
     const int competing_lock = open(root.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
