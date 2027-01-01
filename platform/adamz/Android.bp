@@ -1011,6 +1011,17 @@ cc_test {
 }
 
 cc_test {
+    name: "adamz_posix_diagnostics_retention_manager_tests",
+    srcs: ["diagnostics/tests/posix_diagnostics_retention_manager_tests.cpp"],
+    local_include_dirs: ["diagnostics/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
     name: "adamz_posix_rom_diagnostic_archive_sink_tests",
     srcs: ["diagnostics/tests/posix_rom_diagnostic_archive_sink_tests.cpp"],
     local_include_dirs: ["diagnostics/include"],

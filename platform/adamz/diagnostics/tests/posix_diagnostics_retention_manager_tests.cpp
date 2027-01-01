@@ -1,0 +1,105 @@
+#include "adamz/diagnostics/posix_boot_diagnostics_store.h"
+#include "adamz/diagnostics/posix_diagnostics_retention_manager.h"
+#include "adamz/diagnostics/rom_diagnostic_record.h"
+
+#include <cassert>
+#include <cstdlib>
+#include <fcntl.h>
+#include <string>
+#include <sys/file.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <vector>
+
+namespace {
+void WriteFile(const std::string& path, const std::vector<std::uint8_t>& bytes) {
+    const int fd = open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+    assert(fd >= 0);
+    std::size_t offset = 0;
+    while (offset < bytes.size()) {
+        const ssize_t count = write(fd, bytes.data() + offset, bytes.size() - offset);
+        assert(count > 0);
+        offset += static_cast<std::size_t>(count);
+    }
+    assert(fdatasync(fd) == 0);
+    close(fd);
+}
+}
+
+int main() {
+    using namespace adamz::diagnostics;
+    char path[] = "/tmp/adamz-retention-manager-XXXXXX";
+    char* directory = mkdtemp(path);
+    assert(directory != nullptr && chmod(directory, 0700) == 0);
+
+    PosixBootDiagnosticsStore store(directory);
+    assert(store.Initialize());
+    BootDiagnosticEvent event;
+    event.sequence = 1;
+    event.timestamp_unix_seconds = 1000;
+    event.boot_session_id = "recovery-session";
+    event.severity = DiagnosticSeverity::kError;
+    event.source = DiagnosticSource::kKernel;
+    event.code = "OLD_EVENT";
+    event.summary = "Oldest complete event";
+    assert(store.Append(event));
+
+    const std::string pstore_path = std::string(directory) +
+        "/pstore-2000-dmesg-ramoops-0.log";
+    WriteFile(pstore_path, std::vector<std::uint8_t>(128, 'p'));
+
+    RomDiagnosticRecord rom;
+    rom.type = RomDiagnosticRecordType::kBootFailure;
+    rom.record_id = "rom-session-failure";
+    rom.timestamp_unix_ms = 3000000;
+    rom.monotonic_elapsed_ms = 10;
+    rom.rom_install_id = "install-1";
+    rom.rom_fingerprint = "test/device:15/BUILD/userdebug";
+    rom.boot_session_id = "rom-session";
+    rom.sequence = 1;
+    rom.source = "init";
+    rom.payload = {'r', 'o', 'm'};
+    std::vector<std::uint8_t> encoded;
+    assert(RomDiagnosticRecordCodec::Encode(rom, &encoded));
+    const std::string rom_path = std::string(directory) + "/" +
+                                 rom.record_id + ".azdr";
+    WriteFile(rom_path, encoded);
+
+    struct stat event_stat{};
+    assert(stat((std::string(directory) + "/boot-diagnostics.bin").c_str(),
+                &event_stat) == 0);
+    assert(event_stat.st_size > 0);
+    const std::uint64_t event_bytes = static_cast<std::uint64_t>(event_stat.st_size);
+    const std::uint64_t total_before = event_bytes + 128 + encoded.size();
+    assert(total_before < PosixDiagnosticsRetentionManager::kMaxArchiveBytes);
+
+    const int dirfd = open(directory, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    assert(dirfd >= 0);
+    const int lockfd = openat(dirfd, "boot-diagnostics.lock",
+                              O_RDWR | O_CLOEXEC | O_NOFOLLOW);
+    assert(lockfd >= 0 && flock(lockfd, LOCK_EX) == 0);
+    const std::uint64_t incoming =
+        PosixDiagnosticsRetentionManager::kMaxArchiveBytes -
+        (total_before - event_bytes);
+    assert(PosixDiagnosticsRetentionManager::MakeRoomLocked(dirfd, incoming));
+    assert(flock(lockfd, LOCK_UN) == 0);
+    close(lockfd);
+    close(dirfd);
+
+    // The oldest event frame was evicted before the newer pstore and ROM
+    // records. No record was truncated and the remaining files are intact.
+    std::vector<BootDiagnosticEvent> recent;
+    assert(store.ReadRecent(10, &recent));
+    assert(recent.empty());
+    struct stat retained{};
+    assert(stat(pstore_path.c_str(), &retained) == 0 && retained.st_size == 128);
+    assert(stat(rom_path.c_str(), &retained) == 0 &&
+           static_cast<std::size_t>(retained.st_size) == encoded.size());
+
+    assert(unlink(pstore_path.c_str()) == 0);
+    assert(unlink(rom_path.c_str()) == 0);
+    assert(unlink((std::string(directory) + "/boot-diagnostics.bin").c_str()) == 0);
+    assert(unlink((std::string(directory) + "/boot-diagnostics.lock").c_str()) == 0);
+    assert(rmdir(directory) == 0);
+    return 0;
+}
