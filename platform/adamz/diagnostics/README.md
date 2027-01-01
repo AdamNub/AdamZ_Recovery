@@ -15,7 +15,7 @@ previous-boot failure investigation.
   caller-supplied trusted mount, serializes with the ROM spool lock, commits
   through a durable idempotent sink, and deletes each source only after the
   sink acknowledges success. The source spool has a separate 2 MiB bound.
-- `PosixRomDiagnosticArchiveSink`: preserves complete AZDR records in the
+- `RecoveryDiagnosticsRuntime`: optionally imports the previous Android ROM spool during recovery startup after the recovery archive is initialized, when a verified adapter supplies the mounted spool path and expected owner UID. Import outcome and counts are exposed in the startup report.\n- `PosixRomDiagnosticArchiveSink`: preserves complete AZDR records in the
   recovery archive using owner-only files, a shared archive lock, atomic
   no-overwrite publication, idempotent record IDs and crash reconciliation
   for both pre-publication and link-before-cleanup interruption. It reserves
@@ -155,7 +155,7 @@ startup hook, and no trusted adapter supplies the mounted ROM spool location.
 The ROM source spool has a separate 2 MiB oldest-first bound. Together these
 pools cap persistent diagnostics at 4 MiB, but eviction is currently
 oldest-first within each pool rather than globally chronological across both
-filesystems. The importer is not enabled by default.
+filesystems. Import is opt-in through an explicit verified adapter capability.
 
 ## Android ROM-side integration
 
