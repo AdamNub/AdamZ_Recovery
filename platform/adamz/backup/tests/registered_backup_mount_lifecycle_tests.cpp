@@ -61,7 +61,8 @@ public:
                 {core::ErrorCode::kIoFailure, "fixture fstat failed", {}, false, false});
         }
         return core::Result<VerifiedBackupMount>::Success(
-            {{"test.provider", "opaque-volume"}, fd, generation,
+            {{"test.provider", "opaque-volume"}, fd,
+             invalid_generation ? 0 : generation,
              {identity_valid ? "fixture-filesystem-id" : "wrong-filesystem-id",
               static_cast<std::uint64_t>(info.st_dev),
               static_cast<std::uint64_t>(info.st_ino), true}});
@@ -71,7 +72,7 @@ public:
         std::uint64_t mount_generation, std::chrono::milliseconds timeout) override {
         if (timeout <= std::chrono::milliseconds::zero() ||
             mount_point != "/test/mount" || location.opaque_location_id != "opaque-volume" ||
-            mount_generation != generation)
+            (mount_generation != generation && mount_generation != 0))
             return core::Result<bool>::Failure(
                 {core::ErrorCode::kPreconditionFailed, "mount identity mismatch", {}, false, false});
         ++quiesce_calls;
@@ -85,6 +86,7 @@ public:
     bool quiesce_succeeds{true};
     bool throw_on_quiesce{false};
     bool identity_valid{true};
+    bool invalid_generation{false};
 };
 }  // namespace
 
@@ -130,6 +132,15 @@ int main() {
           "source-only pending registration is released after source drain without broker operations");
 
     source.identity_valid = true;
+    source.invalid_generation = true;
+    const int quiesce_before_invalid_generation = source.quiesce_calls;
+    auto invalid_generation = lifecycle.RegisterVerifiedMount("/test/mount");
+    Check(!invalid_generation.ok() &&
+          invalid_generation.error().code == core::ErrorCode::kInvalidArgument &&
+          source.quiesce_calls == quiesce_before_invalid_generation + 1,
+          "invalid acquired generation is quiesced before its lifecycle record is discarded");
+    source.invalid_generation = false;
+
     auto destination = lifecycle.RegisterVerifiedMount("/test/mount");
     Check(destination.ok(), "verified mount is registered and receives opaque reference");
     auto source_directory = directories.OpenLocationDirectory(
