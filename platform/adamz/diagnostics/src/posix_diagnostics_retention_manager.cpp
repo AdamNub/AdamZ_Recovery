@@ -42,6 +42,9 @@ struct Item {
 struct EventLog {
     std::vector<std::uint8_t> bytes;
     std::vector<Item> records;
+    bool exists{false};
+    dev_t device{0};
+    ino_t inode{0};
 };
 
 std::uint32_t Get32(const std::uint8_t* p) {
@@ -86,7 +89,12 @@ bool ReadAll(int fd, std::vector<std::uint8_t>* bytes, std::uint64_t maximum) {
 bool ParseEventLog(int dirfd, EventLog* log) {
     Fd file(openat(dirfd, kEventLog, O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
     if (file.fd < 0) return errno == ENOENT;
-    if (!ReadAll(file.fd, &log->bytes, kMaxArchiveBytes)) return false;
+    struct stat identity{};
+    if (fstat(file.fd, &identity) != 0 ||
+        !ReadAll(file.fd, &log->bytes, kMaxArchiveBytes)) return false;
+    log->exists = true;
+    log->device = identity.st_dev;
+    log->inode = identity.st_ino;
     std::uint64_t offset = 0;
     while (offset < log->bytes.size()) {
         const std::uint64_t remain = log->bytes.size() - offset;
@@ -203,14 +211,23 @@ bool RewriteEventLog(int dirfd, const EventLog& log,
         if (!ok) break;
     }
     if (ok) ok = fdatasync(output.fd) == 0;
-    struct stat active{}, opened{};
+    struct stat active{}, opened{}, temp_named{};
     if (ok) {
-        if (fstatat(dirfd, kEventLog, &active, AT_SYMLINK_NOFOLLOW) == 0) {
-            ok = fstat(output.fd, &opened) == 0 &&
-                 S_ISREG(opened.st_mode) && opened.st_uid == geteuid() &&
-                 opened.st_nlink == 1 && (opened.st_mode & 0077) == 0;
-        } else if (errno != ENOENT) ok = false;
+        const int named = fstatat(dirfd, kEventLog, &active, AT_SYMLINK_NOFOLLOW);
+        if (log.exists) {
+            ok = named == 0 && S_ISREG(active.st_mode) &&
+                 active.st_uid == geteuid() && active.st_nlink == 1 &&
+                 active.st_dev == log.device && active.st_ino == log.inode;
+        } else {
+            ok = named != 0 && errno == ENOENT;
+        }
     }
+    if (ok) ok = fstat(output.fd, &opened) == 0 &&
+                 S_ISREG(opened.st_mode) && opened.st_uid == geteuid() &&
+                 opened.st_nlink == 1 && (opened.st_mode & 0077) == 0 &&
+                 fstatat(dirfd, kTempLog, &temp_named, AT_SYMLINK_NOFOLLOW) == 0 &&
+                 temp_named.st_dev == opened.st_dev &&
+                 temp_named.st_ino == opened.st_ino;
     if (ok) ok = renameat(dirfd, kTempLog, dirfd, kEventLog) == 0;
     if (ok) ok = fsync(dirfd) == 0;
     if (!ok) {
