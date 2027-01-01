@@ -299,12 +299,13 @@ network upload is part of this design.
 - [x] Implement durable archive sink and shared 2 MiB recovery retention
       manager; separate 2 MiB ROM spool keeps combined persistent data bounded
       to 4 MiB (cross-pool global oldest-first ordering still pending).
-- [ ] Implement Android capture adapters, trusted boot-session/install identity
-      provider and executable/init/SELinux integration.
-- [ ] Add Android init service integration for supported Android releases.
+- [x] Implement Android boot identity/fingerprint adapter and a ROM-only
+      executable target with bounded logcat, tombstone, init/service and pstore capture.
+- [x] Add an init-service template; it is deliberately not installed by the
+      Soong module until the ROM-specific security gate is approved.
 - [ ] Add narrowly scoped SELinux domain and file contexts; run enforcing.
-- [x] Implement initial bounded logcat, tombstone, init/service and pstore capture.
-- [ ] Add durable deduplication and broaden init/service failure classification.
+- [x] Add exact-payload deduplication for logcat, tombstone and pstore records.
+- [ ] Broaden init/service failure classification and add source-adapter tests.
 - [ ] Define trusted ROM-install identity creation and handoff.
 - [x] Implement recovery-side validation, transactional/idempotent import and
       automatic startup invocation behind a verified adapter capability.

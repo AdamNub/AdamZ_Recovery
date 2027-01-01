@@ -28,6 +28,8 @@ using namespace adamz::diagnostics;
 constexpr std::size_t kLogcatLimit = 96U * 1024U;
 constexpr std::size_t kFileLimit = 64U * 1024U;
 constexpr unsigned kCaptureIntervalSeconds = 120;
+constexpr std::size_t kMaxTombstonesPerPass = 8;
+constexpr std::size_t kMaxPstorePerPass = 16;
 volatile sig_atomic_t g_stop = 0;
 
 void StopHandler(int) { g_stop = 1; }
@@ -105,15 +107,28 @@ bool RunLogcat(std::vector<std::uint8_t>* output) {
     close(pipefd[1]);
     bool eof = false;
     bool timed_out = false;
-    const std::uint64_t start = static_cast<std::uint64_t>(time(nullptr));
+    timespec start{};
+    if (clock_gettime(CLOCK_MONOTONIC, &start) != 0) {
+        close(pipefd[0]);
+        (void)kill(child, SIGKILL);
+        int ignored = 0;
+        (void)waitpid(child, &ignored, 0);
+        return false;
+    }
     while (!eof && output->size() <= kLogcatLimit) {
         pollfd pfd{pipefd[0], POLLIN | POLLHUP, 0};
         const int ready = poll(&pfd, 1, 1000);
         if (ready < 0 && errno == EINTR) continue;
         if (ready < 0) break;
-        if (ready == 0 && static_cast<std::uint64_t>(time(nullptr)) - start >= 10U) {
-            timed_out = true;
-            break;
+        timespec current{};
+        if (ready == 0 && clock_gettime(CLOCK_MONOTONIC, &current) == 0) {
+            const std::int64_t elapsed_ms =
+                static_cast<std::int64_t>(current.tv_sec - start.tv_sec) * 1000 +
+                static_cast<std::int64_t>(current.tv_nsec - start.tv_nsec) / 1000000;
+            if (elapsed_ms >= 10000) {
+                timed_out = true;
+                break;
+            }
         }
         if (ready > 0) {
             std::array<std::uint8_t, 8192> buffer{};
@@ -133,7 +148,10 @@ bool RunLogcat(std::vector<std::uint8_t>* output) {
     const bool capped = output->size() > kLogcatLimit;
     if (!eof || timed_out || capped) (void)kill(child, SIGKILL);
     int status = 0;
-    while (waitpid(child, &status, 0) < 0 && errno == EINTR) {}
+    pid_t waited;
+    do {
+        waited = waitpid(child, &status, 0);
+    } while (waited < 0 && errno == EINTR);
     if (capped) output->resize(kLogcatLimit);
     if (timed_out) {
         static constexpr char marker[] = "\n[Adamz: logcat capture timed out]\n";
@@ -142,7 +160,9 @@ bool RunLogcat(std::vector<std::uint8_t>* output) {
         static constexpr char marker[] = "\n[Adamz: logcat output capped at 96 KiB]\n";
         output->insert(output->end(), marker, marker + sizeof(marker) - 1);
     }
-    return !output->empty() && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+    return !output->empty() &&
+           ((waited == child && WIFEXITED(status) && WEXITSTATUS(status) == 0) ||
+            timed_out || capped);
 }
 
 
@@ -165,10 +185,11 @@ void CaptureTombstones(const std::string& path, RomDiagnosticsAgent* agent,
     const int copy = dup(dirfd);
     DIR* dir = copy >= 0 ? fdopendir(copy) : nullptr;
     if (dir == nullptr) { if (copy >= 0) close(copy); close(dirfd); return; }
+    std::size_t captured = 0;
     for (;;) {
         errno = 0;
         dirent* entry = readdir(dir);
-        if (entry == nullptr) break;
+        if (entry == nullptr || captured >= kMaxTombstonesPerPass) break;
         if (std::strncmp(entry->d_name, "tombstone_", 10) != 0) continue;
         struct stat st{};
         if (fstatat(dirfd, entry->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0 ||
@@ -186,6 +207,7 @@ void CaptureTombstones(const std::string& path, RomDiagnosticsAgent* agent,
                              "tombstone", payload))
             (void)agent->RecordCapture(RomDiagnosticRecordType::kTombstone,
                                        "tombstone", payload);
+        ++captured;
     }
     closedir(dir);
     close(dirfd);
@@ -206,10 +228,11 @@ void CapturePstore(const std::string& path, RomDiagnosticsAgent* agent,
     const int copy = dup(dirfd);
     DIR* dir = copy >= 0 ? fdopendir(copy) : nullptr;
     if (dir == nullptr) { if (copy >= 0) close(copy); close(dirfd); return; }
+    std::size_t captured = 0;
     for (;;) {
         errno = 0;
         dirent* entry = readdir(dir);
-        if (entry == nullptr) break;
+        if (entry == nullptr || captured >= kMaxPstorePerPass) break;
         if (!IsPstoreName(entry->d_name)) continue;
         std::vector<std::uint8_t> bytes;
         struct stat st{};
@@ -224,6 +247,7 @@ void CapturePstore(const std::string& path, RomDiagnosticsAgent* agent,
                              "pstore", payload))
             (void)agent->RecordCapture(RomDiagnosticRecordType::kPstoreReference,
                                        "pstore", payload);
+        ++captured;
     }
     closedir(dir);
     close(dirfd);
@@ -247,9 +271,13 @@ void CaptureLogs(RomDiagnosticsAgent* agent, PosixRomDiagnosticSpool& spool) {
         const std::size_t end = text.find('\n', start);
         const std::string line = text.substr(start,
             end == std::string::npos ? std::string::npos : end - start);
-        if (line.find("init: Service") != std::string::npos ||
-            line.find("Service .* exited") != std::string::npos ||
-            line.find("service .* died") != std::string::npos) {
+        const bool init_service_exit =
+            line.find("init: Service") != std::string::npos &&
+            line.find("exited") != std::string::npos;
+        const bool service_died =
+            line.find("service ") != std::string::npos &&
+            line.find("died") != std::string::npos;
+        if (init_service_exit || service_died) {
             if (failures.size() + line.size() + 1U <= 16U * 1024U) {
                 failures.insert(failures.end(), line.begin(), line.end());
                 failures.push_back('\n');
@@ -258,7 +286,8 @@ void CaptureLogs(RomDiagnosticsAgent* agent, PosixRomDiagnosticSpool& spool) {
         if (end == std::string::npos) break;
         start = end + 1U;
     }
-    if (!failures.empty())
+    if (!failures.empty() &&
+        !AlreadyCaptured(spool, RomDiagnosticRecordType::kServiceFailure, "init", failures))
         (void)agent->RecordCapture(RomDiagnosticRecordType::kServiceFailure, "init", failures);
 }
 
@@ -303,7 +332,7 @@ int main(int argc, char** argv) {
     }
     if (g_stop) return 0;
 
-    bool boot_complete_recorded = false;
+    bool boot_complete_recorded = !agent.active();
     std::uint64_t last_capture = 0;
     while (!g_stop) {
         const std::uint64_t now = clock.NowMonotonicMilliseconds();
