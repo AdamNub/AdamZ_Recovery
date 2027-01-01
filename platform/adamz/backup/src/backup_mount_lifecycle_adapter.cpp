@@ -3,6 +3,9 @@
 #include "adamz/backup/backup_mount_lifecycle.h"
 
 #include <exception>
+#include <algorithm>
+#include <cstdint>
+#include <limits>
 
 namespace {
 bool ValidMountPoint(const std::string& value) {
@@ -22,8 +25,43 @@ bool ValidMountPoint(const std::string& value) {
     return value == "/" || start == value.size() + 1;
 }
 bool ValidOpaqueDestination(const std::string& value) {
-    if (value.empty() || value.size() > 512 || value == "." || value == "..")
+    if (value.empty() || value.size() > 1024 || value == "." || value == "..")
         return false;
+    // The production archive-location provider emits a versioned, slash-
+    // separated opaque token. Validate its fields rather than treating it as
+    // a filesystem path; configured legacy tokens remain single components.
+    constexpr char prefix[] = "adb-dest-v1/";
+    if (value.compare(0, sizeof(prefix) - 1, prefix) == 0) {
+        const std::size_t first = value.find('/', sizeof(prefix) - 1);
+        const std::size_t second = first == std::string::npos
+            ? std::string::npos : value.find('/', first + 1);
+        if (first == std::string::npos || second == std::string::npos ||
+            value.find('/', second + 1) != std::string::npos) return false;
+        const std::string provider = value.substr(sizeof(prefix) - 1,
+                                                   first - (sizeof(prefix) - 1));
+        const std::string location = value.substr(first + 1, second - first - 1);
+        const std::string generation = value.substr(second + 1);
+        const auto valid_hex = [](const std::string& field) {
+            return !field.empty() && field.size() <= 512 && field.size() % 2 == 0 &&
+                std::all_of(field.begin(), field.end(), [](unsigned char ch) {
+                    return (ch >= '0' && ch <= '9') ||
+                           (ch >= 'a' && ch <= 'f') ||
+                           (ch >= 'A' && ch <= 'F');
+                });
+        };
+        if (!valid_hex(provider) || !valid_hex(location) ||
+            generation.empty() || generation.size() > 20 ||
+            (generation.size() > 1 && generation.front() == '0')) return false;
+        std::uint64_t parsed = 0;
+        for (unsigned char ch : generation) {
+            if (ch < '0' || ch > '9') return false;
+            const std::uint64_t digit = ch - '0';
+            if (parsed > (std::numeric_limits<std::uint64_t>::max() - digit) / 10)
+                return false;
+            parsed = parsed * 10 + digit;
+        }
+        return parsed != 0;
+    }
     for (unsigned char ch : value) {
         if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
               (ch >= '0' && ch <= '9') || ch == ':' || ch == '.' ||
