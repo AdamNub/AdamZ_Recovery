@@ -289,6 +289,13 @@ int main() {
            restored_file_status.st_gid == target_status.st_gid &&
            (restored_file_status.st_mode & 0777) == 0644);
 
+    // Subsequent negative cases use the ordinary fixture references.
+    archive.accepted_reference = "backup-ref";
+    enablement.accepted_backup = "backup-ref";
+    enablement.accepted_target = "target-ref";
+    approvals.accepted_backup = "backup-ref";
+    approvals.accepted_target = "target-ref";
+
     // Startup recovery removes only a correctly named, private staging tree
     // and unlinks a symlink inside it without following its target.
     const std::string stale = root + "/.adamz-restore-tmp-stale";
