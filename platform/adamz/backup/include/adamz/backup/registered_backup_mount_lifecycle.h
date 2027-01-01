@@ -85,6 +85,7 @@ private:
         std::uint64_t generation{0};
         std::string destination_reference;
         bool source_quiesced{false};
+        bool broker_registered{false};
         bool broker_quiesced{false};
     };
 

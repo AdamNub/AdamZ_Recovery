@@ -161,16 +161,32 @@ RegisteredBackupMountLifecycle::RegisterVerifiedMount(
     }();
     close(mount.directory_fd);
     if (!registered.ok() || !registered.value()) {
-        // RegisteredStorageDirectoryProvider::Register is transactional: it
-        // closes its duplicate and removes any provisional map entry on every
-        // reported failure. Do not probe-and-unregister by key here, because
-        // that could remove a pre-existing registration owned by another
-        // mount incarnation.
-        registrations_.erase(mount_point);
-        if (!registered.ok())
-            return core::Result<std::string>::Failure(registered.error());
+        // AcquireVerifiedMount may have reopened a shared source-operation
+        // gate. Even though the storage broker transaction failed, that gate
+        // must be closed and drained before this mount can be unmounted.
+        core::Result<bool> source_quiesced =
+            core::Result<bool>::Failure(RecoveryRequired(
+                "Storage registration failed and source quiescence is unconfirmed."));
+        try {
+            source_quiesced = source_.QuiesceVerifiedMount(
+                mount_point, mount.location, mount.mount_generation,
+                quiesce_timeout_);
+        } catch (...) {
+            source_quiesced = core::Result<bool>::Failure(RecoveryRequired(
+                "Storage registration failed and source quiescence threw an exception."));
+        }
+        if (source_quiesced.ok() && source_quiesced.value()) {
+            registrations_.erase(mount_point);
+            if (!registered.ok())
+                return core::Result<std::string>::Failure(registered.error());
+            return core::Result<std::string>::Failure(
+                Failed("Storage broker declined registration; source operations were safely quiesced."));
+        }
+        // Keep a source-only pending record. The adapter will retry source
+        // quiescence during unmount; no broker unregister is attempted because
+        // this registration never became visible in the broker.
         return core::Result<std::string>::Failure(
-            Failed("Storage broker declined registration without changing its registry."));
+            RecoveryRequired("Storage registration failed and source operations remain pinned for quiescence retry."));
     }
 
     core::Result<std::string> destination =
@@ -226,6 +242,7 @@ RegisteredBackupMountLifecycle::RegisterVerifiedMount(
             RecoveryRequired("Verified mount lifecycle record disappeared after storage registration."));
     }
     retained->second.destination_reference = destination.value();
+    retained->second.broker_registered = true;
     return core::Result<std::string>::Success(retained->second.destination_reference);
 }
 
@@ -278,6 +295,13 @@ core::Result<bool> RegisteredBackupMountLifecycle::QuiesceMount(
         return core::Result<bool>::Failure(
             Failed("Broker quiescence requires the exact source-quiesced mount."));
     }
+    if (!found->second.broker_registered) {
+        // A failed broker registration can still leave source operations
+        // pending. Once the source gate is drained, there is no broker state
+        // to quiesce; retain the record until ReleaseMount acknowledges it.
+        found->second.broker_quiesced = true;
+        return core::Result<bool>::Success(true);
+    }
     if (!found->second.broker_quiesced) {
         bool drained = false;
         try {
@@ -309,6 +333,10 @@ core::Result<bool> RegisteredBackupMountLifecycle::ReleaseMount(
     if (!found->second.broker_quiesced) {
         return core::Result<bool>::Failure(
             Failed("A mount cannot be unregistered before broker descriptor drain."));
+    }
+    if (!found->second.broker_registered) {
+        registrations_.erase(found);
+        return core::Result<bool>::Success(true);
     }
     bool unregistered = false;
     try {
