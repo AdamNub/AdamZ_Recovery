@@ -36,7 +36,8 @@ RecoveryDiagnosticsRuntime::RecoveryDiagnosticsRuntime(
     : store_(persistent_directory), recorder_(store_, clock),
       pstore_collector_(std::move(pstore_directory), persistent_directory),
       startup_(store_, recorder_, pstore_collector_, ResolveBootSessionId(std::move(boot_session_id))),
-      clock_(clock) {
+      clock_(clock), persistent_directory_(persistent_directory),
+      rom_spool_directory_(rom_spool_directory), rom_spool_owner_uid_(rom_spool_owner_uid) {
     if (!rom_spool_directory.empty()) {
         rom_sink_ = std::make_unique<PosixRomDiagnosticArchiveSink>(persistent_directory);
         rom_importer_ = std::make_unique<PosixRomDiagnosticImporter>(
@@ -64,6 +65,11 @@ int RecoveryDiagnosticsRuntime::Start() {
         ? ADAMZ_DIAGNOSTICS_LIFECYCLE_READY : ADAMZ_DIAGNOSTICS_LIFECYCLE_FAILED;
     report_ = startup_.Start(clock_.NowUnixSeconds());
     started_ = report_.store_ready && report_.session_started;
+    if (started_ && !rom_spool_directory_.empty()) {
+        report_.global_retention_attempted = true;
+        report_.global_retention_succeeded = PosixDiagnosticsRetentionManager::EnforceGlobal(
+            persistent_directory_, rom_spool_directory_, rom_spool_owner_uid_);
+    }
     return started_ ? ADAMZ_DIAGNOSTICS_LIFECYCLE_READY : ADAMZ_DIAGNOSTICS_LIFECYCLE_FAILED;
 }
 }  // namespace adamz::diagnostics

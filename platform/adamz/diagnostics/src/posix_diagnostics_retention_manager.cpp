@@ -9,6 +9,7 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include <string>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
@@ -206,7 +207,7 @@ bool ScanFiles(int dirfd, std::vector<Item>* items, std::uint64_t* total) {
     closedir(stream);
     return ok;
 }
-bool ScanRomSpool(int dirfd, std::vector<Item>* items, std::uint64_t* total) {
+bool ScanRomSpool(int dirfd, uid_t expected_owner_uid, std::vector<Item>* items, std::uint64_t* total) {
     const int duplicate = fcntl(dirfd, F_DUPFD_CLOEXEC, 0);
     if (duplicate < 0) return false;
     DIR* stream = fdopendir(duplicate);
@@ -230,7 +231,7 @@ bool ScanRomSpool(int dirfd, std::vector<Item>* items, std::uint64_t* total) {
         struct stat st{};
         if (id.empty() || id.size() > 64 ||
             fstatat(dirfd, name.c_str(), &st, AT_SYMLINK_NOFOLLOW) != 0 ||
-            !S_ISREG(st.st_mode) || st.st_uid != geteuid() || st.st_nlink != 1 ||
+            !S_ISREG(st.st_mode) || st.st_uid != expected_owner_uid || st.st_nlink != 1 ||
             (st.st_mode & 0077) != 0 || st.st_size <= 0 ||
             static_cast<std::uint64_t>(st.st_size) >
                 RomDiagnosticRecordCodec::kMaxEncodedBytes) {
@@ -314,10 +315,10 @@ bool RewriteEventLog(int dirfd, const EventLog& log,
     }
     return ok;
 }
-bool RemoveFile(int dirfd, const Item& item) {
+bool RemoveFile(int dirfd, const Item& item, uid_t expected_owner_uid = geteuid()) {
     struct stat current{};
     if (fstatat(dirfd, item.name.c_str(), &current, AT_SYMLINK_NOFOLLOW) != 0 ||
-        !S_ISREG(current.st_mode) || current.st_uid != geteuid() ||
+        !S_ISREG(current.st_mode) || current.st_uid != expected_owner_uid ||
         current.st_nlink != 1 || (current.st_mode & 0077) != 0 ||
         current.st_dev != item.device || current.st_ino != item.inode ||
         unlinkat(dirfd, item.name.c_str(), 0) != 0) return false;
@@ -368,7 +369,8 @@ bool PosixDiagnosticsRetentionManager::MakeRoomLocked(
 }
 
 bool PosixDiagnosticsRetentionManager::EnforceGlobalLocked(
-        int archive_dirfd, int spool_dirfd, std::uint64_t max_bytes) try {
+        int archive_dirfd, int spool_dirfd, uid_t expected_spool_owner_uid,
+        std::uint64_t max_bytes) try {
     if (archive_dirfd < 0 || spool_dirfd < 0 || max_bytes == 0 ||
         max_bytes > kMaxCombinedBytes ||
         !RemoveStaleRetentionTemp(archive_dirfd)) return false;
@@ -376,7 +378,7 @@ bool PosixDiagnosticsRetentionManager::EnforceGlobalLocked(
     if (fstat(archive_dirfd, &archive_stat) != 0 ||
         fstat(spool_dirfd, &spool_stat) != 0 ||
         !S_ISDIR(archive_stat.st_mode) || !S_ISDIR(spool_stat.st_mode) ||
-        archive_stat.st_uid != geteuid() || spool_stat.st_uid != geteuid() ||
+        archive_stat.st_uid != geteuid() || spool_stat.st_uid != expected_spool_owner_uid ||
         (archive_stat.st_mode & 0077) != 0 || (spool_stat.st_mode & 0077) != 0 ||
         (archive_stat.st_dev == spool_stat.st_dev &&
          archive_stat.st_ino == spool_stat.st_ino)) return false;
@@ -390,7 +392,7 @@ bool PosixDiagnosticsRetentionManager::EnforceGlobalLocked(
         total += item.bytes;
     }
     if (!ScanFiles(archive_dirfd, &items, &total) ||
-        !ScanRomSpool(spool_dirfd, &items, &total)) return false;
+        !ScanRomSpool(spool_dirfd, expected_spool_owner_uid, &items, &total)) return false;
 
     std::sort(items.begin(), items.end(), [](const Item& a, const Item& b) {
         if (a.timestamp_ms != b.timestamp_ms) return a.timestamp_ms < b.timestamp_ms;
@@ -414,12 +416,43 @@ bool PosixDiagnosticsRetentionManager::EnforceGlobalLocked(
             continue;
         }
         const int target = item.in_rom_spool ? spool_dirfd : archive_dirfd;
-        if (!RemoveFile(target, item)) return false;
+        if (!RemoveFile(target, item, item.in_rom_spool ? expected_spool_owner_uid : geteuid())) return false;
     }
     if (rewrite_events && !RewriteEventLog(archive_dirfd, log, items)) return false;
     return fsync(archive_dirfd) == 0 && fsync(spool_dirfd) == 0;
 } catch (...) {
     return false;
 }
+
+bool PosixDiagnosticsRetentionManager::EnforceGlobal(
+        const std::string& archive_path, const std::string& spool_path,
+        uid_t expected_spool_owner_uid) try {
+    if (archive_path.empty() || spool_path.empty()) return false;
+    Fd archive(open(archive_path.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+    Fd spool(open(spool_path.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+    if (archive.fd < 0 || spool.fd < 0) return false;
+    struct stat archive_stat{}, spool_stat{};
+    if (fstat(archive.fd, &archive_stat) != 0 || fstat(spool.fd, &spool_stat) != 0 ||
+        !S_ISDIR(archive_stat.st_mode) || !S_ISDIR(spool_stat.st_mode) ||
+        archive_stat.st_uid != geteuid() || spool_stat.st_uid != expected_spool_owner_uid ||
+        (archive_stat.st_mode & 0077) != 0 || (spool_stat.st_mode & 0077) != 0) return false;
+    Fd spool_lock(openat(spool.fd, ".adamz-rom-spool.lock", O_RDWR | O_CLOEXEC | O_NOFOLLOW));
+    Fd archive_lock(openat(archive.fd, "boot-diagnostics.lock", O_RDWR | O_CLOEXEC | O_NOFOLLOW));
+    struct stat spool_lock_stat{}, archive_lock_stat{};
+    if (spool_lock.fd < 0 || archive_lock.fd < 0 ||
+        fstat(spool_lock.fd, &spool_lock_stat) != 0 || fstat(archive_lock.fd, &archive_lock_stat) != 0 ||
+        !S_ISREG(spool_lock_stat.st_mode) || spool_lock_stat.st_uid != expected_spool_owner_uid ||
+        spool_lock_stat.st_nlink != 1 || (spool_lock_stat.st_mode & 0077) != 0 ||
+        !S_ISREG(archive_lock_stat.st_mode) || archive_lock_stat.st_uid != geteuid() ||
+        archive_lock_stat.st_nlink != 1 || (archive_lock_stat.st_mode & 0077) != 0 ||
+        flock(spool_lock.fd, LOCK_EX) != 0) return false;
+    if (flock(archive_lock.fd, LOCK_EX) != 0) {
+        (void)flock(spool_lock.fd, LOCK_UN); return false;
+    }
+    const bool ok = EnforceGlobalLocked(archive.fd, spool.fd, expected_spool_owner_uid);
+    (void)flock(archive_lock.fd, LOCK_UN);
+    (void)flock(spool_lock.fd, LOCK_UN);
+    return ok;
+} catch (...) { return false; }
 
 }  // namespace adamz::diagnostics

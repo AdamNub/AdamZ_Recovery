@@ -131,7 +131,7 @@ int main() {
     assert(flock(lockfd, LOCK_EX) == 0);
     const std::uint64_t global_budget = encoded.size() + 128;
     assert(PosixDiagnosticsRetentionManager::EnforceGlobalLocked(
-        dirfd, spool_dirfd, global_budget));
+        dirfd, spool_dirfd, geteuid(), global_budget));
     assert(access(old_spool_path.c_str(), F_OK) != 0);
     assert(stat(pstore_path.c_str(), &retained) == 0 && retained.st_size == 128);
     assert(flock(spool_lockfd, LOCK_UN) == 0);

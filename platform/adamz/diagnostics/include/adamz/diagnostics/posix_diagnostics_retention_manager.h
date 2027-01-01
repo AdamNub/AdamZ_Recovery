@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
+#include <sys/types.h>
 
 namespace adamz::diagnostics {
 
@@ -21,8 +23,11 @@ public:
     // lock. This fixed order matches the importer (spool -> archive).
     static constexpr std::uint64_t kMaxCombinedBytes = 4ULL * 1024ULL * 1024ULL;
     static bool EnforceGlobalLocked(int archive_directory_fd,
-                                    int rom_spool_directory_fd,
+                                    int rom_spool_directory_fd, uid_t expected_spool_owner_uid,
                                     std::uint64_t max_bytes = kMaxCombinedBytes);
+    static bool EnforceGlobal(const std::string& archive_directory,
+                              const std::string& rom_spool_directory,
+                              uid_t expected_spool_owner_uid);
 };
 
 }  // namespace adamz::diagnostics

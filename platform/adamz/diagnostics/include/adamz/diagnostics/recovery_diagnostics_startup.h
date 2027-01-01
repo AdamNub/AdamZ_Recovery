@@ -13,6 +13,8 @@ struct RecoveryDiagnosticsStartupReport {
     bool startup_event_recorded{false};
     bool rom_import_attempted{false};
     bool rom_import_succeeded{false};
+    bool global_retention_attempted{false};
+    bool global_retention_succeeded{false};
     std::size_t rom_records_imported{0};
     std::size_t rom_records_remaining{0};
     PstoreCaptureReport pstore;

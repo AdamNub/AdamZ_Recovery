@@ -3,6 +3,7 @@
 #include "adamz/diagnostics/recovery_diagnostics_lifecycle.h"
 #include "adamz/diagnostics/posix_rom_diagnostic_importer.h"
 #include "adamz/diagnostics/posix_rom_diagnostic_archive_sink.h"
+#include "adamz/diagnostics/posix_diagnostics_retention_manager.h"
 #include <memory>
 namespace adamz::diagnostics {
 class RecoveryDiagnosticsRuntime final {
@@ -31,6 +32,9 @@ private:
     std::unique_ptr<PosixRomDiagnosticImporter> rom_importer_;
     RecoveryDiagnosticsStartupReport report_;
     const IBootDiagnosticsClock& clock_;
+    std::string persistent_directory_;
+    std::string rom_spool_directory_;
+    uid_t rom_spool_owner_uid_{0};
     bool registered_{false};
     bool started_{false};
 };
