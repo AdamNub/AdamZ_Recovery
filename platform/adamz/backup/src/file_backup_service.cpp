@@ -45,7 +45,7 @@ core::Result<std::string> FileBackupService::Create(
     const std::string& destination_reference,
     const std::vector<std::string>& selected_entry_ids,
     const std::string& authorization_reference) {
-    if (destination_reference.empty() || destination_reference.size() > 512 ||
+    if (destination_reference.empty() || destination_reference.size() > 1024 ||
         authorization_reference.empty() || authorization_reference.size() > 512 ||
         selected_entry_ids.empty() || selected_entry_ids.size() > limits_.max_entries ||
         limits_.chunk_bytes == 0 || limits_.chunk_bytes > kMaximumChunkBytes ||
@@ -273,7 +273,7 @@ core::Result<std::string> FileBackupService::Create(
             return core::Result<std::string>::Failure(committed.error());
         return abort_with(committed.error());
     }
-    if (committed.value().empty() || committed.value().size() > 512) {
+    if (committed.value().empty() || committed.value().size() > 1024) {
         return core::Result<std::string>::Failure(
             {core::ErrorCode::kRecoveryRequired,
              "File backup may have committed, but archive reference is invalid.",

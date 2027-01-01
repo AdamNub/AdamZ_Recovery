@@ -379,7 +379,7 @@ bool ValidateStagedFiles(int directory_fd, const BackupManifest& manifest) {
 core::Result<std::string> PosixBackupArchiveStore::Begin(
     const std::string& destination_reference, const std::string& hardware_id,
     std::uint64_t catalog_generation) {
-    if (destination_reference.empty() || destination_reference.size() > 512 ||
+    if (destination_reference.empty() || destination_reference.size() > 1024 ||
         hardware_id.empty() || hardware_id.size() > 256 || catalog_generation == 0) {
         return core::Result<std::string>::Failure(
             Invalid("Backup destination, device identity, or catalog generation is invalid."));
@@ -721,7 +721,7 @@ core::Result<std::string> PosixBackupArchiveStore::Commit(
                  "posix-backup-archive", false, true});
         }
     }();
-    if (!reference.ok() || reference.value().empty() || reference.value().size() > 512) {
+    if (!reference.ok() || reference.value().empty() || reference.value().size() > 1024) {
         return core::Result<std::string>::Failure(
             {core::ErrorCode::kRecoveryRequired,
              "Backup archive committed, but an opaque backup reference could not be created.",
@@ -858,7 +858,7 @@ core::Result<bool> PosixBackupArchiveStore::Abort(
 core::Result<BackupManifest> PosixBackupArchiveStore::LoadManifest(
     const std::string& backup_reference) {
     try {
-    if (backup_reference.empty() || backup_reference.size() > 512) {
+    if (backup_reference.empty() || backup_reference.size() > 1024) {
         return core::Result<BackupManifest>::Failure(Invalid("Backup reference is invalid."));
     }
     auto directory_result = locations_.OpenBackupDirectoryHandle(backup_reference);
@@ -897,7 +897,7 @@ core::Result<std::vector<std::uint8_t>> PosixBackupArchiveStore::ReadChunk(
     const std::string& backup_reference, const std::string& logical_partition,
     std::uint64_t offset, std::uint32_t length) {
     try {
-    if (backup_reference.empty() || backup_reference.size() > 512 ||
+    if (backup_reference.empty() || backup_reference.size() > 1024 ||
         !IsSafePartitionName(logical_partition) || length == 0 ||
         length > kMaximumChunkBytes) {
         return core::Result<std::vector<std::uint8_t>>::Failure(
@@ -943,7 +943,7 @@ core::Result<std::vector<std::uint8_t>> PosixBackupArchiveStore::ReadChunk(
 core::Result<std::uint32_t> PosixBackupArchiveStore::RecoverStaleTransactions(
     const std::string& destination_reference) {
     try {
-    if (destination_reference.empty() || destination_reference.size() > 512) {
+    if (destination_reference.empty() || destination_reference.size() > 1024) {
         return core::Result<std::uint32_t>::Failure(
             Invalid("Backup destination reference is invalid."));
     }

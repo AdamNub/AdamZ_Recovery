@@ -174,7 +174,7 @@ core::Result<std::string> StreamingBackupService::Create(
 
     auto committed = archive_.Commit(transaction.value(), manifest);
     if (!committed.ok()) return abort_with(committed.error());
-    if (committed.value().empty() || committed.value().size() > 512) {
+    if (committed.value().empty() || committed.value().size() > 1024) {
         return core::Result<std::string>::Failure(
             {core::ErrorCode::kRecoveryRequired,
              "Archive data may have committed, but its returned reference is invalid.",
@@ -185,7 +185,7 @@ core::Result<std::string> StreamingBackupService::Create(
 
 core::Result<BackupManifest> StreamingBackupService::Inspect(
     const std::string& backup_reference) {
-    if (backup_reference.empty() || backup_reference.size() > 512) {
+    if (backup_reference.empty() || backup_reference.size() > 1024) {
         return core::Result<BackupManifest>::Failure(
             Failure(core::ErrorCode::kInvalidArgument, "Backup reference is invalid."));
     }

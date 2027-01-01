@@ -54,7 +54,7 @@ core::Result<BackupPreflightResult> BackupPreflightValidator::ValidateCreate(
         return core::Result<BackupPreflightResult>::Failure(
             Denied("Backup requires a verified device identity and current partition catalog."));
     }
-    if (plan.destination_reference.empty() || plan.destination_reference.size() > 512) {
+    if (plan.destination_reference.empty() || plan.destination_reference.size() > 1024) {
         return core::Result<BackupPreflightResult>::Failure(
             Invalid("A bounded opaque backup destination reference is required."));
     }

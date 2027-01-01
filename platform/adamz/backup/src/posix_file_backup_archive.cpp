@@ -431,7 +431,7 @@ bool PosixFileBackupArchive::RemoveTree(int fd, std::size_t depth) {
 }
 
 core::Result<std::string> PosixFileBackupArchive::Begin(const std::string& destination) {
-    if (destination.empty() || destination.size() > 512)
+    if (destination.empty() || destination.size() > 1024)
         return core::Result<std::string>::Failure(
             ArchiveError(core::ErrorCode::kInvalidArgument, "Destination reference is invalid."));
 
@@ -929,7 +929,7 @@ core::Result<bool> PosixFileBackupArchive::Abort(const std::string& txn) {
 }
 
 core::Result<FileBackupManifest> PosixFileBackupArchive::LoadManifest(const std::string& backup_reference) {
-    if(backup_reference.empty()||backup_reference.size()>512)
+    if(backup_reference.empty()||backup_reference.size()>1024)
         return core::Result<FileBackupManifest>::Failure(ArchiveError(core::ErrorCode::kInvalidArgument,"Backup reference is invalid."));
     auto opened=locations_.OpenBackupDirectoryHandle(backup_reference);
     if(!opened.ok()) return core::Result<FileBackupManifest>::Failure(opened.error());
@@ -1048,7 +1048,7 @@ core::Result<bool> PosixFileBackupArchive::Verify(const std::string& backup_refe
 
 core::Result<std::uint32_t> PosixFileBackupArchive::RecoverStaleTransactions(
     const std::string& destination_reference) {
-    if(destination_reference.empty()||destination_reference.size()>512)
+    if(destination_reference.empty()||destination_reference.size()>1024)
         return core::Result<std::uint32_t>::Failure(
             ArchiveError(core::ErrorCode::kInvalidArgument,"Destination reference is invalid."));
     std::lock_guard<std::mutex> lock(mutex_);
