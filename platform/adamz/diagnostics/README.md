@@ -21,6 +21,9 @@ previous-boot failure investigation.
   for both pre-publication and link-before-cleanup interruption. It reserves
   shared recovery archive capacity before publishing. It is not yet wired to
   startup.
+- `PosixDiagnosticsRetentionManager`: enforces the shared 2 MiB recovery
+  archive budget across complete event frames, pstore snapshots and imported
+  AZDR records, evicting the oldest whole records before reserving capacity.
 - `PosixPstoreCollector`: copies known Linux pstore/ramoops record files into
   an already-mounted private archive directory.
 - `DiagnosticLogQuery` and `DiagnosticLogService`: bounded severity/source/
@@ -176,4 +179,4 @@ ROM maintainers and contributors should read [ROM-side diagnostics agent integra
 Host and Android test targets cover recorder validation, persistent-store
 integrity and bounded-capacity preservation, torn-tail recovery, pstore file selection and bounded
 capture, filtering, export redaction/limits, query-service behavior, viewer
-presentation and startup coordination.
+presentation, startup coordination and cross-class retention.
