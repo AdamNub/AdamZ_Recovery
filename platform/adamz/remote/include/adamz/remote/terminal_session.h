@@ -29,7 +29,8 @@ struct TerminalExecResult {
 };
 
 // Injected executor for allowlisted argv vectors. Implementations must execute
-// argv directly without invoking a shell interpreter.
+// argv directly without invoking a shell interpreter and should bound captured
+// output before returning; the session applies a second display/history cap.
 class ITerminalCommandExecutor {
 public:
     virtual ~ITerminalCommandExecutor() = default;

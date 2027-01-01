@@ -60,7 +60,9 @@ TerminalHistoryEntry RecoveryTerminalSession::Run(const std::string& command_lin
     entry.allowed = true;
     if (!exec_res.ok()) {
         entry.exit_code = -1;
-        entry.output = exec_res.error().message;
+        const std::string& error_message = exec_res.error().message;
+        entry.output = error_message.substr(0, max_output_bytes_);
+        entry.output_truncated = error_message.size() > max_output_bytes_;
         return Record(std::move(entry));
     }
 
