@@ -52,9 +52,9 @@ int main() {
     assert(report.source_available);
     assert(report.destination_available);
     assert(report.files_seen == 4);
-    assert(report.files_preserved == 3);
-    assert(report.files_skipped == 1);
-    assert(report.files_truncated == 1);
+    assert(report.files_preserved == 2);
+    assert(report.files_skipped == 2);
+    assert(report.files_truncated == 0);
     assert(report.bytes_preserved > 0);
 
     const std::string first = std::string(destination) +
@@ -67,7 +67,8 @@ int main() {
     assert(stat(second.c_str(), &st) == 0 && S_ISREG(st.st_mode));
     const std::string large_snapshot = std::string(destination) +
         "/pstore-1700001234-ftrace-ramoops-0.log";
-    assert(stat(large_snapshot.c_str(), &st) == 0 && st.st_size == 512 * 1024);
+    // Oversized source records are skipped whole, never archived partially.
+    assert(access(large_snapshot.c_str(), F_OK) != 0);
     assert(access((std::string(source) + "/dmesg-ramoops-0").c_str(), F_OK) == 0);
 
     // Repeated captures share a bounded archive budget. Oldest complete

@@ -173,11 +173,13 @@ bool CopyRecord(int source_dir, int destination_dir, const char* name,
         st.st_size <= 0) return false;
 
     const std::uint64_t source_size = static_cast<std::uint64_t>(st.st_size);
-    const std::uint64_t limit = source_size < kMaxFileBytes
-                                    ? source_size : kMaxFileBytes;
-    const std::uint64_t amount = limit < remaining ? limit : remaining;
-    truncated = amount < source_size;
-    if (amount == 0 || !MakeArchiveRoom(destination_dir, amount)) return false;
+    // A pstore snapshot is one diagnostic record. Never publish a prefix:
+    // if it cannot fit as a complete record, leave the source untouched and
+    // report it as skipped. This keeps retention record-atomic.
+    if (source_size == 0 || source_size > kMaxFileBytes ||
+        source_size > remaining) return false;
+    const std::uint64_t amount = source_size;
+    if (!MakeArchiveRoom(destination_dir, amount)) return false;
 
     char final_name[192]{};
     char temporary_name[224]{};
