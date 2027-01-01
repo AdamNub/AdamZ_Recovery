@@ -364,6 +364,7 @@ int main() {
 
     // Exceptions during file streaming preserve the partial stage. Stale
     // stages are not auto-deleted without a durable ownership journal.
+    approvals.accepted_name = "ExceptionInterrupted";
     digests.throw_on_call = digests.calls + 2;
     auto provider_exception = service.Restore(
         "backup-ref", location, "target-ref", 7,
@@ -371,6 +372,7 @@ int main() {
     assert(!provider_exception.ok() &&
            provider_exception.error().code == core::ErrorCode::kRecoveryRequired &&
            HasStaging(root));
+    approvals.accepted_name = "Restored";
     auto exception_recovery = service.Restore(
         "backup-ref", location, "target-ref", 7,
         "Restored", {"docs"}, "one-time-approval");
