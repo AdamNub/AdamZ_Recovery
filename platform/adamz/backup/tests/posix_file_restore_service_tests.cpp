@@ -337,6 +337,8 @@ int main() {
     assert(ReadFile(root + "/Restored/docs/hello.txt") == "hello");
     assert(approvals.calls == 1 && !approvals.seen_fingerprint.empty());
     assert(!HasStaging(staging_path));
+    // The target root must never contain restore staging names anymore.
+    assert(!HasStaging(root));
     struct stat target_status {}, restored_status {}, restored_file_status {};
     assert(stat(root.c_str(), &target_status) == 0);
     assert(stat((root + "/Restored").c_str(), &restored_status) == 0);
