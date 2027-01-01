@@ -101,6 +101,23 @@ RegisteredBackupMountLifecycle::RegisterVerifiedMount(
              "registered-backup-mount-lifecycle", false, false});
     }
 
+    // Allocate lifecycle state before asking the device source to acquire
+    // the mount: successful acquisition may reopen a shared read-operation gate.
+    try {
+        const auto inserted = registrations_.emplace(mount_point, Registration{});
+        if (!inserted.second) {
+            return core::Result<std::string>::Failure(
+                {core::ErrorCode::kResourceBusy,
+                 "This mount point already has an active verified registration.",
+                 "registered-backup-mount-lifecycle", false, false});
+        }
+    } catch (...) {
+        return core::Result<std::string>::Failure(
+            {core::ErrorCode::kInternalError,
+             "Unable to reserve mount cleanup state before source acquisition.",
+             "registered-backup-mount-lifecycle", false, false});
+    }
+
     core::Result<VerifiedBackupMount> acquired =
         core::Result<VerifiedBackupMount>::Failure(
             {core::ErrorCode::kInternalError,
@@ -109,48 +126,50 @@ RegisteredBackupMountLifecycle::RegisterVerifiedMount(
     try {
         acquired = source_.AcquireVerifiedMount(mount_point);
     } catch (...) {
+        registrations_.erase(mount_point);
         return core::Result<std::string>::Failure(
             {core::ErrorCode::kInternalError,
              "Verified mount source threw while acquiring a mount.",
              "registered-backup-mount-lifecycle", false, false});
     }
-    if (!acquired.ok())
+    if (!acquired.ok()) {
+        registrations_.erase(mount_point);
         return core::Result<std::string>::Failure(acquired.error());
-
-    const VerifiedBackupMount& mount = acquired.value();
-    if (mount.directory_fd < 0 || mount.mount_generation == 0 ||
-        mount.location.provider_id.empty() ||
-        mount.location.opaque_location_id.empty()) {
-        if (mount.directory_fd >= 0) close(mount.directory_fd);
-        return core::Result<std::string>::Failure(
-            Invalid("Verified mount source returned an invalid descriptor or identity."));
     }
 
-    // Retain a lifecycle record before registering the descriptor. If a later
-    // provider operation fails and broker rollback is uncertain, PrepareUnmount
-    // can still find this mount and retry quiescence/release.
-    try {
-        const auto inserted = registrations_.emplace(mount_point, Registration{
-            mount.location, mount.mount_generation, std::string{}, false, false});
-        if (!inserted.second) {
-            close(mount.directory_fd);
-            return core::Result<std::string>::Failure(
-                {core::ErrorCode::kResourceBusy,
-                 "This mount point already has an active verified registration.",
-                 "registered-backup-mount-lifecycle", false, false});
-        }
-    } catch (...) {
-        close(mount.directory_fd);
+    VerifiedBackupMount& mount = acquired.value();
+    auto retained = registrations_.find(mount_point);
+    if (retained == registrations_.end()) {
+        if (mount.directory_fd >= 0) close(mount.directory_fd);
         return core::Result<std::string>::Failure(
-            {core::ErrorCode::kInternalError,
-             "Unable to retain the verified mount lifecycle record.",
-             "registered-backup-mount-lifecycle", false, false});
+            RecoveryRequired("Acquired mount has no reserved cleanup record."));
+    }
+    retained->second.location = std::move(mount.location);
+    retained->second.generation = mount.mount_generation;
+    if (mount.directory_fd < 0 || retained->second.generation == 0 ||
+        retained->second.location.provider_id.empty() ||
+        retained->second.location.opaque_location_id.empty()) {
+        if (mount.directory_fd >= 0) close(mount.directory_fd);
+        core::Result<bool> quiesced = core::Result<bool>::Failure(
+            RecoveryRequired("Invalid acquired mount identity could not be quiesced."));
+        try {
+            quiesced = source_.QuiesceVerifiedMount(
+                mount_point, retained->second.location, retained->second.generation,
+                quiesce_timeout_);
+        } catch (...) {}
+        if (quiesced.ok() && quiesced.value()) {
+            registrations_.erase(retained);
+            return core::Result<std::string>::Failure(
+                Invalid("Verified mount source returned invalid identity; source operations were quiesced."));
+        }
+        return core::Result<std::string>::Failure(
+            RecoveryRequired("Verified mount source returned invalid identity; source cleanup remains pinned for retry."));
     }
 
     core::Result<bool> registered = [&]() {
         try {
             return directories_.Register(
-                mount.location, mount.directory_fd, mount.mount_generation,
+                retained->second.location, mount.directory_fd, retained->second.generation,
                 mount.mount_identity);
         } catch (...) {
             return core::Result<bool>::Failure(
@@ -169,7 +188,7 @@ RegisteredBackupMountLifecycle::RegisterVerifiedMount(
                 "Storage registration failed and source quiescence is unconfirmed."));
         try {
             source_quiesced = source_.QuiesceVerifiedMount(
-                mount_point, mount.location, mount.mount_generation,
+                mount_point, retained->second.location, retained->second.generation,
                 quiesce_timeout_);
         } catch (...) {
             source_quiesced = core::Result<bool>::Failure(RecoveryRequired(
@@ -189,13 +208,6 @@ RegisteredBackupMountLifecycle::RegisterVerifiedMount(
             RecoveryRequired("Storage registration failed and source operations remain pinned for quiescence retry."));
     }
 
-    auto retained = registrations_.find(mount_point);
-    if (retained == registrations_.end()) {
-        // This should be impossible while mutex_ is held, but do not release an
-        // untracked descriptor registration if internal state is inconsistent.
-        return core::Result<std::string>::Failure(
-            RecoveryRequired("Verified mount lifecycle record disappeared after storage registration."));
-    }
     // Mark broker ownership immediately after Register succeeds. Destination
     // reference creation can still fail; if its rollback is uncertain, the
     // pending lifecycle record must know that Quiesce/Release must drain and
@@ -206,7 +218,7 @@ RegisteredBackupMountLifecycle::RegisterVerifiedMount(
         if (!retained->second.source_quiesced) {
             try {
                 auto quiesced = source_.QuiesceVerifiedMount(
-                    mount_point, mount.location, mount.mount_generation,
+                    mount_point, retained->second.location, retained->second.generation,
                     quiesce_timeout_);
                 if (!quiesced.ok() || !quiesced.value()) return false;
                 retained->second.source_quiesced = true;
@@ -215,7 +227,7 @@ RegisteredBackupMountLifecycle::RegisterVerifiedMount(
             }
         }
         bool unregistered = false;
-        try { unregistered = directories_.Unregister(mount.location); }
+        try { unregistered = directories_.Unregister(retained->second.location); }
         catch (...) { unregistered = false; }
         if (!unregistered) return false;
         registrations_.erase(retained);
@@ -229,7 +241,7 @@ RegisteredBackupMountLifecycle::RegisterVerifiedMount(
              "registered-backup-mount-lifecycle", false, false});
     try {
         destination = archive_locations_.MakeDestinationReference(
-            mount.location, mount.mount_generation);
+            retained->second.location, retained->second.generation);
     } catch (...) {
         if (rollback_registration()) {
             return core::Result<std::string>::Failure(
