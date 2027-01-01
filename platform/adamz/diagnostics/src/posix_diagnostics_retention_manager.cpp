@@ -6,6 +6,7 @@
 #include <cerrno>
 #include <cstdlib>
 #include <cstring>
+#include <dirent.h>
 #include <fcntl.h>
 #include <string>
 #include <sys/stat.h>
@@ -176,14 +177,17 @@ bool WriteAll(int fd, const std::uint8_t* data, std::size_t size) {
     }
     return true;
 }
+bool RemoveStaleRetentionTemp(int dirfd) {
+    struct stat st{};
+    if (fstatat(dirfd, kTempLog, &st, AT_SYMLINK_NOFOLLOW) != 0)
+        return errno == ENOENT;
+    if (!S_ISREG(st.st_mode) || st.st_uid != geteuid() || st.st_nlink != 1 ||
+        (st.st_mode & 0077) != 0) return false;
+    return unlinkat(dirfd, kTempLog, 0) == 0 && fsync(dirfd) == 0;
+}
 bool RewriteEventLog(int dirfd, const EventLog& log,
                      const std::vector<Item>& items) {
-    struct stat stale{};
-    if (fstatat(dirfd, kTempLog, &stale, AT_SYMLINK_NOFOLLOW) == 0) {
-        if (!S_ISREG(stale.st_mode) || stale.st_uid != geteuid() ||
-            stale.st_nlink != 1 || (stale.st_mode & 0077) != 0 ||
-            unlinkat(dirfd, kTempLog, 0) != 0) return false;
-    } else if (errno != ENOENT) return false;
+    if (!RemoveStaleRetentionTemp(dirfd)) return false;
     Fd output(openat(dirfd, kTempLog,
                      O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600));
     if (output.fd < 0) return false;
@@ -222,9 +226,10 @@ bool RemoveFile(int dirfd, const Item& item) {
 }
 }  // namespace
 
-bool PosixDiagnosticsRetentionManager::EnforceLocked(
-        int dirfd, std::uint64_t max_bytes) try {
-    if (dirfd < 0 || max_bytes == 0 || max_bytes > kMaxArchiveBytes) return false;
+bool PosixDiagnosticsRetentionManager::MakeRoomLocked(
+        int dirfd, std::uint64_t incoming_bytes, std::uint64_t max_bytes) try {
+    if (dirfd < 0 || max_bytes == 0 || max_bytes > kMaxArchiveBytes ||
+        incoming_bytes > max_bytes || !RemoveStaleRetentionTemp(dirfd)) return false;
     EventLog log;
     if (!ParseEventLog(dirfd, &log)) return false;
     std::vector<Item> items = log.records;
@@ -240,12 +245,13 @@ bool PosixDiagnosticsRetentionManager::EnforceLocked(
         if (a.name != b.name) return a.name < b.name;
         return a.offset < b.offset;
     });
+    const std::uint64_t target_bytes = max_bytes - incoming_bytes;
     for (auto& item : items) {
-        if (total <= max_bytes) break;
+        if (total <= target_bytes) break;
         item.evict = true;
         total -= item.bytes;
     }
-    if (total > max_bytes) return false;
+    if (total > target_bytes) return false;
 
     bool rewrite_events = false;
     for (const auto& item : items) {
