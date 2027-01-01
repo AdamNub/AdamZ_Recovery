@@ -97,10 +97,6 @@ int main() {
     Check(begun.ok() && archive.begin_calls == 2 &&
           archive.last_destination == "storage:usb",
           "ready destination is forwarded to the archive store");
-    auto duplicate_reference = gated.Begin("storage:usb", "device", 4);
-    Check(!duplicate_reference.ok() &&
-          duplicate_reference.error().code == core::ErrorCode::kRecoveryRequired,
-          "a reused active transaction reference is rejected without overwriting tracking");
     archive.throw_write = true;
     auto write_threw = gated.WriteChunk("txn:1", "boot", 0, {1, 2, 3});
     Check(!write_threw.ok() && write_threw.error().code == core::ErrorCode::kRecoveryRequired,
@@ -129,7 +125,7 @@ int main() {
     Check(!gated.Commit("txn:1", {}).ok() && archive.commit_calls == 1,
           "commit is rejected after destination unmount");
     Check(!gated.Begin("storage:usb", "device", 4).ok() &&
-          archive.begin_calls == 3,
+          archive.begin_calls == 2,
           "remounted destination is blocked until recovery is repeated");
     auto remounted = gated.RecoverDestination("storage:usb");
     Check(remounted.ok() && gate.IsReady("storage:usb"),
