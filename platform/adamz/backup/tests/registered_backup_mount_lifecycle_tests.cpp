@@ -106,8 +106,28 @@ int main() {
           !lifecycle.RegisterVerifiedMount("/test/mount/").ok(),
           "non-canonical mount paths are rejected before consulting the device source");
     source.identity_valid = false;
-    Check(!lifecycle.RegisterVerifiedMount("/test/mount").ok(),
-          "platform identity verifier rejects evidence that does not match the root descriptor");
+    const int quiesce_before_rejected_identity = source.quiesce_calls;
+    Check(!lifecycle.RegisterVerifiedMount("/test/mount").ok() &&
+          source.quiesce_calls == quiesce_before_rejected_identity + 1,
+          "identity-verifier rejection still drains source operations reopened during acquisition");
+
+    // If source quiescence also fails after broker registration is rejected,
+    // retain a source-only lifecycle record so unmount can retry safely.
+    source.quiesce_succeeds = false;
+    auto pending_source_only = lifecycle.RegisterVerifiedMount("/test/mount");
+    Check(!pending_source_only.ok() &&
+          pending_source_only.error().code == core::ErrorCode::kRecoveryRequired,
+          "failed source-only rollback is reported as recovery-required");
+    Check(!lifecycle.PrepareUnmount("/test/mount", &prepared_destination).ok(),
+          "source-only pending registration remains pinned while quiescence fails");
+    source.quiesce_succeeds = true;
+    Check(lifecycle.PrepareUnmount("/test/mount", &prepared_destination).ok() &&
+          prepared_destination.empty(),
+          "source-only pending registration retries source quiescence without a broker reference");
+    Check(lifecycle.QuiesceMount("/test/mount", prepared_destination).ok() &&
+          lifecycle.ReleaseMount("/test/mount", prepared_destination).ok(),
+          "source-only pending registration is released after source drain without broker operations");
+
     source.identity_valid = true;
     auto destination = lifecycle.RegisterVerifiedMount("/test/mount");
     Check(destination.ok(), "verified mount is registered and receives opaque reference");
