@@ -19,8 +19,8 @@ previous-boot failure investigation.
   recovery archive using owner-only files, a shared archive lock, atomic
   no-overwrite publication, idempotent record IDs and crash reconciliation
   for both pre-publication and link-before-cleanup interruption. It reserves
-  shared recovery archive capacity before publishing. It is not yet wired to
-  startup.
+  shared recovery archive capacity before publishing. It is wired into the
+  generic startup hook when the verified adapter provides the ROM spool.
 - `PosixDiagnosticsRetentionManager`: enforces the shared 2 MiB recovery
   archive budget across complete event frames, pstore snapshots and imported
   AZDR records, evicting the oldest whole records before reserving capacity.
@@ -35,8 +35,8 @@ previous-boot failure investigation.
   export requests.
 - `recovery_diagnostics_lifecycle.h`: one-shot, non-device-specific C ABI hook for TWRP startup.
 - `RecoveryDiagnosticsRuntime`: composition root which owns the store, recorder,
-  pstore collector and startup coordinator; the device adapter supplies the
-  profile-selected paths and clock.
+  pstore collector, startup coordinator, and optional ROM importer; the device
+  adapter supplies verified mounted paths, expected ROM spool owner UID and clock.
 - `RecoveryDiagnosticsStartup`: coordinates persistent-store initialization,
   recovery session creation, a startup event and initial pstore capture.
 
@@ -129,8 +129,9 @@ neither source provides a valid ID, session startup fails closed.
 
 The recovery runtime currently records recovery boot sessions and snapshots
 pstore. The installed-ROM side agent, ROM init/SELinux integration, logcat and
-tombstone/dropbox capture, install identity handoff, and automatic import of
-ROM-side records are not yet implemented. These are mandatory Point 3 gates,
+tombstone/dropbox capture, and trusted install identity handoff are not yet
+implemented. Automatic import is implemented behind the optional verified
+adapter capability, but has not yet been runtime-qualified on Android. These are mandatory Point 3 gates,
 not enabled capabilities. Production registration by a verified device
 adapter and on-device startup/pstore validation also remain pending.
 
@@ -150,8 +151,10 @@ source removal, the sink's idempotency contract makes retry safe.
 The durable archive sink commits the complete AZDR envelope and payload
 under the recovery archive's `boot-diagnostics.lock`, reserves room through
 the shared 2 MiB recovery retention manager, and reconciles interrupted
-publication. The importer and sink are still not wired into the recovery
-startup hook, and no trusted adapter supplies the mounted ROM spool location.
+publication. The importer and sink are wired into the generic recovery startup hook when a
+verified adapter supplies the mounted ROM spool location and expected Android
+owner UID. The recovery archive initializes before import; source records are
+removed only after durable idempotent sink acknowledgement.
 The ROM source spool has a separate 2 MiB oldest-first bound. Together these
 pools cap persistent diagnostics at 4 MiB, but eviction is currently
 oldest-first within each pool rather than globally chronological across both
