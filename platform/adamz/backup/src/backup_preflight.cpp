@@ -122,6 +122,15 @@ core::Result<RestorePreflightResult> BackupPreflightValidator::ValidateRestore(
         return core::Result<RestorePreflightResult>::Failure(
             Denied("This restore path does not support encrypted manifests until Vault is implemented."));
     }
+    std::set<std::string> current_names;
+    for (const auto& partition : device.partitions) {
+        if (!ValidName(partition.logical_name) || partition.size_bytes == 0 ||
+            !current_names.insert(partition.logical_name).second) {
+            return core::Result<RestorePreflightResult>::Failure(
+                Denied("The current partition catalog is invalid or ambiguous."));
+        }
+    }
+
     if (selected_partitions.empty() || selected_partitions.size() > manifest.items.size()) {
         return core::Result<RestorePreflightResult>::Failure(
             Invalid("Restore selection must contain at least one manifest item."));

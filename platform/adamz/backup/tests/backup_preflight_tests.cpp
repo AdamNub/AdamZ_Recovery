@@ -54,6 +54,9 @@ int main() {
     auto wrong_size = device;
     wrong_size.partitions[0].size_bytes = 8192;
     assert(!validator.ValidateRestore(wrong_size, manifest, {"boot"}, true).ok());
+    auto ambiguous_catalog = device;
+    ambiguous_catalog.partitions.push_back(ambiguous_catalog.partitions.front());
+    assert(!validator.ValidateRestore(ambiguous_catalog, manifest, {"boot"}, true).ok());
     auto malformed = manifest;
     malformed.items[0].content_digest = "not-a-digest";
     assert(!validator.ValidateRestore(device, malformed, {"boot"}, true).ok());

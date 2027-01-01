@@ -78,6 +78,7 @@ public:
     }
     core::Result<Bytes> ReadChunk(const std::string&, const std::string&,
                                   std::uint64_t offset, std::uint32_t length) override {
+        ++read_calls;
         if (offset > bytes.size() || length > bytes.size() - offset) {
             return core::Result<Bytes>::Failure(
                 {core::ErrorCode::kIntegrityFailure, "range", {}, false, false});
@@ -180,6 +181,20 @@ int main() {
     assert(restored.ok() && restored.value() == "restore-result");
     assert(writer.began && writer.committed && !writer.aborted);
     assert(writer.staged == archive.bytes);
+
+    // Target-size preflight must reject the request before reading even
+    // one byte from the archive or consuming approval.
+    Source mismatched_source = source;
+    mismatched_source.snapshot.partitions[0].size_bytes = 8;
+    Archive unread_archive;
+    Configure(source, unread_archive);
+    Writer unread_writer;
+    Approvals unread_approval;
+    backup::TransactionalPartitionRestoreService unread_service(
+        mismatched_source, unread_archive, digests, unread_writer, unread_approval);
+    auto preflight_rejected = unread_service.Restore("archive-1", {"boot"}, "approved");
+    assert(!preflight_rejected.ok() && unread_archive.read_calls == 0 &&
+           unread_approval.calls == 0 && !unread_writer.began);
 
     Writer denied_writer;
     Approvals denied;

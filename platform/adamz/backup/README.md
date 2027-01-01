@@ -81,7 +81,7 @@ The partition restore orchestrator now performs manifest/selection/target-size p
 
 ## Preflight
 
-`BackupPreflightValidator` requires a verified identity and nonzero catalog generation, validates bounded opaque destinations and unique known partition selections, and calculates expected bytes with overflow checks. Restore preflight requires matching device identity, exact target sizes and a successful integrity-verification precondition. Cross-device restore is not admitted.
+`BackupPreflightValidator` requires a verified identity and nonzero catalog generation, validates bounded opaque destinations and unique known partition selections, and calculates expected bytes with overflow checks. Restore first validates the complete catalog, manifest and selected target sizes before reading archive payloads; after byte verification it records the successful integrity precondition. Cross-device restore is not admitted.
 
 Host tests are registered with CMake/CTest and Android recovery Soong. Build declarations are not evidence of a successful build until CI reports a passing result.
 
