@@ -1,0 +1,119 @@
+#include "adamz/diagnostics/rom_diagnostics_agent.h"
+
+#include <algorithm>
+#include <string>
+#include <utility>
+
+namespace adamz::diagnostics {
+namespace {
+std::string MakeRecordId(const std::string& session, std::uint64_t sequence) {
+    // Android boot-session identifiers are UUID-shaped in production. A
+    // bounded prefix plus the monotonic per-session sequence keeps filenames
+    // within AZDR's 64-byte identifier limit without embedding install data.
+    const std::string prefix = session.substr(0, 32);
+    return prefix + "-" + std::to_string(sequence);
+}
+}  // namespace
+
+RomDiagnosticsAgent::RomDiagnosticsAgent(
+        PosixRomDiagnosticSpool& spool,
+        const IRomDiagnosticsIdentityProvider& identity,
+        const IRomDiagnosticsClock& clock)
+    : spool_(spool), identity_provider_(identity), clock_(clock) {}
+
+bool RomDiagnosticsAgent::StartBootAttempt() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (started_) return false;
+    RomDiagnosticsIdentity identity;
+    if (!identity_provider_.ReadIdentity(&identity) ||
+        identity.rom_install_id.empty() || identity.rom_fingerprint.empty() ||
+        identity.boot_session_id.empty() || !spool_.Initialize()) return false;
+
+    std::vector<RomDiagnosticRecord> existing;
+    if (!spool_.ReadAll(&existing, PosixRomDiagnosticSpool::kMaxSourceRecords))
+        return false;
+    std::uint64_t maximum_sequence = 0;
+    for (const auto& record : existing) {
+        if (record.boot_session_id == identity.boot_session_id)
+            maximum_sequence = std::max(maximum_sequence, record.sequence);
+    }
+    if (maximum_sequence == UINT64_MAX) return false;
+    identity_ = std::move(identity);
+    next_sequence_ = maximum_sequence + 1;
+    started_ = true;
+    if (!AppendLocked(RomDiagnosticRecordType::kBootStart, "init", {})) {
+        started_ = false;
+        return false;
+    }
+    active_ = true;
+    return true;
+}
+
+bool RomDiagnosticsAgent::RecordBootComplete() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!active_) return false;
+    if (!AppendLocked(RomDiagnosticRecordType::kBootComplete, "init", {}))
+        return false;
+    active_ = false;
+    return true;
+}
+
+bool RomDiagnosticsAgent::RecordBootFailure(
+        const std::vector<std::uint8_t>& evidence) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!active_) return false;
+    if (!AppendLocked(RomDiagnosticRecordType::kBootFailure, "agent", evidence))
+        return false;
+    active_ = false;
+    return true;
+}
+
+bool RomDiagnosticsAgent::RecordCapture(
+        RomDiagnosticRecordType type, const std::string& source,
+        const std::vector<std::uint8_t>& payload) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!active_) return false;
+    switch (type) {
+        case RomDiagnosticRecordType::kLogSnapshot:
+        case RomDiagnosticRecordType::kTombstone:
+        case RomDiagnosticRecordType::kServiceFailure:
+        case RomDiagnosticRecordType::kPstoreReference:
+        case RomDiagnosticRecordType::kAgentStatus:
+            return AppendLocked(type, source, payload);
+        default:
+            return false;
+    }
+}
+
+bool RomDiagnosticsAgent::AppendLocked(
+        RomDiagnosticRecordType type, const std::string& source,
+        const std::vector<std::uint8_t>& payload) {
+    if (next_sequence_ == 0 || next_sequence_ == UINT64_MAX ||
+        payload.size() > RomDiagnosticRecordCodec::kMaxPayloadBytes) return false;
+    RomDiagnosticRecord record;
+    record.type = type;
+    record.record_id = MakeRecordId(identity_.boot_session_id, next_sequence_);
+    record.timestamp_unix_ms = clock_.NowUnixMilliseconds();
+    record.monotonic_elapsed_ms = clock_.NowMonotonicMilliseconds();
+    record.rom_install_id = identity_.rom_install_id;
+    record.rom_fingerprint = identity_.rom_fingerprint;
+    record.boot_session_id = identity_.boot_session_id;
+    record.sequence = next_sequence_;
+    record.source = source;
+    record.payload = payload;
+    if (!spool_.Append(record)) return false;
+    ++next_sequence_;
+    return true;
+}
+
+bool RomDiagnosticsAgent::active() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return active_;
+}
+
+std::uint64_t RomDiagnosticsAgent::next_sequence() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return next_sequence_;
+}
+
+}  // namespace adamz::diagnostics
