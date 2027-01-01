@@ -60,8 +60,7 @@ int main() {
            static_cast<ssize_t>(sizeof(original_prefix)));
     close(prefix_fd);
 
-    // Fill the bounded store. Once full, appends must fail closed without
-    // rotating, unlinking, or replacing any previously committed record.
+    // Rolling retention remains bounded and evicts only oldest whole records.
     {
         adamz::diagnostics::PosixBootDiagnosticsStore bounded(dir, 64 * 1024);
         assert(bounded.Initialize());
@@ -72,31 +71,21 @@ int main() {
         e.code="CAPACITY_TEST";
         e.summary=std::string(480, 'x');
         std::uint64_t sequence=3;
-        bool reached_capacity=false;
-        for (; sequence<20000; ++sequence) {
+        for (; sequence<1203; ++sequence) {
             e.sequence=sequence;
             e.timestamp_unix_seconds=1700001000+sequence;
-            if (!bounded.Append(e)) { reached_capacity=true; break; }
+            assert(bounded.Append(e));
         }
-        assert(reached_capacity);
-        struct stat before{};
-        assert(stat(active_path.c_str(), &before)==0);
-        assert(before.st_size <= 64 * 1024);
-        assert(before.st_size > 0);
-        std::string rotated_path=std::string(dir)+"/boot-diagnostics.1.bin";
-        assert(access(rotated_path.c_str(), F_OK)!=0);
-        std::vector<adamz::diagnostics::BootDiagnosticEvent> preserved;
-        assert(bounded.ReadRecent(1000, &preserved));
-        assert(!preserved.empty());
-        assert(preserved.back().sequence == sequence - 1);
-        int verify_fd = open(active_path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
-        assert(verify_fd >= 0);
-        char current_prefix[64]{};
-        assert(pread(verify_fd, current_prefix, sizeof(current_prefix), 0) ==
-               static_cast<ssize_t>(sizeof(current_prefix)));
-        close(verify_fd);
-        assert(std::string(original_prefix, sizeof(original_prefix)) ==
-               std::string(current_prefix, sizeof(current_prefix)));
+        struct stat bounded_stat{};
+        assert(stat(active_path.c_str(), &bounded_stat)==0);
+        assert(bounded_stat.st_size <= 64 * 1024 && bounded_stat.st_size > 0);
+        std::vector<adamz::diagnostics::BootDiagnosticEvent> retained;
+        assert(bounded.ReadRecent(1000, &retained));
+        assert(!retained.empty());
+        assert(retained.front().sequence > 1);
+        assert(retained.back().sequence == sequence - 1);
+        for (std::size_t i=1; i<retained.size(); ++i)
+            assert(retained[i].sequence == retained[i-1].sequence + 1);
     }
     struct stat st{};
     std::string file=std::string(dir)+"/boot-diagnostics.bin";

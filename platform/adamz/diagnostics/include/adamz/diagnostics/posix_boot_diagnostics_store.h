@@ -12,7 +12,7 @@ namespace adamz::diagnostics {
 
 // POSIX append-only store. The caller must supply an already-mounted,
 // trusted directory dedicated to diagnostics. It never creates/mounts a
-// partition, never rotates records, and stops accepting writes at capacity.
+// partition. At capacity it atomically removes oldest complete records only.
 class PosixBootDiagnosticsStore final : public IBootDiagnosticsStore {
 public:
     static constexpr std::uint64_t kDefaultMaxFileBytes = 4ULL * 1024ULL * 1024ULL;

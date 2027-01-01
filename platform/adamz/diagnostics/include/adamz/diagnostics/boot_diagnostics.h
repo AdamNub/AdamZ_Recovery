@@ -39,9 +39,10 @@ struct BootDiagnosticEvent {
 
 // Durable implementations must enforce bounded storage, atomic append,
 // restrictive permissions and integrity checks. Implementations must preserve
-// committed history and fail closed when capacity is exhausted; they must not
-// rotate away or delete user diagnostic records. This interface deliberately
-// does not assume that a writable persistent partition exists.
+// record boundaries intact. Bounded implementations may evict the oldest
+// complete records only when needed for a new record; they must never truncate
+// a committed record. This interface deliberately does not assume that a
+// writable persistent partition exists.
 class IBootDiagnosticsStore {
 public:
     virtual ~IBootDiagnosticsStore() = default;

@@ -6,9 +6,9 @@ previous-boot failure investigation.
 ## Implemented components
 
 - `BootDiagnosticsRecorder`: session-scoped, sequenced metadata events.
-- `PosixBootDiagnosticsStore`: checksummed append-only records, owner-only
-  files, a bounded 4 MiB active log, and bounded recent-event retrieval. It never
-  rotates or deletes committed diagnostic history; when full, appends fail closed.
+- `PosixBootDiagnosticsStore`: checksummed records, owner-only files, a
+  bounded 4 MiB active log, whole-record rolling retention and bounded
+  recent-event retrieval.
 - `PosixPstoreCollector`: copies known Linux pstore/ramoops record files into
   an already-mounted private archive directory.
 - `DiagnosticLogQuery` and `DiagnosticLogService`: bounded severity/source/
@@ -28,15 +28,21 @@ previous-boot failure investigation.
 ## Persistent store and retrieval
 
 The POSIX store uses checksummed records, restrictive owner-only permissions,
-and a bounded 4 MiB append-only file. It never rotates, unlinks, or overwrites
-committed diagnostic history. When capacity is exhausted, new appends fail
-closed so the caller can warn the user and pause capture; existing records
-remain intact. It validates records during reads and repairs only an incomplete
-final frame at EOF; a complete frame with a checksum failure always fails
-closed and is never truncated. Recent retrieval is capped at 1,000 events. The reader revalidates owner,
-single-link regular-file type and restrictive permissions before reading.
-The query service reads only through this verified store path and clears output
-on invalid requests or read failures.
+and a bounded 4 MiB active log. When an append would exceed capacity, it removes
+the minimum number of oldest complete frames needed to make room, writes the
+surviving complete frames and new frame to a private temporary file, syncs it,
+and atomically renames it over the active log. It never truncates a committed
+record or publishes a partial replacement. A crash before publication leaves
+the previous active log intact; an unpublished temporary file is validated and
+removed during initialization. Timestamps, boot-session IDs, sequence numbers
+and checksums are preserved for retained records. Retention is automatic and
+oldest-first; the UI should disclose that the oldest records may be removed as
+new diagnostics arrive. The store repairs only an incomplete final frame at
+EOF; a complete frame with a checksum failure always fails closed. Recent
+retrieval is capped at 1,000 events. The reader revalidates owner, single-link
+regular-file type and restrictive permissions before reading. The query
+service reads only through this verified store path and clears output on
+invalid requests or read failures.
 
 ## Filtering and search
 

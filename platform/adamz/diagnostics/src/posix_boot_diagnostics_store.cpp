@@ -1,6 +1,8 @@
 #include "adamz/diagnostics/posix_boot_diagnostics_store.h"
 
+#include <algorithm>
 #include <cerrno>
+#include <cstdio>
 #include <cstdint>
 #include <cstring>
 #include <fcntl.h>
@@ -147,6 +149,70 @@ bool ValidateAndRepairFile(int fd,std::uint64_t size,std::uint64_t max_file_byte
     }
     return true;
 }
+constexpr char kCompactionTemp[] = ".boot-diagnostics.compact.tmp";
+
+bool RemoveStaleCompactionTemp(int dirfd) {
+    struct stat st{};
+    if (fstatat(dirfd, kCompactionTemp, &st, AT_SYMLINK_NOFOLLOW) != 0)
+        return errno == ENOENT;
+    if (!S_ISREG(st.st_mode) || st.st_uid != geteuid() || st.st_nlink != 1 ||
+        (st.st_mode & 0077) != 0) { errno = EPERM; return false; }
+    return unlinkat(dirfd, kCompactionTemp, 0) == 0 && fsync(dirfd) == 0;
+}
+
+// Caller holds the inter-process lock in the verified private directory.
+// Evict the minimum number of oldest complete frames, then atomically publish
+// retained history plus the new frame. Before rename, the old log is untouched.
+bool CompactAndAppend(int dirfd, int oldfd, std::uint64_t old_size,
+                      const std::vector<std::uint8_t>& new_frame,
+                      std::uint64_t max_file_bytes) {
+    if (new_frame.empty() || new_frame.size() > max_file_bytes ||
+        !RemoveStaleCompactionTemp(dirfd)) return false;
+    std::uint64_t drop = 0;
+    while (old_size - drop + new_frame.size() > max_file_bytes) {
+        if (old_size - drop < 12) { errno = EIO; return false; }
+        std::uint8_t head[8];
+        if (!ReadAllAt(oldfd, head, sizeof(head), static_cast<off_t>(drop)) ||
+            std::memcmp(head, kMagic, 4) != 0) { errno = EIO; return false; }
+        std::uint32_t length = 0; Get32(head + 4, length);
+        const std::uint64_t frame_size = 12ULL + length;
+        if (length == 0 || length > kMaxPayload || frame_size > old_size - drop) {
+            errno = EIO; return false;
+        }
+        drop += frame_size;
+    }
+
+    Fd output(openat(dirfd, kCompactionTemp,
+                     O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600));
+    if (output.value < 0) return false;
+    bool ok = fchmod(output.value, 0600) == 0;
+    std::uint8_t buffer[16384];
+    std::uint64_t offset = drop;
+    while (ok && offset < old_size) {
+        const std::size_t count = static_cast<std::size_t>(
+            std::min<std::uint64_t>(sizeof(buffer), old_size - offset));
+        ok = ReadAllAt(oldfd, buffer, count, static_cast<off_t>(offset)) &&
+             WriteAll(output.value, buffer, count);
+        offset += count;
+    }
+    if (ok) ok = WriteAll(output.value, new_frame.data(), new_frame.size());
+    if (ok) ok = fdatasync(output.value) == 0;
+    struct stat old_st{}, named_st{}, new_st{};
+    if (ok) ok = fstat(oldfd, &old_st) == 0 &&
+                 fstatat(dirfd, kActive, &named_st, AT_SYMLINK_NOFOLLOW) == 0 &&
+                 old_st.st_dev == named_st.st_dev && old_st.st_ino == named_st.st_ino &&
+                 fstat(output.value, &new_st) == 0 && S_ISREG(new_st.st_mode) &&
+                 new_st.st_uid == geteuid() && new_st.st_nlink == 1 &&
+                 (new_st.st_mode & 0077) == 0;
+    if (ok) ok = renameat(dirfd, kCompactionTemp, dirfd, kActive) == 0;
+    if (ok) ok = fsync(dirfd) == 0;
+    if (!ok) {
+        (void)unlinkat(dirfd, kCompactionTemp, 0);
+        (void)fsync(dirfd);
+    }
+    return ok;
+}
+
 int OpenLock(int dirfd) {
     int fd=openat(dirfd,kLock,O_RDWR|O_CREAT|O_CLOEXEC|O_NOFOLLOW,0600);
     if(fd<0) return -1;
@@ -183,6 +249,9 @@ bool PosixBootDiagnosticsStore::Initialize() try {
     if(fstat(dir.value,&ds)!=0||!S_ISDIR(ds.st_mode)||ds.st_uid!=geteuid()||(ds.st_mode&0077)!=0) return false;
     Fd lockfd(OpenLock(dir.value));
     if(lockfd.value<0||flock(lockfd.value,LOCK_EX)!=0) return false;
+    if (!RemoveStaleCompactionTemp(dir.value)) {
+        (void)flock(lockfd.value, LOCK_UN); return false;
+    }
     Fd file(OpenLog(dir.value));
     if(file.value<0) { (void)flock(lockfd.value,LOCK_UN); return false; }
     struct stat fs{};
@@ -211,18 +280,15 @@ bool PosixBootDiagnosticsStore::Append(const BootDiagnosticEvent& event) try {
     struct stat st{};
     bool ok=fstat(file.value,&st)==0&&st.st_size>=0&&
             ValidateAndRepairFile(file.value,static_cast<std::uint64_t>(st.st_size),max_file_bytes_);
-    // Re-read size after validation because recovery may have truncated only
-    // an incomplete final frame. Never rotate or unlink diagnostic history:
-    // when the bounded store is full, stop accepting new records and preserve
-    // every complete record already committed.
+    // Re-read size after validation. At capacity, evict only whole oldest
+    // frames and atomically publish retained history plus the new record.
     if(ok) ok=fstat(file.value,&st)==0&&st.st_size>=0;
     if(ok && static_cast<std::uint64_t>(st.st_size)+frame.size()>max_file_bytes_) {
-        errno=ENOSPC;
-        ok=false;
+        ok=CompactAndAppend(dir.value, file.value,
+                            static_cast<std::uint64_t>(st.st_size),
+                            frame, max_file_bytes_);
     } else if(ok) {
         ok=WriteAll(file.value,frame.data(),frame.size())&&fdatasync(file.value)==0;
-        // Persist a newly-created/replaced directory entry as well as the
-        // record contents. This is required for the first durable append.
         if(ok) ok=fsync(dir.value)==0;
     }
     (void)flock(lockfd.value,LOCK_UN);
