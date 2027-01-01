@@ -76,18 +76,43 @@ int main() {
     assert(access(abandoned.c_str(), F_OK) != 0);
     assert(restarted.ReadAll(&records));
 
+    auto recovered = first;
+    recovered.record_id = "boot1-recovered";
+    recovered.type = RomDiagnosticRecordType::kAgentStatus;
+    recovered.timestamp_unix_ms += 3000;
+    recovered.monotonic_elapsed_ms = 3500;
+    recovered.sequence = 4;
+    recovered.payload = {'r', 'e', 'c', 'o', 'v'};
+    std::vector<std::uint8_t> recovered_bytes;
+    assert(RomDiagnosticRecordCodec::Encode(recovered, &recovered_bytes));
+    const std::string recovered_temp = std::string(directory) + "/.azdr-tmp-boot1-recovered";
+    const int recovered_fd = open(recovered_temp.c_str(), O_WRONLY|O_CREAT|O_EXCL, 0600);
+    assert(recovered_fd >= 0);
+    assert(write(recovered_fd, recovered_bytes.data(), recovered_bytes.size()) ==
+           static_cast<ssize_t>(recovered_bytes.size()));
+    assert(fdatasync(recovered_fd) == 0);
+    close(recovered_fd);
+    PosixRomDiagnosticSpool recover_unpublished(directory, 350);
+    assert(recover_unpublished.Initialize());
+    assert(access(recovered_temp.c_str(), F_OK) != 0);
+    assert(recover_unpublished.ReadAll(&records));
+    bool found_recovered = false;
+    for (const auto& record : records)
+        if (record.record_id == recovered.record_id) found_recovered = true;
+    assert(found_recovered);
+
     const std::string first_path = std::string(directory) + "/boot1-start.azdr";
     const std::string second_path = std::string(directory) + "/boot1-complete.azdr";
     const std::string third_path = std::string(directory) + "/boot1-failure.azdr";
 
     // Simulate a crash after no-replace link publication but before temp unlink.
-    const std::string published_temp = std::string(directory) + "/.azdr-tmp-boot1-complete";
-    assert(link(second_path.c_str(), published_temp.c_str()) == 0);
+    const std::string published_temp = std::string(directory) + "/.azdr-tmp-boot1-failure";
+    assert(link(third_path.c_str(), published_temp.c_str()) == 0);
     PosixRomDiagnosticSpool after_publish_crash(directory, 350);
     assert(after_publish_crash.Initialize());
     assert(access(published_temp.c_str(), F_OK) != 0);
     struct stat published_stat{};
-    assert(stat(second_path.c_str(), &published_stat) == 0 && published_stat.st_nlink == 1);
+    assert(stat(third_path.c_str(), &published_stat) == 0 && published_stat.st_nlink == 1);
 
 
     // An untrusted symlink with a valid-looking record filename fails closed.
@@ -105,7 +130,7 @@ int main() {
     assert(unlink(alias.c_str()) == 0);
 
     const std::string hardlink_path = std::string(directory) + "/hardlink.azdr";
-    assert(link(second_path.c_str(), hardlink_path.c_str()) == 0);
+    assert(link(third_path.c_str(), hardlink_path.c_str()) == 0);
     assert(!spool.ReadAll(&records));
     assert(records.empty());
     assert(unlink(hardlink_path.c_str()) == 0);

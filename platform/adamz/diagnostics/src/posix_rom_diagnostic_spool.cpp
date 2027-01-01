@@ -90,6 +90,9 @@ int OpenLock(int dirfd) {
     return fd;
 }
 
+bool ReadExisting(int dirfd, const std::string& filename,
+                  std::vector<std::uint8_t>* bytes);
+
 bool RemoveAbandonedTemps(int dirfd) {
     const int duplicate = dup(dirfd);
     if (duplicate < 0) return false;
@@ -105,6 +108,8 @@ bool RemoveAbandonedTemps(int dirfd) {
         }
         const std::string name(entry->d_name);
         if (name.compare(0, sizeof(kTempPrefix) - 1, kTempPrefix) != 0) continue;
+        const std::string id = name.substr(sizeof(kTempPrefix) - 1);
+        if (!SafeId(id)) { errno = EPERM; ok = false; break; }
         struct stat temp_st{};
         if (fstatat(dirfd, name.c_str(), &temp_st, AT_SYMLINK_NOFOLLOW) != 0) {
             if (errno == ENOENT) continue;
@@ -115,12 +120,10 @@ bool RemoveAbandonedTemps(int dirfd) {
             (temp_st.st_nlink != 1 && temp_st.st_nlink != 2)) {
             errno = EPERM; ok = false; break;
         }
+        const std::string final_name = id + kRecordSuffix;
         if (temp_st.st_nlink == 2) {
             // Crash after linkat(publication) but before unlinkat(temp):
-            // only accept the extra link when it is the matching final file.
-            const std::string id = name.substr(sizeof(kTempPrefix) - 1);
-            if (!SafeId(id)) { errno = EPERM; ok = false; break; }
-            const std::string final_name = id + kRecordSuffix;
+            // accept only when both names identify the same owned inode.
             struct stat final_st{};
             if (fstatat(dirfd, final_name.c_str(), &final_st, AT_SYMLINK_NOFOLLOW) != 0 ||
                 !S_ISREG(final_st.st_mode) || final_st.st_uid != geteuid() ||
@@ -128,6 +131,38 @@ bool RemoveAbandonedTemps(int dirfd) {
                 final_st.st_dev != temp_st.st_dev || final_st.st_ino != temp_st.st_ino) {
                 errno = EPERM; ok = false; break;
             }
+            if (unlinkat(dirfd, name.c_str(), 0) != 0) { ok = false; break; }
+            continue;
+        }
+
+        // A fully written, checksummed temporary record may have survived a
+        // crash before publication. Recover it rather than discarding evidence.
+        std::vector<std::uint8_t> bytes;
+        if (!ReadExisting(dirfd, name, &bytes)) { ok = false; break; }
+        RomDiagnosticRecord record;
+        if (!RomDiagnosticRecordCodec::Decode(bytes.data(), bytes.size(), &record)) {
+            // Incomplete/uncommitted temp: discard the entire temp file.
+            if (unlinkat(dirfd, name.c_str(), 0) != 0) { ok = false; break; }
+            continue;
+        }
+        if (record.record_id != id) { errno = EINVAL; ok = false; break; }
+
+        struct stat final_st{};
+        if (fstatat(dirfd, final_name.c_str(), &final_st, AT_SYMLINK_NOFOLLOW) == 0) {
+            std::vector<std::uint8_t> existing;
+            if (!ReadExisting(dirfd, final_name, &existing) || existing != bytes) {
+                errno = EEXIST; ok = false; break;
+            }
+        } else if (errno == ENOENT) {
+            if (linkat(dirfd, name.c_str(), dirfd, final_name.c_str(), 0) != 0) {
+                if (errno != EEXIST) { ok = false; break; }
+                std::vector<std::uint8_t> existing;
+                if (!ReadExisting(dirfd, final_name, &existing) || existing != bytes) {
+                    errno = EEXIST; ok = false; break;
+                }
+            }
+        } else {
+            ok = false; break;
         }
         if (unlinkat(dirfd, name.c_str(), 0) != 0) { ok = false; break; }
     }
