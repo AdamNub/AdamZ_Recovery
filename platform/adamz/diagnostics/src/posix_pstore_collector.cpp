@@ -73,10 +73,6 @@ bool WriteAll(int fd, const char* data, std::size_t size) {
     return true;
 }
 
-bool IsArchivedPstoreName(const char* name) {
-    return name != nullptr && std::strncmp(name, "pstore-", 7) == 0 &&
-           std::strstr(name, ".log") != nullptr;
-}
 bool AllDigits(const char* begin, const char* end) {
     if (begin == nullptr || end == nullptr || begin >= end) return false;
     for (const char* p = begin; p != end; ++p)
