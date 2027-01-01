@@ -98,6 +98,7 @@ bool RemoveAbandonedTemps(int dirfd) {
     if (duplicate < 0) return false;
     DIR* directory = fdopendir(duplicate);
     if (directory == nullptr) { close(duplicate); return false; }
+    rewinddir(directory);
     bool ok = true;
     for (;;) {
         errno = 0;
@@ -184,6 +185,7 @@ bool ScanRecords(int dirfd, std::vector<StoredRecord>* stored, std::uint64_t* to
     stored->clear(); *total = 0;
     int copy = dup(dirfd); if (copy < 0) return false;
     DIR* d = fdopendir(copy); if (!d) { close(copy); return false; }
+    rewinddir(d);
     bool ok = true;
     for (;;) {
         errno = 0; dirent* e = readdir(d);
@@ -235,13 +237,19 @@ bool EnforceBudget(int dirfd, std::uint64_t limit) {
 }
 
 bool AppendLocked(int dirfd, const RomDiagnosticRecord& record,
-                  const std::vector<std::uint8_t>& encoded) {
+                  const std::vector<std::uint8_t>& encoded,
+                  bool* conflict = nullptr) {
+    if (conflict != nullptr) *conflict = false;
     const std::string final_name = record.record_id + kRecordSuffix;
     const std::string temp_name = std::string(kTempPrefix) + record.record_id;
     struct stat final_stat{};
     if (fstatat(dirfd, final_name.c_str(), &final_stat, AT_SYMLINK_NOFOLLOW) == 0) {
         std::vector<std::uint8_t> existing;
-        return ReadExisting(dirfd, final_name, &existing) && existing == encoded;
+        if (!ReadExisting(dirfd, final_name, &existing)) return false;
+        if (existing == encoded) return true;
+        if (conflict != nullptr) *conflict = true;
+        errno = EEXIST;
+        return false;
     }
     if (errno != ENOENT) return false;
 
@@ -312,11 +320,12 @@ bool PosixRomDiagnosticSpool::Append(const RomDiagnosticRecord& record) try {
     if (directory.value < 0 || !PrivateDirectory(directory.value)) return false;
     Fd lock(OpenLock(directory.value));
     if (lock.value < 0 || flock(lock.value, LOCK_EX) != 0) return false;
+    bool conflict = false;
     bool ok = RemoveAbandonedTemps(directory.value) &&
-              AppendLocked(directory.value, record, encoded) &&
+              AppendLocked(directory.value, record, encoded, &conflict) &&
               EnforceBudget(directory.value,max_bytes_);
     (void)flock(lock.value, LOCK_UN);
-    if (!ok) initialized_ = false;
+    if (!ok && !conflict) initialized_ = false;
     return ok;
 } catch (...) {
     initialized_ = false;

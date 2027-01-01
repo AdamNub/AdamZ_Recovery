@@ -82,6 +82,7 @@ bool ArchiveBytes(int dirfd, std::uint64_t* total) {
     if (duplicate < 0) return false;
     DirectoryStream stream(fdopendir(duplicate));
     if (stream.value == nullptr) { close(duplicate); return false; }
+    rewinddir(stream.value);
     for (;;) {
         errno = 0;
         dirent* entry = readdir(stream.value);
@@ -100,6 +101,7 @@ bool EvictOldestPstore(int dirfd) {
     if (duplicate < 0) return false;
     DirectoryStream stream(fdopendir(duplicate));
     if (stream.value == nullptr) { close(duplicate); return false; }
+    rewinddir(stream.value);
     char oldest[192]{};
     unsigned long long oldest_time = ULLONG_MAX;
     for (;;) {
@@ -131,6 +133,7 @@ bool RemoveStalePstoreTemps(int dirfd) {
     if (duplicate < 0) return false;
     DirectoryStream stream(fdopendir(duplicate));
     if (stream.value == nullptr) { close(duplicate); return false; }
+    rewinddir(stream.value);
     bool removed = false;
     for (;;) {
         errno = 0;
