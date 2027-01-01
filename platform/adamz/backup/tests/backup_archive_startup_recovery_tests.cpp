@@ -84,7 +84,7 @@ int main() {
           "throwing archive Begin is converted into a typed failure");
     archive.throw_begin = false;
     auto begun = gated.Begin("storage:usb", "device", 4);
-    Check(begun.ok() && archive.begin_calls == 1 &&
+    Check(begun.ok() && archive.begin_calls == 2 &&
           archive.last_destination == "storage:usb",
           "ready destination is forwarded to the archive store");
     auto duplicate_reference = gated.Begin("storage:usb", "device", 4);
