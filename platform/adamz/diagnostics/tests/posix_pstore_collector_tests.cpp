@@ -41,8 +41,14 @@ int main() {
     assert(symlink("dmesg-ramoops-0",
                    (std::string(source) + "/pmsg-ramoops-link").c_str()) == 0);
 
+    // A crash-left private temporary snapshot is unpublished and is
+    // safely removed during the next capture reconciliation.
+    const std::string stale_temp = std::string(destination) + "/.pstore-tmp-999-0";
+    WriteFile(stale_temp, "incomplete unpublished snapshot");
+
     adamz::diagnostics::PosixPstoreCollector collector(source, destination);
     const auto report = collector.Capture(1700001234);
+    assert(access(stale_temp.c_str(), F_OK) != 0);
     assert(report.source_available);
     assert(report.destination_available);
     assert(report.files_seen == 4);
