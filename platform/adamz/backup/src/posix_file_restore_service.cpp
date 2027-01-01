@@ -16,7 +16,9 @@
 #include <map>
 #include <memory>
 #include <set>
-#include <utility>\n#include <type_traits>\n#include <cstddef>
+#include <utility>
+#include <type_traits>
+#include <cstddef>
 
 namespace adamz::backup {
 namespace {
@@ -593,8 +595,8 @@ bool ValidJournalRecord(const RestoreJournalRecord& r, const struct stat& target
         r.target_device!=static_cast<std::uint64_t>(target.st_dev) ||
         r.target_inode!=static_cast<std::uint64_t>(target.st_ino) ||
         r.checksum!=JournalChecksum(r) ||
-        std::memchr(r.stage_name,'\\0',sizeof(r.stage_name))==nullptr ||
-        std::memchr(r.final_name,'\\0',sizeof(r.final_name))==nullptr) return false;
+        std::memchr(r.stage_name,'\0',sizeof(r.stage_name))==nullptr ||
+        std::memchr(r.final_name,'\0',sizeof(r.final_name))==nullptr) return false;
     const std::string stage(r.stage_name), final(r.final_name);
     return stage.rfind(kStagePrefix,0)==0 &&
         SafeToken(stage.substr(std::strlen(kStagePrefix))) && SafeComponent(final);
@@ -663,7 +665,7 @@ bool RecoverStaleStages(int root_fd, int target_fd) {
             selected=r[1];
         }
         const std::string stage(selected.stage_name), final(selected.final_name);
-        const std::string journal_token = journal_name.substr(std::strlen(kJournalPrefix));
+        const std::string journal_token = name.substr(std::strlen(kJournalPrefix));
         const std::string stage_token = stage.substr(std::strlen(kStagePrefix));
         if (journal_token != stage_token) return false;
         struct stat ss{},fs{};
