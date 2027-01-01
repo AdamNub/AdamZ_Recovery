@@ -46,6 +46,8 @@ public:
     }
     core::Result<bool> Abort(const std::string&) override {
         ++aborts;
+        if (fail_aborts) return core::Result<bool>::Failure(
+            {core::ErrorCode::kIoFailure, "fixture abort failure", "", false, true});
         return core::Result<bool>::Success(true);
     }
     core::Result<BackupManifest> LoadManifest(const std::string&) override {
@@ -56,6 +58,7 @@ public:
         std::uint32_t) override {
         return core::Result<std::vector<std::uint8_t>>::Success({});
     }
+    bool fail_aborts{false};
     int writes{0};
     int aborts{0};
 };
@@ -191,9 +194,21 @@ int main() {
               ADAMZ_BACKUP_MOUNT_READY && gate.IsReady("storage:usb") &&
               recovery.calls == 2,
               "remount repeats startup recovery");
+        auto retry_transaction = gated.Begin("storage:usb", "device", 2);
+        Check(retry_transaction.ok() &&
+              gated.WriteChunk(retry_transaction.value(), "boot", 0, {3}).ok(),
+              "retry fixture starts a live transaction");
+        const int participant_unmounts_before_retry = participant.unmounts;
+        archive.fail_aborts = true;
         Check(adamz_backup_notify_unmount_started("/storage/usb") ==
-              ADAMZ_BACKUP_MOUNT_READY,
-              "a second unmount clears the active mount before failure injection");
+                  ADAMZ_BACKUP_MOUNT_FAILED &&
+              participant.unmounts == participant_unmounts_before_retry + 1,
+              "failed archive abort retains the completed participant teardown stage");
+        archive.fail_aborts = false;
+        Check(adamz_backup_notify_unmount_started("/storage/usb") ==
+                  ADAMZ_BACKUP_MOUNT_READY &&
+              participant.unmounts == participant_unmounts_before_retry + 1,
+              "retry completes archive teardown without invoking participant teardown twice");
         recovery.succeed = false;
         Check(adamz_backup_notify_mount_succeeded("/storage/usb") ==
               ADAMZ_BACKUP_MOUNT_FAILED && !gate.IsReady("storage:usb"),
