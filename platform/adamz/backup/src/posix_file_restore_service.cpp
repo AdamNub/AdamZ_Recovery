@@ -354,7 +354,10 @@ bool WriteAll(int fd, const std::uint8_t* bytes, std::size_t length) {
 
 bool RemoveTreeContents(int directory_fd, std::size_t depth = 0) {
     if (depth > 64) return false;
-    const int copy = dup(directory_fd);
+    // dup() shares the directory file offset with the caller. Use a
+    // fresh open file description so repeated cleanup scans start at entry 0.
+    const int copy = openat(directory_fd, ".",
+                            O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     if (copy < 0) return false;
     ScopedDir directory(fdopendir(copy));
     if (directory.get() == nullptr) { close(copy); return false; }
@@ -545,15 +548,26 @@ int RenameNoReplace(int old_directory, const char* old_name,
 }
 
 bool RecoverStaleStages(int root_fd) {
-    const int copy = dup(root_fd);
+    // A dup() would share root_fd's directory offset, making later recovery
+    // attempts silently skip entries. Open "." for an independent stream.
+    const int copy = openat(root_fd, ".",
+                            O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     if (copy < 0) return false;
     ScopedDir directory(fdopendir(copy));
     if (directory.get() == nullptr) { close(copy); return false; }
     bool ok = true;
-    errno = 0;
-    while (auto* item = readdir(directory.get())) {
+    for (;;) {
+        // Only readdir() determines end-of-directory; filesystem operations
+        // below may set errno without indicating a scan failure.
+        errno = 0;
+        auto* item = readdir(directory.get());
+        if (item == nullptr) {
+            if (errno != 0) ok = false;
+            break;
+        }
         const std::string name(item->d_name);
-        if (name.rfind(kStagePrefix, 0) != 0) { errno = 0; continue; }
+        if (name == "." || name == ".." ||
+            name.rfind(kStagePrefix, 0) != 0) continue;
         const std::string token = name.substr(std::strlen(kStagePrefix));
         if (!SafeToken(token)) { ok = false; break; }
         struct stat status {};
@@ -564,9 +578,7 @@ bool RecoverStaleStages(int root_fd) {
             (status.st_mode & 0777) != 0700 || !RemoveStage(root_fd, name, true)) {
             ok = false; break;
         }
-        errno = 0;
     }
-    if (errno != 0) ok = false;
     directory.Close();
     return ok;
 }
