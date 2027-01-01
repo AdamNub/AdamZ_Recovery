@@ -680,17 +680,21 @@ core::Result<std::string> PosixFileRestoreService::Restore(
                              "Restore target is already locked or does not support directory locking.", true));
         }
     
+        // Reconcile the target before consuming the one-time grant. An
+        // unresolved stage is a recovery condition, not an authorization
+        // failure, and must not burn a valid user approval.
+        recovery_scan_pending = true;
+        if (!RecoverStaleStages(root.value)) return core::Result<std::string>::Failure(
+            RestoreError(core::ErrorCode::kRecoveryRequired,
+                         "Stale restore staging could not be safely recovered.", true, true));
+        recovery_scan_pending = false;
+
         auto approved = approvals_.ConsumeRestoreApproval(
             authorization_reference, backup_reference, fingerprint.value(),
             target_reference, expected_mount_generation, new_directory_name, selected_paths);
         if (!approved.ok()) return core::Result<std::string>::Failure(approved.error());
         if (!approved.value()) return core::Result<std::string>::Failure(
             RestoreError(core::ErrorCode::kAuthorizationRequired, "Exact file restore approval was not granted."));
-        recovery_scan_pending = true;
-        if (!RecoverStaleStages(root.value)) return core::Result<std::string>::Failure(
-            RestoreError(core::ErrorCode::kRecoveryRequired,
-                         "Stale restore staging could not be safely recovered.", true, true));
-        recovery_scan_pending = false;
     
         auto token = tokens_.GenerateToken();
         if (!token.ok()) return core::Result<std::string>::Failure(token.error());

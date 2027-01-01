@@ -400,11 +400,13 @@ int main() {
     const std::string stale = root + "/.adamz-restore-tmp-stale";
     assert(mkdir(stale.c_str(), 0700) == 0);
     assert(symlink("/tmp", (stale + "/escape").c_str()) == 0);
+    const int approvals_before_stale_scan = approvals.calls;
     auto stale_recovered = service.Restore("backup-ref", location, "target-ref", 7,
         "Restored", {"docs"}, "one-time-approval");
     assert(!stale_recovered.ok() &&
            stale_recovered.error().code == core::ErrorCode::kRecoveryRequired &&
-           Exists(stale) && HasStaging(root));
+           Exists(stale) && HasStaging(root) &&
+           approvals.calls == approvals_before_stale_scan);
     assert(unlink((stale + "/escape").c_str()) == 0);
     assert(rmdir(stale.c_str()) == 0);
 
@@ -412,9 +414,11 @@ int main() {
     const std::string special_stale = root + "/.adamz-restore-tmp-special";
     assert(mkdir(special_stale.c_str(), 0700) == 0);
     assert(mkfifo((special_stale + "/do-not-delete").c_str(), 0600) == 0);
+    const int approvals_before_special_scan = approvals.calls;
     auto special_recovery = service.Restore("backup-ref", location, "target-ref", 7,
         "Restored", {"docs"}, "one-time-approval");
-    assert(!special_recovery.ok() && Exists(special_stale));
+    assert(!special_recovery.ok() && Exists(special_stale) &&
+           approvals.calls == approvals_before_special_scan);
     struct stat special_status {};
     assert(lstat((special_stale + "/do-not-delete").c_str(), &special_status) == 0 &&
            S_ISFIFO(special_status.st_mode));
