@@ -87,6 +87,45 @@ int main() {
         for (std::size_t i=1; i<retained.size(); ++i)
             assert(retained[i].sequence == retained[i-1].sequence + 1);
     }
+    // Migrate an existing 4 MiB-era journal into the new 2 MiB allocation.
+    {
+        char legacy_template[]="/tmp/adamz-diag-legacy-XXXXXX";
+        char* legacy_dir=mkdtemp(legacy_template);
+        assert(legacy_dir!=nullptr && chmod(legacy_dir,0700)==0);
+        std::string legacy_file=std::string(legacy_dir)+"/boot-diagnostics.bin";
+        int source_fd=open(active_path.c_str(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
+        assert(source_fd>=0);
+        std::uint8_t header[8]{};
+        assert(pread(source_fd,header,sizeof(header),0)==static_cast<ssize_t>(sizeof(header)));
+        const std::uint32_t payload=static_cast<std::uint32_t>(header[4]) |
+            (static_cast<std::uint32_t>(header[5])<<8) |
+            (static_cast<std::uint32_t>(header[6])<<16) |
+            (static_cast<std::uint32_t>(header[7])<<24);
+        const std::size_t frame_size=12U+payload;
+        std::vector<std::uint8_t> frame(frame_size);
+        assert(pread(source_fd,frame.data(),frame.size(),0)==static_cast<ssize_t>(frame.size()));
+        close(source_fd);
+        int legacy_fd=open(legacy_file.c_str(),O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC,0600);
+        assert(legacy_fd>=0);
+        std::uint64_t legacy_size=0;
+        while(legacy_size<=2ULL*1024ULL*1024ULL+frame.size()) {
+            assert(write(legacy_fd,frame.data(),frame.size())==static_cast<ssize_t>(frame.size()));
+            legacy_size+=frame.size();
+        }
+        assert(fdatasync(legacy_fd)==0 && close(legacy_fd)==0);
+        adamz::diagnostics::PosixBootDiagnosticsStore migrated(legacy_dir);
+        assert(migrated.Initialize());
+        struct stat migrated_stat{};
+        assert(stat(legacy_file.c_str(),&migrated_stat)==0);
+        assert(migrated_stat.st_size<=2*1024*1024);
+        std::vector<adamz::diagnostics::BootDiagnosticEvent> migrated_events;
+        assert(migrated.ReadRecent(1000,&migrated_events));
+        assert(migrated_events.size()==1000);
+        assert(unlink(legacy_file.c_str())==0);
+        std::string legacy_lock=std::string(legacy_dir)+"/boot-diagnostics.lock";
+        assert(unlink(legacy_lock.c_str())==0);
+        assert(rmdir(legacy_dir)==0);
+    }
     struct stat st{};
     std::string file=std::string(dir)+"/boot-diagnostics.bin";
     assert(stat(file.c_str(),&st)==0);
