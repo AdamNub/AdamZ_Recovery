@@ -68,6 +68,37 @@ directory. A torn or invalid record is never imported as complete evidence.
 Use a vetted authenticated mechanism if authenticity is later required; do
 not describe an ordinary checksum as authentication.
 
+## Shared record codec (AZDR v1)
+
+The shared C++ codec is provided by
+`adamz/diagnostics/rom_diagnostic_record.h` and
+`diagnostics/src/rom_diagnostic_record.cpp`. Both the ROM producer and
+recovery importer must use this codec rather than independently inventing
+serializers. The format is a length-delimited binary envelope:
+
+- Four-byte magic: `AZDR`.
+- Little-endian schema version and record-type identifiers (currently v1 and
+  the eight record types listed above).
+- Little-endian wall-clock milliseconds, monotonic elapsed milliseconds and
+  per-session sequence number.
+- Five length-prefixed UTF-8 metadata strings: record ID, ROM install ID,
+  build fingerprint, boot-session ID and source.
+- A little-endian payload length, followed by the opaque payload bytes.
+- A trailing little-endian CRC-32 over all preceding bytes.
+
+The codec caps payloads at 256 KiB and encoded records at 264 KiB, rejects
+unknown versions/types, unsafe identifiers, invalid lengths and checksum
+mismatches, and clears output on decode failure. A zero wall-clock timestamp
+means wall time was unavailable; monotonic time and boot-session identity
+should still be supplied when available. CRC-32 detects accidental corruption
+only; it does not authenticate the producer or prove installation identity.
+
+The codec is a shared format primitive, not the ROM agent or importer. It
+does not write files, grant access to Android log sources, establish trusted
+install identity, or enable diagnostics capture. The ROM spool writer and
+recovery importer must still implement their separate atomic-publication,
+ownership, path-validation, idempotence and retention contracts.
+
 ## ROM init integration example (illustrative)
 
 The following is a **shape example**, not a working service declaration.
@@ -185,7 +216,7 @@ network upload is part of this design.
 
 ## Implementation checklist
 
-- [ ] Define versioned record schema and shared producer/importer library.
+- [x] Define the v1 record envelope and shared C++ encode/decode codec (host/Android test targets added; execution still pending).\n- [ ] Implement the durable ROM spool writer and recovery importer using the shared codec.
 - [ ] Implement ROM agent, boot-session identity and durable atomic spool.
 - [ ] Add Android init service integration for supported Android releases.
 - [ ] Add narrowly scoped SELinux domain and file contexts; run enforcing.
