@@ -34,7 +34,7 @@ FileBackupRuntime::FileBackupRuntime(
 
 core::Result<std::uint32_t> FileBackupRuntime::RecoverDestination(
     const std::string& destination_reference) {
-    if (destination_reference.empty() || destination_reference.size() > 512) {
+    if (destination_reference.empty() || destination_reference.size() > 1024) {
         return core::Result<std::uint32_t>::Failure(
             {core::ErrorCode::kInvalidArgument,
              "A bounded opaque destination reference is required.",

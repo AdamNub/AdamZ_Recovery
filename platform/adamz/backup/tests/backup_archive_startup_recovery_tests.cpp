@@ -104,8 +104,16 @@ int main() {
           "failed recovery leaves destination unavailable for new backups");
     Check(!gate.RecoverDestination("../raw/path").ok(),
           "raw traversal-like references are rejected by the recovery gate");
-    Check(!gate.RecoverDestination(std::string(513, 'x')).ok(),
-          "oversized opaque references are rejected");
+    Check(!gate.RecoverDestination(std::string(1025, 'x')).ok(),
+          "opaque references beyond the platform-wide 1024-byte bound are rejected");
+    const std::string maximum_sized_provider_reference =
+        "adb-dest-v1/" + std::string(256, 'a') + "/" +
+        std::string(512, 'b') + "/18446744073709551615";
+    Check(maximum_sized_provider_reference.size() > 512 &&
+          maximum_sized_provider_reference.size() <= 1024 &&
+          gate.RecoverDestination(maximum_sized_provider_reference).ok() &&
+          gate.IsReady(maximum_sized_provider_reference),
+          "maximum-size canonical provider references remain usable throughout startup recovery");
     recovery.succeed = true;
     const std::string registered_reference = "adb-dest-v1/74657374/766f6c756d65/7";
     auto registered_recovery = gate.RecoverDestination(registered_reference);

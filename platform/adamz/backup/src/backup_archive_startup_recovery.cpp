@@ -14,7 +14,7 @@ core::Error NotReady() {
             "backup-startup-recovery", false, false};
 }
 bool ValidReference(const std::string& value) {
-    if (value.empty() || value.size() > 512 || value.front() == '/' ||
+    if (value.empty() || value.size() > 1024 || value.front() == '/' ||
         value.back() == '/' || value.find("//") != std::string::npos)
         return false;
     std::size_t start = 0;
