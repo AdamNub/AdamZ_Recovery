@@ -58,7 +58,68 @@ std::string MakeDetail(const adamz::diagnostics::BootDiagnosticEvent& event) {
         << "\n\n" << event.summary;
     return out.str();
 }
+const char* RomTypeName(adamz::diagnostics::RomDiagnosticRecordType type) {
+    using adamz::diagnostics::RomDiagnosticRecordType;
+    switch (type) {
+        case RomDiagnosticRecordType::kBootStart: return "Boot start";
+        case RomDiagnosticRecordType::kBootComplete: return "Boot complete";
+        case RomDiagnosticRecordType::kBootFailure: return "Boot failure";
+        case RomDiagnosticRecordType::kLogSnapshot: return "Log snapshot";
+        case RomDiagnosticRecordType::kTombstone: return "Tombstone";
+        case RomDiagnosticRecordType::kServiceFailure: return "Service failure";
+        case RomDiagnosticRecordType::kPstoreReference: return "Pstore reference";
+        case RomDiagnosticRecordType::kAgentStatus: return "Agent status";
+    }
+    return "Unknown";
+}
 }  // namespace
+
+bool DiagnosticViewerPresenter::RefreshRomRecords(
+    const adamz::diagnostics::RomDiagnosticArchiveQuery& query,
+    RomDiagnosticViewerModel* model) {
+    if (model == nullptr) return false;
+    *model = {};
+    rom_records_.clear();
+    if (!service_.QueryRomRecords(query, &rom_records_)) return false;
+    model->rows.reserve(rom_records_.size());
+    for (std::size_t i = 0; i < rom_records_.size(); ++i) {
+        const auto& record = rom_records_[i];
+        RomDiagnosticViewerRow row;
+        row.index = i;
+        row.timestamp_unix_ms = record.timestamp_unix_ms;
+        row.record_id = record.record_id;
+        row.install_id = record.rom_install_id;
+        row.boot_session_id = record.boot_session_id;
+        row.fingerprint = record.rom_fingerprint;
+        row.type = RomTypeName(record.type);
+        row.source = record.source;
+        row.payload_bytes = record.payload.size();
+        model->rows.push_back(std::move(row));
+    }
+    return true;
+}
+
+bool DiagnosticViewerPresenter::SelectRomRecord(
+    std::size_t row_index, RomDiagnosticViewerModel* model) const {
+    if (model == nullptr || row_index >= rom_records_.size() ||
+        row_index >= model->rows.size()) return false;
+    const auto& record = rom_records_[row_index];
+    std::ostringstream out;
+    out << "ROM diagnostic record: " << record.record_id
+        << "\nTimestamp (ms): " << record.timestamp_unix_ms
+        << "\nROM install: " << record.rom_install_id
+        << "\nFingerprint: " << record.rom_fingerprint
+        << "\nBoot session: " << record.boot_session_id
+        << "\nSequence: " << record.sequence
+        << "\nType: " << RomTypeName(record.type)
+        << "\nSource: " << record.source
+        << "\nPayload bytes: " << record.payload.size()
+        << "\nPayload withheld pending privacy-safe rendering.";
+    model->selected_index = row_index;
+    model->has_selection = true;
+    model->detail = out.str();
+    return true;
+}
 
 bool DiagnosticViewerPresenter::Refresh(
     const adamz::diagnostics::DiagnosticLogQuery& query, std::size_t read_limit,

@@ -19,6 +19,24 @@ struct DiagnosticViewerRow {
     std::string summary;
 };
 
+struct RomDiagnosticViewerRow {
+    std::size_t index{0};
+    std::uint64_t timestamp_unix_ms{0};
+    std::string record_id;
+    std::string install_id;
+    std::string boot_session_id;
+    std::string fingerprint;
+    std::string type;
+    std::string source;
+    std::size_t payload_bytes{0};
+};
+struct RomDiagnosticViewerModel {
+    std::vector<RomDiagnosticViewerRow> rows;
+    std::size_t selected_index{0};
+    bool has_selection{false};
+    std::string detail;
+};
+
 struct DiagnosticViewerModel {
     std::vector<DiagnosticViewerRow> rows;
     std::size_t selected_index{0};
@@ -36,6 +54,9 @@ public:
     bool Refresh(const adamz::diagnostics::DiagnosticLogQuery& query,
                  std::size_t read_limit, DiagnosticViewerModel* model);
     bool Select(std::size_t row_index, DiagnosticViewerModel* model) const;
+    bool RefreshRomRecords(const adamz::diagnostics::RomDiagnosticArchiveQuery& query,
+                           RomDiagnosticViewerModel* model);
+    bool SelectRomRecord(std::size_t row_index, RomDiagnosticViewerModel* model) const;
 
     // Confirmation is supplied by the visible UI only after the user approves
     // export. False always rejects and clears output.
@@ -47,6 +68,7 @@ public:
 private:
     adamz::diagnostics::DiagnosticLogService& service_;
     std::vector<adamz::diagnostics::BootDiagnosticEvent> events_;
+    std::vector<adamz::diagnostics::RomDiagnosticRecord> rom_records_;
 };
 
 }  // namespace adamz::ui
