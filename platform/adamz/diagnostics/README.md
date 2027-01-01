@@ -62,16 +62,25 @@ oversized files fail closed and are preserved rather than being treated as
 valid eviction candidates. Startup reconciliation
 removes only verified stale compaction temporaries.
 
-The installed-ROM staging spool has its own 2 MiB bound and independently
-evicts oldest complete AZDR records. Together, the recovery archive and ROM
-staging spool are bounded to 4 MiB of persistent diagnostics data. The two storage pools currently apply oldest-first retention independently
-rather than comparing timestamps across both filesystems; globally chronological
-cross-pool eviction remains a qualification item. During import, the recovery
-sink reserves the full incoming record before publication, so the source and
-destination copies remain within the combined 4 MiB ceiling. Timestamps,
-boot-session IDs, sequence numbers and checksums are preserved for retained
-records. The UI must disclose that oldest diagnostics may be removed as new
-records arrive.
+The installed-ROM staging spool has its own 2 MiB bound and evicts whole
+AZDR records oldest-first. The recovery archive has a separate 2 MiB bound.
+Recovery startup now performs a cross-pool reconciliation pass under both
+inter-process locks, using the fixed spool-then-archive lock order, and removes
+the globally oldest complete records if the combined committed records exceed
+4 MiB. During import, the archive sink reserves capacity before publication,
+so source and destination copies remain within the two individual pool bounds.
+
+Important limitation: while Android is running, the ROM service can enforce
+the spool's local 2 MiB bound but cannot compare its records with the recovery
+archive's timestamps. Therefore, a spool eviction during normal Android
+operation is oldest-first within the spool, not guaranteed to be the globally
+oldest record across both pools. The recovery-time pass provides global
+ordering only when recovery has both directories mounted and accessible. A
+shared cross-OS retention coordinator or common writable metadata/lock
+contract is still required for strict global oldest-first behavior at every
+write. Timestamps, boot-session IDs, sequence numbers and checksums are
+preserved for retained records. The UI must disclose that oldest diagnostics
+may be removed as new records arrive.
 
 The event journal repairs only an incomplete final frame at EOF; a complete
 frame with a checksum failure always fails closed. Recent retrieval is capped
@@ -180,10 +189,12 @@ publication. The importer and sink are wired into the generic recovery startup h
 verified adapter supplies the mounted ROM spool location and expected Android
 owner UID. The recovery archive initializes before import; source records are
 removed only after durable idempotent sink acknowledgement.
-The ROM source spool has a separate 2 MiB oldest-first bound. Together these
-pools cap persistent diagnostics at 4 MiB, but eviction is currently
-oldest-first within each pool rather than globally chronological across both
-filesystems. Import is opt-in through an explicit verified adapter capability.
+The ROM source spool has a separate 2 MiB oldest-first bound. Recovery startup
+runs a global cross-pool reconciliation pass after import and pstore capture.
+Strict global oldest-first behavior during normal Android writes remains
+unavailable because the ROM service cannot currently inspect and coordinate
+with the recovery archive. Import is opt-in through an explicit verified
+adapter capability.
 
 ## Android ROM-side integration
 
