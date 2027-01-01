@@ -178,6 +178,7 @@ class Approval final : public backup::IFileRestoreApprovalGate {
 public:
     std::string accepted_backup{"backup-ref"};
     std::string accepted_target{"target-ref"};
+    std::string accepted_name{"Restored"};
     bool allow{true};
     int calls{0};
     std::string seen_fingerprint;
@@ -191,7 +192,7 @@ public:
         return core::Result<bool>::Success(
             allow && authorization == "one-time-approval" && backup == accepted_backup &&
             !fingerprint.empty() && target == accepted_target && generation == 7 &&
-            name == "Restored" && selection == std::vector<std::string>{"docs"});
+            name == accepted_name && selection == std::vector<std::string>{"docs"});
     }
 };
 
@@ -311,6 +312,7 @@ int main() {
     // Replace the staging name after the service opens it. The service must
     // refuse publication when the name no longer identifies its open inode.
     bool substituted_stage = false;
+    approvals.accepted_name = "StageSubstitution";
     archive.on_read = [&] {
         if (substituted_stage) return;
         DIR* scan = opendir(root.c_str());
