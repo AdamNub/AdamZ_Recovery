@@ -1,0 +1,265 @@
+#include "adamz/diagnostics/posix_diagnostics_retention_manager.h"
+
+#include "adamz/diagnostics/rom_diagnostic_record.h"
+
+#include <algorithm>
+#include <cerrno>
+#include <cstdlib>
+#include <cstring>
+#include <fcntl.h>
+#include <string>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <vector>
+
+namespace adamz::diagnostics {
+namespace {
+constexpr char kEventLog[] = "boot-diagnostics.bin";
+constexpr char kTempLog[] = ".diagnostics-retention.tmp";
+constexpr char kEventMagic[] = {'A','Z','B','D'};
+
+struct Fd {
+    explicit Fd(int value = -1) : fd(value) {}
+    ~Fd() { if (fd >= 0) close(fd); }
+    Fd(const Fd&) = delete;
+    Fd& operator=(const Fd&) = delete;
+    int fd;
+};
+
+enum class Kind { kEvent, kPstore, kRom };
+struct Item {
+    Kind kind;
+    std::string name;
+    std::uint64_t timestamp_ms;
+    std::uint64_t bytes;
+    std::uint64_t offset{0};
+    std::uint64_t length{0};
+    dev_t device{0};
+    ino_t inode{0};
+    bool evict{false};
+};
+struct EventLog {
+    std::vector<std::uint8_t> bytes;
+    std::vector<Item> records;
+};
+
+std::uint32_t Get32(const std::uint8_t* p) {
+    return static_cast<std::uint32_t>(p[0]) |
+           (static_cast<std::uint32_t>(p[1]) << 8) |
+           (static_cast<std::uint32_t>(p[2]) << 16) |
+           (static_cast<std::uint32_t>(p[3]) << 24);
+}
+std::uint64_t Get64(const std::uint8_t* p) {
+    std::uint64_t value = 0;
+    for (unsigned i = 0; i < 8; ++i)
+        value |= static_cast<std::uint64_t>(p[i]) << (i * 8);
+    return value;
+}
+std::uint32_t Crc32(const std::uint8_t* p, std::size_t n) {
+    std::uint32_t crc = 0xffffffffU;
+    for (std::size_t i = 0; i < n; ++i) {
+        crc ^= p[i];
+        for (unsigned bit = 0; bit < 8; ++bit)
+            crc = (crc >> 1) ^ ((crc & 1U) ? 0xedb88320U : 0U);
+    }
+    return ~crc;
+}
+bool ReadAll(int fd, std::vector<std::uint8_t>* bytes, std::uint64_t maximum) {
+    struct stat st{};
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
+        st.st_uid != geteuid() || st.st_nlink != 1 ||
+        (st.st_mode & 0077) != 0 || st.st_size < 0 ||
+        static_cast<std::uint64_t>(st.st_size) > maximum) return false;
+    bytes->resize(static_cast<std::size_t>(st.st_size));
+    std::size_t offset = 0;
+    while (offset < bytes->size()) {
+        const ssize_t count = pread(fd, bytes->data() + offset,
+                                    bytes->size() - offset,
+                                    static_cast<off_t>(offset));
+        if (count < 0 && errno == EINTR) continue;
+        if (count <= 0) return false;
+        offset += static_cast<std::size_t>(count);
+    }
+    return true;
+}
+bool ParseEventLog(int dirfd, EventLog* log) {
+    Fd file(openat(dirfd, kEventLog, O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
+    if (file.fd < 0) return errno == ENOENT;
+    if (!ReadAll(file.fd, &log->bytes, kMaxArchiveBytes)) return false;
+    std::uint64_t offset = 0;
+    while (offset < log->bytes.size()) {
+        const std::uint64_t remain = log->bytes.size() - offset;
+        if (remain < 12) return false;
+        const auto* frame = log->bytes.data() + offset;
+        if (std::memcmp(frame, kEventMagic, sizeof(kEventMagic)) != 0) return false;
+        const std::uint32_t payload = Get32(frame + 4);
+        const std::uint64_t frame_size = 12ULL + payload;
+        if (payload < 18 || payload > 1024 || frame_size > remain) return false;
+        const std::uint32_t stored = Get32(frame + frame_size - 4);
+        if (stored != Crc32(frame, static_cast<std::size_t>(frame_size - 4)))
+            return false;
+        const std::uint64_t timestamp_seconds = Get64(frame + 16);
+        if (timestamp_seconds == 0 ||
+            timestamp_seconds > UINT64_MAX / 1000ULL) return false;
+        log->records.push_back({Kind::kEvent, kEventLog,
+            timestamp_seconds * 1000ULL, frame_size, offset, frame_size});
+        offset += frame_size;
+    }
+    return true;
+}
+bool ParsePstoreTimestamp(const std::string& name, std::uint64_t* timestamp) {
+    if (name.compare(0, 7, "pstore-") != 0) return false;
+    const char* begin = name.c_str() + 7;
+    char* end = nullptr;
+    errno = 0;
+    const unsigned long long value = std::strtoull(begin, &end, 10);
+    if (errno != 0 || end == begin || *end != '-' || value == 0 ||
+        value > UINT64_MAX / 1000ULL) return false;
+    *timestamp = static_cast<std::uint64_t>(value) * 1000ULL;
+    return name.size() > 12 && name.compare(name.size() - 4, 4, ".log") == 0;
+}
+bool ScanFiles(int dirfd, std::vector<Item>* items, std::uint64_t* total) {
+    const int duplicate = fcntl(dirfd, F_DUPFD_CLOEXEC, 0);
+    if (duplicate < 0) return false;
+    DIR* stream = fdopendir(duplicate);
+    if (stream == nullptr) { close(duplicate); return false; }
+    bool ok = true;
+    for (;;) {
+        errno = 0;
+        dirent* entry = readdir(stream);
+        if (entry == nullptr) { if (errno != 0) ok = false; break; }
+        const std::string name(entry->d_name);
+        if (name == "." || name == ".." || name == kEventLog ||
+            name == "boot-diagnostics.lock" || name == kTempLog ||
+            name == ".adamz-rom-spool.lock" ||
+            name.compare(0, 12, ".pstore-tmp-") == 0 ||
+            name.compare(0, 16, ".rom-import-tmp-") == 0) continue;
+        Kind kind;
+        std::uint64_t timestamp = 0;
+        if (name.size() > 4 && name.compare(name.size() - 4, 4, ".azdr") == 0) {
+            kind = Kind::kRom;
+        } else if (ParsePstoreTimestamp(name, &timestamp)) {
+            kind = Kind::kPstore;
+        } else {
+            continue;
+        }
+        struct stat st{};
+        if (fstatat(dirfd, name.c_str(), &st, AT_SYMLINK_NOFOLLOW) != 0 ||
+            !S_ISREG(st.st_mode) || st.st_uid != geteuid() ||
+            st.st_nlink != 1 || (st.st_mode & 0077) != 0 ||
+            st.st_size <= 0) { ok = false; break; }
+        if (kind == Kind::kRom) {
+            Fd file(openat(dirfd, name.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
+            std::vector<std::uint8_t> encoded;
+            RomDiagnosticRecord record;
+            if (file.fd < 0 ||
+                !ReadAll(file.fd, &encoded, RomDiagnosticRecordCodec::kMaxEncodedBytes) ||
+                !RomDiagnosticRecordCodec::Decode(encoded.data(), encoded.size(), &record) ||
+                name != record.record_id + ".azdr") { ok = false; break; }
+            timestamp = record.timestamp_unix_ms;
+        }
+        const auto bytes = static_cast<std::uint64_t>(st.st_size);
+        if (*total > UINT64_MAX - bytes) { ok = false; break; }
+        *total += bytes;
+        items->push_back({kind, name, timestamp, bytes, 0, 0, st.st_dev, st.st_ino});
+    }
+    closedir(stream);
+    return ok;
+}
+bool WriteAll(int fd, const std::uint8_t* data, std::size_t size) {
+    std::size_t offset = 0;
+    while (offset < size) {
+        const ssize_t count = write(fd, data + offset, size - offset);
+        if (count < 0 && errno == EINTR) continue;
+        if (count <= 0) return false;
+        offset += static_cast<std::size_t>(count);
+    }
+    return true;
+}
+bool RewriteEventLog(int dirfd, const EventLog& log,
+                     const std::vector<Item>& items) {
+    struct stat stale{};
+    if (fstatat(dirfd, kTempLog, &stale, AT_SYMLINK_NOFOLLOW) == 0) {
+        if (!S_ISREG(stale.st_mode) || stale.st_uid != geteuid() ||
+            stale.st_nlink != 1 || (stale.st_mode & 0077) != 0 ||
+            unlinkat(dirfd, kTempLog, 0) != 0) return false;
+    } else if (errno != ENOENT) return false;
+    Fd output(openat(dirfd, kTempLog,
+                     O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600));
+    if (output.fd < 0) return false;
+    bool ok = fchmod(output.fd, 0600) == 0;
+    for (const auto& item : items) {
+        if (item.kind != Kind::kEvent || item.evict) continue;
+        const auto* frame = log.bytes.data() + item.offset;
+        ok = ok && WriteAll(output.fd, frame, static_cast<std::size_t>(item.length));
+        if (!ok) break;
+    }
+    if (ok) ok = fdatasync(output.fd) == 0;
+    struct stat active{}, opened{};
+    if (ok) {
+        if (fstatat(dirfd, kEventLog, &active, AT_SYMLINK_NOFOLLOW) == 0) {
+            ok = fstat(output.fd, &opened) == 0 &&
+                 S_ISREG(opened.st_mode) && opened.st_uid == geteuid() &&
+                 opened.st_nlink == 1 && (opened.st_mode & 0077) == 0;
+        } else if (errno != ENOENT) ok = false;
+    }
+    if (ok) ok = renameat(dirfd, kTempLog, dirfd, kEventLog) == 0;
+    if (ok) ok = fsync(dirfd) == 0;
+    if (!ok) {
+        (void)unlinkat(dirfd, kTempLog, 0);
+        (void)fsync(dirfd);
+    }
+    return ok;
+}
+bool RemoveFile(int dirfd, const Item& item) {
+    struct stat current{};
+    if (fstatat(dirfd, item.name.c_str(), &current, AT_SYMLINK_NOFOLLOW) != 0 ||
+        !S_ISREG(current.st_mode) || current.st_uid != geteuid() ||
+        current.st_nlink != 1 || (current.st_mode & 0077) != 0 ||
+        current.st_dev != item.device || current.st_ino != item.inode ||
+        unlinkat(dirfd, item.name.c_str(), 0) != 0) return false;
+    return true;
+}
+}  // namespace
+
+bool PosixDiagnosticsRetentionManager::EnforceLocked(
+        int dirfd, std::uint64_t max_bytes) try {
+    if (dirfd < 0 || max_bytes == 0 || max_bytes > kMaxArchiveBytes) return false;
+    EventLog log;
+    if (!ParseEventLog(dirfd, &log)) return false;
+    std::vector<Item> items = log.records;
+    std::uint64_t total = 0;
+    for (const auto& item : items) {
+        if (total > UINT64_MAX - item.bytes) return false;
+        total += item.bytes;
+    }
+    if (!ScanFiles(dirfd, &items, &total)) return false;
+    std::sort(items.begin(), items.end(), [](const Item& a, const Item& b) {
+        if (a.timestamp_ms != b.timestamp_ms) return a.timestamp_ms < b.timestamp_ms;
+        if (a.kind != b.kind) return static_cast<int>(a.kind) < static_cast<int>(b.kind);
+        if (a.name != b.name) return a.name < b.name;
+        return a.offset < b.offset;
+    });
+    for (auto& item : items) {
+        if (total <= max_bytes) break;
+        item.evict = true;
+        total -= item.bytes;
+    }
+    if (total > max_bytes) return false;
+
+    bool rewrite_events = false;
+    for (const auto& item : items) {
+        if (!item.evict) continue;
+        if (item.kind == Kind::kEvent) {
+            rewrite_events = true;
+        } else if (!RemoveFile(dirfd, item)) {
+            return false;
+        }
+    }
+    if (rewrite_events && !RewriteEventLog(dirfd, log, items)) return false;
+    return fsync(dirfd) == 0;
+} catch (...) {
+    return false;
+}
+
+}  // namespace adamz::diagnostics
