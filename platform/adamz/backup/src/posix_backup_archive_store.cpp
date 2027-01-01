@@ -766,9 +766,9 @@ core::Result<bool> PosixBackupArchiveStore::Abort(
             transaction->second.destination_reference); }
         catch (...) {
             return core::Result<BackupArchiveDirectoryHandle>::Failure(
-                {core::ErrorCode::kInternalError,
-                 "Destination provider raised an exception while opening the backup destination.",
-                 "posix-backup-archive", false, false});
+                {core::ErrorCode::kRecoveryRequired,
+                 "Destination provider raised an exception during abort; transaction cleanup must be retried.",
+                 "posix-backup-archive", false, true});
         }
     }();
     if (!root_result.ok()) return core::Result<bool>::Failure(root_result.error());

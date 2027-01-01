@@ -106,6 +106,9 @@ int main() {
           "raw traversal-like references are rejected by the recovery gate");
     Check(!gate.RecoverDestination(std::string(1025, 'x')).ok(),
           "opaque references beyond the platform-wide 1024-byte bound are rejected");
+    // Restore the provider after deliberately exercising a failed recovery;
+    // the following assertions validate long-reference handling, not failure.
+    recovery.succeed = true;
     const std::string maximum_sized_provider_reference =
         "adb-dest-v1/" + std::string(256, 'a') + "/" +
         std::string(512, 'b') + "/18446744073709551615";

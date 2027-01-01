@@ -50,6 +50,16 @@ int main() {
         assert(reopened.ReadRecent(1, &recent));
         assert(recent.size() == 1 && recent[0].sequence == 2);
     }
+    // Preserve the original first committed frame byte-for-byte. ReadRecent is
+    // intentionally bounded to the newest 1000 events, so it cannot be used to
+    // assert that the oldest event is still in the file after capacity is reached.
+    int prefix_fd = open(active_path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    assert(prefix_fd >= 0);
+    char original_prefix[64]{};
+    assert(pread(prefix_fd, original_prefix, sizeof(original_prefix), 0) ==
+           static_cast<ssize_t>(sizeof(original_prefix)));
+    close(prefix_fd);
+
     // Fill the bounded store. Once full, appends must fail closed without
     // rotating, unlinking, or replacing any previously committed record.
     {
@@ -77,9 +87,16 @@ int main() {
         assert(access(rotated_path.c_str(), F_OK)!=0);
         std::vector<adamz::diagnostics::BootDiagnosticEvent> preserved;
         assert(bounded.ReadRecent(1000, &preserved));
-        assert(!preserved.empty());
-        assert(preserved.front().sequence==1);
-        assert(preserved.front().code=="PSTORE_CAPTURED");
+        assert(preserved.size() == 1000);
+        assert(preserved.back().sequence == sequence - 1);
+        int verify_fd = open(active_path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+        assert(verify_fd >= 0);
+        char current_prefix[64]{};
+        assert(pread(verify_fd, current_prefix, sizeof(current_prefix), 0) ==
+               static_cast<ssize_t>(sizeof(current_prefix)));
+        close(verify_fd);
+        assert(std::string(original_prefix, sizeof(original_prefix)) ==
+               std::string(current_prefix, sizeof(current_prefix)));
     }
     struct stat st{};
     std::string file=std::string(dir)+"/boot-diagnostics.bin";
