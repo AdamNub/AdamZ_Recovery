@@ -203,7 +203,7 @@ bool Exists(const std::string& path) {
 
 bool HasStaging(const std::string& root) {
     const int fd = open(root.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
-    assert(fd >= 0);
+    if (fd < 0) return false;
     DIR* directory = fdopendir(fd);
     assert(directory != nullptr);
     bool found = false;
