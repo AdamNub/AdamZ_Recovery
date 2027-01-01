@@ -52,6 +52,7 @@ cc_library_static {
         "backup/src/partition_read_operation_gate.cpp",
         "backup/src/backup_preflight.cpp",
         "backup/src/backup_scheduler.cpp",
+        "backup/src/posix_backup_schedule_store.cpp",
         "backup/src/streaming_backup_service.cpp",
         "backup/src/file_backup_service.cpp",
         "backup/src/file_backup_runtime.cpp",
@@ -75,6 +76,7 @@ cc_library_static {
         "install/src/install_preflight.cpp",
         "install/src/installation_history.cpp",
         "install/src/package_catalog.cpp",
+        "install/src/package_header_inspector.cpp",
         "install/src/package_signature_verifier.cpp",
         "update/src/update_preflight.cpp",
         "network/src/network_service.cpp",
@@ -539,6 +541,17 @@ cc_test {
 }
 
 cc_test {
+    name: "adamz_posix_backup_schedule_store_tests",
+    srcs: ["backup/tests/posix_backup_schedule_store_tests.cpp"],
+    local_include_dirs: ["core/include", "backup/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
     name: "adamz_install_preflight_tests",
     srcs: ["install/tests/install_preflight_tests.cpp"],
     local_include_dirs: [
@@ -566,6 +579,17 @@ cc_test {
 cc_test {
     name: "adamz_package_catalog_tests",
     srcs: ["install/tests/package_catalog_tests.cpp"],
+    local_include_dirs: ["core/include", "storage/include", "install/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_package_header_inspector_tests",
+    srcs: ["install/tests/package_header_inspector_tests.cpp"],
     local_include_dirs: ["core/include", "storage/include", "install/include"],
     static_libs: ["libadamz_core"],
     recovery: true,

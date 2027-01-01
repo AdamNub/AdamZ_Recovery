@@ -56,6 +56,7 @@ add_library(adamz_core
     ../backup/src/partition_read_operation_gate.cpp
     ../backup/src/backup_preflight.cpp
     ../backup/src/backup_scheduler.cpp
+    ../backup/src/posix_backup_schedule_store.cpp
     ../backup/src/streaming_backup_service.cpp
     ../backup/src/file_backup_service.cpp
     ../backup/src/file_backup_runtime.cpp
@@ -77,6 +78,7 @@ add_library(adamz_core
     ../install/src/install_preflight.cpp
     ../install/src/installation_history.cpp
     ../install/src/package_catalog.cpp
+    ../install/src/package_header_inspector.cpp
     ../install/src/package_signature_verifier.cpp
     ../update/src/update_preflight.cpp
     ../network/src/network_service.cpp
@@ -310,6 +312,10 @@ if(ADAMZ_BUILD_TESTS)
     target_link_libraries(adamz_backup_scheduler_tests PRIVATE adamz_core)
     add_test(NAME adamz_backup_scheduler_tests COMMAND adamz_backup_scheduler_tests)
 
+    add_executable(adamz_posix_backup_schedule_store_tests ../backup/tests/posix_backup_schedule_store_tests.cpp)
+    target_link_libraries(adamz_posix_backup_schedule_store_tests PRIVATE adamz_core)
+    add_test(NAME adamz_posix_backup_schedule_store_tests COMMAND adamz_posix_backup_schedule_store_tests)
+
     add_executable(adamz_authorization_backup_create_approval_gate_tests ../backup/tests/authorization_backup_create_approval_gate_tests.cpp)
     target_link_libraries(adamz_authorization_backup_create_approval_gate_tests PRIVATE adamz_core Threads::Threads)
     add_test(NAME adamz_authorization_backup_create_approval_gate_tests COMMAND adamz_authorization_backup_create_approval_gate_tests)
@@ -400,6 +406,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_package_catalog_tests ../install/tests/package_catalog_tests.cpp)
     target_link_libraries(adamz_package_catalog_tests PRIVATE adamz_core)
     add_test(NAME adamz_package_catalog_tests COMMAND adamz_package_catalog_tests)
+
+    add_executable(adamz_package_header_inspector_tests ../install/tests/package_header_inspector_tests.cpp)
+    target_link_libraries(adamz_package_header_inspector_tests PRIVATE adamz_core)
+    add_test(NAME adamz_package_header_inspector_tests COMMAND adamz_package_header_inspector_tests)
 
     add_executable(adamz_package_signature_verifier_tests ../install/tests/package_signature_verifier_tests.cpp)
     target_link_libraries(adamz_package_signature_verifier_tests PRIVATE adamz_core)
