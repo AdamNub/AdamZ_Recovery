@@ -1079,6 +1079,7 @@ cc_library_static {
     ],
     local_include_dirs: ["diagnostics/include"],
     export_include_dirs: ["diagnostics/include"],
+    recovery_available: true,
     cflags: ["-Wall", "-Wextra", "-Werror"],
     cpp_std: "c++17",
 }

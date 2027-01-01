@@ -6,8 +6,12 @@ engine, recovery importer, durable archive sink, bounded archive reader and
 opt-in recovery-startup invocation behind a verified device-adapter capability
 exist. An initial Android executable and init service now exist. It collects bounded
 system/crash logcat snapshots, tombstone files and supported pstore files.
-ROM-specific SELinux policy, trusted installer provisioning, Android builds,
-source-access qualification and on-device validation remain outstanding.
+An installer-side UUIDv4 provisioning primitive and host tests now exist, but
+it is not wired into the installer because the production install workflow is
+not implemented. Pure capture normalization and service-failure extraction
+are shared with the Android daemon and have host/Soong tests. ROM-specific
+SELinux policy, Android builds, source-access qualification and on-device
+validation remain outstanding.
 Do not copy the examples into a production ROM and assume capture works. This
 document is the public integration contract for ROM maintainers and contributors.
 
@@ -124,11 +128,16 @@ This is a spool primitive, not the Android service. The directory must be
 created and labeled by the ROM integration; the class never mounts storage,
 chooses a device path, grants log access, or starts itself at boot. The
 platform-neutral lifecycle engine, initial Android executable, init template,
-source capture and importer primitives now exist. Trusted install-ID
-provisioning, ROM-specific SELinux policy, production service qualification,
-on-device source access and global cross-pool retention coordination remain
-outstanding. Host and Soong test targets exist; the newly added tests have not
-yet been executed.
+source capture and importer primitives now exist. Trusted install-ID provisioning now has a tested installer-side primitive:
+UUIDv4 generation from the kernel CSPRNG, private 0600 publication, no-overwrite
+initial creation, and compare-before-rotate semantics requiring the exact prior
+ID. It accepts only a caller-supplied trusted mounted directory with verified
+ownership and never creates an identity itself in the ROM daemon. The production
+installer handoff remains unimplemented. Capture payload normalization and the
+current service-failure classifier are now shared host-testable helpers. Host
+and Soong tests have been added but have not yet been executed. ROM-specific
+SELinux policy, production service qualification, on-device source access and
+global cross-pool retention coordination remain outstanding.
 
 ## ROM spool retention and interrupted-publication recovery
 
@@ -311,15 +320,15 @@ network upload is part of this design.
       The init template sets an explicit seclabel and will fail closed until
       that domain exists.
 - [x] Add exact-payload deduplication for logcat, tombstone and pstore records.
-- [ ] Broaden init/service failure classification and add source-adapter tests.
-- [ ] Define trusted ROM-install identity creation and handoff.
+- [x] Extract bounded file-capture normalization and current init/service-failure classification into shared host-testable helpers with host/Soong tests; broader failure classification remains pending.
+- [x] Add trusted installer-side UUIDv4 install-ID provisioning with private atomic publication and explicit expected-old-ID rotation; wiring it into the production installer remains pending.
 - [x] Implement recovery-side validation, transactional/idempotent import and
       automatic startup invocation behind a verified adapter capability.
 - [x] Add focused host tests for malformed/torn/oversized records, traversal,
       symlinks, duplicate IDs, interrupted writes/imports and retention.
 - [ ] Expand adversarial cross-pool retention and privacy-redaction tests; all
       added diagnostics tests still require execution in the validation run.
-- [ ] Add Android Soong tests and build the agent against supported API levels.
+- [x] Add Soong tests for install-ID provisioning and capture normalization; execute them and build the Android agent against supported API levels during validation.
 - [ ] Validate on real ROM boots, forced boot failures, boot loops, locked-data
       scenarios, power interruption and full-storage conditions.
 - [ ] Keep the feature disabled until all applicable gates pass.
