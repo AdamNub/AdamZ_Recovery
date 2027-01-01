@@ -610,6 +610,10 @@ core::Result<std::string> PosixFileRestoreService::Restore(
     const std::string& new_directory_name,
     const std::vector<std::string>& selected_paths,
     const std::string& authorization_reference) {
+    bool staging_may_exist = false;
+    bool publication_started = false;
+    bool recovery_scan_pending = false;
+    try {
     std::lock_guard<std::mutex> operation_lock(mutex_);
     if (backup_reference.empty() || backup_reference.size() > 1024 ||
         target_reference.empty() || target_reference.size() > 1024 ||
@@ -680,9 +684,11 @@ core::Result<std::string> PosixFileRestoreService::Restore(
     if (!approved.ok()) return core::Result<std::string>::Failure(approved.error());
     if (!approved.value()) return core::Result<std::string>::Failure(
         RestoreError(core::ErrorCode::kAuthorizationRequired, "Exact file restore approval was not granted."));
+    recovery_scan_pending = true;
     if (!RecoverStaleStages(root.value)) return core::Result<std::string>::Failure(
         RestoreError(core::ErrorCode::kRecoveryRequired,
                      "Stale restore staging could not be safely recovered.", true, true));
+    recovery_scan_pending = false;
 
     auto token = tokens_.GenerateToken();
     if (!token.ok()) return core::Result<std::string>::Failure(token.error());
@@ -694,31 +700,44 @@ core::Result<std::string> PosixFileRestoreService::Restore(
             RestoreError(errno == EEXIST ? core::ErrorCode::kResourceBusy : core::ErrorCode::kIoFailure,
                          "Unable to create private restore staging directory.", true));
     }
+    staging_may_exist = true;
     Fd stage(openat(root.value, stage_name.c_str(),
                     O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
     if (stage.value < 0) {
-        (void)unlinkat(root.value, stage_name.c_str(), AT_REMOVEDIR);
+        if (unlinkat(root.value, stage_name.c_str(), AT_REMOVEDIR) == 0 &&
+            fsync(root.value) == 0) {
+            staging_may_exist = false;
+            return core::Result<std::string>::Failure(
+                RestoreError(core::ErrorCode::kIoFailure, "Unable to open private restore staging directory."));
+        }
         return core::Result<std::string>::Failure(
-            RestoreError(core::ErrorCode::kIoFailure, "Unable to open private restore staging directory."));
+            RestoreError(core::ErrorCode::kRecoveryRequired,
+                         "Unable to open or safely remove private restore staging.", true, true));
     }
     struct stat stage_status {};
     if (fchmod(stage.value, 0700) != 0 || fstat(stage.value, &stage_status) != 0 ||
         stage_status.st_uid != geteuid() || (stage_status.st_mode & 0777) != 0700) {
         stage.Close();
-        (void)RemoveStage(root.value, stage_name, false);
+        if (RemoveStage(root.value, stage_name, false)) staging_may_exist = false;
         return core::Result<std::string>::Failure(
-            RestoreError(core::ErrorCode::kUnsupportedCapability,
-                         "Target filesystem cannot provide private restore staging."));
+            RestoreError(staging_may_exist ? core::ErrorCode::kRecoveryRequired
+                                           : core::ErrorCode::kUnsupportedCapability,
+                         staging_may_exist
+                             ? "Private restore staging failed verification and cleanup needs recovery."
+                             : "Target filesystem cannot provide private restore staging.",
+                         staging_may_exist, staging_may_exist));
     }
 
     auto fail_and_cleanup = [&](core::Error error) {
         stage.Close();
         if (!RemoveStage(root.value, stage_name, false)) {
+            staging_may_exist = true;
             return core::Result<std::string>::Failure(
                 RestoreError(core::ErrorCode::kRecoveryRequired,
                              "Restore failed and staging cleanup needs recovery: " + error.message,
                              true, true));
         }
+        staging_may_exist = false;
         return core::Result<std::string>::Failure(std::move(error));
     };
 
@@ -804,6 +823,8 @@ core::Result<std::string> PosixFileRestoreService::Restore(
         return fail_and_cleanup(RestoreError(
             code, "Atomic no-overwrite restore publication failed.", true));
     }
+    staging_may_exist = false;
+    publication_started = true;
     // The tree is now atomically visible but remains root-owned and private.
     // Persist the rename before assigning the target's owner/group.
     if (fsync(root.value) != 0) return core::Result<std::string>::Failure(
@@ -830,7 +851,19 @@ core::Result<std::string> PosixFileRestoreService::Restore(
                          "Restore data is atomically published but target-root ownership/permissions need recovery.",
                          true, true));
     }
+    publication_started = false;
     return core::Result<std::string>::Success(new_directory_name);
+    } catch (...) {
+        const bool recovery_required =
+            staging_may_exist || publication_started || recovery_scan_pending;
+        return core::Result<std::string>::Failure(
+            RestoreError(recovery_required ? core::ErrorCode::kRecoveryRequired
+                                           : core::ErrorCode::kInternalError,
+                         recovery_required
+                             ? "An unexpected failure interrupted restore or staging recovery; retained data requires a recovery scan."
+                             : "An unexpected provider or allocation failure interrupted file restore.",
+                         recovery_required, recovery_required));
+    }
 }
 
 }  // namespace adamz::backup
