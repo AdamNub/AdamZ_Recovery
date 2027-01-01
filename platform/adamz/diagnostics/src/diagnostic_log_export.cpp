@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <regex>
 namespace adamz::diagnostics {
 namespace {
 std::string Lower(const std::string& value) {
@@ -158,6 +159,42 @@ bool ExportArray(const std::vector<T>& records, const DiagnosticExportOptions& o
     return true;
 }
 }  // namespace
+
+bool RedactRomDiagnosticPayload(const std::vector<std::uint8_t>& payload,
+                                std::size_t max_output_bytes, std::string* output) {
+    if (output == nullptr) return false;
+    output->clear();
+    if (max_output_bytes == 0 || payload.size() > 256U * 1024U) return false;
+    std::string value;
+    value.reserve(payload.size());
+    for (std::uint8_t c : payload) {
+        if (c == '\\n' || c == '\\r' || c == '\\t' || (c >= 0x20 && c != 0x7f))
+            value.push_back(static_cast<char>(c));
+        else value.push_back(' ');
+    }
+    static const std::regex credentials(
+        R"((password|passwd|token|secret|authorization|cookie|api[_-]?key|access[_-]?key|refresh[_-]?token|client[_-]?secret|private[_-]?key)\\s*([=:])\\s*("[^"\\r\\n]*"|'[^'\\r\\n]*'|[^\\s,;\\r\\n]+))",
+        std::regex::icase);
+    value = std::regex_replace(value, credentials, "$1$2[REDACTED]");
+    static const std::regex identity(
+        R"((imei|imsi|serial(?:_number)?|android_id|device_id|subscriber_id|phone(?:_number)?)\\s*([=:])\\s*[^\\s,;\\r\\n]+)",
+        std::regex::icase);
+    value = std::regex_replace(value, identity, "$1$2[REDACTED]");
+    static const std::regex email(R"([A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,})", std::regex::icase);
+    value = std::regex_replace(value, email, "[EMAIL]");
+    static const std::regex mac(R"((?:[0-9A-F]{2}:){5}[0-9A-F]{2})", std::regex::icase);
+    value = std::regex_replace(value, mac, "[MAC]");
+    static const std::regex ipv4(R"((?:[0-9]{1,3}\\.){3}[0-9]{1,3})");
+    value = std::regex_replace(value, ipv4, "[IP]");
+    static const std::regex long_number(R"([0-9]{14,16})");
+    value = std::regex_replace(value, long_number, "[LONG_NUMBER]");
+    static const std::regex phone(R"([+]?[0-9][0-9 ()-]{7,}[0-9])");
+    value = std::regex_replace(value, phone, "[PHONE]");
+    if (value.size() > max_output_bytes) return false;
+    *output = value;
+    return true;
+}
+
 bool ExportDiagnosticEventsJson(const std::vector<BootDiagnosticEvent>& events,
         const DiagnosticExportOptions& options, std::string* output) {
     return ExportArray(events, options, output, [&](const BootDiagnosticEvent& event) {

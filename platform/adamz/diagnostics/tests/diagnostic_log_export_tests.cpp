@@ -28,5 +28,19 @@ int main() {
     options.max_bytes=1;
     assert(!ExportDiagnosticEventsJson({e}, options, &out) && out.empty());
     assert(!ExportDiagnosticEventsJson({e}, options, nullptr));
+
+    std::string raw = "token=topsecret imei=1234567890123456 serial_number=ABC123 "
+        "user@example.com AA:BB:CC:DD:EE:FF 192.168.1.22 ordinary failure";
+    std::vector<std::uint8_t> payload(raw.begin(), raw.end());
+    std::string safe;
+    assert(RedactRomDiagnosticPayload(payload, 4096, &safe));
+    assert(safe.find("topsecret") == std::string::npos);
+    assert(safe.find("1234567890123456") == std::string::npos);
+    assert(safe.find("ABC123") == std::string::npos);
+    assert(safe.find("user@example.com") == std::string::npos);
+    assert(safe.find("AA:BB:CC:DD:EE:FF") == std::string::npos);
+    assert(safe.find("192.168.1.22") == std::string::npos);
+    assert(safe.find("ordinary failure") != std::string::npos);
+    assert(!RedactRomDiagnosticPayload(payload, 1, &safe) && safe.empty());
     return 0;
 }

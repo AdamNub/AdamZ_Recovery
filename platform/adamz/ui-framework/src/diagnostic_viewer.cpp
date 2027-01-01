@@ -104,14 +104,17 @@ bool DiagnosticViewerPresenter::SelectRomRecord(
     std::ostringstream out;
     out << "ROM diagnostic record: " << record.record_id
         << "\nTimestamp (ms): " << record.timestamp_unix_ms
-        << "\nROM install: " << record.rom_install_id
-        << "\nFingerprint: " << record.rom_fingerprint
+        << "\nROM install: [WITHHELD]"
+        << "\nFingerprint: [WITHHELD]"
         << "\nBoot session: " << record.boot_session_id
         << "\nSequence: " << record.sequence
         << "\nType: " << RomTypeName(record.type)
         << "\nSource: " << record.source
-        << "\nPayload bytes: " << record.payload.size()
-        << "\nPayload withheld pending privacy-safe rendering.";
+        << "\nPayload bytes: " << record.payload.size();
+    std::string safe_payload;
+    if (adamz::diagnostics::RedactRomDiagnosticPayload(record.payload, 64 * 1024, &safe_payload))
+        out << "\n\nRedacted payload (best-effort):\n" << safe_payload;
+    else out << "\n\nPayload withheld (redaction or output bound failed).";
     model->selected_index = row_index;
     model->has_selection = true;
     model->detail = out.str();

@@ -14,6 +14,10 @@ struct DiagnosticExportOptions {
 bool ExportDiagnosticEventsJson(const std::vector<BootDiagnosticEvent>& events,
                                 const DiagnosticExportOptions& options,
                                 std::string* output);
+// Applies bounded best-effort redaction to ROM payloads before display.
+// This is defense-in-depth, not a guarantee for arbitrary vendor log formats.
+bool RedactRomDiagnosticPayload(const std::vector<std::uint8_t>& payload,
+                                std::size_t max_output_bytes, std::string* output);
 // Exports ROM record metadata only. Raw payload, build fingerprint and install
 // identity are deliberately excluded until a reviewed payload-redaction format
 // exists. Callers must obtain explicit user confirmation before exposing it.
