@@ -155,6 +155,15 @@ core::Result<bool> ExportCrashReportFile(const std::string& destination_path,
                       "Destination is not a safe regular file path"));
     }
 
+    const std::vector<std::uint8_t> raw_bytes(report_content.begin(), report_content.end());
+    std::string safe_content;
+    if (!adamz::diagnostics::RedactRomDiagnosticPayload(
+            raw_bytes, kMaxCrashReportTextBytes, &safe_content) || safe_content.empty()) {
+        return core::Result<bool>::Failure(
+            MakeError(core::ErrorCode::kInvalidArgument,
+                      "Crash report could not be safely redacted within the configured limit"));
+    }
+
     std::string tmpl = destination_path + ".tmp.XXXXXX";
     std::vector<char> temp_path(tmpl.begin(), tmpl.end());
     temp_path.push_back('\0');
@@ -167,7 +176,7 @@ core::Result<bool> ExportCrashReportFile(const std::string& destination_path,
     const int flags = fcntl(fd, F_GETFD);
     const bool write_ok = flags >= 0 && fcntl(fd, F_SETFD, flags | FD_CLOEXEC) == 0 &&
                           fchmod(fd, S_IRUSR | S_IWUSR) == 0 &&
-                          WriteAll(fd, report_content.data(), report_content.size()) &&
+                          WriteAll(fd, safe_content.data(), safe_content.size()) &&
                           fsync(fd) == 0;
     const bool close_ok = close(fd) == 0;
     bool committed = write_ok && close_ok && link(actual_temp.c_str(), destination_path.c_str()) == 0 &&
