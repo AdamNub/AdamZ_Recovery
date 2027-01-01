@@ -304,7 +304,9 @@ int BackupMountLifecycleAdapter::OnUnmountLocked(const std::string& mount) {
         }
         if (active == active_mounts_.end() || !active->second.archive_invalidated) {
             const auto invalidated = archive_.InvalidateDestination(reference);
-            if (!invalidated.ok() || !invalidated.value()) return false;
+            // The returned count is the number of aborted transactions; zero
+            // is a successful invalidation when no transaction was active.
+            if (!invalidated.ok()) return false;
             if (active != active_mounts_.end())
                 active->second.archive_invalidated = true;
         }
