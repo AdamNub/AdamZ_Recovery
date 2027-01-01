@@ -53,6 +53,12 @@ int main() {
     third.payload.assign(80, 120);
     assert(spool.Append(third));
 
+    auto too_large = first;
+    too_large.record_id = "too-large";
+    too_large.sequence = 4;
+    too_large.payload.assign(400, 120);
+    assert(!spool.Append(too_large));  // reject rather than truncate a record
+
     std::vector<RomDiagnosticRecord> records;
     assert(spool.ReadAll(&records));
     assert(!records.empty() && records.size() < 3);

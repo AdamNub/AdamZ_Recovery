@@ -213,9 +213,11 @@ The eventual agent should:
 6. Flush complete records promptly and handle sudden power loss.
 7. Expose an agent_status record describing unavailable sources, permission
    denials, storage exhaustion and capture gaps.
-8. Never silently discard evidence. Any future ROM-side retention policy must
-   be explicit, bounded, documented and coordinated with the recovery archive's
-   4 MiB oldest-complete-record retention policy.
+8. Never silently discard evidence. The POSIX staging spool now has an explicit
+   2 MiB ceiling and evicts only oldest complete records; the recovery archive
+   independently enforces its 4 MiB rolling policy. The ROM agent must remain
+   disabled until the importer and storage placement enforce the aggregate
+   system-wide 4 MiB budget without retaining duplicate copies indefinitely.
 
 ## Recovery import contract
 
@@ -258,8 +260,9 @@ network upload is part of this design.
 
 ## Implementation checklist
 
-- [x] Define the v1 record envelope and shared C++ encode/decode codec (host/Android test targets added; execution still pending).\n- [x] Add the descriptor-relative POSIX spool writer and host/Soong test targets (execution pending).\n- [ ] Implement bounded ROM-side retention and recovery importer using the shared codec.
-- [ ] Implement ROM agent, boot-session identity and durable atomic spool.
+- [x] Define the v1 record envelope and shared C++ encode/decode codec (host/Android test targets added; execution still pending).\n- [x] Add the descriptor-relative POSIX spool writer and host/Soong test targets (execution pending).\n- [x] Implement a 2 MiB bounded staging spool with whole-record eviction and crash reconciliation (tests added; execution pending).
+- [ ] Implement transactional recovery importer and aggregate 4 MiB budget coordination.
+- [ ] Implement ROM agent, trusted boot-session/install identity and init/SELinux integration.
 - [ ] Add Android init service integration for supported Android releases.
 - [ ] Add narrowly scoped SELinux domain and file contexts; run enforcing.
 - [ ] Implement bounded logcat, tombstone, init/service and pstore capture.
