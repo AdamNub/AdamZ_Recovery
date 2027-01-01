@@ -6,6 +6,8 @@
 #include <cstdio>
 #include <cstring>
 #include <fcntl.h>
+#include <linux/fs.h>
+#include <sys/syscall.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
@@ -47,6 +49,28 @@ bool TargetDoesNotExist(int dir_fd, const std::string& name) {
     struct stat st {};
     if (fstatat(dir_fd, name.c_str(), &st, AT_SYMLINK_NOFOLLOW) == 0) return false;
     return errno == ENOENT;
+}
+
+bool RenameNoReplaceAt(int old_dir_fd, const std::string& old_name,
+                       int new_dir_fd, const std::string& new_name) {
+#if defined(SYS_renameat2)
+    return syscall(SYS_renameat2, old_dir_fd, old_name.c_str(),
+                   new_dir_fd, new_name.c_str(), RENAME_NOREPLACE) == 0;
+#else
+    (void)old_dir_fd;
+    (void)old_name;
+    (void)new_dir_fd;
+    (void)new_name;
+    errno = ENOTSUP;
+    return false;
+#endif
+}
+
+std::string UniqueQuarantineName() {
+    static std::atomic<std::uint64_t> counter{0};
+    const auto sequence = counter.fetch_add(1, std::memory_order_relaxed) + 1;
+    return ".adamz-delete-" + std::to_string(static_cast<unsigned long>(getpid())) +
+           "-" + std::to_string(sequence);
 }
 
 bool MakeUniqueTempFileAt(int dir_fd, std::string& temp_name, int& out_fd) {
@@ -187,26 +211,55 @@ core::Result<bool> SafeMoveFileAt(int src_dir_fd,
                       "User confirmation required before moving file"));
     }
     if (src_dir_fd < 0 || dst_dir_fd < 0 ||
-        !IsSafeDirectName(src_name) || !IsSafeDirectName(dst_name)) {
+        !IsSafeDirectName(src_name) || !IsSafeDirectName(dst_name) ||
+        (src_dir_fd == dst_dir_fd && src_name == dst_name)) {
         return core::Result<bool>::Failure(
             MakeError(core::ErrorCode::kInvalidArgument, "Invalid move arguments"));
     }
-    struct stat src_st {};
-    if (fstatat(src_dir_fd, src_name.c_str(), &src_st, AT_SYMLINK_NOFOLLOW) != 0 ||
-        !S_ISREG(src_st.st_mode)) {
+    if (allow_overwrite) {
         return core::Result<bool>::Failure(
-            MakeError(core::ErrorCode::kPreconditionFailed,
-                      "Source entry is missing or not a regular file"));
+            MakeError(core::ErrorCode::kUnsupportedCapability,
+                      "Atomic replacement is disabled until a race-safe replacement policy is available"));
     }
-    if (!CheckTargetOverwriteAllowed(dst_dir_fd, dst_name, allow_overwrite)) {
+
+    const int src_fd = openat(src_dir_fd, src_name.c_str(),
+                              O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    if (src_fd < 0) {
         return core::Result<bool>::Failure(
-            MakeError(core::ErrorCode::kPolicyDenied,
-                      "Destination already exists or is not a regular file"));
+            MakeError(core::ErrorCode::kPreconditionFailed, "Source file cannot be opened safely"));
     }
-    if (renameat(src_dir_fd, src_name.c_str(), dst_dir_fd, dst_name.c_str()) != 0) {
+    struct stat before {};
+    const bool source_ok = fstat(src_fd, &before) == 0 && S_ISREG(before.st_mode);
+    if (!source_ok) {
+        close(src_fd);
         return core::Result<bool>::Failure(
-            MakeError(core::ErrorCode::kIoFailure, "Failed to move regular file"));
+            MakeError(core::ErrorCode::kPreconditionFailed, "Source entry is not a regular file"));
     }
+
+    if (!RenameNoReplaceAt(src_dir_fd, src_name, dst_dir_fd, dst_name)) {
+        const int saved_errno = errno;
+        close(src_fd);
+        return core::Result<bool>::Failure(
+            MakeError(saved_errno == EEXIST ? core::ErrorCode::kPolicyDenied
+                                            : core::ErrorCode::kIoFailure,
+                      saved_errno == EEXIST ? "Destination already exists"
+                                            : "Atomic no-replace move is unavailable or failed"));
+    }
+
+    struct stat after {};
+    const bool same_source = fstatat(dst_dir_fd, dst_name.c_str(), &after,
+                                     AT_SYMLINK_NOFOLLOW) == 0 &&
+                             S_ISREG(after.st_mode) && before.st_dev == after.st_dev &&
+                             before.st_ino == after.st_ino;
+    close(src_fd);
+    if (!same_source) {
+        // A concurrent source-name replacement must not be silently moved.
+        RenameNoReplaceAt(dst_dir_fd, dst_name, src_dir_fd, src_name);
+        return core::Result<bool>::Failure(
+            MakeError(core::ErrorCode::kIntegrityFailure,
+                      "Moved entry identity changed; attempted safe rollback"));
+    }
+
     const bool sync_ok = fsync(dst_dir_fd) == 0 &&
                          (src_dir_fd == dst_dir_fd || fsync(src_dir_fd) == 0);
     if (!sync_ok) {
@@ -228,23 +281,55 @@ core::Result<bool> SafeDeleteFileAt(int dir_fd,
         return core::Result<bool>::Failure(
             MakeError(core::ErrorCode::kInvalidArgument, "Invalid delete arguments"));
     }
-    struct stat st {};
-    if (fstatat(dir_fd, entry_name.c_str(), &st, AT_SYMLINK_NOFOLLOW) != 0) {
+
+    const int source_fd = openat(dir_fd, entry_name.c_str(),
+                                 O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    if (source_fd < 0) {
         return core::Result<bool>::Failure(
-            MakeError(core::ErrorCode::kTargetNotFound, "Target file not found"));
+            MakeError(core::ErrorCode::kTargetNotFound, "Target file cannot be opened safely"));
     }
-    if (!S_ISREG(st.st_mode)) {
+    struct stat before {};
+    const bool source_ok = fstat(source_fd, &before) == 0 && S_ISREG(before.st_mode);
+    if (!source_ok) {
+        close(source_fd);
         return core::Result<bool>::Failure(
             MakeError(core::ErrorCode::kPolicyDenied,
                       "Refusing to delete symlink, directory, or special file"));
     }
-    if (unlinkat(dir_fd, entry_name.c_str(), 0) != 0) {
-        return core::Result<bool>::Failure(
-            MakeError(core::ErrorCode::kIoFailure, "Failed to delete regular file"));
+
+    std::string quarantine;
+    bool moved = false;
+    for (int attempt = 0; attempt < 32; ++attempt) {
+        quarantine = UniqueQuarantineName();
+        if (RenameNoReplaceAt(dir_fd, entry_name, dir_fd, quarantine)) {
+            moved = true;
+            break;
+        }
+        if (errno != EEXIST) break;
     }
-    if (fsync(dir_fd) != 0) {
+    if (!moved) {
+        close(source_fd);
         return core::Result<bool>::Failure(
-            MakeError(core::ErrorCode::kIoFailure, "Failed to sync directory after delete"));
+            MakeError(core::ErrorCode::kIoFailure, "Failed to quarantine target for safe deletion"));
+    }
+
+    struct stat after {};
+    const bool same_source = fstatat(dir_fd, quarantine.c_str(), &after,
+                                     AT_SYMLINK_NOFOLLOW) == 0 &&
+                             S_ISREG(after.st_mode) && before.st_dev == after.st_dev &&
+                             before.st_ino == after.st_ino;
+    close(source_fd);
+    if (!same_source) {
+        RenameNoReplaceAt(dir_fd, quarantine, dir_fd, entry_name);
+        return core::Result<bool>::Failure(
+            MakeError(core::ErrorCode::kIntegrityFailure,
+                      "Target identity changed; attempted safe rollback"));
+    }
+
+    if (unlinkat(dir_fd, quarantine.c_str(), 0) != 0 || fsync(dir_fd) != 0) {
+        return core::Result<bool>::Failure(
+            MakeError(core::ErrorCode::kIoFailure,
+                      "Deletion or directory sync failed; quarantine may remain"));
     }
     return core::Result<bool>::Success(true);
 }
