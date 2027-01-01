@@ -70,6 +70,10 @@ int main() {
     assert(access(abandoned.c_str(), F_OK) != 0);
     assert(restarted.ReadAll(&records));
 
+    const std::string first_path = std::string(directory) + "/boot1-start.azdr";
+    const std::string second_path = std::string(directory) + "/boot1-complete.azdr";
+    const std::string third_path = std::string(directory) + "/boot1-failure.azdr";
+
     // Simulate a crash after no-replace link publication but before temp unlink.
     const std::string published_temp = std::string(directory) + "/.azdr-tmp-boot1-complete";
     assert(link(second_path.c_str(), published_temp.c_str()) == 0);
@@ -94,9 +98,6 @@ int main() {
     assert(!symlink_spool.Initialize());
     assert(unlink(alias.c_str()) == 0);
 
-    const std::string first_path = std::string(directory) + "/boot1-start.azdr";
-    const std::string second_path = std::string(directory) + "/boot1-complete.azdr";
-    const std::string third_path = std::string(directory) + "/boot1-failure.azdr";
     const std::string hardlink_path = std::string(directory) + "/hardlink.azdr";
     assert(link(second_path.c_str(), hardlink_path.c_str()) == 0);
     assert(!spool.ReadAll(&records));
@@ -105,7 +106,6 @@ int main() {
 
     if (access(first_path.c_str(), F_OK) == 0) assert(unlink(first_path.c_str()) == 0);
     if (access(second_path.c_str(), F_OK) == 0) assert(unlink(second_path.c_str()) == 0);
-    const std::string third_path = std::string(directory) + "/boot1-failure.azdr";
     if (access(third_path.c_str(), F_OK) == 0) assert(unlink(third_path.c_str()) == 0);
     const std::string lock_path = std::string(directory) + "/.adamz-rom-spool.lock";
     assert(unlink(lock_path.c_str()) == 0);
