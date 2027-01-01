@@ -48,7 +48,7 @@ int main() {
 
     Sink sink;
     sink.fail = true;
-    PosixRomDiagnosticImporter importer(directory, sink);
+    PosixRomDiagnosticImporter importer(directory, geteuid(), sink);
     RomDiagnosticImportResult result;
     assert(!importer.ImportAvailable(&result));
     assert(result.remaining == 1);

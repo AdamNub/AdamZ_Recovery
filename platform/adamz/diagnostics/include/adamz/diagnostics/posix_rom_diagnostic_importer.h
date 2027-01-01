@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <sys/types.h>
 
 namespace adamz::diagnostics {
 
@@ -30,11 +31,13 @@ public:
     static constexpr std::size_t kMaxSourceRecords = 4096;
 
     PosixRomDiagnosticImporter(std::string directory_path,
+                               uid_t expected_owner_uid,
                                IRomDiagnosticImportSink& sink);
     bool ImportAvailable(RomDiagnosticImportResult* result);
 
 private:
     std::string directory_path_;
+    uid_t expected_owner_uid_;
     IRomDiagnosticImportSink& sink_;
 };
 

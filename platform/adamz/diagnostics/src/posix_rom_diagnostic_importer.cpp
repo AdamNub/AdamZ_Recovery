@@ -33,7 +33,7 @@ bool SafeId(const std::string& id) {
     return true;
 }
 
-bool ReadRecordAt(int dirfd, const std::string& name,
+bool ReadRecordAt(int dirfd, const std::string& name, uid_t expected_owner_uid,
                   RomDiagnosticRecord* record, std::uint64_t* bytes_read) {
     Fd file(openat(dirfd, name.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
     if (file.fd < 0 || record == nullptr || bytes_read == nullptr) return false;
@@ -59,7 +59,7 @@ bool ReadRecordAt(int dirfd, const std::string& name,
     return true;
 }
 
-int OpenLock(int dirfd) {
+int OpenLock(int dirfd, uid_t expected_owner_uid) {
     const int fd = openat(dirfd, kLockName,
                           O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
     if (fd < 0) return -1;
@@ -75,8 +75,10 @@ int OpenLock(int dirfd) {
 }  // namespace
 
 PosixRomDiagnosticImporter::PosixRomDiagnosticImporter(
-        std::string directory_path, IRomDiagnosticImportSink& sink)
-    : directory_path_(std::move(directory_path)), sink_(sink) {}
+        std::string directory_path, uid_t expected_owner_uid,
+        IRomDiagnosticImportSink& sink)
+    : directory_path_(std::move(directory_path)),
+      expected_owner_uid_(expected_owner_uid), sink_(sink) {}
 
 bool PosixRomDiagnosticImporter::ImportAvailable(
         RomDiagnosticImportResult* result) try {
@@ -89,10 +91,10 @@ bool PosixRomDiagnosticImporter::ImportAvailable(
     if (directory.fd < 0) return false;
     struct stat directory_stat{};
     if (fstat(directory.fd, &directory_stat) != 0 ||
-        !S_ISDIR(directory_stat.st_mode) || directory_stat.st_uid != geteuid() ||
+        !S_ISDIR(directory_stat.st_mode) || directory_stat.st_uid != expected_owner_uid_ ||
         (directory_stat.st_mode & 0077) != 0) return false;
 
-    Fd lock(OpenLock(directory.fd));
+    Fd lock(OpenLock(directory.fd, expected_owner_uid_));
     if (lock.fd < 0 || flock(lock.fd, LOCK_EX) != 0) return false;
 
     const int duplicate = dup(directory.fd);
@@ -132,7 +134,7 @@ bool PosixRomDiagnosticImporter::ImportAvailable(
     for (const auto& name : names) {
         RomDiagnosticRecord record;
         std::uint64_t record_bytes = 0;
-        if (!ReadRecordAt(directory.fd, name, &record, &record_bytes) ||
+        if (!ReadRecordAt(directory.fd, name, expected_owner_uid_, &record, &record_bytes) ||
             total_bytes > kMaxSourceBytes - record_bytes) {
             ok = false;
             break;
