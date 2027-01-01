@@ -193,7 +193,9 @@ bool ScanFiles(int dirfd, std::vector<Item>* items, std::uint64_t* total) {
             Fd file(openat(dirfd, name.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
             std::vector<std::uint8_t> encoded;
             RomDiagnosticRecord record;
-            if (file.fd < 0 ||
+            struct stat opened{};
+            if (file.fd < 0 || fstat(file.fd, &opened) != 0 ||
+                opened.st_dev != st.st_dev || opened.st_ino != st.st_ino ||
                 !ReadAll(file.fd, &encoded, RomDiagnosticRecordCodec::kMaxEncodedBytes) ||
                 !RomDiagnosticRecordCodec::Decode(encoded.data(), encoded.size(), &record) ||
                 name != record.record_id + ".azdr") { ok = false; break; }
@@ -241,7 +243,9 @@ bool ScanRomSpool(int dirfd, uid_t expected_owner_uid, std::vector<Item>* items,
         Fd file(openat(dirfd, name.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
         std::vector<std::uint8_t> encoded;
         RomDiagnosticRecord record;
-        if (file.fd < 0 ||
+        struct stat opened{};
+        if (file.fd < 0 || fstat(file.fd, &opened) != 0 ||
+            opened.st_dev != st.st_dev || opened.st_ino != st.st_ino ||
             !ReadAll(file.fd, &encoded, RomDiagnosticRecordCodec::kMaxEncodedBytes,
                      expected_owner_uid) ||
             !RomDiagnosticRecordCodec::Decode(encoded.data(), encoded.size(), &record) ||
