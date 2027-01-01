@@ -83,7 +83,7 @@ bool IsElevatedCommand(const std::string& /*cmd*/) {
 
 AdbSideloadController::AdbSideloadController(IAdbSideloadBackend& backend,
                                              std::uint64_t max_package_bytes)
-    : backend_(backend), max_package_bytes_(std::min(max_package_bytes, kMaxSideloadBytes)) {
+    : backend_(backend), max_package_bytes_(std::min<std::uint64_t>(max_package_bytes, kMaxSideloadBytes)) {
     status_.max_bytes = max_package_bytes_;
 }
 
