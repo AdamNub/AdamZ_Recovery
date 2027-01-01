@@ -1,6 +1,7 @@
 #include "adamz/diagnostics/posix_rom_diagnostic_spool.h"
 #include "adamz/diagnostics/posix_rom_diagnostics_identity_provider.h"
 #include "adamz/diagnostics/rom_diagnostics_agent.h"
+#include "adamz/diagnostics/rom_diagnostics_capture.h"
 
 #include <sys/system_properties.h>
 #include <sys/types.h>
@@ -200,11 +201,10 @@ void CaptureTombstones(const std::string& path, RomDiagnosticsAgent* agent,
         std::vector<std::uint8_t> bytes;
         struct stat opened{};
         if (!ReadBoundedFileAt(dirfd, entry->d_name, &bytes, kFileLimit, &opened)) continue;
-        std::string prefix = std::string("file=") + entry->d_name +
-            ";mtime=" + std::to_string(static_cast<long long>(opened.st_mtime)) +
-            ";size=" + std::to_string(static_cast<long long>(opened.st_size)) + "\n";
-        std::vector<std::uint8_t> payload(prefix.begin(), prefix.end());
-        payload.insert(payload.end(), bytes.begin(), bytes.end());
+        std::vector<std::uint8_t> payload;
+        if (!BuildFileCapturePayload(entry->d_name,
+                static_cast<std::int64_t>(opened.st_mtime), bytes.size(), bytes,
+                kFileLimit + 512U, &payload)) continue;
         if (!AlreadyCaptured(spool, RomDiagnosticRecordType::kTombstone,
                              "tombstone", payload))
             (void)agent->RecordCapture(RomDiagnosticRecordType::kTombstone,
@@ -240,11 +240,10 @@ void CapturePstore(const std::string& path, RomDiagnosticsAgent* agent,
         struct stat st{};
         if (!ReadBoundedFileAt(dirfd, entry->d_name, &bytes, kFileLimit, &st) ||
             bytes.empty()) continue;
-        std::string prefix = std::string("file=") + entry->d_name +
-            ";mtime=" + std::to_string(static_cast<long long>(st.st_mtime)) +
-            ";size=" + std::to_string(static_cast<long long>(st.st_size)) + "\n";
-        std::vector<std::uint8_t> payload(prefix.begin(), prefix.end());
-        payload.insert(payload.end(), bytes.begin(), bytes.end());
+        std::vector<std::uint8_t> payload;
+        if (!BuildFileCapturePayload(entry->d_name,
+                static_cast<std::int64_t>(st.st_mtime), bytes.size(), bytes,
+                kFileLimit + 512U, &payload)) continue;
         if (!AlreadyCaptured(spool, RomDiagnosticRecordType::kPstoreReference,
                              "pstore", payload))
             (void)agent->RecordCapture(RomDiagnosticRecordType::kPstoreReference,
@@ -265,28 +264,9 @@ void CaptureLogs(RomDiagnosticsAgent* agent, PosixRomDiagnosticSpool& spool) {
     if (!RunLogcat(&logs) || logs.empty()) return;
     if (!AlreadyCaptured(spool, RomDiagnosticRecordType::kLogSnapshot, "logcat", logs))
         (void)agent->RecordCapture(RomDiagnosticRecordType::kLogSnapshot, "logcat", logs);
+    const std::string text(logs.begin(), logs.end());
     std::vector<std::uint8_t> failures;
-    std::string text(logs.begin(), logs.end());
-    std::size_t start = 0;
-    while (start < text.size()) {
-        const std::size_t end = text.find('\n', start);
-        const std::string line = text.substr(start,
-            end == std::string::npos ? std::string::npos : end - start);
-        const bool init_service_exit =
-            line.find("init: Service") != std::string::npos &&
-            line.find("exited") != std::string::npos;
-        const bool service_died =
-            line.find("service ") != std::string::npos &&
-            line.find("died") != std::string::npos;
-        if (init_service_exit || service_died) {
-            if (failures.size() + line.size() + 1U <= 16U * 1024U) {
-                failures.insert(failures.end(), line.begin(), line.end());
-                failures.push_back('\n');
-            }
-        }
-        if (end == std::string::npos) break;
-        start = end + 1U;
-    }
+    (void)ExtractServiceFailureLines(text, 16U * 1024U, &failures);
     if (!failures.empty() &&
         !AlreadyCaptured(spool, RomDiagnosticRecordType::kServiceFailure, "init", failures))
         (void)agent->RecordCapture(RomDiagnosticRecordType::kServiceFailure, "init", failures);

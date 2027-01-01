@@ -241,6 +241,14 @@ if(ADAMZ_BUILD_TESTS)
     target_link_libraries(adamz_posix_rom_diagnostics_identity_provider_tests PRIVATE adamz_core)
     add_test(NAME adamz_posix_rom_diagnostics_identity_provider_tests COMMAND adamz_posix_rom_diagnostics_identity_provider_tests)
 
+    add_executable(adamz_rom_diagnostics_install_id_provisioner_tests ../diagnostics/tests/posix_rom_diagnostics_install_id_provisioner_tests.cpp)
+    target_link_libraries(adamz_rom_diagnostics_install_id_provisioner_tests PRIVATE adamz_core)
+    add_test(NAME adamz_rom_diagnostics_install_id_provisioner_tests COMMAND adamz_rom_diagnostics_install_id_provisioner_tests)
+
+    add_executable(adamz_rom_diagnostics_capture_tests ../diagnostics/tests/rom_diagnostics_capture_tests.cpp)
+    target_link_libraries(adamz_rom_diagnostics_capture_tests PRIVATE adamz_core)
+    add_test(NAME adamz_rom_diagnostics_capture_tests COMMAND adamz_rom_diagnostics_capture_tests)
+
     add_executable(adamz_rom_diagnostics_agent_tests ../diagnostics/tests/rom_diagnostics_agent_tests.cpp)
     target_link_libraries(adamz_rom_diagnostics_agent_tests PRIVATE adamz_core)
     add_test(NAME adamz_rom_diagnostics_agent_tests COMMAND adamz_rom_diagnostics_agent_tests)
