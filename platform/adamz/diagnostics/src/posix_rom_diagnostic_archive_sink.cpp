@@ -23,12 +23,13 @@ struct Fd {
 };
 
 bool ReadExisting(int dirfd, const std::string& name,
-                  std::vector<std::uint8_t>* bytes) {
+                  std::vector<std::uint8_t>* bytes,
+                  nlink_t expected_links = 1) {
     Fd file(openat(dirfd, name.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
     if (file.fd < 0) return false;
     struct stat st{};
     if (fstat(file.fd, &st) != 0 || !S_ISREG(st.st_mode) ||
-        st.st_uid != geteuid() || st.st_nlink != 1 ||
+        st.st_uid != geteuid() || st.st_nlink != expected_links ||
         (st.st_mode & 0077) != 0 || st.st_size <= 0 ||
         static_cast<std::uint64_t>(st.st_size) >
             RomDiagnosticRecordCodec::kMaxEncodedBytes) return false;
@@ -87,27 +88,34 @@ bool PosixRomDiagnosticArchiveSink::Commit(
     struct stat final_stat{};
     if (fstatat(directory.fd, final_name.c_str(), &final_stat,
                 AT_SYMLINK_NOFOLLOW) == 0) {
+        const std::string temp_name = std::string(kTempPrefix) + record.record_id;
+        struct stat temp_stat{};
+        const bool has_linked_temp =
+            fstatat(directory.fd, temp_name.c_str(), &temp_stat,
+                    AT_SYMLINK_NOFOLLOW) == 0;
+        if (!has_linked_temp && errno != ENOENT) {
+            (void)flock(lock.fd, LOCK_UN);
+            return false;
+        }
+        if (has_linked_temp &&
+            (!S_ISREG(temp_stat.st_mode) || temp_stat.st_uid != geteuid() ||
+             temp_stat.st_nlink != 2 || (temp_stat.st_mode & 0077) != 0 ||
+             temp_stat.st_dev != final_stat.st_dev ||
+             temp_stat.st_ino != final_stat.st_ino)) {
+            (void)flock(lock.fd, LOCK_UN);
+            return false;
+        }
         std::vector<std::uint8_t> existing;
-        const bool identical = ReadExisting(directory.fd, final_name, &existing) &&
-                               existing == encoded;
+        const bool identical =
+            ReadExisting(directory.fd, final_name, &existing,
+                         has_linked_temp ? 2 : 1) && existing == encoded;
         if (!identical) {
             (void)flock(lock.fd, LOCK_UN);
             return false;
         }
-        const std::string temp_name = std::string(kTempPrefix) + record.record_id;
-        struct stat temp_stat{};
-        if (fstatat(directory.fd, temp_name.c_str(), &temp_stat,
-                    AT_SYMLINK_NOFOLLOW) == 0) {
-            if (!S_ISREG(temp_stat.st_mode) || temp_stat.st_uid != geteuid() ||
-                temp_stat.st_nlink != 2 || (temp_stat.st_mode & 0077) != 0 ||
-                temp_stat.st_dev != final_stat.st_dev ||
-                temp_stat.st_ino != final_stat.st_ino ||
-                unlinkat(directory.fd, temp_name.c_str(), 0) != 0 ||
-                fsync(directory.fd) != 0) {
-                (void)flock(lock.fd, LOCK_UN);
-                return false;
-            }
-        } else if (errno != ENOENT) {
+        if (has_linked_temp &&
+            (unlinkat(directory.fd, temp_name.c_str(), 0) != 0 ||
+             fsync(directory.fd) != 0)) {
             (void)flock(lock.fd, LOCK_UN);
             return false;
         }
