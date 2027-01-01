@@ -83,8 +83,15 @@ core::Result<CrashReportSummary> BuildCrashReportSummary(
     out << "Adamz Recovery Diagnostic Report\n"
         << "Note: sensitive tokens must remain redacted before sharing.\n\n";
     if (hardware_view != nullptr) {
-        out << "Device: " << hardware_view->headline
-            << " (" << (hardware_view->identity_verified ? "verified" : "unverified") << ")\n";
+        std::string safe_headline;
+        const std::vector<std::uint8_t> headline_bytes(hardware_view->headline.begin(),
+                                                        hardware_view->headline.end());
+        if (!adamz::diagnostics::RedactRomDiagnosticPayload(headline_bytes, 1024,
+                                                              &safe_headline)) {
+            safe_headline = "withheld";
+        }
+        out << "Device: " << safe_headline
+            << " (" << (hardware_view->identity_verified ? "verified" : "unverified") << ")\\n";
     }
     out << "Events: " << summary.total_events
         << " (errors=" << summary.error_count
@@ -94,9 +101,21 @@ core::Result<CrashReportSummary> BuildCrashReportSummary(
     std::string body = out.str();
     bool truncated = false;
     for (const auto& row : viewer.rows) {
+        const auto redact = [](const std::string& value, std::string* safe) {
+            const std::vector<std::uint8_t> bytes(value.begin(), value.end());
+            return adamz::diagnostics::RedactRomDiagnosticPayload(bytes, 4096, safe);
+        };
+        std::string safe_severity, safe_source, safe_code, safe_summary;
+        if (!redact(row.severity, &safe_severity) || !redact(row.source, &safe_source) ||
+            !redact(row.code, &safe_code) || !redact(row.summary, &safe_summary)) {
+            safe_severity = "REDACTED";
+            safe_source = "REDACTED";
+            safe_code = "REDACTED";
+            safe_summary = "Sensitive diagnostic fields withheld";
+        }
         std::ostringstream line;
-        line << "#" << row.sequence << " [" << row.severity << "] "
-             << row.source << " " << row.code << ": " << row.summary << "\n";
+        line << "#" << row.sequence << " [" << safe_severity << "] "
+             << safe_source << " " << safe_code << ": " << safe_summary << "\\n";
         const std::string entry = line.str();
         if (body.size() + entry.size() + 32 > max_bytes) {
             truncated = true;
