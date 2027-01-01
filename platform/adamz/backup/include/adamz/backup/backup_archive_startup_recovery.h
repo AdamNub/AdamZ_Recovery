@@ -37,7 +37,7 @@ public:
     // cannot begin in the gap between checking and delegating to the store.
     core::Result<std::string> BeginIfReady(
         IBackupArchiveStore& archive, const std::string& destination_reference,
-        const std::string& hardware_id, std::uint64_t catalog_generation) const;
+        const std::string& hardware_id, std::uint64_t catalog_generation);
 
 private:
     IBackupArchiveStartupRecovery& recovery_;

@@ -77,7 +77,7 @@ bool BackupArchiveStartupRecovery::IsReady(
 
 core::Result<std::string> BackupArchiveStartupRecovery::BeginIfReady(
     IBackupArchiveStore& archive, const std::string& destination_reference,
-    const std::string& hardware_id, std::uint64_t catalog_generation) const {
+    const std::string& hardware_id, std::uint64_t catalog_generation) {
     if (!ValidReference(destination_reference)) {
         return core::Result<std::string>::Failure(
             Invalid("A bounded opaque backup destination reference is required."));
