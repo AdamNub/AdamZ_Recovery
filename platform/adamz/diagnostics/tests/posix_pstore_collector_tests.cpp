@@ -45,10 +45,22 @@ int main() {
     // safely removed during the next capture reconciliation.
     const std::string stale_temp = std::string(destination) + "/.pstore-tmp-999-0";
     WriteFile(stale_temp, "incomplete unpublished snapshot");
+    const std::string recovered_payload = "crash-recovered";
+    const std::string recovered_temp = std::string(destination) +
+        "/.pstore-tmp-1700000001-0-dmesg-ramoops-previous-" +
+        std::to_string(recovered_payload.size());
+    WriteFile(recovered_temp, recovered_payload);
 
     adamz::diagnostics::PosixPstoreCollector collector(source, destination);
     const auto report = collector.Capture(1700001234);
     assert(access(stale_temp.c_str(), F_OK) != 0);
+    const std::string recovered_final = std::string(destination) +
+        "/pstore-1700000001-dmesg-ramoops-previous.log";
+    struct stat recovered_stat{};
+    assert(stat(recovered_final.c_str(), &recovered_stat) == 0 &&
+           S_ISREG(recovered_stat.st_mode) &&
+           static_cast<std::uint64_t>(recovered_stat.st_size) == recovered_payload.size());
+    assert(access(recovered_temp.c_str(), F_OK) != 0);
     assert(report.source_available);
     assert(report.destination_available);
     assert(report.files_seen == 4);
