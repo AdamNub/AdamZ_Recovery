@@ -34,7 +34,7 @@ bool SafeId(const std::string& id) {
 }
 
 bool ReadRecordAt(int dirfd, const std::string& name, uid_t expected_owner_uid,
-                  RomDiagnosticRecord* record, std::uint64_t* bytes_read) {
+                  RomDiagnosticRecord* record, std::uint64_t* bytes_read, struct stat* identity) {
     Fd file(openat(dirfd, name.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
     if (file.fd < 0 || record == nullptr || bytes_read == nullptr) return false;
     struct stat st{};
@@ -56,6 +56,7 @@ bool ReadRecordAt(int dirfd, const std::string& name, uid_t expected_owner_uid,
     const std::string id = name.substr(0, name.size() - (sizeof(kSuffix) - 1));
     if (!SafeId(id) || record->record_id != id) return false;
     *bytes_read = encoded.size();
+    if (identity != nullptr) *identity = st;
     return true;
 }
 
@@ -134,7 +135,9 @@ bool PosixRomDiagnosticImporter::ImportAvailable(
     for (const auto& name : names) {
         RomDiagnosticRecord record;
         std::uint64_t record_bytes = 0;
-        if (!ReadRecordAt(directory.fd, name, expected_owner_uid_, &record, &record_bytes) ||
+        struct stat source_identity{};
+        if (!ReadRecordAt(directory.fd, name, expected_owner_uid_, &record,
+                          &record_bytes, &source_identity) ||
             total_bytes > kMaxSourceBytes - record_bytes) {
             ok = false;
             break;
@@ -155,7 +158,15 @@ bool PosixRomDiagnosticImporter::ImportAvailable(
 
         // The sink contract makes retry after a crash between Commit and
         // unlink safe: the same record_id is committed idempotently.
-        if (unlinkat(directory.fd, name.c_str(), 0) != 0 ||
+        struct stat current_identity{};
+        if (fstatat(directory.fd, name.c_str(), &current_identity,
+                    AT_SYMLINK_NOFOLLOW) != 0 ||
+            !S_ISREG(current_identity.st_mode) ||
+            current_identity.st_uid != expected_owner_uid_ ||
+            current_identity.st_nlink != 1 || (current_identity.st_mode & 0077) != 0 ||
+            current_identity.st_dev != source_identity.st_dev ||
+            current_identity.st_ino != source_identity.st_ino ||
+            unlinkat(directory.fd, name.c_str(), 0) != 0 ||
             fsync(directory.fd) != 0) {
             ++result->remaining;
             ok = false;
