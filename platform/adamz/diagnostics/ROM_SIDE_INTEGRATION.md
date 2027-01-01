@@ -223,17 +223,20 @@ The eventual agent should:
 6. Flush complete records promptly and handle sudden power loss.
 7. Expose an agent_status record describing unavailable sources, permission
    denials, storage exhaustion and capture gaps.
-8. Never silently discard evidence. The POSIX staging spool has an explicit
-   2 MiB ceiling and evicts only oldest complete records. The recovery event
-   journal and pstore currently have separate class-local allocations; the
-   aggregate 4 MiB rolling policy is not yet implemented. The ROM agent must
-   remain disabled until storage placement and import enforce the aggregate
-   budget without retaining duplicate copies indefinitely.
+8. Apply the documented rolling policy: the ROM staging spool is bounded to
+   2 MiB and the recovery archive is bounded to 2 MiB across events, pstore and
+   imported AZDR records. Each pool evicts only oldest complete records within
+   that pool; a global timestamp comparison across both filesystems remains a
+   qualification item. Never truncate a record. The ROM agent remains disabled
+   until its production capture and security integration pass validation.
 
 ## Recovery import contract
 
-The recovery importer must be implemented before this is considered
-end-to-end functionality. It must:
+The recovery-side importer, durable archive sink and startup hook are now
+implemented as opt-in platform primitives. The trusted device adapter must
+supply an already-mounted spool and its verified owner UID. This does not make
+the ROM capture agent or complete end-to-end feature production-ready. The
+import path must:
 
 - Read only from a verified mounted location supplied by a trusted device
   adapter; never mount or guess paths itself.
@@ -246,8 +249,9 @@ end-to-end functionality. It must:
 - Stage and publish imported records transactionally; interrupted imports
   must be safely retryable and idempotent.
 - Preserve the original boot/session and ROM/install identifiers.
-- Enforce the single 4 MiB recovery archive budget and oldest-complete-record
-  retention. Never truncate a record.
+- Enforce the 4 MiB total persistent budget as a 2 MiB ROM staging pool plus a
+  shared 2 MiB recovery archive. Each pool evicts whole oldest records; global
+  cross-filesystem oldest-first ordering remains unqualified. Never truncate.
 - Redact sensitive values by default in viewer/export paths and require
   explicit user authorization for export.
 - Record provenance and import status so the same spool is not imported
@@ -271,20 +275,25 @@ network upload is part of this design.
 
 ## Implementation checklist
 
-- [x] Define the v1 record envelope and shared C++ encode/decode codec (host/Android test targets added; execution still pending).\n- [x] Add the descriptor-relative POSIX spool writer and host/Soong test targets (execution pending).\n- [x] Implement a 2 MiB bounded staging spool with whole-record eviction and crash reconciliation (tests added; execution pending).
-- [x] Add a bounded recovery importer primitive with trusted owner UID, durable
-      idempotent sink contract, source locking and post-commit inode verification
-      (production sink and startup integration pending).
+- [x] Define the v1 record envelope and shared C++ encode/decode codec (host/Android test targets added; execution still pending).
+- [x] Add the descriptor-relative POSIX spool writer and host/Soong test targets (execution pending).
+- [x] Implement a 2 MiB bounded staging spool with whole-record eviction and crash reconciliation (tests added; execution pending).
+- [x] Add a bounded recovery importer with trusted owner UID, durable
+      idempotent sink, source locking, post-commit inode verification and
+      opt-in recovery-startup integration (host/Android tests pending).
 - [x] Add a platform-neutral ROM boot lifecycle engine with host/Soong test
       target (tests not yet executed).
-- [ ] Implement production archive sink and aggregate 4 MiB retention manager.
+- [x] Implement durable archive sink and shared 2 MiB recovery retention
+      manager; separate 2 MiB ROM spool keeps combined persistent data bounded
+      to 4 MiB (cross-pool global oldest-first ordering still pending).
 - [ ] Implement Android capture adapters, trusted boot-session/install identity
       provider and executable/init/SELinux integration.
 - [ ] Add Android init service integration for supported Android releases.
 - [ ] Add narrowly scoped SELinux domain and file contexts; run enforcing.
 - [ ] Implement bounded logcat, tombstone, init/service and pstore capture.
 - [ ] Define trusted ROM-install identity creation and handoff.
-- [ ] Implement recovery-side validation, transactional import and deduplication.
+- [x] Implement recovery-side validation, transactional/idempotent import and
+      automatic startup invocation behind a verified adapter capability.
 - [ ] Add host tests for malformed/torn/oversized records, traversal, symlinks,
       duplicate IDs, interrupted writes/imports, retention and privacy redaction.
 - [ ] Add Android Soong tests and build the agent against supported API levels.
@@ -297,9 +306,10 @@ network upload is part of this design.
 The recovery-side host-testable recorder, checksummed event store, pstore
 snapshot collector, recovery startup coordinator, AZDR codec, bounded ROM
 spool, importer primitive and platform-neutral ROM lifecycle engine exist.
-The shared recovery-archive retention manager and durable AZDR archive sink
-now exist as host/Soong code, but their tests have not been executed. The
-cross-filesystem global-oldest coordinator, Android capture
+The shared recovery-archive retention manager, durable AZDR archive sink and
+opt-in startup importer now exist as host/Soong code; tests have not yet been
+executed. The cross-filesystem global-oldest coordinator, Android capture
 adapters/executable, init/SELinux integration, trusted install-ID handoff,
-automatic import startup and end-to-end device tests do **not** exist yet. The examples above remain integration guidance only and
-must not be represented as production-ready.
+ROM-side capture and end-to-end device tests remain unfinished. The examples
+above remain integration guidance only and must not be represented as
+production-ready.

@@ -15,7 +15,8 @@ previous-boot failure investigation.
   caller-supplied trusted mount, serializes with the ROM spool lock, commits
   through a durable idempotent sink, and deletes each source only after the
   sink acknowledges success. The source spool has a separate 2 MiB bound.
-- `RecoveryDiagnosticsRuntime`: optionally imports the previous Android ROM spool during recovery startup after the recovery archive is initialized, when a verified adapter supplies the mounted spool path and expected owner UID. Import outcome and counts are exposed in the startup report.\n- `PosixRomDiagnosticArchiveSink`: preserves complete AZDR records in the
+- `RecoveryDiagnosticsRuntime`: optionally imports the previous Android ROM spool during recovery startup after the recovery archive is initialized, when a verified adapter supplies the mounted spool path and expected owner UID. Import outcome and counts are exposed in the startup report.
+- `PosixRomDiagnosticArchiveSink`: preserves complete AZDR records in the
   recovery archive using owner-only files, a shared archive lock, atomic
   no-overwrite publication, idempotent record IDs and crash reconciliation
   for both pre-publication and link-before-cleanup interruption. It reserves
@@ -56,9 +57,8 @@ or untrusted archive entries.
 
 The installed-ROM staging spool has its own 2 MiB bound and independently
 evicts oldest complete AZDR records. Together, the recovery archive and ROM
-staging spool are bounded to 4 MiB of persistent diagnostics data. The two
-storage pools currently apply oldest-first retention independently rather
-than comparing timestamps across both filesystems; globally chronological
+staging spool are bounded to 4 MiB of persistent diagnostics data. The two storage pools currently apply oldest-first retention independently
+rather than comparing timestamps across both filesystems; globally chronological
 cross-pool eviction remains a qualification item. During import, the recovery
 sink reserves the full incoming record before publication, so the source and
 destination copies remain within the combined 4 MiB ceiling. Timestamps,
