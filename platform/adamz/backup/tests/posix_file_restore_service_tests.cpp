@@ -95,16 +95,17 @@ public:
     bool fail_read{false};
     bool corrupt_read{false};
     int verify_calls{0};
+    std::string accepted_reference{"backup-ref"};
 
     core::Result<backup::FileBackupManifest> LoadManifest(const std::string& ref) override {
-        if (ref != "backup-ref") return core::Result<backup::FileBackupManifest>::Failure(
+        if (ref != accepted_reference) return core::Result<backup::FileBackupManifest>::Failure(
             Error(core::ErrorCode::kTargetNotFound, "unknown backup"));
         return core::Result<backup::FileBackupManifest>::Success(manifest);
     }
     core::Result<std::vector<std::uint8_t>> ReadChunk(
         const std::string& ref, const std::string& path,
         std::uint64_t offset, std::uint32_t length) override {
-        if (ref != "backup-ref" || path != "docs/hello.txt" ||
+        if (ref != accepted_reference || path != "docs/hello.txt" ||
             offset > payload.size() || length > payload.size() - offset || fail_read) {
             return core::Result<std::vector<std::uint8_t>>::Failure(
                 Error(core::ErrorCode::kIoFailure, "injected archive read failure"));
@@ -116,13 +117,13 @@ public:
     }
     core::Result<bool> Verify(const std::string& ref) override {
         ++verify_calls;
-        if (ref != "backup-ref") return core::Result<bool>::Failure(
+        if (ref != accepted_reference) return core::Result<bool>::Failure(
             Error(core::ErrorCode::kTargetNotFound, "unknown backup"));
         return core::Result<bool>::Success(verified);
     }
     core::Result<std::string> DestinationReferenceForBackup(
         const std::string& ref) override {
-        if (ref != "backup-ref") return core::Result<std::string>::Failure(
+        if (ref != accepted_reference) return core::Result<std::string>::Failure(
             Error(core::ErrorCode::kTargetNotFound, "unknown backup"));
         return core::Result<std::string>::Success("destination");
     }
@@ -145,22 +146,26 @@ public:
 };
 class Enablement final : public backup::IFileRestoreEnablementPolicy {
 public:
+    std::string accepted_backup{"backup-ref"};
+    std::string accepted_target{"target-ref"};
     core::Result<bool> IsRestoreEnabled(
         const std::string& backup_reference, const std::string& manifest_fingerprint,
         const std::string& backup_destination,
         const storage::StorageLocation& location, const std::string& target,
         std::uint64_t generation) const override {
         return core::Result<bool>::Success(
-            allow && backup_reference == "backup-ref" && !manifest_fingerprint.empty() &&
+            allow && backup_reference == accepted_backup && !manifest_fingerprint.empty() &&
             backup_destination == "destination" &&
             location.provider_id == "test-provider" &&
-            location.opaque_location_id == "target" && target == "target-ref" &&
+            location.opaque_location_id == "target" && target == accepted_target &&
             generation == 7);
     }
     bool allow{true};
 };
 class Approval final : public backup::IFileRestoreApprovalGate {
 public:
+    std::string accepted_backup{"backup-ref"};
+    std::string accepted_target{"target-ref"};
     bool allow{true};
     int calls{0};
     std::string seen_fingerprint;
@@ -172,8 +177,8 @@ public:
         ++calls;
         seen_fingerprint = fingerprint;
         return core::Result<bool>::Success(
-            allow && authorization == "one-time-approval" && backup == "backup-ref" &&
-            !fingerprint.empty() && target == "target-ref" && generation == 7 &&
+            allow && authorization == "one-time-approval" && backup == accepted_backup &&
+            !fingerprint.empty() && target == accepted_target && generation == 7 &&
             name == "Restored" && selection == std::vector<std::string>{"docs"});
     }
 };
@@ -258,7 +263,16 @@ int main() {
     assert(flock(competing_lock, LOCK_UN) == 0);
     close(competing_lock);
 
-    auto restored = service.Restore("backup-ref", location, "target-ref", 7,
+    // Production provider references can exceed 512 bytes. Exercise the
+    // full 1024-byte destination/backup reference contract end to end.
+    const std::string long_backup_reference(700, 'b');
+    const std::string long_target_reference(700, 't');
+    archive.accepted_reference = long_backup_reference;
+    enablement.accepted_backup = long_backup_reference;
+    enablement.accepted_target = long_target_reference;
+    approvals.accepted_backup = long_backup_reference;
+    approvals.accepted_target = long_target_reference;
+    auto restored = service.Restore(long_backup_reference, location, long_target_reference, 7,
                                     "Restored", {"docs"}, "one-time-approval");
     assert(restored.ok() && restored.value() == "Restored");
     assert(ReadFile(root + "/Restored/docs/hello.txt") == "hello");
