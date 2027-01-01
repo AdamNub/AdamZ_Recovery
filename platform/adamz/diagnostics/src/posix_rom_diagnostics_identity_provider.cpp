@@ -10,6 +10,20 @@
 
 namespace adamz::diagnostics {
 namespace {
+bool IsCanonicalBootUuid(const std::string& value) {
+    if (value.size() != 36) return false;
+    for (std::size_t i = 0; i < value.size(); ++i) {
+        if (i == 8 || i == 13 || i == 18 || i == 23) {
+            if (value[i] != '-') return false;
+        } else if (!((value[i] >= '0' && value[i] <= '9') ||
+                     (value[i] >= 'a' && value[i] <= 'f') ||
+                     (value[i] >= 'A' && value[i] <= 'F'))) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool ReadTrustedTextFile(const std::string& path, uid_t owner,
                          bool require_private, std::string* value) {
     if (path.empty() || value == nullptr) return false;
@@ -62,7 +76,7 @@ bool PosixRomDiagnosticsIdentityProvider::ReadIdentity(
                              &candidate.rom_install_id) ||
         !ReadTrustedTextFile(boot_id_path_, expected_boot_owner_uid_, false,
                              &candidate.boot_session_id) ||
-        candidate.boot_session_id.size() > 43 ||
+        !IsCanonicalBootUuid(candidate.boot_session_id) ||
         !fingerprint_provider_.ReadFingerprint(&candidate.rom_fingerprint) ||
         candidate.rom_fingerprint.empty() ||
         candidate.rom_fingerprint.size() > 128)

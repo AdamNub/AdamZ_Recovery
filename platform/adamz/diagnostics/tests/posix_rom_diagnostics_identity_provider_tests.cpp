@@ -59,6 +59,17 @@ int main() {
     assert(!provider.ReadIdentity(&identity));
     assert(identity.boot_session_id == "sentinel");
 
+    // A boot ID must be a canonical 36-character UUID, not merely a safe path
+    // component. Reject short, long and incorrectly punctuated values.
+    Write(boot, "not-a-uuid\\n", 0644);
+    assert(!provider.ReadIdentity(&identity));
+    Write(boot, "12345678-1234-1234-1234-123456789abz\\n", 0644);
+    assert(!provider.ReadIdentity(&identity));
+    Write(boot, "123456781234-1234-1234-123456789abc\\n", 0644);
+    assert(!provider.ReadIdentity(&identity));
+    Write(boot, "12345678-1234-1234-1234-123456789abc\\n", 0644);
+    assert(provider.ReadIdentity(&identity));
+
     // Symlink substitution must fail because every input is opened no-follow.
     const std::string link = std::string(dir) + "/install-link";
     assert(symlink(install.c_str(), link.c_str()) == 0);
