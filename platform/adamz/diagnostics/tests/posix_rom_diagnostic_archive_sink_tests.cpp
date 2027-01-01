@@ -2,6 +2,8 @@
 
 #include <cassert>
 #include <cstdlib>
+#include <fcntl.h>
+#include <vector>
 #include <string>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -26,6 +28,26 @@ int main() {
     record.payload = {'f', 'a', 'i', 'l', 'u', 'r', 'e'};
 
     PosixRomDiagnosticArchiveSink sink(directory);
+    std::vector<std::uint8_t> encoded;
+    assert(RomDiagnosticRecordCodec::Encode(record, &encoded));
+
+    // Simulate a crash after the temporary record was fully synced but before
+    // it was linked to its final name. Retry must publish the complete record.
+    const std::string temp_path = std::string(directory) +
+        "/.rom-import-tmp-" + record.record_id;
+    int temp_fd = open(temp_path.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0600);
+    assert(temp_fd >= 0);
+    std::size_t written = 0;
+    while (written < encoded.size()) {
+        const ssize_t count = write(temp_fd, encoded.data() + written,
+                                    encoded.size() - written);
+        assert(count > 0);
+        written += static_cast<std::size_t>(count);
+    }
+    assert(fdatasync(temp_fd) == 0);
+    close(temp_fd);
+    assert(sink.Commit(record));
+    assert(access(temp_path.c_str(), F_OK) != 0);
     assert(sink.Commit(record));
     // Identical retry is idempotent and must not duplicate or rewrite data.
     assert(sink.Commit(record));
@@ -42,8 +64,6 @@ int main() {
     assert(stat(path_record.c_str(), &after) == 0);
     assert(before.st_ino == after.st_ino && before.st_size == after.st_size);
 
-    std::vector<std::uint8_t> encoded;
-    assert(RomDiagnosticRecordCodec::Encode(record, &encoded));
     const int fd = open(path_record.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     assert(fd >= 0);
     std::vector<std::uint8_t> readback(encoded.size());
