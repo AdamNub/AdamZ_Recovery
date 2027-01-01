@@ -32,5 +32,20 @@ int main(){
  auto duplicates=p.Build(s,{a[0],a[0]});Check(duplicates.size()==1,"duplicate dashboard action ids collapsed");
  auto unknown_risk=a[0];unknown_risk.risk=static_cast<ActionRisk>(99);
  Check(!p.Invoke(s,unknown_risk,true)&&d.calls==2,"unknown action risk rejected");
+ NavigationHistory hist(3);
+ Check(!hist.CanGoBack()&&hist.CurrentId().empty(),"empty history starts clear");
+ Check(hist.SetRoot(n,"home",{"package.inspect","backup.create"}),"history root set");
+ Check(hist.Push(n,"install",{"package.inspect","backup.create"}),"push install");
+ Check(hist.Push(n,"install",{"package.inspect","backup.create"})&&hist.Stack().size()==2,"duplicate top collapsed");
+ Check(hist.Push(n,"backup",{"package.inspect","backup.create"}),"push backup");
+ Check(hist.Push(n,"tools",{"package.inspect","backup.create"}),"push tools trims middle");
+ Check(hist.Stack().size()==3&&hist.Stack().front()=="home"&&hist.CurrentId()=="tools","root anchored under max depth");
+ auto crumbs=hist.Breadcrumbs(n);
+ Check(crumbs.size()==3&&crumbs[0]=="Home"&&crumbs[1]=="Backup"&&crumbs[2]=="Tools","breadcrumbs resolve labels");
+ Check(!hist.Push(n,"backup",{"package.inspect"}),"unavailable push rejected");
+ hist.PruneUnavailable(n,{"package.inspect"});
+ Check(hist.Stack().size()==2&&hist.Stack()[0]=="home"&&hist.Stack()[1]=="tools","revoked capability pruned");
+ Check(hist.Back(n,{"package.inspect"})&&n.SelectedId()=="home"&&!hist.CanGoBack(),"back restores root");
+ Check(hist.Push(n,"tools",{"package.inspect"})&&hist.PopToRoot(n,{"package.inspect"})&&hist.CurrentId()=="home","pop to root");
  std::cout<<"All UI framework tests passed\n";
 }

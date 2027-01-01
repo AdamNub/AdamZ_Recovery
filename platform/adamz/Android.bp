@@ -44,8 +44,10 @@ cc_library_static {
         "storage/src/filesystem_management_service.cpp",
         "storage/src/posix_read_only_storage_provider.cpp",
         "storage/src/registered_storage_directory_provider.cpp",
+        "storage/src/storage_overview.cpp",
         "backup/src/partition_read_operation_gate.cpp",
         "backup/src/backup_preflight.cpp",
+        "backup/src/backup_scheduler.cpp",
         "backup/src/streaming_backup_service.cpp",
         "backup/src/file_backup_service.cpp",
         "backup/src/file_backup_runtime.cpp",
@@ -329,6 +331,17 @@ cc_test {
 }
 
 cc_test {
+    name: "adamz_storage_overview_tests",
+    srcs: ["storage/tests/storage_overview_tests.cpp"],
+    local_include_dirs: ["core/include", "storage/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
     name: "adamz_posix_read_only_storage_provider_tests",
     srcs: ["storage/tests/posix_read_only_storage_provider_tests.cpp"],
     local_include_dirs: ["core/include", "storage/include"],
@@ -454,6 +467,17 @@ cc_test {
     local_include_dirs: [
         "core/include", "recovery-bridge/include", "backup/include",
     ],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_backup_scheduler_tests",
+    srcs: ["backup/tests/backup_scheduler_tests.cpp"],
+    local_include_dirs: ["core/include", "backup/include"],
     static_libs: ["libadamz_core"],
     recovery: true,
     test_suites: ["device-tests"],

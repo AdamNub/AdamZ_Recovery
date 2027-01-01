@@ -54,4 +54,67 @@ std::vector<NavigationItem> DockModel::VisibleItems(const NavigationModel& navig
  return out;
 }
 const std::vector<std::string>& DockModel::PinnedIds()const noexcept{return pinned_ids_;}
+namespace {
+const NavigationItem* FindItem(const NavigationModel& navigation,const std::string& id){
+ const auto& items=navigation.Items();
+ const auto it=std::find_if(items.begin(),items.end(),[&id](const auto& x){return x.id==id;});
+ return it==items.end()?nullptr:&(*it);
+}
+}
+NavigationHistory::NavigationHistory(std::size_t max_depth)
+ : max_depth_(std::clamp<std::size_t>(max_depth,2,64)){}
+bool NavigationHistory::SetRoot(const NavigationModel& navigation,const std::string& id,
+ const std::vector<std::string>& available){
+ const auto* item=FindItem(navigation,id);
+ if(!item||!Has(available,item->required_capability))return false;
+ stack_.clear();stack_.push_back(id);return true;
+}
+bool NavigationHistory::Push(const NavigationModel& navigation,const std::string& id,
+ const std::vector<std::string>& available){
+ const auto* item=FindItem(navigation,id);
+ if(!item||!Has(available,item->required_capability))return false;
+ if(!stack_.empty()&&stack_.back()==id)return true;
+ stack_.push_back(id);
+ if(stack_.size()>max_depth_){
+  // Keep root anchored and drop oldest intermediate entries.
+  stack_.erase(stack_.begin()+1,
+               stack_.begin()+1+static_cast<std::ptrdiff_t>(stack_.size()-max_depth_));
+ }
+ return true;
+}
+bool NavigationHistory::Back(NavigationModel& navigation,
+ const std::vector<std::string>& available){
+ PruneUnavailable(navigation,available);
+ if(stack_.size()<=1)return false;
+ stack_.pop_back();
+ return navigation.Select(stack_.back(),available);
+}
+bool NavigationHistory::PopToRoot(NavigationModel& navigation,
+ const std::vector<std::string>& available){
+ PruneUnavailable(navigation,available);
+ if(stack_.empty())return false;
+ stack_.resize(1);
+ return navigation.Select(stack_.front(),available);
+}
+void NavigationHistory::PruneUnavailable(const NavigationModel& navigation,
+ const std::vector<std::string>& available){
+ stack_.erase(std::remove_if(stack_.begin(),stack_.end(),
+  [&navigation,&available](const std::string& id){
+   const auto* item=FindItem(navigation,id);
+   return !item||!Has(available,item->required_capability);
+  }),stack_.end());
+}
+bool NavigationHistory::CanGoBack()const noexcept{return stack_.size()>1;}
+const std::string& NavigationHistory::CurrentId()const noexcept{
+ return stack_.empty()?empty_:stack_.back();
+}
+const std::vector<std::string>& NavigationHistory::Stack()const noexcept{return stack_;}
+std::vector<std::string> NavigationHistory::Breadcrumbs(const NavigationModel& navigation)const{
+ std::vector<std::string> out;out.reserve(stack_.size());
+ for(const auto& id:stack_){
+  const auto* item=FindItem(navigation,id);
+  if(item)out.push_back(item->label);
+ }
+ return out;
+}
 }

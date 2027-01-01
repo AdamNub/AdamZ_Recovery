@@ -48,8 +48,10 @@ add_library(adamz_core
     ../storage/src/filesystem_management_service.cpp
     ../storage/src/posix_read_only_storage_provider.cpp
     ../storage/src/registered_storage_directory_provider.cpp
+    ../storage/src/storage_overview.cpp
     ../backup/src/partition_read_operation_gate.cpp
     ../backup/src/backup_preflight.cpp
+    ../backup/src/backup_scheduler.cpp
     ../backup/src/streaming_backup_service.cpp
     ../backup/src/file_backup_service.cpp
     ../backup/src/file_backup_runtime.cpp
@@ -270,6 +272,10 @@ if(ADAMZ_BUILD_TESTS)
     target_link_libraries(adamz_registered_storage_directory_provider_tests PRIVATE adamz_core)
     add_test(NAME adamz_registered_storage_directory_provider_tests COMMAND adamz_registered_storage_directory_provider_tests)
 
+    add_executable(adamz_storage_overview_tests ../storage/tests/storage_overview_tests.cpp)
+    target_link_libraries(adamz_storage_overview_tests PRIVATE adamz_core)
+    add_test(NAME adamz_storage_overview_tests COMMAND adamz_storage_overview_tests)
+
     add_executable(adamz_partition_read_operation_gate_tests ../backup/tests/partition_read_operation_gate_tests.cpp)
     target_link_libraries(adamz_partition_read_operation_gate_tests PRIVATE adamz_core Threads::Threads)
     add_test(NAME adamz_partition_read_operation_gate_tests COMMAND adamz_partition_read_operation_gate_tests)
@@ -277,6 +283,10 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_backup_preflight_tests ../backup/tests/backup_preflight_tests.cpp)
     target_link_libraries(adamz_backup_preflight_tests PRIVATE adamz_core)
     add_test(NAME adamz_backup_preflight_tests COMMAND adamz_backup_preflight_tests)
+
+    add_executable(adamz_backup_scheduler_tests ../backup/tests/backup_scheduler_tests.cpp)
+    target_link_libraries(adamz_backup_scheduler_tests PRIVATE adamz_core)
+    add_test(NAME adamz_backup_scheduler_tests COMMAND adamz_backup_scheduler_tests)
 
     add_executable(adamz_authorization_backup_create_approval_gate_tests ../backup/tests/authorization_backup_create_approval_gate_tests.cpp)
     target_link_libraries(adamz_authorization_backup_create_approval_gate_tests PRIVATE adamz_core Threads::Threads)
