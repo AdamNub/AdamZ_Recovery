@@ -1,11 +1,11 @@
 # Android ROM-Side Diagnostics Agent Integration
 
-**Status: partial producer/importer primitives — not a shippable ROM agent.**
+**Status: recovery-side import primitives are implemented; the ROM producer is not shippable yet.**
 The shared AZDR codec, bounded POSIX spool, platform-neutral boot lifecycle
-engine and a recovery-side importer primitive exist. The Android executable,
-capture adapters, init service, SELinux policy, trusted install-identity
-handoff, production archive sink and automatic recovery startup integration
-are not implemented.
+engine, recovery importer, durable archive sink, bounded archive reader and
+opt-in recovery-startup invocation behind a verified device-adapter capability
+exist. The Android executable, capture adapters, init service, SELinux policy
+and trusted install-identity handoff are not implemented.
 Do not copy the examples into a production ROM and assume capture works. This
 document is the public integration contract for ROM maintainers and contributors.
 
@@ -36,10 +36,10 @@ Private persistent diagnostics spool
     |
     | next boot enters Adamz Recovery
     v
-Recovery-side importer primitive
+Recovery-side importer + archive sink
     |-- validate envelope, ownership, size and checksums
-    |-- durable idempotent sink contract (production sink pending)
-    |-- trusted install binding and startup integration pending
+    |-- durable idempotent archive commit
+    |-- automatic startup invocation via verified adapter capability
     v
 4 MiB recovery diagnostics archive
     |
@@ -264,6 +264,9 @@ import path must:
 The importer must not trust a ROM fingerprint alone as proof of installation
 identity. The install ID must be generated and stored by a trusted install
 workflow, and its handoff/verification contract must be designed before use.
+The current ROM-record export path is deliberately metadata-only: it omits raw
+payload bytes, build fingerprint and install ID. Raw payload viewing/export
+remains blocked until a reviewed allowlist/redaction format and tests exist.
 
 ## Compatibility and privacy
 
@@ -299,8 +302,10 @@ network upload is part of this design.
 - [ ] Define trusted ROM-install identity creation and handoff.
 - [x] Implement recovery-side validation, transactional/idempotent import and
       automatic startup invocation behind a verified adapter capability.
-- [ ] Add host tests for malformed/torn/oversized records, traversal, symlinks,
-      duplicate IDs, interrupted writes/imports, retention and privacy redaction.
+- [x] Add focused host tests for malformed/torn/oversized records, traversal,
+      symlinks, duplicate IDs, interrupted writes/imports and retention.
+- [ ] Expand adversarial cross-pool retention and privacy-redaction tests; all
+      added diagnostics tests still require execution in the validation run.
 - [ ] Add Android Soong tests and build the agent against supported API levels.
 - [ ] Validate on real ROM boots, forced boot failures, boot loops, locked-data
       scenarios, power interruption and full-storage conditions.
@@ -310,11 +315,11 @@ network upload is part of this design.
 
 The recovery-side host-testable recorder, checksummed event store, pstore
 snapshot collector, recovery startup coordinator, AZDR codec, bounded ROM
-spool, importer primitive and platform-neutral ROM lifecycle engine exist.
-The shared recovery-archive retention manager, durable AZDR archive sink,
-bounded AZDR archive reader and opt-in startup importer now exist as host/Soong
-code; tests have not yet been executed. The cross-filesystem global-oldest coordinator, Android capture
-adapters/executable, init/SELinux integration, trusted install-ID handoff,
-ROM-side capture and end-to-end device tests remain unfinished. The examples
-above remain integration guidance only and must not be represented as
-production-ready.
+spool, importer, durable archive sink, archive reader, metadata-only ROM export
+and opt-in startup importer exist as host/Soong code. The 2 MiB ROM staging
+spool plus 2 MiB recovery archive bound persistent diagnostics to 4 MiB, but
+cross-pool global chronological eviction is not implemented. Tests have not
+yet been executed. The Android capture adapters/executable, init/SELinux
+integration, trusted install-ID handoff, raw-payload privacy-safe viewing/export
+and end-to-end device tests remain unfinished. The examples above remain
+integration guidance only and must not be represented as production-ready.
