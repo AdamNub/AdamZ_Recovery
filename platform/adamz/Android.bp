@@ -614,6 +614,17 @@ cc_test {
 }
 
 cc_test {
+    name: "adamz_authorization_file_restore_approval_gate_tests",
+    srcs: ["backup/tests/authorization_file_restore_approval_gate_tests.cpp"],
+    local_include_dirs: ["core/include", "security/include", "backup/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
     name: "adamz_posix_file_restore_service_tests",
     srcs: ["backup/tests/posix_file_restore_service_tests.cpp"],
     local_include_dirs: ["core/include", "storage/include", "backup/include"],

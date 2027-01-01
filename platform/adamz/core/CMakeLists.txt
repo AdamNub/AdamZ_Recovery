@@ -280,6 +280,10 @@ if(ADAMZ_BUILD_TESTS)
     target_link_libraries(adamz_posix_file_backup_integration_tests PRIVATE adamz_core)
     add_test(NAME adamz_posix_file_backup_integration_tests COMMAND adamz_posix_file_backup_integration_tests)
 
+    add_executable(adamz_authorization_file_restore_approval_gate_tests ../backup/tests/authorization_file_restore_approval_gate_tests.cpp)
+    target_link_libraries(adamz_authorization_file_restore_approval_gate_tests PRIVATE adamz_core)
+    add_test(NAME adamz_authorization_file_restore_approval_gate_tests COMMAND adamz_authorization_file_restore_approval_gate_tests)
+
     add_executable(adamz_posix_file_restore_service_tests ../backup/tests/posix_file_restore_service_tests.cpp)
     target_link_libraries(adamz_posix_file_restore_service_tests PRIVATE adamz_core)
     add_test(NAME adamz_posix_file_restore_service_tests COMMAND adamz_posix_file_restore_service_tests)
