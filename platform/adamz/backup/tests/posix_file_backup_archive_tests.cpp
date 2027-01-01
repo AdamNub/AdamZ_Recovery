@@ -138,6 +138,19 @@ int main(){
     assert(loaded.ok() && loaded.value().entries.size()==2 && loaded.value().total_bytes==4);
     auto read=archive.ReadChunk(committed.value(),"Folder/data.bin",1,2);
     assert(read.ok() && read.value()==std::vector<std::uint8_t>({2,3}));
+    // A raced replacement with a FIFO must fail promptly rather than block
+    // the recovery process while opening an archived payload for reading.
+    const std::string archived_payload=std::string(root)+
+        "/FileBackup-abc123/payload/Folder/data.bin";
+    assert(unlink(archived_payload.c_str())==0);
+    assert(mkfifo(archived_payload.c_str(),0600)==0);
+    auto fifo_read=archive.ReadChunk(committed.value(),"Folder/data.bin",0,4);
+    assert(!fifo_read.ok());
+    assert(unlink(archived_payload.c_str())==0);
+    int restored_payload=open(archived_payload.c_str(),O_CREAT|O_EXCL|O_WRONLY|O_CLOEXEC,0600);
+    assert(restored_payload>=0);
+    assert(write(restored_payload,bytes.data(),bytes.size())==static_cast<ssize_t>(bytes.size()));
+    close(restored_payload);
     // Reusing a token after commit must not replace the already-published
     // backup directory, even though its final name is an existing directory.
     auto duplicate_final=archive.Begin("dest"); assert(duplicate_final.ok());
