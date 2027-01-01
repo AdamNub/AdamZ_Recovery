@@ -49,6 +49,33 @@ int main() {
     assert(sink.Commit(record));
     assert(access(temp_path.c_str(), F_OK) != 0);
     assert(sink.Commit(record));
+    // Simulate a crash after linkat published the final name but before
+    // unlinkat removed the temporary hard link. Retry must reconcile it.
+    RomDiagnosticRecord linked = record;
+    linked.record_id = "boot-session-1-linked";
+    linked.sequence = 2;
+    std::vector<std::uint8_t> linked_bytes;
+    assert(RomDiagnosticRecordCodec::Encode(linked, &linked_bytes));
+    const std::string linked_temp = std::string(directory) +
+        "/.rom-import-tmp-" + linked.record_id;
+    const std::string linked_final = std::string(directory) +
+        "/" + linked.record_id + ".azdr";
+    int linked_fd = open(linked_temp.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0600);
+    assert(linked_fd >= 0);
+    written = 0;
+    while (written < linked_bytes.size()) {
+        const ssize_t count = write(linked_fd, linked_bytes.data() + written,
+                                    linked_bytes.size() - written);
+        assert(count > 0);
+        written += static_cast<std::size_t>(count);
+    }
+    assert(fdatasync(linked_fd) == 0);
+    close(linked_fd);
+    assert(link(linked_temp.c_str(), linked_final.c_str()) == 0);
+    assert(sink.Commit(linked));
+    assert(access(linked_temp.c_str(), F_OK) != 0);
+    assert(unlink(linked_final.c_str()) == 0);
+
     // Identical retry is idempotent and must not duplicate or rewrite data.
     assert(sink.Commit(record));
 
