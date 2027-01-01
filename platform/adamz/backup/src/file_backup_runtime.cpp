@@ -117,7 +117,21 @@ core::Result<bool> FileBackupRuntime::RecoverRestoreTarget(
     auto recovered = restore_service_->RecoverPendingTransactions(
         target_location, target_reference, expected_mount_generation);
     if (!recovered.ok()) return recovered;
-    ready_restore_targets_[target_reference] = expected_mount_generation;
+    if (ready_restore_targets_.find(target_reference) == ready_restore_targets_.end() &&
+        ready_restore_targets_.size() >= 128) {
+        return core::Result<bool>::Failure(
+            {core::ErrorCode::kResourceBusy,
+             "Too many mounted restore targets are registered; invalidate an unmounted target first.",
+             "file-backup-runtime", true, false});
+    }
+    try {
+        ready_restore_targets_[target_reference] = expected_mount_generation;
+    } catch (...) {
+        return core::Result<bool>::Failure(
+            {core::ErrorCode::kInternalError,
+             "Unable to record the reconciled restore target mount.",
+             "file-backup-runtime", false, false});
+    }
     return recovered;
 }
 
