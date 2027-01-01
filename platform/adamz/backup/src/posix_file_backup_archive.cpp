@@ -846,8 +846,11 @@ core::Result<std::string> PosixFileBackupArchive::Commit(
     if(fsync(rootfd.value)!=0) return core::Result<std::string>::Failure(
         {core::ErrorCode::kRecoveryRequired,"File backup was published but destination directory sync failed.","posix-file-backup-archive",false,true});
     auto reference=locations_.MakeBackupReference(destination,final_name);
-    if(!reference.ok()) return core::Result<std::string>::Failure(
-        {core::ErrorCode::kRecoveryRequired,"Backup committed but opaque reference creation failed.","posix-file-backup-archive",false,true});
+    if(!reference.ok() || reference.value().empty() || reference.value().size()>1024)
+        return core::Result<std::string>::Failure(
+            {core::ErrorCode::kRecoveryRequired,
+             "Backup committed but a valid bounded opaque reference could not be created.",
+             "posix-file-backup-archive",false,true});
     return reference;
     } catch (const std::bad_alloc&) {
         auto active = transactions_.find(txn);

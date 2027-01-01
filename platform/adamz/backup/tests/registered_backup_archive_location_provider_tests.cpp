@@ -78,6 +78,30 @@ int main() {
               "766f6c756d653a6f70617175652f6f6e65/1/FileBackup-link").ok(),
           "archive directory symlinks are never followed");
 
+    // Maximum legal provider/location identifiers create references longer
+    // than the old 512-byte limit; both destination and backup paths must work.
+    const StorageLocation maximum_location{
+        std::string(128, 'p'), std::string(256, 'v')};
+    Check(mkdirat(first_fd, "FileBackup-max", 0700) == 0,
+          "create maximum-reference archive directory");
+    Check(directories.Register(maximum_location, first_fd, 1).ok(),
+          "maximum-size opaque location registers");
+    auto maximum_destination = archives.MakeDestinationReference(maximum_location, 1);
+    Check(maximum_destination.ok() && maximum_destination.value().size() > 512 &&
+          maximum_destination.value().size() <= 1024 &&
+          archives.OpenDestinationDirectory(maximum_destination.value()).ok(),
+          "maximum-size destination reference is accepted and resolved");
+    auto maximum_backup = archives.MakeBackupReference(
+        maximum_destination.value(), "FileBackup-max");
+    Check(maximum_backup.ok() && maximum_backup.value().size() > 512 &&
+          maximum_backup.value().size() <= 1024 &&
+          archives.OpenBackupDirectory(maximum_backup.value()).ok(),
+          "maximum-size backup reference is accepted and resolved");
+    Check(directories.Unregister(maximum_location),
+          "maximum-size location unregisters");
+    Check(unlinkat(first_fd, "FileBackup-max", AT_REMOVEDIR) == 0,
+          "remove maximum-reference archive directory");
+
     Check(directories.Unregister(location), "first mount unregisters");
     Check(directories.Register(location, second_fd, 2).ok(),
           "new mount registers with strictly newer generation");
