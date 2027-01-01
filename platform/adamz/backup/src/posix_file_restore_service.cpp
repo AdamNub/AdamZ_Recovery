@@ -827,7 +827,8 @@ core::Result<std::string> PosixFileRestoreService::Restore(
                              "Restore staging name changed before publication; retained data requires inspection.",
                              true, true));
         }
-        stage.Close();
+        // Keep the verified staging descriptor open across rename. It is
+        // still needed below to verify and durably finalize the published inode.
         if (RenameNoReplace(root.value, stage_name.c_str(), root.value,
                             new_directory_name.c_str()) != 0) {
             const auto code = errno == EEXIST ? core::ErrorCode::kResourceBusy :

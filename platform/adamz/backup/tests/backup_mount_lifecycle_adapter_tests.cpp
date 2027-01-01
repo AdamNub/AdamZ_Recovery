@@ -78,6 +78,7 @@ public:
         if (throw_on_register) throw std::runtime_error("fixture registration exception");
         if (mount != "/verified/usb") return core::Result<std::string>::Failure(
             {core::ErrorCode::kTargetNotFound, "not managed", "", false, false});
+        registered = true;
         return core::Result<std::string>::Success(returned_destination);
     }
     core::Result<bool> PrepareUnmount(
@@ -86,6 +87,9 @@ public:
         if (mount != "/verified/usb" || destination == nullptr)
             return core::Result<bool>::Failure(
                 {core::ErrorCode::kInvalidArgument, "bad mount", "", false, false});
+        // The injected exception is thrown before this fixture acquires a
+        // registration. Report that no resource exists to roll back.
+        if (!registered) return core::Result<bool>::Success(false);
         *destination = returned_destination;
         if (!quiesce) return core::Result<bool>::Failure(
             {core::ErrorCode::kPreconditionFailed, "operations still active", "", false, false});
@@ -101,11 +105,14 @@ public:
     core::Result<bool> ReleaseMount(
         const std::string&, const std::string& destination) override {
         ++releases;
-        return core::Result<bool>::Success(destination == returned_destination);
+        const bool valid = destination == returned_destination;
+        if (valid) registered = false;
+        return core::Result<bool>::Success(valid);
     }
     bool quiesce{false};
     bool broker_quiesce{false};
     bool throw_on_register{false};
+    bool registered{false};
     std::string returned_destination{"trusted:usb:g7"};
     int registers{0};
     int prepares{0};
