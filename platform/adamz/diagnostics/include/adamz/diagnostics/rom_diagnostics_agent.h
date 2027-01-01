@@ -59,6 +59,7 @@ private:
     std::uint64_t next_sequence_{1};
     bool started_{false};
     bool active_{false};
+    bool boot_failed_{false};
 };
 
 }  // namespace adamz::diagnostics

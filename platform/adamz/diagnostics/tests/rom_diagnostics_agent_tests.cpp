@@ -53,16 +53,24 @@ int main() {
     assert(agent.next_sequence() == 3);
     assert(agent.RecordBootComplete());
     assert(!agent.active());
-    assert(!agent.RecordCapture(RomDiagnosticRecordType::kTombstone,
-                                "tombstone", {'x'}));
+    assert(agent.RecordCapture(RomDiagnosticRecordType::kTombstone,
+                               "tombstone", {'x'}));
+    RomDiagnosticsAgent post_boot_restart(spool, identity, clock);
+    assert(post_boot_restart.StartBootAttempt());
+    assert(!post_boot_restart.active());
+    assert(post_boot_restart.RecordCapture(RomDiagnosticRecordType::kServiceFailure,
+                                           "init", {'f'}));
 
     std::vector<RomDiagnosticRecord> records;
     assert(spool.ReadAll(&records));
-    assert(records.size() == 3);
+    assert(records.size() == 5);
     assert(records[0].type == RomDiagnosticRecordType::kBootStart);
     assert(records[1].type == RomDiagnosticRecordType::kLogSnapshot);
     assert(records[2].type == RomDiagnosticRecordType::kBootComplete);
     assert(records[2].sequence == 3);
+    assert(records[3].type == RomDiagnosticRecordType::kTombstone);
+    assert(records[4].type == RomDiagnosticRecordType::kServiceFailure);
+    assert(records[4].sequence == 5);
     assert(records[2].boot_session_id == "12345678-1234-1234-1234-123456789abc");
     assert(records[2].timestamp_unix_ms == 1700000000000ULL);
     assert(!agent.StartBootAttempt());

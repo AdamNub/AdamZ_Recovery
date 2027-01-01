@@ -133,6 +133,7 @@ bool RomDiagnosticsAgent::RecordBootFailure(
     if (!AppendLocked(RomDiagnosticRecordType::kBootFailure, "agent", evidence))
         return false;
     active_ = false;
+    boot_failed_ = true;
     return true;
 }
 
@@ -143,7 +144,7 @@ bool RomDiagnosticsAgent::RecordCapture(
     // Capture continues after boot_complete so crashes and service failures
     // later in the same Android session remain diagnosable. A terminal
     // boot_failure, however, disables further writes.
-    if (!started_ || (!active_ && !identity_.boot_session_id.size())) return false;
+    if (!started_ || boot_failed_) return false;
     switch (type) {
         case RomDiagnosticRecordType::kLogSnapshot:
         case RomDiagnosticRecordType::kTombstone:

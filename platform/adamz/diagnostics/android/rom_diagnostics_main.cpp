@@ -4,6 +4,7 @@
 
 #include <sys/system_properties.h>
 #include <sys/types.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -144,13 +145,21 @@ bool RunLogcat(std::vector<std::uint8_t>* output) {
     return !output->empty() && WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }
 
-bool Contains(const std::vector<std::uint8_t>& data, const char* needle) {
-    if (needle == nullptr || *needle == '\0') return false;
-    const std::string text(data.begin(), data.end());
-    return text.find(needle) != std::string::npos;
+
+bool AlreadyCaptured(PosixRomDiagnosticSpool& spool, RomDiagnosticRecordType type,
+                     const std::string& source,
+                     const std::vector<std::uint8_t>& payload) {
+    std::vector<RomDiagnosticRecord> records;
+    if (!spool.ReadAll(&records)) return false;
+    for (const auto& record : records) {
+        if (record.type == type && record.source == source && record.payload == payload)
+            return true;
+    }
+    return false;
 }
 
-void CaptureTombstones(const std::string& path, RomDiagnosticsAgent* agent) {
+void CaptureTombstones(const std::string& path, RomDiagnosticsAgent* agent,
+                       PosixRomDiagnosticSpool& spool) {
     const int dirfd = open(path.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     if (dirfd < 0) return;
     const int copy = dup(dirfd);
@@ -173,7 +182,10 @@ void CaptureTombstones(const std::string& path, RomDiagnosticsAgent* agent) {
             ";size=" + std::to_string(static_cast<long long>(opened.st_size)) + "\n";
         std::vector<std::uint8_t> payload(prefix.begin(), prefix.end());
         payload.insert(payload.end(), bytes.begin(), bytes.end());
-        (void)agent->RecordCapture(RomDiagnosticRecordType::kTombstone, "tombstone", payload);
+        if (!AlreadyCaptured(spool, RomDiagnosticRecordType::kTombstone,
+                             "tombstone", payload))
+            (void)agent->RecordCapture(RomDiagnosticRecordType::kTombstone,
+                                       "tombstone", payload);
     }
     closedir(dir);
     close(dirfd);
@@ -187,7 +199,8 @@ bool IsPstoreName(const char* name) {
            std::strncmp(name, "dmesg-erst", 10) == 0;
 }
 
-void CapturePstore(const std::string& path, RomDiagnosticsAgent* agent) {
+void CapturePstore(const std::string& path, RomDiagnosticsAgent* agent,
+                   PosixRomDiagnosticSpool& spool) {
     const int dirfd = open(path.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     if (dirfd < 0) return;
     const int copy = dup(dirfd);
@@ -207,7 +220,10 @@ void CapturePstore(const std::string& path, RomDiagnosticsAgent* agent) {
             ";size=" + std::to_string(static_cast<long long>(st.st_size)) + "\n";
         std::vector<std::uint8_t> payload(prefix.begin(), prefix.end());
         payload.insert(payload.end(), bytes.begin(), bytes.end());
-        (void)agent->RecordCapture(RomDiagnosticRecordType::kPstoreReference, "pstore", payload);
+        if (!AlreadyCaptured(spool, RomDiagnosticRecordType::kPstoreReference,
+                             "pstore", payload))
+            (void)agent->RecordCapture(RomDiagnosticRecordType::kPstoreReference,
+                                       "pstore", payload);
     }
     closedir(dir);
     close(dirfd);
@@ -219,10 +235,11 @@ bool IsBootComplete() {
     return length == 1 && value[0] == '1';
 }
 
-void CaptureLogs(RomDiagnosticsAgent* agent) {
+void CaptureLogs(RomDiagnosticsAgent* agent, PosixRomDiagnosticSpool& spool) {
     std::vector<std::uint8_t> logs;
     if (!RunLogcat(&logs) || logs.empty()) return;
-    (void)agent->RecordCapture(RomDiagnosticRecordType::kLogSnapshot, "logcat", logs);
+    if (!AlreadyCaptured(spool, RomDiagnosticRecordType::kLogSnapshot, "logcat", logs))
+        (void)agent->RecordCapture(RomDiagnosticRecordType::kLogSnapshot, "logcat", logs);
     std::vector<std::uint8_t> failures;
     std::string text(logs.begin(), logs.end());
     std::size_t start = 0;
@@ -292,9 +309,9 @@ int main(int argc, char** argv) {
         const std::uint64_t now = clock.NowMonotonicMilliseconds();
         if (last_capture == 0 || now - last_capture >=
                 static_cast<std::uint64_t>(kCaptureIntervalSeconds) * 1000U) {
-            CaptureLogs(&agent);
-            CaptureTombstones(tombstone_path, &agent);
-            CapturePstore(pstore_path, &agent);
+            CaptureLogs(&agent, spool);
+            CaptureTombstones(tombstone_path, &agent, spool);
+            CapturePstore(pstore_path, &agent, spool);
             last_capture = now;
         }
         if (!boot_complete_recorded && IsBootComplete()) {
