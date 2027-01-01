@@ -38,9 +38,14 @@ orchestrator behind two injected contracts:
 - `IBackupRestoreApprovalGate` consumes a one-time approval bound to the exact
   archive, verified hardware identity, partition-catalog generation and selected
   partition set. Backup-create approval is not accepted as restore approval.
-- `ITransactionalPartitionWriter` stages writes privately and must atomically
-  publish the selected set on commit, or restore the previous contents before
-  reporting a failed commit.
+- `ITransactionalPartitionWriter` stages writes privately and must enforce
+  one exclusive transaction per physical target across service instances and
+  processes. It acquires and retains the target lock from begin through confirmed
+  commit/abort, revalidates verified hardware identity and catalog generation
+  while holding that lock, and revalidates them atomically again at commit. It
+  must atomically publish the selected set or restore the previous contents
+  before reporting a failed commit; a per-service mutex or a final snapshot
+  check without writer-side locked revalidation is insufficient.
 - Selected archive data is SHA-256 verified before any writer transaction starts.
   The service re-reads and hashes each chunk while staging, checks device identity
   and catalog generation again before commit, and aborts on read, write, digest or

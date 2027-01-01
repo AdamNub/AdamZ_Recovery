@@ -9,14 +9,23 @@
 
 namespace adamz::backup {
 
-// A writer implementation must stage all writes privately. BeginRestore has
-// a strong exception guarantee: on an error result or exception it must leave
-// no transaction behind. After success, the returned reference identifies all
-// staging. AbortRestore is idempotent and returns true only after cleanup is
-// durable. CommitRestore publishes the complete set atomically, or restores
-// the previous contents before returning an error result. If CommitRestore
-// throws, its outcome is unknown and the caller must report recovery-required.
-// Implementations unable to guarantee these rules must not be registered.
+// A writer implementation must stage all writes privately and enforce one
+// exclusive restore transaction per physical target across every service
+// instance and process (a per-object mutex is not sufficient). BeginRestore
+// must acquire that target lock, revalidate the supplied verified hardware
+// identity/catalog generation while holding it, and retain the lock through
+// CommitRestore or a confirmed AbortRestore. It has a strong exception
+// guarantee: on an error result or exception it must leave no transaction
+// behind and release any acquired lock. After success, the returned reference
+// identifies all staging and the held target lock. AbortRestore is idempotent
+// and returns true only after cleanup is durable and the lock is released.
+// CommitRestore must atomically revalidate the expected hardware identity and
+// catalog generation while still holding the lock, then publish the complete
+// set atomically or restore the previous contents before returning an error.
+// If CommitRestore throws, its outcome is unknown and the caller must report
+// recovery-required; the writer must retain enough durable state/locking for
+// startup reconciliation. Implementations unable to guarantee these rules
+// must not be registered.
 class ITransactionalPartitionWriter {
 public:
     virtual ~ITransactionalPartitionWriter() = default;
