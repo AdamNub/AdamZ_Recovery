@@ -48,7 +48,7 @@ int main() {
 
     // Oversized output truncated cleanly.
     exec.reply = std::string(200, 'x');
-    auto ls = session.Run("ls /sdcard", TerminalPermission::kReadOnly, 12);
+    auto ls = session.Run("uname -a", TerminalPermission::kReadOnly, 12);
     Check(ls.allowed && ls.exit_code == 0 && exec.calls == 1 &&
               ls.output_truncated && ls.output.size() == 64,
           "allowed command executed with bounded output");
@@ -56,6 +56,9 @@ int main() {
     // Elevated command denied for read-only permission.
     auto mount_denied = session.Run("mount /system", TerminalPermission::kReadOnly, 13);
     Check(!mount_denied.allowed && exec.calls == 1, "elevated command denied when read-only");
+    auto mount_elevated = session.Run("mount /system", TerminalPermission::kElevated, 15);
+    Check(!mount_elevated.allowed && exec.calls == 1,
+          "unstructured elevated command remains disabled even with elevated permission");
     Check(session.History().size() == 3, "history bounded to max 3 entries");
     Check(session.History().front().sequence == 2, "oldest entry dropped first");
 

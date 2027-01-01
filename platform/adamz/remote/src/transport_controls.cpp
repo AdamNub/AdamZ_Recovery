@@ -59,18 +59,20 @@ std::vector<std::string> SplitWhitespace(const std::string& input) {
 }
 
 bool IsReadOnlyCommand(const std::string& cmd) {
+    // Only fixed, argument-free inspection commands are enabled. Commands
+    // accepting arbitrary paths or options can disclose private data or alter
+    // their behavior in surprising ways and stay disabled until they have a
+    // command-specific argument schema.
     static const char* kReadOnly[] = {
-        "ls", "cat", "df", "du", "uname", "date", "id", "pwd", "stat",
-        "free", "uptime", "getprop", "sha256sum", "help", "clear",
+        "uname", "date", "id", "pwd", "free", "uptime", "help", "clear",
     };
     return std::find(std::begin(kReadOnly), std::end(kReadOnly), cmd) != std::end(kReadOnly);
 }
 
-bool IsElevatedCommand(const std::string& cmd) {
-    static const char* kElevated[] = {
-        "mount", "umount", "cp", "mv", "mkdir", "dmesg", "logcat",
-    };
-    return std::find(std::begin(kElevated), std::end(kElevated), cmd) != std::end(kElevated);
+bool IsElevatedCommand(const std::string& /*cmd*/) {
+    // No elevated shell command is safe with the current free-form argv
+    // interface. Mutations must go through typed, confirmation-bound services.
+    return false;
 }
 
 }  // namespace
@@ -220,6 +222,9 @@ TerminalDecision RecoveryTerminalPolicy::Evaluate(const std::string& command_lin
     }
     const std::string& cmd = argv.front();
     if (IsReadOnlyCommand(cmd)) {
+        const bool valid_args = argv.size() == 1 ||
+                                (cmd == "uname" && argv.size() == 2 && argv[1] == "-a");
+        if (!valid_args) return {false, false, {}, "arguments are not permitted for this command"};
         return {true, false, std::move(argv), "allowed read-only command"};
     }
     if (IsElevatedCommand(cmd)) {
