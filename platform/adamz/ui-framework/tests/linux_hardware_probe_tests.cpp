@@ -95,7 +95,7 @@ int main() {
     Check(mkdir((trusted_sys + "/devices/virtual").c_str(), 0700) == 0, "mkdir virtual");
     Check(mkdir(trusted_devices.c_str(), 0700) == 0, "mkdir trusted devices power supply");
     Check(mkdir(trusted_battery.c_str(), 0700) == 0, "mkdir trusted battery");
-    WriteFile(trusted_battery + "/type", "Battery\\n");
+    WriteFile(trusted_battery + "/type", "Battery\n");
     Check(symlink("../../devices/virtual/power_supply/battery",
                   (trusted_supply + "/battery").c_str()) == 0,
           "create standard relative sysfs class link");
