@@ -809,10 +809,10 @@ PosixFileRestoreService::PosixFileRestoreService(
     IBackupDigestProvider& digests,
     IFileRestoreApprovalGate& approvals,
     const IFileRestoreEnablementPolicy& enablement,
-    FileRestoreLimits limits)
+    FileRestoreLimits limits, IFileRestoreFaultInjector* fault_injector)
     : directories_(directories), staging_(staging), tokens_(tokens), archive_(archive),
       digests_(digests), approvals_(approvals), enablement_(enablement),
-      limits_(limits) {}
+      limits_(limits), fault_injector_(fault_injector) {}
 
 core::Result<bool> PosixFileRestoreService::RecoverPendingTransactions(
     const std::string& backup_reference,
@@ -1086,6 +1086,9 @@ core::Result<std::string> PosixFileRestoreService::Restore(
                              true, !journal_removed));
         }
         journal_may_exist = true;
+        if (fault_injector_ != nullptr && fault_injector_->InterruptAfter(FileRestoreCheckpoint::kJournalCreated))
+            return core::Result<std::string>::Failure(RestoreError(core::ErrorCode::kRecoveryRequired,
+                "Injected interruption after durable journal creation.", true, true));
         if (mkdirat(staging_root.value, stage_name.c_str(), 0700) != 0) {
             const int mkdir_error = errno;
             const bool journal_removed = RemoveJournal(staging_root.value, journal_name, journal_status);
@@ -1127,6 +1130,9 @@ core::Result<std::string> PosixFileRestoreService::Restore(
                              "Restore staging identity could not be durably journaled.",
                              true, true));
         }
+        if (fault_injector_ != nullptr && fault_injector_->InterruptAfter(FileRestoreCheckpoint::kStageIdentityJournaled))
+            return core::Result<std::string>::Failure(RestoreError(core::ErrorCode::kRecoveryRequired,
+                "Injected interruption after durable stage identity.", true, true));
 
         auto fail_and_cleanup = [&](core::Error error) {
             stage.Close();
@@ -1225,6 +1231,10 @@ core::Result<std::string> PosixFileRestoreService::Restore(
                 "Private restore staging could not be verified before publication."));
         }
     
+        if (fault_injector_ != nullptr && fault_injector_->InterruptAfter(FileRestoreCheckpoint::kStageDurable))
+            return core::Result<std::string>::Failure(RestoreError(core::ErrorCode::kRecoveryRequired,
+                "Injected interruption after staged payload durability.", true, true));
+
         // The stage name lives only in the provider-verified private namespace.
         // The target root is not used as a staging namespace, so untrusted
         // target-directory writers cannot substitute the source name.
@@ -1254,11 +1264,19 @@ core::Result<std::string> PosixFileRestoreService::Restore(
         }
         staging_may_exist = false;
         publication_started = true;
+        if (fault_injector_ != nullptr && fault_injector_->InterruptAfter(FileRestoreCheckpoint::kPublished))
+            return core::Result<std::string>::Failure(RestoreError(core::ErrorCode::kRecoveryRequired,
+                "Injected interruption immediately after atomic publication.", true, true));
         // Keep the original staging descriptor open across rename. Apply
         // ownership and mode through that descriptor, never by reopening a
         // caller-writable name that could have been substituted after publish.
-        if (fsync(staging_root.value) != 0 || fsync(root.value) != 0 ||
-            ((stage_owner.st_uid != root_status.st_uid ||
+        if (fsync(staging_root.value) != 0 || fsync(root.value) != 0)
+            return core::Result<std::string>::Failure(RestoreError(core::ErrorCode::kRecoveryRequired,
+                "Restore publication directory sync needs recovery.", true, true));
+        if (fault_injector_ != nullptr && fault_injector_->InterruptAfter(FileRestoreCheckpoint::kPublicationDurable))
+            return core::Result<std::string>::Failure(RestoreError(core::ErrorCode::kRecoveryRequired,
+                "Injected interruption after publication directory sync.", true, true));
+        if (((stage_owner.st_uid != root_status.st_uid ||
               stage_owner.st_gid != root_status.st_gid) &&
              fchown(stage.value, root_status.st_uid, root_status.st_gid) != 0) ||
             fchmod(stage.value, 0700) != 0) {
