@@ -58,7 +58,13 @@ core::Result<bool> AuthorizationRegistry::RegisterApproval(
             revoked_references_.find(reference) != revoked_references_.end()) {
             return core::Result<bool>::Failure(
                 MakeError(core::ErrorCode::kInvalidArgument,
-                          "Approval reference already exists or is being registered."));
+                          "Approval reference already exists, was revoked, or is being registered."));
+        }
+        if (grants_.size() + pending_references_.size() +
+                revoked_references_.size() >= kMaximumApprovalReferences) {
+            return core::Result<bool>::Failure(
+                MakeError(core::ErrorCode::kResourceBusy,
+                          "Authorization registry reached its bounded reference capacity."));
         }
         pending_references_.insert(reference);
     } catch (...) {
