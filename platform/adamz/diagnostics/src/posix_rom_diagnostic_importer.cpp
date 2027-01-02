@@ -202,7 +202,7 @@ bool PosixRomDiagnosticImporter::ImportAvailable(
         // Count source records left behind only after a complete successful pass.
         result->remaining = 0;
     } else {
-        result->remaining = pending.size() - result->imported;
+        result->remaining = names.size() - result->imported;
     }
     (void)flock(lock.fd, LOCK_UN);
     return ok;
