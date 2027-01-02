@@ -136,7 +136,7 @@ int main() {
     ordinary.type = RomDiagnosticRecordType::kLogSnapshot;
     ordinary.timestamp_unix_ms += 1000;
     ordinary.payload.assign(350, 'x');
-    assert(marker_spool.Append(ordinary));
+    assert(!marker_spool.Append(ordinary));
     std::vector<RomDiagnosticRecord> marker_records;
     assert(marker_spool.ReadAll(&marker_records));
     assert(marker_records.size() == 1);

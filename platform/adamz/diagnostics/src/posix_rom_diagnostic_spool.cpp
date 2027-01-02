@@ -320,6 +320,11 @@ bool PosixRomDiagnosticSpool::Append(const RomDiagnosticRecord& record) try {
     bool ok = RemoveAbandonedTemps(directory.value) &&
               AppendLocked(directory.value, record, encoded) &&
               EnforceBudget(directory.value,max_bytes_);
+    if (ok) {
+        std::vector<std::uint8_t> retained;
+        ok = ReadExisting(directory.value, record.record_id + kRecordSuffix, &retained) &&
+             retained == encoded;
+    }
     (void)flock(lock.value, LOCK_UN);
     // A rejected duplicate-ID conflict or other append-level failure must not
     // invalidate an otherwise usable spool. Initialization is rechecked on
