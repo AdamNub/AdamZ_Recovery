@@ -44,6 +44,9 @@ public:
 
 class AuthorizationRegistry {
 public:
+    // Keep approvals short-lived so a stale confirmation cannot authorize a
+    // later operation after the user has left the confirmation context.
+    static constexpr std::uint64_t kMaximumApprovalLifetimeSeconds = 120;
     AuthorizationRegistry(ITrustedUserPresenceVerifier& verifier,
                           const ITrustedMonotonicClock& clock);
 
