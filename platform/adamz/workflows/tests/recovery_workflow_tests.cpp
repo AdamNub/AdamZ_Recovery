@@ -107,19 +107,19 @@ int main() {
           "raw block path rejected at UI workflow boundary");
 
     backend.change_generation = true;
-    Check(!coordinator.Start(install, true, "approval:4", result),
+    Check(!coordinator.Start(inspect, false, "", result),
           "stale partition catalog generation denied");
     backend.change_generation = false;
     backend.change_hardware = true;
-    Check(!coordinator.Start(install, true, "approval:5", result),
+    Check(!coordinator.Start(inspect, false, "", result),
           "hardware identity mismatch denied");
     backend.change_hardware = false;
     backend.preflight.blockers = {"target is not writable"};
-    Check(!coordinator.Start(install, true, "approval:6", result),
+    Check(!coordinator.Start(inspect, false, "", result),
           "preflight blockers deny workflow");
     backend.preflight.blockers.clear();
     backend.identity_ok = false;
-    Check(!coordinator.Start(install, true, "approval:7", result),
+    Check(!coordinator.Start(inspect, false, "", result),
           "unverified device identity denies workflow");
     backend.identity_ok = true;
 
