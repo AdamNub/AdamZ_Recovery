@@ -1,5 +1,6 @@
 #include <cassert>
 #include <iostream>
+#include <stdexcept>
 #include <vector>
 
 #include "adamz/core/capability_registry.h"
@@ -74,6 +75,7 @@ public:
     adamz::core::OperationReadiness Check(
         const adamz::core::OperationRequest& request) override {
         ++checks;
+        if (throw_on_check) throw std::runtime_error("readiness fixture failure");
         const bool safe = allowed && hardware_id == "fixture-hw-01" &&
             request.risk == adamz::security::RiskLevel::kReadOnly &&
             request.operation_type == "inspect";
@@ -82,6 +84,7 @@ public:
     }
     std::string hardware_id{"fixture-hw-01"};
     bool allowed{true};
+    bool throw_on_check{false};
     int checks{0};
 };
 
@@ -103,6 +106,7 @@ public:
         const std::string&, const std::string&, const std::string&,
         const std::string&) override {
         ++submit_count;
+        if (throw_on_submit) throw std::runtime_error("bridge submission fixture failure");
         return adamz::core::Result<adamz::recovery::BridgeResult>::Success(
             {true, submitted_id, "mock-diagnostic"});
     }
@@ -122,6 +126,7 @@ public:
     }
     std::string submitted_id{"op-coordinator"};
     int submit_count{0};
+    bool throw_on_submit{false};
     std::uint64_t progress_completed{0};
     adamz::recovery::OperationOutcome progress_outcome{
         adamz::recovery::OperationOutcome::kInProgress};
@@ -316,6 +321,30 @@ int main() {
     assert(coordinator_states.Get("op-audit-failure").value().state ==
            OperationState::kFailed);
     audit_sink.fail_action.clear();
+
+    // Exceptions before bridge submission fail closed and never invoke the bridge.
+    readiness_gate.throw_on_check = true;
+    auto readiness_exception_request = coordinator_request;
+    readiness_exception_request.operation_id = "op-readiness-exception";
+    const int submissions_before_readiness_exception = mock_bridge.submit_count;
+    auto readiness_exception = coordinator.Submit(readiness_exception_request);
+    assert(!readiness_exception.ok());
+    assert(mock_bridge.submit_count == submissions_before_readiness_exception);
+    assert(coordinator_states.Get("op-readiness-exception").value().state ==
+           OperationState::kFailed);
+    readiness_gate.throw_on_check = false;
+
+    // Once the bridge call begins, a thrown exception has an unknown outcome.
+    // The state must demand recovery rather than claim the operation failed.
+    mock_bridge.throw_on_submit = true;
+    auto submit_exception_request = coordinator_request;
+    submit_exception_request.operation_id = "op-submit-exception";
+    auto submit_exception = coordinator.Submit(submit_exception_request);
+    assert(!submit_exception.ok());
+    assert(submit_exception.error().code == ErrorCode::kIoFailure);
+    assert(coordinator_states.Get("op-submit-exception").value().state ==
+           OperationState::kRecoveryRequired);
+    mock_bridge.throw_on_submit = false;
 
     adamz::core::OperationMonitor monitor(coordinator_states, mock_bridge);
     auto in_progress = monitor.Poll("op-coordinator");
