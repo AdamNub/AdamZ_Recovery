@@ -97,7 +97,8 @@ public:
             {"Test", "Fixture", "mock-device", "fixture-hw-01", true});
     }
     adamz::core::Result<std::vector<adamz::recovery::PartitionInfo>> QueryPartitions() override {
-        return adamz::core::Result<std::vector<adamz::recovery::PartitionInfo>>::Success({});
+        return adamz::core::Result<std::vector<adamz::recovery::PartitionInfo>>::Success(
+            {{"logical:cache", 4096, "ext4", true, false, "catalog-cache"}});
     }
     adamz::core::Result<adamz::recovery::PreflightEvidence> Preflight(
         const std::string&, const std::string& target) override {
@@ -271,13 +272,14 @@ int main() {
     adamz::security::AuthorizationRegistry coordinator_approvals(
         coordinator_presence_verifier, coordinator_authorization_clock);
     MockRecoveryBridge mock_bridge;
+    adamz::recovery::GuardedRecoveryBridge guarded_bridge(mock_bridge);
     MockReadinessGate readiness_gate;
     MemoryAuditSink audit_sink;
     FixedAuditClock audit_clock;
     adamz::security::SecurityAuditLog audit_log(audit_sink, audit_clock);
     adamz::core::OperationCoordinator coordinator(
         coordinator_capabilities, coordinator_states, coordinator_policy,
-        coordinator_approvals, audit_log, readiness_gate, mock_bridge);
+        coordinator_approvals, audit_log, readiness_gate, guarded_bridge);
 
     adamz::core::OperationRequest coordinator_request{};
     coordinator_request.operation_id = "op-coordinator";
@@ -400,7 +402,7 @@ int main() {
            OperationState::kRecoveryRequired);
     mock_bridge.mismatch_submit_id = false;
 
-    adamz::core::OperationMonitor monitor(coordinator_states, mock_bridge);
+    adamz::core::OperationMonitor monitor(coordinator_states, guarded_bridge);
 
     // A progress exception must not leave a running operation looking healthy.
     mock_bridge.submitted_id = "op-progress-exception";
