@@ -134,6 +134,10 @@ public:
         if (return_progress_error)
             return adamz::core::Result<adamz::recovery::OperationProgress>::Failure(
                 {adamz::core::ErrorCode::kIoFailure, "progress unavailable", "", false, false});
+        if (invalid_progress_outcome)
+            return adamz::core::Result<adamz::recovery::OperationProgress>::Success(
+                {id, progress_completed, 1, "mock-phase",
+                 static_cast<adamz::recovery::OperationOutcome>(99), "mock detail"});
         if (mismatch_progress_id)
             return adamz::core::Result<adamz::recovery::OperationProgress>::Success(
                 {"unexpected-operation", progress_completed, 1, "mock-phase", progress_outcome, "mock detail"});
@@ -159,6 +163,7 @@ public:
     bool throw_on_progress{false};
     bool return_progress_error{false};
     bool mismatch_progress_id{false};
+    bool invalid_progress_outcome{false};
     bool throw_on_verify{false};
     bool throw_on_cancel{false};
     std::uint64_t progress_completed{0};
@@ -460,6 +465,18 @@ int main() {
     assert(coordinator_states.Get("op-progress-mismatch").value().state ==
            OperationState::kRecoveryRequired);
     mock_bridge.mismatch_progress_id = false;
+
+    mock_bridge.submitted_id = "op-progress-invalid-outcome";
+    auto invalid_outcome_request = coordinator_request;
+    invalid_outcome_request.operation_id = "op-progress-invalid-outcome";
+    assert(coordinator.Submit(invalid_outcome_request).ok());
+    mock_bridge.invalid_progress_outcome = true;
+    auto invalid_outcome = monitor.Poll("op-progress-invalid-outcome");
+    assert(!invalid_outcome.ok());
+    assert(invalid_outcome.error().code == ErrorCode::kIntegrityFailure);
+    assert(coordinator_states.Get("op-progress-invalid-outcome").value().state ==
+           OperationState::kRecoveryRequired);
+    mock_bridge.invalid_progress_outcome = false;
 
     // Completion verification exceptions must never mark an operation successful.
     mock_bridge.submitted_id = "op-verify-exception";
