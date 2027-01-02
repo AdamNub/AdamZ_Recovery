@@ -415,6 +415,14 @@ bool PosixDiagnosticsRetentionManager::MakeRoomGlobalLocked(
     if (!ScanFiles(archive_dirfd, &items, &total) ||
         !ScanRomSpool(spool_dirfd, expected_spool_owner_uid, &items, &total)) return false;
 
+    std::uint64_t archive_total = 0;
+    for (const auto& item : items) {
+        if (!item.in_rom_spool) {
+            if (archive_total > UINT64_MAX - item.bytes) return false;
+            archive_total += item.bytes;
+        }
+    }
+    if (incoming_bytes > kMaxArchiveBytes) return false;
     std::sort(items.begin(), items.end(), [](const Item& a, const Item& b) {
         if (a.timestamp_ms != b.timestamp_ms) return a.timestamp_ms < b.timestamp_ms;
         if (a.kind != b.kind) return static_cast<int>(a.kind) < static_cast<int>(b.kind);
@@ -423,15 +431,17 @@ bool PosixDiagnosticsRetentionManager::MakeRoomGlobalLocked(
         return a.offset < b.offset;
     });
     const std::uint64_t target_bytes = max_bytes - incoming_bytes;
+    const std::uint64_t target_archive_bytes = kMaxArchiveBytes - incoming_bytes;
     for (auto& item : items) {
-        if (total <= target_bytes) break;
+        if (total <= target_bytes && archive_total <= target_archive_bytes) break;
         if (item.protected_marker ||
             (item.in_rom_spool && !protected_spool_record_id.empty() &&
              item.name == protected_spool_record_id + ".azdr")) continue;
         item.evict = true;
         total -= item.bytes;
+        if (!item.in_rom_spool) archive_total -= item.bytes;
     }
-    if (total > target_bytes) return false;
+    if (total > target_bytes || archive_total > target_archive_bytes) return false;
 
     bool rewrite_events = false;
     for (const auto& item : items) {
