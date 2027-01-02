@@ -92,10 +92,17 @@ Result<OperationSubmission> OperationCoordinator::Submit(
                       "Recovery Bridge did not provide a verified device identity."));
     }
 
+    // Core derives risk independently of caller/UI input. Pass only this
+    // normalized request to downstream readiness checks so a forged UI risk
+    // label cannot weaken device-side safety decisions.
+    const auto effective_risk = DeriveRiskLevel(request);
+    OperationRequest normalized_request = request;
+    normalized_request.risk = effective_risk;
+
     // A fresh device-framework assessment is mandatory for every operation.
     // Match its hardware identity to the bridge identity before any approval
     // can be consumed or any operation can reach the bridge.
-    const auto readiness = readiness_gate_.Check(request);
+    const auto readiness = readiness_gate_.Check(normalized_request);
     if (!readiness.ready || readiness.hardware_id != identity.value().hardware_id ||
         readiness.evidence_reference.empty()) {
         states_.Transition(request.operation_id, OperationState::kFailed,
@@ -133,7 +140,6 @@ Result<OperationSubmission> OperationCoordinator::Submit(
     policy_request.operation_type = request.operation_type;
     policy_request.target = request.logical_target;
     policy_request.parameters_fingerprint = request.parameters_fingerprint;
-    const auto effective_risk = DeriveRiskLevel(request);
     policy_request.risk = effective_risk;
     policy_request.device_identity_verified = true;
     policy_request.preflight_passed = true;
