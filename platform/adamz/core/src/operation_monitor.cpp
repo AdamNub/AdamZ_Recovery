@@ -155,7 +155,13 @@ Result<bool> OperationMonitor::RequestCancellation(
             MonitorError(ErrorCode::kInvalidStateTransition,
                          "Cancellation can only be requested for a running operation."));
     }
-    return bridge_.RequestCancellation(operation_id);
+    try {
+        return bridge_.RequestCancellation(operation_id);
+    } catch (...) {
+        return Result<bool>::Failure(
+            MonitorError(ErrorCode::kIoFailure,
+                         "Cancellation request failed; operation remains active until verified otherwise."));
+    }
 }
 
 }  // namespace adamz::core
