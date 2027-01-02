@@ -1317,6 +1317,12 @@ core::Result<std::string> PosixFileRestoreService::Restore(
                              true, true));
         }
         journal_may_exist = false;
+        // This checkpoint is deliberately after unlink + parent-directory fsync:
+        // a restart must treat the published tree as committed even though no
+        // transaction record remains to reconcile.
+        if (fault_injector_ != nullptr && fault_injector_->InterruptAfter(FileRestoreCheckpoint::kJournalRetired))
+            return core::Result<std::string>::Failure(RestoreError(core::ErrorCode::kRecoveryRequired,
+                "Injected interruption after durable journal retirement; published data remains committed.", true, true));
         auto published_result =
             core::Result<std::string>::Success(new_directory_name);
         publication_started = false;
