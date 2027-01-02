@@ -20,7 +20,7 @@ constexpr std::size_t kMaxRecords = 4096;
 constexpr std::size_t kMaxScannedRecords = 40000;
 constexpr std::uint64_t kAbsoluteMaxBytes = 2ULL * 1024ULL * 1024ULL;
 
-struct StoredRecord { std::string filename; RomDiagnosticRecord record; std::uint64_t bytes; };
+struct StoredRecord { std::string filename; RomDiagnosticRecord record; std::uint64_t bytes; bool protected_marker{false}; };
 
 struct Fd {
     explicit Fd(int fd = -1) : value(fd) {}
@@ -207,7 +207,10 @@ bool ScanRecords(int dirfd, std::vector<StoredRecord>* stored, std::uint64_t* to
         }
         if (*total > UINT64_MAX-bytes.size()) { ok=false; errno=EOVERFLOW; break; }
         *total += bytes.size();
-        stored->push_back({name,std::move(rec),static_cast<std::uint64_t>(bytes.size())});
+        const bool protected_marker = rec.type == RomDiagnosticRecordType::kBootStart ||
+            rec.type == RomDiagnosticRecordType::kBootComplete ||
+            rec.type == RomDiagnosticRecordType::kBootFailure;
+        stored->push_back({name,std::move(rec),static_cast<std::uint64_t>(bytes.size()),protected_marker});
         if (stored->size()>kMaxScannedRecords) { ok=false; errno=E2BIG; break; }
     }
     closedir(d);
@@ -228,6 +231,7 @@ bool EnforceBudget(int dirfd, std::uint64_t limit) {
     bool changed=false; std::size_t count=items.size();
     for (const auto& item:items) {
         if (total<=limit && count<=kMaxRecords) break;
+        if (item.protected_marker) continue;
         if (unlinkat(dirfd,item.filename.c_str(),0)!=0) return false;
         total-=item.bytes; --count; changed=true;
     }

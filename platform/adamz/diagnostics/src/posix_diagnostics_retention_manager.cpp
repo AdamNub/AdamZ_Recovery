@@ -42,6 +42,7 @@ struct Item {
     ino_t inode{0};
     bool evict{false};
     bool in_rom_spool{false};
+    bool protected_marker{false};
 };
 struct EventLog {
     std::vector<std::uint8_t> bytes;
@@ -205,7 +206,20 @@ bool ScanFiles(int dirfd, std::vector<Item>* items, std::uint64_t* total) {
         const auto bytes = static_cast<std::uint64_t>(st.st_size);
         if (*total > UINT64_MAX - bytes) { ok = false; break; }
         *total += bytes;
-        items->push_back({kind, name, timestamp, bytes, 0, 0, st.st_dev, st.st_ino});
+        Item item{kind, name, timestamp, bytes, 0, 0, st.st_dev, st.st_ino};
+        if (kind == Kind::kRom) {
+            Fd file(openat(dirfd, name.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
+            std::vector<std::uint8_t> encoded;
+            RomDiagnosticRecord record;
+            if (file.fd < 0 || !ReadAll(file.fd, &encoded,
+                    RomDiagnosticRecordCodec::kMaxEncodedBytes) ||
+                !RomDiagnosticRecordCodec::Decode(encoded.data(), encoded.size(), &record))
+                return false;
+            item.protected_marker = record.type == RomDiagnosticRecordType::kBootStart ||
+                record.type == RomDiagnosticRecordType::kBootComplete ||
+                record.type == RomDiagnosticRecordType::kBootFailure;
+        }
+        items->push_back(std::move(item));
     }
     closedir(stream);
     return ok;
@@ -256,8 +270,12 @@ bool ScanRomSpool(int dirfd, uid_t expected_owner_uid, std::vector<Item>* items,
         if (items->size() >= kMaxArchiveRecords ||
             *total > UINT64_MAX - bytes) { ok = false; errno = E2BIG; break; }
         *total += bytes;
+        const bool protected_marker =
+            record.type == RomDiagnosticRecordType::kBootStart ||
+            record.type == RomDiagnosticRecordType::kBootComplete ||
+            record.type == RomDiagnosticRecordType::kBootFailure;
         items->push_back({Kind::kRom, name, record.timestamp_unix_ms, bytes,
-                          0, 0, st.st_dev, st.st_ino, false, true});
+                          0, 0, st.st_dev, st.st_ino, false, true, protected_marker});
     }
     closedir(stream);
     return ok;
@@ -356,6 +374,7 @@ bool PosixDiagnosticsRetentionManager::MakeRoomLocked(
     const std::uint64_t target_bytes = max_bytes - incoming_bytes;
     for (auto& item : items) {
         if (total <= target_bytes) break;
+        if (item.protected_marker) continue;
         item.evict = true;
         total -= item.bytes;
     }
@@ -411,6 +430,7 @@ bool PosixDiagnosticsRetentionManager::EnforceGlobalLocked(
     });
     for (auto& item : items) {
         if (total <= max_bytes) break;
+        if (item.protected_marker) continue;
         item.evict = true;
         total -= item.bytes;
     }
