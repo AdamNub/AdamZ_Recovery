@@ -1306,6 +1306,9 @@ core::Result<std::string> PosixFileRestoreService::Restore(
                              "Restore is published but its destination name no longer identifies the restored inode.",
                              true, true));
         }
+        if (fault_injector_ != nullptr && fault_injector_->InterruptAfter(FileRestoreCheckpoint::kFinalized))
+            return core::Result<std::string>::Failure(RestoreError(core::ErrorCode::kRecoveryRequired,
+                "Injected interruption after published tree finalization.", true, true));
         if (!RemoveJournal(staging_root.value, journal_name, journal_status)) {
             journal_may_exist = true;
             return core::Result<std::string>::Failure(
