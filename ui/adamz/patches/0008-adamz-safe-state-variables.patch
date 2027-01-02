@@ -4,7 +4,7 @@ diff --git a/gui/action.cpp b/gui/action.cpp
 @@ -507,1 +507,1 @@
 -		"page", "home", "key", "set", "clear", "compute", "addsubtract",
 +		"page", "home", "key", "set", "adbsideload", "adbsideloadcancel",
-@@ -514,1 +514,17 @@
+@@ -514,1 +514,18 @@
 -	if (kAdamzAllowedActions.find(function) == kAdamzAllowedActions.end()) {
 +	static const std::set<std::string> kAdamzSafeSetVariables = {
 +		"tw_selectimage", "tw_adamz_mode", "tw_adamz_high_contrast",
