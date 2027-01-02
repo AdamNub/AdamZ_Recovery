@@ -132,6 +132,15 @@ Result<MonitoredOperation> OperationMonitor::Poll(
             updated = recovery.value();
             break;
         }
+        default: {
+            auto recovery = states_.Transition(
+                operation_id, OperationState::kRecoveryRequired,
+                "Recovery Bridge returned an unknown operation outcome value.");
+            if (!recovery.ok()) return Result<MonitoredOperation>::Failure(recovery.error());
+            return Result<MonitoredOperation>::Failure(
+                MonitorError(ErrorCode::kIntegrityFailure,
+                             "Operation outcome is unknown; recovery is required."));
+        }
     }
 
     const auto percent = static_cast<std::uint32_t>(
