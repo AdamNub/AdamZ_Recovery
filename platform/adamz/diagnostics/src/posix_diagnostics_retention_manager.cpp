@@ -160,6 +160,7 @@ bool ScanFiles(int dirfd, std::vector<Item>* items, std::uint64_t* total) {
         dirent* entry = readdir(stream);
         if (entry == nullptr) { if (errno != 0) ok = false; break; }
         const std::string name(entry->d_name);
+        std::fprintf(stderr, "RETDBG scan entry=[%s]\\n", name.c_str());
         if (name == "." || name == ".." || name == kEventLog ||
             name == "boot-diagnostics.lock" || name == kTempLog ||
             name == ".adamz-rom-spool.lock" ||
