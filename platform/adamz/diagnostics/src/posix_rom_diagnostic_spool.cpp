@@ -94,7 +94,7 @@ bool ReadExisting(int dirfd, const std::string& filename,
                   std::vector<std::uint8_t>* bytes);
 
 bool RemoveAbandonedTemps(int dirfd) {
-    const int duplicate = dup(dirfd);
+    const int duplicate = openat(dirfd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     if (duplicate < 0) return false;
     DIR* directory = fdopendir(duplicate);
     if (directory == nullptr) { close(duplicate); return false; }
@@ -182,7 +182,7 @@ bool ReadExisting(int dirfd, const std::string& filename,
 bool ScanRecords(int dirfd, std::vector<StoredRecord>* stored, std::uint64_t* total) {
     if (!stored || !total) return false;
     stored->clear(); *total = 0;
-    int copy = dup(dirfd); if (copy < 0) return false;
+    int copy = openat(dirfd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW); if (copy < 0) return false;
     DIR* d = fdopendir(copy); if (!d) { close(copy); return false; }
     bool ok = true;
     for (;;) {

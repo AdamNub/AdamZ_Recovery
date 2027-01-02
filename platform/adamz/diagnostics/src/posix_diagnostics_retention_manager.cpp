@@ -150,7 +150,7 @@ bool ParsePstoreTimestamp(const std::string& name, std::uint64_t* timestamp) {
     return true;
 }
 bool ScanFiles(int dirfd, std::vector<Item>* items, std::uint64_t* total) {
-    const int duplicate = fcntl(dirfd, F_DUPFD_CLOEXEC, 0);
+    const int duplicate = openat(dirfd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     if (duplicate < 0) return false;
     DIR* stream = fdopendir(duplicate);
     if (stream == nullptr) { close(duplicate); return false; }
@@ -353,9 +353,6 @@ bool PosixDiagnosticsRetentionManager::MakeRoomLocked(
         return a.offset < b.offset;
     });
     const std::uint64_t target_bytes = max_bytes - incoming_bytes;
-    for (const auto& item : items) {
-        std::fprintf(stderr, "RET kind=%d name=%s ts=%llu bytes=%llu total=%llu target=%llu\\n", static_cast<int>(item.kind), item.name.c_str(), static_cast<unsigned long long>(item.timestamp_ms), static_cast<unsigned long long>(item.bytes), static_cast<unsigned long long>(total), static_cast<unsigned long long>(target_bytes));
-    }
     for (auto& item : items) {
         if (total <= target_bytes) break;
         item.evict = true;
