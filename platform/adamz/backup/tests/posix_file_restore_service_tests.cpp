@@ -490,7 +490,7 @@ int main() {
     assert(journal_fd >= 0);
     assert(pwrite(journal_fd, &original_byte, 1, 40) == 1 && fsync(journal_fd) == 0);
     close(journal_fd);
-    auto exception_recovery = service.RecoverPendingTransactions(location, "target-ref", 7);
+    auto exception_recovery = service.RecoverPendingTransactions("backup-ref", location, "target-ref", 7);
     assert(exception_recovery.ok() && exception_recovery.value() &&
            !HasStaging(root + "/.adamz-restore-private") &&
            !HasJournal(root + "/.adamz-restore-private") &&

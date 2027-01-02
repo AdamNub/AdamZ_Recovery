@@ -171,6 +171,7 @@ bool ScanFiles(int dirfd, std::vector<Item>* items, std::uint64_t* total) {
             name.compare(name.size() - 5, 5, ".azdr") == 0;
         const bool pstore_name = name.compare(0, 7, "pstore-") == 0 &&
             name.size() >= 4 && name.compare(name.size() - 4, 4, ".log") == 0;
+        bool protected_marker = false;
         if (azdr_name) {
             kind = Kind::kRom;
         } else if (pstore_name) {
@@ -201,24 +202,16 @@ bool ScanFiles(int dirfd, std::vector<Item>* items, std::uint64_t* total) {
                 !RomDiagnosticRecordCodec::Decode(encoded.data(), encoded.size(), &record) ||
                 name != record.record_id + ".azdr") { ok = false; break; }
             timestamp = record.timestamp_unix_ms;
+            protected_marker = record.type == RomDiagnosticRecordType::kBootStart ||
+                record.type == RomDiagnosticRecordType::kBootComplete ||
+                record.type == RomDiagnosticRecordType::kBootFailure;
         }
         if (items->size() >= kMaxArchiveRecords) { ok = false; errno = E2BIG; break; }
         const auto bytes = static_cast<std::uint64_t>(st.st_size);
         if (*total > UINT64_MAX - bytes) { ok = false; break; }
         *total += bytes;
         Item item{kind, name, timestamp, bytes, 0, 0, st.st_dev, st.st_ino};
-        if (kind == Kind::kRom) {
-            Fd file(openat(dirfd, name.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
-            std::vector<std::uint8_t> encoded;
-            RomDiagnosticRecord record;
-            if (file.fd < 0 || !ReadAll(file.fd, &encoded,
-                    RomDiagnosticRecordCodec::kMaxEncodedBytes) ||
-                !RomDiagnosticRecordCodec::Decode(encoded.data(), encoded.size(), &record))
-                return false;
-            item.protected_marker = record.type == RomDiagnosticRecordType::kBootStart ||
-                record.type == RomDiagnosticRecordType::kBootComplete ||
-                record.type == RomDiagnosticRecordType::kBootFailure;
-        }
+        item.protected_marker = protected_marker;
         items->push_back(item);
     }
     closedir(stream);
