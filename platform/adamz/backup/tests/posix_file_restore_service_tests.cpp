@@ -75,6 +75,12 @@ public:
 class DirectoryProvider final : public storage::IStorageDirectoryProvider {
 public:
     explicit DirectoryProvider(std::string path) : path_(std::move(path)) {}
+    void SetFilesystemIdentity(std::string identity) {
+        filesystem_identity_ = std::move(identity);
+    }
+    void SetStableAcrossRestart(bool stable) {
+        stable_across_restart_ = stable;
+    }
     core::Result<storage::StorageDirectoryHandle> OpenLocationDirectory(
         const storage::StorageLocation& location) override {
         if (location.provider_id != "test-provider" || location.opaque_location_id != "target")
@@ -83,11 +89,24 @@ public:
         const int fd = open(path_.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
         if (fd < 0) return core::Result<storage::StorageDirectoryHandle>::Failure(
             Error(core::ErrorCode::kIoFailure, "open target failed"));
+        struct stat root{};
+        if (fstat(fd, &root) != 0) {
+            close(fd);
+            return core::Result<storage::StorageDirectoryHandle>::Failure(
+                Error(core::ErrorCode::kIoFailure, "stat target failed"));
+        }
+        storage::StorageMountIdentity identity;
+        identity.filesystem_identity = filesystem_identity_;
+        identity.root_device_id = static_cast<std::uint64_t>(root.st_dev);
+        identity.root_inode_id = static_cast<std::uint64_t>(root.st_ino);
+        identity.stable_across_restart = stable_across_restart_;
         return core::Result<storage::StorageDirectoryHandle>::Success(
-            {fd, 7, std::make_shared<int>(7)});
+            {fd, 7, std::make_shared<int>(7), identity});
     }
 private:
     std::string path_;
+    std::string filesystem_identity_{"test-filesystem-identity"};
+    bool stable_across_restart_{true};
 };
 
 class Tokens final : public storage::IStorageOpaqueTokenProvider {
@@ -209,6 +228,7 @@ struct TestRestoreJournalRecord {
     std::uint32_t version;
     std::uint64_t target_device;
     std::uint64_t target_inode;
+    char filesystem_identity[257];
     std::uint64_t stage_device;
     std::uint64_t stage_inode;
     char stage_name[96];
@@ -455,7 +475,35 @@ int main() {
     const unsigned char damaged_byte = static_cast<unsigned char>(original_byte ^ 0x5a);
     assert(pwrite(journal_fd, &damaged_byte, 1, 40) == 1 && fsync(journal_fd) == 0);
     close(journal_fd);
-    auto corrupt_journal = service.RecoverPendingTransactions(location, "target-ref", 7);
+    enablement.allow = false;
+    auto disabled_recovery = service.RecoverPendingTransactions(
+        "backup-ref", location, "target-ref", 7);
+    assert(!disabled_recovery.ok() &&
+           disabled_recovery.error().code == core::ErrorCode::kUnsupportedCapability &&
+           HasStaging(root + "/.adamz-restore-private") &&
+           HasJournal(root + "/.adamz-restore-private"));
+    enablement.allow = true;
+
+    directories.SetStableAcrossRestart(false);
+    auto unstable_mount = service.RecoverPendingTransactions(
+        "backup-ref", location, "target-ref", 7);
+    assert(!unstable_mount.ok() &&
+           unstable_mount.error().code == core::ErrorCode::kPreconditionFailed &&
+           HasStaging(root + "/.adamz-restore-private") &&
+           HasJournal(root + "/.adamz-restore-private"));
+    directories.SetStableAcrossRestart(true);
+
+    // A changed persistent filesystem identity must not reconcile a journal
+    // even when the current root device/inode tuple happens to match.
+    directories.SetFilesystemIdentity("different-filesystem-identity");
+    auto wrong_filesystem_identity = service.RecoverPendingTransactions(
+        "backup-ref", location, "target-ref", 7);
+    assert(!wrong_filesystem_identity.ok() &&
+           wrong_filesystem_identity.error().code == core::ErrorCode::kRecoveryRequired &&
+           HasStaging(root + "/.adamz-restore-private") &&
+           HasJournal(root + "/.adamz-restore-private"));
+    directories.SetFilesystemIdentity("test-filesystem-identity");
+    auto corrupt_journal = service.RecoverPendingTransactions("backup-ref", location, "target-ref", 7);
     assert(!corrupt_journal.ok() &&
            corrupt_journal.error().code == core::ErrorCode::kRecoveryRequired &&
            HasStaging(root + "/.adamz-restore-private") &&
@@ -463,8 +511,21 @@ int main() {
     journal_fd = open(journal_path.c_str(), O_WRONLY | O_CLOEXEC | O_NOFOLLOW);
     assert(journal_fd >= 0);
     assert(pwrite(journal_fd, &original_byte, 1, 40) == 1 && fsync(journal_fd) == 0);
+    assert(lseek(journal_fd, 0, SEEK_END) == static_cast<off_t>(sizeof(TestRestoreJournalRecord)));
+    const unsigned char trailing = 0xa5;
+    assert(write(journal_fd, &trailing, 1) == 1 && fsync(journal_fd) == 0);
     close(journal_fd);
-    auto exception_recovery = service.RecoverPendingTransactions(location, "target-ref", 7);
+    auto trailing_journal = service.RecoverPendingTransactions(
+        "backup-ref", location, "target-ref", 7);
+    assert(!trailing_journal.ok() &&
+           trailing_journal.error().code == core::ErrorCode::kRecoveryRequired &&
+           HasStaging(root + "/.adamz-restore-private") &&
+           HasJournal(root + "/.adamz-restore-private"));
+    journal_fd = open(journal_path.c_str(), O_WRONLY | O_CLOEXEC | O_NOFOLLOW);
+    assert(journal_fd >= 0 && ftruncate(journal_fd, sizeof(TestRestoreJournalRecord)) == 0 &&
+           fsync(journal_fd) == 0);
+    close(journal_fd);
+    auto exception_recovery = service.RecoverPendingTransactions("backup-ref", location, "target-ref", 7);
     assert(exception_recovery.ok() && exception_recovery.value() &&
            !HasStaging(root + "/.adamz-restore-private") &&
            !HasJournal(root + "/.adamz-restore-private") &&
@@ -487,9 +548,10 @@ int main() {
     assert(stat((root + "/CrashPublished").c_str(), &published_identity) == 0);
     TestRestoreJournalRecord published_journal{};
     std::memcpy(published_journal.magic, "ADMRSTJ1", 8);
-    published_journal.version = 1;
+    published_journal.version = 2;
     published_journal.target_device = static_cast<std::uint64_t>(root_identity.st_dev);
     published_journal.target_inode = static_cast<std::uint64_t>(root_identity.st_ino);
+    std::strcpy(published_journal.filesystem_identity, "test-filesystem-identity");
     published_journal.stage_device = static_cast<std::uint64_t>(published_identity.st_dev);
     published_journal.stage_inode = static_cast<std::uint64_t>(published_identity.st_ino);
     std::strcpy(published_journal.stage_name, ".adamz-restore-tmp-crash-token");
@@ -508,7 +570,7 @@ int main() {
         O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     assert(private_namespace_fd >= 0 && fsync(private_namespace_fd) == 0);
     close(private_namespace_fd);
-    auto published_recovery = service.RecoverPendingTransactions(location, "target-ref", 7);
+    auto published_recovery = service.RecoverPendingTransactions("backup-ref", location, "target-ref", 7);
     struct stat finalized_published{};
     assert(published_recovery.ok() && published_recovery.value() &&
            stat((root + "/CrashPublished").c_str(), &finalized_published) == 0 &&
@@ -523,9 +585,10 @@ int main() {
     assert(mkdir((private_path + "/" + empty_stage_name).c_str(), 0700) == 0);
     TestRestoreJournalRecord empty_journal{};
     std::memcpy(empty_journal.magic, "ADMRSTJ1", 8);
-    empty_journal.version = 1;
+    empty_journal.version = 2;
     empty_journal.target_device = static_cast<std::uint64_t>(root_identity.st_dev);
     empty_journal.target_inode = static_cast<std::uint64_t>(root_identity.st_ino);
+    std::strcpy(empty_journal.filesystem_identity, "test-filesystem-identity");
     std::strcpy(empty_journal.stage_name, empty_stage_name.c_str());
     std::strcpy(empty_journal.final_name, "NeverPublished");
     empty_journal.checksum = TestJournalChecksum(empty_journal);
@@ -537,7 +600,7 @@ int main() {
     assert(write(empty_journal_fd, &empty_journal, 17) == 17);
     assert(fsync(empty_journal_fd) == 0);
     close(empty_journal_fd);
-    auto torn_journal_recovery = service.RecoverPendingTransactions(location, "target-ref", 7);
+    auto torn_journal_recovery = service.RecoverPendingTransactions("backup-ref", location, "target-ref", 7);
     assert(torn_journal_recovery.ok() && torn_journal_recovery.value() &&
            !Exists(private_path + "/" + empty_stage_name) &&
            !Exists(private_path + "/" + empty_journal_name));
