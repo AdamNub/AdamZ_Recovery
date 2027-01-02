@@ -35,6 +35,7 @@ struct FileMutationRequest {
     std::string source_display_name;
     StorageLocation destination_location;
     std::string destination_name;
+    // UI acknowledgement only; never trusted authorization for execution.
     bool user_confirmed{false};
 };
 
@@ -49,8 +50,8 @@ public:
                                      const std::string& page_token = {},
                                      const FileBrowseOptions& options = {}) const;
 
-    // Validates a copy/move/delete request before handing it to Core workflows.
-    // Delete and overwrite-risk actions strictly require explicit user confirmation.
+    // Validates request shape and UI acknowledgement before handing it to Core.
+    // This does not authorize execution; Core must consume a trusted one-time grant.
     core::Result<bool> ValidateMutationRequest(const FileMutationRequest& request) const;
 
 private:
