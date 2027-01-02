@@ -201,7 +201,7 @@ int main() {
     close(lockfd);
     close(dirfd);
 
-    assert(unlink(pstore_path.c_str()) == 0);
+    if (access(pstore_path.c_str(), F_OK) == 0) assert(unlink(pstore_path.c_str()) == 0);
     assert(unlink(rom_path.c_str()) == 0);
     assert(unlink((std::string(directory) + "/boot-diagnostics.bin").c_str()) == 0);
     assert(unlink((std::string(directory) + "/boot-diagnostics.lock").c_str()) == 0);
