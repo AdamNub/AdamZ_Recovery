@@ -54,7 +54,9 @@ class TestPresenceVerifier final : public ITrustedUserPresenceVerifier {
 public:
     Result<bool> VerifyAndConsume(const ApprovalScope&, const std::string& evidence_ref,
                                   std::uint64_t) override {
-        if (clock_to_advance != nullptr && advance_during_verify > 0) {
+        if (clock_to_advance != nullptr && rollback_during_verify) {
+            clock_to_advance->now.store(rollback_to);
+        } else if (clock_to_advance != nullptr && advance_during_verify > 0) {
             clock_to_advance->now.fetch_add(advance_during_verify);
         }
         if (throw_on_verify) throw std::runtime_error("verifier fault");
@@ -72,6 +74,8 @@ public:
     bool throw_on_verify{false};
     TestClock* clock_to_advance{nullptr};
     std::uint64_t advance_during_verify{0};
+    bool rollback_during_verify{false};
+    std::uint64_t rollback_to{999};
 };
 
 using DeterministicAuditDigestProvider = adamz_audit::AuditSha256DigestProvider;
@@ -125,9 +129,20 @@ int main(int argc, char** argv) {
         const bool mid_verify_expired = !reg.RegisterApproval("ref-mid", MakeScope("p", "f", 1050), "ev-4").ok();
         verifier.advance_during_verify = 0;
 
+        // A clock moving backwards while presence verification is in flight
+        // must not make the resulting grant appear newly issued.
+        clock.now.store(1000);
+        verifier.clock_to_advance = &clock;
+        verifier.rollback_during_verify = true;
+        const bool registration_rollback_rejected =
+            !reg.RegisterApproval("ref-rollback-register",
+                                  MakeScope("p", "f", 1100), "ev-rollback").ok();
+        verifier.rollback_during_verify = false;
+        clock.now.store(1000);
+
         collector.Check(
             reg_expired_rejected && reg_equal_now_rejected && live_ok &&
-                consume_expired_rejected && rollback_rejected && mid_verify_expired,
+                consume_expired_rejected && rollback_rejected && mid_verify_expired &&\n                registration_rollback_rejected,
             "AUTH-EXPIRY-001", "critical",
             "platform/adamz/security/src/authorization.cpp", "AuthorizationRegistry",
             "Expired approvals rejected at registration, consumption, and when expiring mid-verification.",
