@@ -1,7 +1,7 @@
 diff --git a/gui/action.cpp b/gui/action.cpp
 --- a/gui/action.cpp
 +++ b/gui/action.cpp
-@@ -492,9 +492,39 @@
+@@ -492,15 +492,36 @@
  int GUIAction::doAction(Action action)
  {
  	DataManager::GetValue(TW_SIMULATE_ACTIONS, simulate);
@@ -41,7 +41,7 @@ diff --git a/gui/action.cpp b/gui/action.cpp
 diff --git a/twrp.cpp b/twrp.cpp
 --- a/twrp.cpp
 +++ b/twrp.cpp
-@@ -242,7 +242,8 @@
+@@ -242,6 +242,6 @@
  	std::string orsFile = cacheDir + "/recovery/openrecoveryscript";
  	if ((DataManager::GetIntValue(TW_IS_ENCRYPTED) == 0 || skip_decryption) && (TWFunc::Path_Exists(SCRIPT_FILE_TMP) || TWFunc::Path_Exists(orsFile))) {
 -		OpenRecoveryScript::Run_OpenRecoveryScript();
@@ -52,7 +52,7 @@ diff --git a/twrp.cpp b/twrp.cpp
 diff --git a/openrecoveryscript.cpp b/openrecoveryscript.cpp
 --- a/openrecoveryscript.cpp
 +++ b/openrecoveryscript.cpp
-@@ -683,6 +683,13 @@
+@@ -683,6 +683,17 @@
  	std::vector<string> parts =
  		TWFunc::Split_String(tmp, " ");  // pats[0] is cmd, parts[1...] are args
 +	if (parts.empty()) {
