@@ -52,7 +52,7 @@ diff --git a/twrp.cpp b/twrp.cpp
 diff --git a/openrecoveryscript.cpp b/openrecoveryscript.cpp
 --- a/openrecoveryscript.cpp
 +++ b/openrecoveryscript.cpp
-@@ -683,6 +683,17 @@
+@@ -682,6 +682,17 @@
  	std::vector<string> parts =
  		TWFunc::Split_String(tmp, " ");  // pats[0] is cmd, parts[1...] are args
 +	if (parts.empty()) {
