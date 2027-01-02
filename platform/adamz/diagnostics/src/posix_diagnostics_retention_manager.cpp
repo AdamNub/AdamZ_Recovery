@@ -428,8 +428,9 @@ bool PosixDiagnosticsRetentionManager::MakeRoomGlobalLocked(
     // provide the 4 MiB system budget even while Android cannot access the
     // recovery-owned archive. When both pools are mounted, this coordinator
     // additionally restores global oldest-first ordering.
-    if (incoming_bytes > kMaxArchiveBytes ||
-        archive_total > kMaxArchiveBytes || spool_total > kMaxRomSpoolBytes) return false;
+    // Existing pool overages are recoverable by whole-record eviction below.
+    // Reject only an incoming archive record that can never fit in its pool.
+    if (incoming_bytes > kMaxArchiveBytes) return false;
     std::sort(items.begin(), items.end(), [](const Item& a, const Item& b) {
         if (a.timestamp_ms != b.timestamp_ms) return a.timestamp_ms < b.timestamp_ms;
         if (a.kind != b.kind) return static_cast<int>(a.kind) < static_cast<int>(b.kind);
