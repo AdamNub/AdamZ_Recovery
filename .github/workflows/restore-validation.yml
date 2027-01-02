@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - work/rom-diagnostics-importer
+      - integration-reconcile
     paths:
       - ".github/workflows/**"
       - "platform/adamz/**"
