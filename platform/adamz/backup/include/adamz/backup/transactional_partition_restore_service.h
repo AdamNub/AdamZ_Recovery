@@ -29,6 +29,12 @@ namespace adamz::backup {
 class ITransactionalPartitionWriter {
 public:
     virtual ~ITransactionalPartitionWriter() = default;
+    // Must reconcile every interrupted transaction for this verified target
+    // before a new restore can consume approval or begin staging. Return true
+    // only when the target is known clean; false/error keeps restore fail-closed.
+    virtual core::Result<bool> RecoverPendingTransactions(
+        const BackupDeviceSnapshot& snapshot) = 0;
+
     virtual core::Result<std::string> BeginRestore(
         const BackupDeviceSnapshot& snapshot,
         const std::vector<std::string>& selected_partitions) = 0;
