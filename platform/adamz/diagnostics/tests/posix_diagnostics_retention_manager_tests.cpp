@@ -3,6 +3,7 @@
 #include "adamz/diagnostics/rom_diagnostic_record.h"
 
 #include <cassert>
+#include <cstdio>
 #include <cstdlib>
 #include <fcntl.h>
 #include <string>
@@ -88,7 +89,14 @@ int main() {
     // records. No record was truncated and the remaining files are intact.
     std::vector<BootDiagnosticEvent> recent;
     assert(store.ReadRecent(10, &recent));
-    assert(recent.empty());
+    if (!recent.empty()) {
+        struct stat active_debug{};
+        const int stat_result = stat((std::string(directory) + "/boot-diagnostics.bin").c_str(), &active_debug);
+        std::fprintf(stderr, "retention event count=%zu active_stat=%d active_size=%lld errno=%d\n",
+                     recent.size(), stat_result,
+                     stat_result == 0 ? static_cast<long long>(active_debug.st_size) : -1LL, errno);
+        return 21;
+    }
     struct stat retained{};
     assert(stat(pstore_path.c_str(), &retained) == 0 && retained.st_size == 128);
     assert(stat(rom_path.c_str(), &retained) == 0 &&

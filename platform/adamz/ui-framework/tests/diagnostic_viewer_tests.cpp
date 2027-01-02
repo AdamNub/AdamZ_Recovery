@@ -40,7 +40,7 @@ int main() {
         rom.boot_session_id = "viewer-rom-session";
         rom.sequence = 1;
         rom.source = "init";
-        rom.payload = {0x73, 0x65, 0x63, 0x72, 0x65, 0x74};
+        rom.payload = {'p','a','s','s','w','o','r','d','=','s','e','c','r','e','t'};
         assert(sink.Commit(rom));
         PosixRomDiagnosticArchiveReader rom_reader(directory);
         DiagnosticLogService service(store, &rom_reader);
@@ -70,7 +70,7 @@ int main() {
         assert(presenter.RefreshRomRecords(rom_query, &rom_model));
         assert(rom_model.rows.size() == 1);
         assert(rom_model.rows[0].type == "Boot failure");
-        assert(rom_model.rows[0].payload_bytes == 6);
+        assert(rom_model.rows[0].payload_bytes == 15);
         assert(presenter.SelectRomRecord(0, &rom_model));
         assert(rom_model.detail.find("viewer-rom-session") != std::string::npos);
         assert(rom_model.detail.find("secret") == std::string::npos);

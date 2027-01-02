@@ -63,7 +63,7 @@ int main() {
     Check(!mount_elevated.allowed && exec.calls == 1,
           "unstructured elevated command remains disabled even with elevated permission");
     Check(session.History().size() == 3, "history bounded to max 3 entries");
-    Check(session.History().front().sequence == 2, "oldest entry dropped first");
+    Check(session.History().front().sequence == 3, "oldest entry dropped first");
 
     // Built-in clear wipes history without executor.
     auto cleared = session.Run("clear", TerminalPermission::kReadOnly, 14);

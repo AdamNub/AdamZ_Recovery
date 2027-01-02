@@ -341,6 +341,16 @@ bool PosixRomDiagnosticSpool::ReadAll(
     bool ok = ScanRecords(directory.value,&stored,&total) && total<=max_bytes_;
     if (ok && stored.size()>max_records) { ok=false; errno=E2BIG; }
     if (ok) {
+        std::sort(stored.begin(), stored.end(),
+                  [](const StoredRecord& a, const StoredRecord& b) {
+                      if (a.record.timestamp_unix_ms != b.record.timestamp_unix_ms)
+                          return a.record.timestamp_unix_ms < b.record.timestamp_unix_ms;
+                      if (a.record.monotonic_elapsed_ms != b.record.monotonic_elapsed_ms)
+                          return a.record.monotonic_elapsed_ms < b.record.monotonic_elapsed_ms;
+                      if (a.record.sequence != b.record.sequence)
+                          return a.record.sequence < b.record.sequence;
+                      return a.record.record_id < b.record.record_id;
+                  });
         records->reserve(stored.size());
         for (auto& item:stored) records->push_back(std::move(item.record));
     }

@@ -1,4 +1,5 @@
 #include "adamz/diagnostics/posix_rom_diagnostic_archive_sink.h"
+#include "adamz/diagnostics/posix_boot_diagnostics_store.h"
 
 #include <cassert>
 #include <cstdlib>
@@ -14,6 +15,9 @@ int main() {
     char* directory = mkdtemp(path);
     assert(directory != nullptr);
     assert(chmod(directory, 0700) == 0);
+
+    PosixBootDiagnosticsStore archive_store(directory);
+    assert(archive_store.Initialize());
 
     RomDiagnosticRecord record;
     record.type = RomDiagnosticRecordType::kBootFailure;
