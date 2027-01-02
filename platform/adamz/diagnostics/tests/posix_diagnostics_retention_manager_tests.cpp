@@ -261,6 +261,7 @@ int main() {
     }
     closedir(quota_cleanup);
     assert(unlink(older_archive_record.c_str()) == 0);
+    assert(unlink((std::string(quota_archive) + "/boot-diagnostics.lock").c_str()) == 0);
     assert(rmdir(quota_archive) == 0 && rmdir(quota_spool) == 0);
 
     // A hostile or corrupted archive directory with too many tiny records
