@@ -121,6 +121,39 @@ def main() -> int:
             ],
             out_dir / "archive_restore_audit_findings.json",
         ),
+        (
+            "diagnostics_retention_auditor",
+            AUDIT_DIR / "src/diagnostics_retention_auditor.cpp",
+            [
+                p / "diagnostics/src/posix_boot_diagnostics_store.cpp",
+                p / "diagnostics/src/posix_diagnostic_export_writer.cpp",
+                p / "diagnostics/src/posix_diagnostics_retention_manager.cpp",
+                p / "diagnostics/src/posix_rom_diagnostic_spool.cpp",
+                p / "diagnostics/src/rom_diagnostic_record.cpp",
+            ],
+            out_dir / "diagnostics_retention_audit_findings.json",
+        ),
+        (
+            "storage_mount_identity_auditor",
+            AUDIT_DIR / "src/storage_mount_identity_auditor.cpp",
+            [
+                p / "storage/src/posix_read_only_storage_provider.cpp",
+                p / "storage/src/registered_storage_directory_provider.cpp",
+            ],
+            out_dir / "storage_mount_identity_audit_findings.json",
+        ),
+        (
+            "device_trust_mapping_auditor",
+            AUDIT_DIR / "src/device_trust_mapping_auditor.cpp",
+            [
+                p / "device-framework/src/logical_metadata.cpp",
+                p / "device-framework/src/logical_metadata_decoder.cpp",
+                p / "device-framework/src/partition_safety_guard.cpp",
+                p / "device-framework/src/posix_profile_trust_store_persistence.cpp",
+                p / "security/src/authorization.cpp",
+            ],
+            out_dir / "device_trust_mapping_audit_findings.json",
+        ),
     ]
 
     report_inputs: list[Path] = []

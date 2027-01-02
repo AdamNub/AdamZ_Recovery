@@ -8,9 +8,9 @@ Adamz Recovery combines a purpose-built recovery platform, a premium Liquid Glas
 
 **Universal source-manifest foundation complete (2026-12-30):** the current lock contains 253 universal Android/TWRP projects pinned to immutable 40-character SHAs. GitHub Actions completed a fresh universal-only sync and verified all 253 checkout revisions against the resolved manifest in [run 52749231669](https://github.com/AdamNub/AdamZ_Recovery/actions/runs/52749231669). The two nashc-only repositories remain isolated under `reference/`. The lock is reproducible source provenance, not release approval.
 
-The `main` baseline last passed Host CI with 118 tests. The TWRP patch workflow applies the integration patches against the pinned upstream revision. Android Soong compilation of the Core, TWRP UI and declared Android test modules is validated separately. Changes on `audit-remediation` are not yet tested; do not treat baseline CI evidence as validation of that branch.
+The `main` baseline is tracked in GitHub Actions (Host/Restore validation, Source validation, TWRP UI patch validation, and the Security & Reliability Audit Framework). Historical baseline test counts in older docs (such as the earlier 118-test snapshot) should be read as point-in-time snapshots; always check the current commit's CI runs for exact counts. Android Soong compilation of the Core, TWRP UI, daemon, and declared Android test modules is validated separately.
 
-**Not yet a bootable or release-ready recovery:** no successful full Android Soong build, production recovery runtime composition, recovery image, nashc hardware boot, or destructive-operation validation is claimed. The nashc AERA tree and RR kernel remain reference material, not active universal platform projects.
+**Not yet a bootable or release-ready recovery:** no successful full Android Soong build, production recovery runtime composition, recovery image, hardware boot, or destructive-operation validation is claimed. Any device-specific `nashc` material remains reference-only, not an active universal platform build requirement.
 
 ## Product principles
 
@@ -41,17 +41,19 @@ The `main` baseline last passed Host CI with 118 tests. The TWRP patch workflow 
 The repository is the durable source of truth for Adamz-owned code and manifests; the full Android/TWRP checkout is reconstructed from upstream projects in a build workspace. A clean 253-project universal sync succeeded on an ephemeral GitHub Actions runner on 2026-12-30, with all checkout revisions verified against the resolved manifest. The verified universal lock is committed at [platform-source-lock.json](manifests/platform-source-lock.json); the two reference-only nashc projects are recorded separately. The full checkout itself is not committed as one enormous repository. See [Source of truth and full-checkout policy](docs/source-of-truth-and-checkout-policy.md).
 
 - [Manifest documentation](manifests/README.md)
-- [Adamz nashc local manifest](manifests/adamz-nashc.xml)
-- [Source revision record](manifests/source-lock.json)
-- [Workspace initialization script](scripts/init-nashc-source.sh)
+- [Universal platform source lock](manifests/platform-source-lock.json)
+- [Universal workspace initialization script](scripts/init-platform-source.sh)
 - [Resolved source snapshot capture](scripts/capture-resolved-source.py)
-- [Workspace verification](scripts/verify-recovery-source.sh)
+- [Universal workspace verification](scripts/verify-platform-source.sh)
+- [Security policy](SECURITY.md) · [Changelog](CHANGELOG.md) · [Notice](NOTICE)
 
-Initialize a clean workspace on the Linux build host by running:
+Initialize a clean **universal** workspace on the Linux build host by running:
 
 ```bash
-./scripts/init-nashc-source.sh "$HOME/AdamzRecovery-source"
+./scripts/init-platform-source.sh "$HOME/AdamzRecovery-source"
 ```
+
+> **Device-port reference only:** `manifests/adamz-nashc.xml`, `manifests/source-lock.json`, and `scripts/init-nashc-source.sh` exist solely as reference-only bootstrap files for future device porting and are **not** required for the universal platform.
 
 The script performs the full Repo synchronization, stages Adamz platform sources, captures the exact commit SHA of every synchronized project, and verifies the required Android/TWRP source projects. The resulting `.repo/adamz-resolved-manifest.xml` and `.repo/adamz-source-lock.json` are workspace provenance artifacts. They are not release approval and do not replace Soong compilation, image packaging, or device validation.
 
