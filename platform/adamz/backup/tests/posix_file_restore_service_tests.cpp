@@ -477,7 +477,7 @@ int main() {
     auto wrong_filesystem_identity = service.RecoverPendingTransactions(
         "backup-ref", location, "target-ref", 7);
     assert(!wrong_filesystem_identity.ok() &&
-           wrong_filesystem_identity.error().code == core::ErrorCode::kPreconditionFailed &&
+           wrong_filesystem_identity.error().code == core::ErrorCode::kRecoveryRequired &&
            HasStaging(root + "/.adamz-restore-private") &&
            HasJournal(root + "/.adamz-restore-private"));
     directories.SetFilesystemIdentity("test-filesystem-identity");
