@@ -18,7 +18,7 @@ concurrency:
 jobs:
   android-soong-smoke:
     if: ${{ github.event.workflow_run.conclusion == 'success' }}
-    name: Compile universal Core, TWRP UI and Android tests in the pinned workspace
+    name: Compile universal Core, daemon, TWRP UI and all Android tests in the pinned workspace
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -89,29 +89,124 @@ jobs:
           TW_THEME: portrait_hdpi
         run: |
           set -eo pipefail
+          set +u
           source build/envsetup.sh
           lunch aosp_x86_64-eng
 
-      - name: Compile Adamz Android Soong modules and tests
+      - name: Compile Adamz Android Soong modules, daemon and all tests
         working-directory: ${{ runner.temp }}/AdamzRecovery-source
         shell: bash
         env:
           TW_THEME: portrait_hdpi
         run: |
           set -eo pipefail
-          source build/envsetup.sh
-          lunch aosp_x86_64-eng
-          mapfile -t test_modules < <(grep -oE 'name: "adamz_[A-Za-z0-9_]*_tests"' platform/adamz/Android.bp | cut -d '"' -f 2 | sort -u)
+          repo_root="$GITHUB_WORKSPACE"
+          log_file="$RUNNER_TEMP/adamz-soong-build.log"
+          summary_file="$RUNNER_TEMP/adamz-soong-summary.txt"
+          modules_file="$RUNNER_TEMP/adamz-soong-modules.txt"
+          artifacts_manifest="$RUNNER_TEMP/adamz-soong-artifacts.sha256"
+
+          python3 "$repo_root/scripts/list-soong-modules.py" \
+            --root platform/adamz \
+            --format summary \
+            --require libadamz_core \
+            --require libadamz_rom_diagnostics_core \
+            --require libadamz_twrp_ui \
+            --require adamz-rom-diagnostics | tee "$summary_file"
+
+          mapfile -t test_modules < <(
+            python3 "$repo_root/scripts/list-soong-modules.py" \
+              --root platform/adamz \
+              --kind tests \
+              --require libadamz_core \
+              --require libadamz_rom_diagnostics_core \
+              --require libadamz_twrp_ui \
+              --require adamz-rom-diagnostics
+          )
           if (( ${#test_modules[@]} == 0 )); then
-            echo "::error::No Adamz Android test modules were declared in platform/adamz/Android.bp."
+            echo "::error::No cc_test modules were discovered under platform/adamz."
             exit 1
           fi
-          printf 'Building core, TWRP UI, patched TWRP GUI and %s Android test modules.\n' "${#test_modules[@]}"
-          m -j2 libadamz_core libadamz_twrp_ui libguitwrp "${test_modules[@]}" 2>&1 | tee "$RUNNER_TEMP/adamz-soong-build.log"
-          find out/soong/.intermediates -type f -name 'libadamz_core.a' -print -quit | grep -q .
-          find out/soong/.intermediates -type f -name 'libadamz_twrp_ui.a' -print -quit | grep -q .
-          find out/soong/.intermediates -type f -name 'libguitwrp.a' -print -quit | grep -q .
-          find out/soong/.intermediates -type f -name 'adamz_*_tests' -print -quit | grep -q .
+
+          targets=(
+            libadamz_core
+            libadamz_rom_diagnostics_core
+            libadamz_twrp_ui
+            libguitwrp
+            adamz-rom-diagnostics
+            "${test_modules[@]}"
+          )
+          printf '%s\n' "${targets[@]}" > "$modules_file"
+          printf 'Building %s targets: 3 Adamz libs, adamz-rom-diagnostics daemon, libguitwrp, and %s Android test modules.\n' \
+            "${#targets[@]}" "${#test_modules[@]}"
+
+          # Android envsetup.sh and the `m` wrapper function are incompatible with set -u (nounset).
+          set +u
+          source build/envsetup.sh
+          lunch aosp_x86_64-eng
+          set -eo pipefail
+
+          build_start="$(date +%s)"
+          set +e
+          m -j2 "${targets[@]}" 2>&1 | tee "$log_file"
+          build_rc="${PIPESTATUS[0]}"
+          set -e
+          build_dur=$(( $(date +%s) - build_start ))
+
+          if (( build_rc != 0 )); then
+            echo "::error::Soong build failed with exit code $build_rc after ${build_dur}s."
+            {
+              echo "### Soong smoke build: **FAIL** (exit code \`$build_rc\`, ${build_dur}s)"
+              echo ""
+              echo "#### Discovered modules"
+              echo '```'
+              cat "$summary_file"
+              echo '```'
+              echo "#### Error highlights"
+              echo '```'
+              grep -nE '(^ERROR:|error:|FAILED:|ninja: build stopped|undefined reference|fatal error:)' "$log_file" | tail -n 30 || true
+              echo '```'
+              echo "#### Log tail (last 40 lines)"
+              echo '```'
+              tail -n 40 "$log_file" || true
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit "$build_rc"
+          fi
+
+          verify_log="$RUNNER_TEMP/adamz-soong-verify.log"
+          set +e
+          bash "$repo_root/scripts/verify-build-artifacts.sh" \
+            --mode android-soong \
+            --out-dir out/soong/.intermediates \
+            --platform-dir platform/adamz \
+            --manifest "$artifacts_manifest" 2>&1 | tee "$verify_log"
+          verify_rc="${PIPESTATUS[0]}"
+          set -e
+
+          if (( verify_rc != 0 )); then
+            echo "::error::Soong artifact verification failed with exit code $verify_rc."
+            {
+              echo "### Soong smoke build: **FAIL (artifact verification)** (exit code \`$verify_rc\`)"
+              echo '```'
+              tail -n 60 "$verify_log" || true
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit "$verify_rc"
+          fi
+
+          {
+            echo "### Soong smoke build: **PASS** (${build_dur}s)"
+            echo ""
+            echo "#### Discovered modules"
+            echo '```'
+            cat "$summary_file"
+            echo '```'
+            echo "#### Artifact verification"
+            echo '```'
+            tail -n 20 "$verify_log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Soong build evidence
         if: always()
@@ -122,4 +217,8 @@ jobs:
           retention-days: 14
           path: |
             ${{ runner.temp }}/adamz-source-sync.log
+            ${{ runner.temp }}/adamz-soong-summary.txt
+            ${{ runner.temp }}/adamz-soong-modules.txt
             ${{ runner.temp }}/adamz-soong-build.log
+            ${{ runner.temp }}/adamz-soong-verify.log
+            ${{ runner.temp }}/adamz-soong-artifacts.sha256
