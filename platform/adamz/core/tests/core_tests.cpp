@@ -129,6 +129,7 @@ public:
     }
     adamz::core::Result<bool> RequestCancellation(
         const adamz::core::OperationId&) override {
+        if (throw_on_cancel) throw std::runtime_error("cancellation fixture failure");
         cancellation_requested = true;
         return adamz::core::Result<bool>::Success(true);
     }
@@ -146,6 +147,7 @@ public:
     bool return_progress_error{false};
     bool mismatch_progress_id{false};
     bool throw_on_verify{false};
+    bool throw_on_cancel{false};
     std::uint64_t progress_completed{0};
     adamz::recovery::OperationOutcome progress_outcome{
         adamz::recovery::OperationOutcome::kInProgress};
@@ -479,6 +481,11 @@ int main() {
     assert(cancel_submission.ok());
     mock_bridge.progress_completed = 0;
     mock_bridge.progress_outcome = adamz::recovery::OperationOutcome::kInProgress;
+    mock_bridge.throw_on_cancel = true;
+    auto cancel_exception = monitor.RequestCancellation("op-cancel");
+    assert(!cancel_exception.ok() && cancel_exception.error().code == ErrorCode::kIoFailure);
+    assert(coordinator_states.Get("op-cancel").value().state == OperationState::kRunning);
+    mock_bridge.throw_on_cancel = false;
     auto cancel_requested = monitor.RequestCancellation("op-cancel");
     assert(cancel_requested.ok() && cancel_requested.value());
     assert(mock_bridge.cancellation_requested);
