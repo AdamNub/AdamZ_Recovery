@@ -24,13 +24,21 @@ the recovery root security label when `ro.debuggable=1`. This is an explicit
 recovery maintenance and debugging requirement; it is not disabled by the
 AdamZ GUI action policy.
 
-Root ADB is a privileged operator interface. A process with an authorized root
-ADB shell can invoke low-level tools and native commands outside the GUI action
-dispatcher. Therefore the GUI/ORS action gate must not be described as
-protecting against a malicious or compromised ADB host. Connect only trusted
-hosts and treat an authorized root ADB session as full control of recovery and
-the device. The GUI action gate still blocks unqualified theme-triggered
-native actions and automatic recovery scripts; it does not sandbox root ADB.
+Normal root ADB shell, push/pull, logcat, reboot and other supported ADB
+maintenance commands remain available. The stock ADB sideload page is also
+retained: the operator opens Advanced > ADB Sideload and deliberately swipes
+to start the sideload transport. Its native start/cancel actions are the one
+explicit operator-confirmed installation exception in the GUI action allowlist.
+
+Root ADB and ADB sideload are privileged operator interfaces. A process with
+an authorized root ADB shell can invoke low-level tools and native commands
+outside the GUI action dispatcher, and an authorized sideload host can supply
+an installation package. Therefore the GUI/ORS action gate must not be
+described as protecting against a malicious or compromised ADB host. Connect
+only trusted hosts and treat an authorized root ADB session as full control of
+recovery and the device. The GUI action gate still blocks unqualified
+theme-triggered native actions and automatic recovery scripts; it does not
+sandbox root ADB or make sideload Core-authorized.
 
 ## Build provenance and limitations
 

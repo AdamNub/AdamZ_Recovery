@@ -8,8 +8,9 @@ action_path = ROOT / "gui/action.cpp"
 twrp_path = ROOT / "twrp.cpp"
 ors_path = ROOT / "openrecoveryscript.cpp"
 init_path = ROOT / "etc/init.rc"
+theme_path = ROOT / "gui/theme/common/portrait.xml"
 
-for path in (action_path, twrp_path, ors_path, init_path):
+for path in (action_path, twrp_path, ors_path, init_path, theme_path):
     if not path.is_file():
         raise SystemExit(f"Missing pinned TWRP source file: {path}")
 
@@ -17,6 +18,7 @@ action = action_path.read_text()
 twrp = twrp_path.read_text()
 ors = ors_path.read_text()
 init_rc = init_path.read_text()
+theme = theme_path.read_text()
 
 match = re.search(
     r"kAdamzAllowedActions\s*=\s*\{(.*?)\};", action, re.DOTALL
@@ -51,15 +53,19 @@ dangerous = {
     "fixsu", "cancelbackup", "mountsystemtoggle", "unmapsuperdevices",
     "screenshot", "copylog", "savesettings", "setguitimezone",
 }
-overlap = sorted(allowed & dangerous)
+# ADB sideload is the one explicit operator-confirmed installation exception.
+# Root ADB is already a privileged maintenance channel; the GUI action still
+# requires the stock sideload page's deliberate swipe and is not Core-authorized.
+operator_actions = {"adbsideload"}
+overlap = sorted((allowed & dangerous) - operator_actions)
 if overlap:
-    raise SystemExit("Dangerous native actions are allowlisted: " + ", ".join(overlap))
+    raise SystemExit("Unqualified dangerous native actions are allowlisted: " + ", ".join(overlap))
 required_allowed = {
     "adamz_workflow", "adamz_submit", "adamz_blocked",
-    "page", "home", "set", "reload",
+    "page", "home", "set", "reload", "adbsideload", "adbsideloadcancel",
 }
 if not required_allowed.issubset(allowed):
-    raise SystemExit("Adamz UI allowlist is missing required safe actions")
+    raise SystemExit("Adamz UI allowlist is missing required safe/operator actions")
 if {"clear", "compute", "addsubtract"} & allowed:
     raise SystemExit("Unrestricted state mutation actions must remain blocked")
 
@@ -109,13 +115,34 @@ required_set_variables = {
     "text_success_color", "text_fail_color", "highlight_color",
     "caps_highlight_color", "warning", "error", "highlight",
     "fileselector_linecolor", "fileselector_highlight_color",
+    "tw_back", "tw_action", "tw_action_text1", "tw_action_text2",
+    "tw_complete_text1", "tw_has_cancel", "tw_show_reboot", "tw_cancel_action",
 }
 if not required_set_variables.issubset(safe_set_variables):
-    raise SystemExit("Dashboard appearance or selection variables are missing")
-if {"tw_gui_done", "tw_reboot_arg", "tw_mtp_enabled", "tw_action_busy"} & safe_set_variables:
+    raise SystemExit("Dashboard or explicit ADB sideload state variables are missing")
+if {
+    "tw_gui_done", "tw_reboot_arg", "tw_mtp_enabled", "tw_action_busy",
+    "tw_action2", "tw_action2_param", "tw_action_param",
+    "tw_reboot_param", "tw_enable_adb", "tw_enable_fastboot",
+} & safe_set_variables:
     raise SystemExit("Privileged TWRP state variable is allowlisted")
 if 'const bool safe_state_write = function != "set" ||' not in action or "kAdamzSafeSetVariables.find(variable_name)" not in action:
     raise SystemExit("TWRP set action is not constrained by its variable allowlist")
+
+# Keep the stock, deliberate ADB sideload user flow working. Its tw_action
+# dispatch is still covered by the default-deny native action gate above.
+if '<page name="sideload">' not in theme:
+    raise SystemExit("Stock TWRP ADB sideload page is missing")
+if '<text>{@swipe_to_sideload=Swipe to Start Sideload}</text>' not in theme:
+    raise SystemExit("ADB sideload no longer requires its explicit swipe")
+if '<action function="set">tw_action=adbsideload</action>' not in theme:
+    raise SystemExit("ADB sideload page does not dispatch the approved sideload action")
+if '<action function="set">tw_cancel_action=adbsideloadcancel</action>' not in theme:
+    raise SystemExit("ADB sideload cancel path is missing")
+if "int GUIAction::adbsideload(" not in action or "twrp_sideload(" not in action:
+    raise SystemExit("Native ADB sideload implementation is missing")
+if "int GUIAction::adbsideloadcancel(" not in action:
+    raise SystemExit("Native ADB sideload cancellation implementation is missing")
 
 # Full root ADB is an explicit product requirement. Keep the upstream eng
 # recovery service intact and make its privileged trust boundary auditable.
@@ -135,6 +162,7 @@ if "setprop service.adb.root 0" in init_rc:
     raise SystemExit("TWRP init rules explicitly disable root ADB")
 
 print(
-    "PASS: GUI native actions default-deny; mutating GUI/ORS/script actions are "
-    "blocked; full root ADB remains enabled as a privileged maintenance interface."
+    "PASS: GUI native actions default-deny except the explicit ADB sideload "
+    "operator flow; automatic scripts and unqualified ORS commands are blocked; "
+    "full root ADB remains enabled as a privileged maintenance interface."
 )
