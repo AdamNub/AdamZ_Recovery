@@ -535,7 +535,7 @@ int main() {
         O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     assert(private_namespace_fd >= 0 && fsync(private_namespace_fd) == 0);
     close(private_namespace_fd);
-    auto published_recovery = service.RecoverPendingTransactions(location, "target-ref", 7);
+    auto published_recovery = service.RecoverPendingTransactions("backup-ref", location, "target-ref", 7);
     struct stat finalized_published{};
     assert(published_recovery.ok() && published_recovery.value() &&
            stat((root + "/CrashPublished").c_str(), &finalized_published) == 0 &&
@@ -565,7 +565,7 @@ int main() {
     assert(write(empty_journal_fd, &empty_journal, 17) == 17);
     assert(fsync(empty_journal_fd) == 0);
     close(empty_journal_fd);
-    auto torn_journal_recovery = service.RecoverPendingTransactions(location, "target-ref", 7);
+    auto torn_journal_recovery = service.RecoverPendingTransactions("backup-ref", location, "target-ref", 7);
     assert(torn_journal_recovery.ok() && torn_journal_recovery.value() &&
            !Exists(private_path + "/" + empty_stage_name) &&
            !Exists(private_path + "/" + empty_journal_name));
