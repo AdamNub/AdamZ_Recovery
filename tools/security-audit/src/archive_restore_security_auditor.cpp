@@ -389,19 +389,23 @@ int main(int argc, char** argv) {
         const bool nothing_written = !DirHasEntries(target_dir);
         const bool approval_not_burned = (always_approve.consumed_calls.load() == 0);
 
-        // RecoverPendingTransactions must reject generation 0 and missing persistent mount identity.
-        const bool zero_gen_rejected = !restore.RecoverPendingTransactions(loc, "target-1", 0).ok();
+        // RecoverPendingTransactions must reject empty backup ref, generation 0, and missing persistent mount identity.
+        const std::string bkp_ref = committed.ok() ? committed.value() : "dest-audit::missing";
+        const bool empty_bkp_rejected =
+            !restore.RecoverPendingTransactions("", loc, "target-1", storage_dirs.mount_generation).ok();
+        const bool zero_gen_rejected =
+            !restore.RecoverPendingTransactions(bkp_ref, loc, "target-1", 0).ok();
         storage_dirs.provide_persistent_identity = false;
         const bool no_identity_rejected =
-            !restore.RecoverPendingTransactions(loc, "target-1", storage_dirs.mount_generation).ok();
+            !restore.RecoverPendingTransactions(bkp_ref, loc, "target-1", storage_dirs.mount_generation).ok();
 
         collector.Check(
             denied_all && nothing_written && approval_not_burned &&
-                zero_gen_rejected && no_identity_rejected,
+                empty_bkp_rejected && zero_gen_rejected && no_identity_rejected,
             "RESTORE-GATE-001", "critical",
             "platform/adamz/backup/src/posix_file_restore_service.cpp", "PosixFileRestoreService",
-            "Deferred restore fails closed on deny/error/throw enablement policy without writing files or burning approval; recovery rejects zero generation and missing mount identity.",
-            "Call Restore() with AlwaysApproveGate under kDeny/kError/kThrow enablement policy; call RecoverPendingTransactions() with gen=0 and empty StorageMountIdentity.",
+            "Deferred restore fails closed on deny/error/throw enablement policy without writing files or burning approval; recovery rejects empty backup ref, zero generation, and missing mount identity.",
+            "Call Restore() with AlwaysApproveGate under kDeny/kError/kThrow enablement policy; call RecoverPendingTransactions() with empty backup_ref, gen=0, and empty StorageMountIdentity.",
             "Keep IFileRestoreEnablementPolicy evaluated before approval consumption or target mutation.",
             "archive_restore_security_auditor:RESTORE-GATE-001");
     }
