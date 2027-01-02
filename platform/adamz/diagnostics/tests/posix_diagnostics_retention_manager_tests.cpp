@@ -144,7 +144,7 @@ int main() {
     boot_marker.type = RomDiagnosticRecordType::kBootStart;
     boot_marker.record_id = "older-boot-start-marker";
     boot_marker.timestamp_unix_ms = 500000;
-    boot_marker.sequence = 0;
+    boot_marker.sequence = 1;
     std::vector<std::uint8_t> marker_encoded;
     assert(RomDiagnosticRecordCodec::Encode(boot_marker, &marker_encoded));
     const std::string marker_spool_path = std::string(spool_directory) +
