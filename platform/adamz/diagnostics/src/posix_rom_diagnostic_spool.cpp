@@ -217,7 +217,8 @@ bool ScanRecords(int dirfd, std::vector<StoredRecord>* stored, std::uint64_t* to
     if (!ok) { stored->clear(); *total=0; }
     return ok;
 }
-bool EnforceBudget(int dirfd, std::uint64_t limit) {
+bool EnforceBudget(int dirfd, std::uint64_t limit, std::uint64_t incoming_bytes = 0,
+                   std::size_t incoming_records = 0) {
     std::vector<StoredRecord> items; std::uint64_t total=0;
     if (!ScanRecords(dirfd,&items,&total)) return false;
     std::sort(items.begin(),items.end(),[](const StoredRecord& a,const StoredRecord& b) {
@@ -228,14 +229,17 @@ bool EnforceBudget(int dirfd, std::uint64_t limit) {
         if (a.record.sequence!=b.record.sequence) return a.record.sequence<b.record.sequence;
         return a.record.record_id<b.record.record_id;
     });
+    if (incoming_bytes > limit || incoming_records > kMaxRecords) return false;
+    const std::uint64_t target_bytes = limit - incoming_bytes;
+    const std::size_t target_records = kMaxRecords - incoming_records;
     bool changed=false; std::size_t count=items.size();
     for (const auto& item:items) {
-        if (total<=limit && count<=kMaxRecords) break;
+        if (total<=target_bytes && count<=target_records) break;
         if (item.protected_marker) continue;
         if (unlinkat(dirfd,item.filename.c_str(),0)!=0) return false;
         total-=item.bytes; --count; changed=true;
     }
-    if (total > limit || count > kMaxRecords) return false;
+    if (total > target_bytes || count > target_records) return false;
     return !changed || fsync(dirfd)==0;
 }
 
@@ -317,9 +321,23 @@ bool PosixRomDiagnosticSpool::Append(const RomDiagnosticRecord& record) try {
     if (directory.value < 0 || !PrivateDirectory(directory.value)) return false;
     Fd lock(OpenLock(directory.value));
     if (lock.value < 0 || flock(lock.value, LOCK_EX) != 0) return false;
-    bool ok = RemoveAbandonedTemps(directory.value) &&
-              AppendLocked(directory.value, record, encoded) &&
-              EnforceBudget(directory.value,max_bytes_);
+    bool ok = RemoveAbandonedTemps(directory.value);
+    if (ok) {
+        struct stat existing{};
+        if (fstatat(directory.value, (record.record_id + kRecordSuffix).c_str(),
+                    &existing, AT_SYMLINK_NOFOLLOW) == 0) {
+            // An identical retry does not add bytes and needs no reservation.
+            ok = AppendLocked(directory.value, record, encoded) &&
+                 EnforceBudget(directory.value, max_bytes_);
+        } else if (errno == ENOENT) {
+            // Reserve space before publication so the spool never temporarily
+            // exceeds its byte or record ceiling during append.
+            ok = EnforceBudget(directory.value, max_bytes_, encoded.size(), 1) &&
+                 AppendLocked(directory.value, record, encoded);
+        } else {
+            ok = false;
+        }
+    }
     if (ok) {
         std::vector<std::uint8_t> retained;
         ok = ReadExisting(directory.value, record.record_id + kRecordSuffix, &retained) &&
