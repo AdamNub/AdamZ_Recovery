@@ -114,7 +114,7 @@ if not required_set_variables.issubset(safe_set_variables):
     raise SystemExit("Dashboard appearance or selection variables are missing")
 if {"tw_gui_done", "tw_reboot_arg", "tw_mtp_enabled", "tw_action_busy"} & safe_set_variables:
     raise SystemExit("Privileged TWRP state variable is allowlisted")
-if 'if (function != "set")' not in action or "kAdamzSafeSetVariables.find(variable_name)" not in action:
+if 'const bool safe_state_write = function != "set" ||' not in action or "kAdamzSafeSetVariables.find(variable_name)" not in action:
     raise SystemExit("TWRP set action is not constrained by its variable allowlist")
 
 print(
