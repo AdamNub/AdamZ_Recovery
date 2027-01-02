@@ -1,7 +1,7 @@
 diff --git a/gui/action.cpp b/gui/action.cpp
 --- a/gui/action.cpp
 +++ b/gui/action.cpp
-@@ -492,15 +492,36 @@
+@@ -492,15 +492,53 @@
  int GUIAction::doAction(Action action)
  {
  	DataManager::GetValue(TW_SIMULATE_ACTIONS, simulate);
