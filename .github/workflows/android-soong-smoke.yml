@@ -5,8 +5,10 @@ on:
     workflows: ["Adamz Recovery source validation"]
     types: [completed]
     branches:
-      - main
-      - work/rom-diagnostics-importer
+      - "**"
+      - "!audit-remediation"
+
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -17,7 +19,7 @@ concurrency:
 
 jobs:
   android-soong-smoke:
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     name: Compile universal Core, daemon, TWRP UI and all Android tests in the pinned workspace
     runs-on: ubuntu-24.04
     timeout-minutes: 360
@@ -25,7 +27,7 @@ jobs:
       - name: Check out Adamz bootstrap
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
 
       - name: Install Android Repo launcher and prerequisites
         run: |
