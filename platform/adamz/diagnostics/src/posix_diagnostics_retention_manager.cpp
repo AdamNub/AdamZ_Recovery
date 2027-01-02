@@ -167,8 +167,8 @@ bool ScanFiles(int dirfd, std::vector<Item>* items, std::uint64_t* total) {
             name.compare(0, 16, ".rom-import-tmp-") == 0) continue;
         Kind kind;
         std::uint64_t timestamp = 0;
-        const bool azdr_name = name.size() > 4 &&
-            name.compare(name.size() - 4, 4, ".azdr") == 0;
+        const bool azdr_name = name.size() > 5 &&
+            name.compare(name.size() - 5, 5, ".azdr") == 0;
         const bool pstore_name = name.compare(0, 7, "pstore-") == 0 &&
             name.size() >= 4 && name.compare(name.size() - 4, 4, ".log") == 0;
         if (azdr_name) {
@@ -212,7 +212,7 @@ bool ScanFiles(int dirfd, std::vector<Item>* items, std::uint64_t* total) {
     return ok;
 }
 bool ScanRomSpool(int dirfd, uid_t expected_owner_uid, std::vector<Item>* items, std::uint64_t* total) {
-    const int duplicate = fcntl(dirfd, F_DUPFD_CLOEXEC, 0);
+    const int duplicate = openat(dirfd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     if (duplicate < 0) return false;
     DIR* stream = fdopendir(duplicate);
     if (stream == nullptr) { close(duplicate); return false; }
