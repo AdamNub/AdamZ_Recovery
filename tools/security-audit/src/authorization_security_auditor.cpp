@@ -138,7 +138,7 @@ int main(int argc, char** argv) {
         TestClock clock;
         TestPresenceVerifier verifier;
         AuthorizationRegistry reg(verifier, clock);
-        const auto scope = MakeScope("partition:data", "params:1", 2000);
+        const auto scope = MakeScope("partition:data", "params:1", 1100);
         const bool reg1 = reg.RegisterApproval("ref-once", scope, "ev-once").ok();
         const bool dup_reg = !reg.RegisterApproval("ref-once", scope, "ev-other").ok();
         const bool consume1 = reg.ConsumeApproval("ref-once", scope).ok();
@@ -161,7 +161,7 @@ int main(int argc, char** argv) {
         TestClock clock;
         TestPresenceVerifier verifier;
         AuthorizationRegistry reg(verifier, clock);
-        const auto scope = MakeScope("partition:userdata", "params:sha256:aaa", 2000);
+        const auto scope = MakeScope("partition:userdata", "params:sha256:aaa", 1100);
         const bool ok_reg = reg.RegisterApproval("ref-scope", scope, "ev-scope").ok();
 
         auto wrong_target = scope;
@@ -204,7 +204,7 @@ int main(int argc, char** argv) {
         bool scope_ok = scope_res.ok();
         if (scope_ok) {
             auto s = scope_res.value();
-            s.expires_at_monotonic_seconds = 2000;
+            s.expires_at_monotonic_seconds = 1100;
             scope_ok = reg.RegisterApproval("ref-fr-1", s, "ev-fr-1").ok();
         }
         const bool gen_change_blocked =
@@ -241,7 +241,7 @@ int main(int argc, char** argv) {
         bool reg_ok = scope_res.ok();
         if (reg_ok) {
             auto s = scope_res.value();
-            s.expires_at_monotonic_seconds = 2000;
+            s.expires_at_monotonic_seconds = 1100;
             reg_ok = reg.RegisterApproval("ref-bk-1", s, "ev-bk-1").ok();
         }
         const bool bad_gen = !gate.ConsumeCreateApproval("ref-bk-1", "hw-abc", 8, parts, "dest-1").ok();
@@ -262,7 +262,7 @@ int main(int argc, char** argv) {
         TestClock clock;
         TestPresenceVerifier verifier;
         AuthorizationRegistry reg(verifier, clock);
-        const auto scope = MakeScope("partition:system", "params:race", 2000);
+        const auto scope = MakeScope("partition:system", "params:race", 1100);
         const bool reg_ok = reg.RegisterApproval("ref-race", scope, "ev-race").ok();
         std::atomic<int> successes{0};
         std::vector<std::thread> workers;
@@ -335,10 +335,16 @@ int main(int argc, char** argv) {
         clock.throw_on_read.store(true);
         const bool clock_throw_denied = !reg.RegisterApproval("ref-ck", MakeScope(), "ev-ck").ok();
 
+        // A fresh confirmation cannot remain valid for an unbounded period.
+        clock.throw_on_read.store(false);
+        clock.now.store(1000);
+        const bool excessive_lifetime_rejected =
+            !reg.RegisterApproval("ref-long", MakeScope("p", "f", 1121), "ev-long").ok();
+
         collector.Check(
             mislabeled_blocked && unknown_blocked && unverified_denied &&
                 preflight_denied && invalid_risk_denied &&
-                verifier_throw_denied && clock_throw_denied,
+                verifier_throw_denied && clock_throw_denied && excessive_lifetime_rejected,
             "AUTH-BYPASS-001", "critical",
             "platform/adamz/security/include/adamz/security/policy.h", "PolicyEngine::Evaluate",
             "UI bypass, downgraded risk, unknown op, unverified identity, failed preflight, and clock/verifier faults all fail closed.",
