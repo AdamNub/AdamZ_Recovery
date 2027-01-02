@@ -19,6 +19,7 @@ permissions:
 
 jobs:
   source-validation:
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     name: Manifest, Soong and CMake validation
     runs-on: ubuntu-24.04
     timeout-minutes: 30
