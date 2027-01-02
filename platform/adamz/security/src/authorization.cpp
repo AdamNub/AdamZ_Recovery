@@ -92,7 +92,8 @@ core::Result<bool> AuthorizationRegistry::RegisterApproval(
     std::uint64_t verified_at = 0;
     try {
         verified_at = clock_.NowSeconds();
-        if (verified_at == 0 || verified_at >= scope.expires_at_monotonic_seconds) {
+        if (verified_at == 0 || verified_at < now_monotonic_seconds ||
+            verified_at >= scope.expires_at_monotonic_seconds) {
             release_pending();
             return core::Result<bool>::Failure(
                 MakeError(core::ErrorCode::kAuthorizationExpired,
