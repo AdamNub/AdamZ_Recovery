@@ -112,11 +112,12 @@ jobs:
           find out/soong/.intermediates -type f -name 'libadamz_twrp_ui.a' -print -quit | grep -q .
           find out/soong/.intermediates -type f -name 'libguitwrp.a' -print -quit | grep -q .
           find out/soong/.intermediates -type f -name 'adamz-rom-diagnostics' -print -quit | grep -q .
-          built_test_count=$(find out/soong/.intermediates -type f -name 'adamz_*_tests' | wc -l)
-          if (( built_test_count < ${#test_modules[@]} )); then
-            echo "::error::Only $built_test_count Android test executables were found; expected at least the declared module count."
-            exit 1
-          fi
+          for module in "${test_modules[@]}"; do
+            if ! find out/soong/.intermediates -type f -name "$module" -perm -u+x -print -quit | grep -q .; then
+              echo "::error::Android test module $module has no executable build artifact."
+              exit 1
+            fi
+          done
 
       - name: Upload Soong build evidence
         if: always()
