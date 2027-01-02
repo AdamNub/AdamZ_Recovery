@@ -1,6 +1,6 @@
 # File Restore Crash-Consistency Design
 
-Status: **Design only; crash-recovery implementation and power-loss validation are pending. Restore remains disabled.**
+Status: **The POSIX implementation includes a checksummed v2 transaction journal and an explicit pending-transaction recovery entry point. Restore remains disabled unless an exact enablement policy qualifies the backup/target pair; production filesystem qualification and power-loss validation are still pending.**
 
 ## Private staging namespace boundary
 
@@ -16,7 +16,7 @@ The publication boundary is important: before rename, the operation owns a priva
 
 ## Required transaction states
 
-A future implementation must make these states explicit and recoverable:
+The current implementation uses a v2 journal to record durable publish intent, target identity, final name, and—after the private stage is opened—its device/inode identity. Recovery infers the pre- or post-publication state from the recorded identity and descriptor-relative name checks. It does not persist a separate marker for every conceptual phase below; finalization is deliberately idempotent. The state model is:
 
 1. **Preparing** — a private staging directory is being populated. It is not visible under the final name.
 2. **Prepared** — every payload digest and metadata operation has passed; staged files and directories have been synced.
@@ -25,7 +25,7 @@ A future implementation must make these states explicit and recoverable:
 5. **Finalized** — final root ownership/mode verification has passed and the root directory has been synced.
 6. **Committed** — the transaction record has been durably retired and the target root synced again.
 
-The transaction record must be written in a private, reserved namespace using descriptor-relative no-follow operations, strict bounded parsing, exclusive creation, and fsync ordering. It must not be placed inside user-restored content. The record must bind to a stable target-filesystem identity and directory inode identity, not just a path string. The in-process mount generation is a concurrency fence for the active operation, but it is not automatically stable across process restart or reboot and must not be treated as a persistent filesystem identity. Recovery after restart must independently re-identify the mounted filesystem using qualified platform evidence (for example, a verified mount identity plus filesystem identity and root device/inode data). If that identity cannot be proven on a target filesystem, preserve the journal and fail closed; do not compare a stale process-local generation and assume equivalence.
+The v2 record is created exclusively in the verified private staging namespace with descriptor-relative no-follow operations and fsync ordering. Its checksum, version, bounded names, target device/inode, opaque filesystem identity, and stage device/inode are validated during recovery. It is not placed inside user-restored content. The active operation also checks the process-local mount generation, but that generation is not serialized as persistent identity. After restart, recovery requires independently re-obtained filesystem identity plus root device/inode evidence bound to the opened descriptor. If that identity cannot be proven, the journal is preserved and recovery fails closed.
 
 ## Production mount-identity verifier requirements
 
@@ -44,7 +44,7 @@ The verifier must remain in a platform adapter. The universal storage broker mus
 
 ## Recovery rules
 
-On startup or before another restore operation, recovery must acquire the same target-directory inode lock and inspect only valid transaction records for that exact mounted target.
+On startup or before another restore operation, recovery must first verify the exact backup manifest and content, compute its canonical fingerprint, obtain its destination identity, and pass the target-specific enablement policy. It must then require a restart-stable `StorageMountIdentity` whose filesystem identity and root device/inode match the already-open descriptor, acquire the same target-directory inode lock, and inspect only v2 transaction records bound to that exact filesystem identity. The public recovery entry point requires the backup reference and performs the same enablement checks; it cannot reconcile journals on a target-only request.
 
 - Preparing/Prepared with the original private stage still present and no final publication: remove only the verified owned stage using descriptor-relative no-follow cleanup.
 - Publish intent with stage present and final absent: publication did not complete; safely retire the intent and clean the stage.
@@ -73,7 +73,7 @@ Filesystem support for required directory fsync, atomic no-replace rename, locki
 
 - All names are validated single components and all traversal remains descriptor-relative with O_NOFOLLOW.
 - Transaction IDs use a CSPRNG token provider; records are bounded, versioned, and reject trailing/duplicate fields. The record must be stored in a directory whose ownership and permissions are trusted for the target storage. Structural validation and inode/mount binding are mandatory; do not invent a custom MAC or cryptographic format. If the target filesystem cannot provide a trustworthy private journal namespace, restore stays disabled.
-- A record is accepted only when its owner, mode, mount generation, root inode, stage/final names, and stage/final inode relationship match. The implementation must define how stage device/inode identity is captured before rename and verified after rename, including filesystem-specific inode persistence assumptions.
+- A record is accepted only when its owner, mode, stable filesystem identity, target device/inode, stage/final names, and stage/final inode relationship match. Process-local mount generation remains a live-operation fence and is not serialized as restart identity. The implementation must define how stage device/inode identity is captured before rename and verified after rename, including filesystem-specific inode persistence assumptions.
 - Recovery never trusts symlinks, hard-coded absolute paths, stale path strings, or user-controlled record contents.
 - Concurrent restore/recovery uses the same already-open target-directory inode lock.
 - Cleanup is limited to a verified private stage. Published user data is never automatically deleted by crash recovery.
@@ -82,7 +82,7 @@ Filesystem support for required directory fsync, atomic no-replace rename, locki
 
 ## Required fault-injection tests
 
-A testable transaction filesystem/operation seam is required so tests can simulate process termination or I/O failure at every durability boundary. At minimum test:
+Host regression coverage currently exercises malformed and torn journals, filesystem-identity mismatch, published-stage inode finalization, empty unidentified stages, unsafe special entries, stale-stage preservation, and ensuring an unresolved recovery scan does not consume approval. This does not replace a testable transaction filesystem/operation seam or process-kill/power-loss testing at every durability boundary. The remaining qualification matrix includes:
 
 - crash during file extraction and during directory metadata application;
 - failure syncing a file, nested directory, and staging root;
@@ -103,4 +103,4 @@ The tests must verify both filesystem contents and durable transaction-state out
 
 ## Enablement gate
 
-File/folder restore remains disabled until the transaction record, startup recovery coordinator, filesystem qualification, fault-injection tests, CI, Android Soong integration, and real target-filesystem power-loss validation all pass. This design document is not evidence that any of these mechanisms are implemented.
+File/folder restore remains disabled until the implemented journal and recovery path pass the complete fault-injection suite, CI, Android Soong integration, production mount/filesystem qualification, and real target-filesystem power-loss validation. Source presence and fixture tests are not evidence of production durability or release approval.
