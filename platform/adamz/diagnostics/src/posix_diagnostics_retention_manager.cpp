@@ -42,6 +42,7 @@ struct Item {
     ino_t inode{0};
     bool evict{false};
     bool in_rom_spool{false};
+    bool protected_marker{false};
 };
 struct EventLog {
     std::vector<std::uint8_t> bytes;
@@ -170,6 +171,7 @@ bool ScanFiles(int dirfd, std::vector<Item>* items, std::uint64_t* total) {
             name.compare(name.size() - 5, 5, ".azdr") == 0;
         const bool pstore_name = name.compare(0, 7, "pstore-") == 0 &&
             name.size() >= 4 && name.compare(name.size() - 4, 4, ".log") == 0;
+        bool protected_marker = false;
         if (azdr_name) {
             kind = Kind::kRom;
         } else if (pstore_name) {
@@ -200,12 +202,17 @@ bool ScanFiles(int dirfd, std::vector<Item>* items, std::uint64_t* total) {
                 !RomDiagnosticRecordCodec::Decode(encoded.data(), encoded.size(), &record) ||
                 name != record.record_id + ".azdr") { ok = false; break; }
             timestamp = record.timestamp_unix_ms;
+            protected_marker = record.type == RomDiagnosticRecordType::kBootStart ||
+                record.type == RomDiagnosticRecordType::kBootComplete ||
+                record.type == RomDiagnosticRecordType::kBootFailure;
         }
         if (items->size() >= kMaxArchiveRecords) { ok = false; errno = E2BIG; break; }
         const auto bytes = static_cast<std::uint64_t>(st.st_size);
         if (*total > UINT64_MAX - bytes) { ok = false; break; }
         *total += bytes;
-        items->push_back({kind, name, timestamp, bytes, 0, 0, st.st_dev, st.st_ino});
+        Item item{kind, name, timestamp, bytes, 0, 0, st.st_dev, st.st_ino};
+        item.protected_marker = protected_marker;
+        items->push_back(item);
     }
     closedir(stream);
     return ok;
@@ -256,8 +263,12 @@ bool ScanRomSpool(int dirfd, uid_t expected_owner_uid, std::vector<Item>* items,
         if (items->size() >= kMaxArchiveRecords ||
             *total > UINT64_MAX - bytes) { ok = false; errno = E2BIG; break; }
         *total += bytes;
+        const bool protected_marker =
+            record.type == RomDiagnosticRecordType::kBootStart ||
+            record.type == RomDiagnosticRecordType::kBootComplete ||
+            record.type == RomDiagnosticRecordType::kBootFailure;
         items->push_back({Kind::kRom, name, record.timestamp_unix_ms, bytes,
-                          0, 0, st.st_dev, st.st_ino, false, true});
+                          0, 0, st.st_dev, st.st_ino, false, true, protected_marker});
     }
     closedir(stream);
     return ok;
@@ -358,6 +369,7 @@ bool PosixDiagnosticsRetentionManager::MakeRoomLocked(
     const std::uint64_t target_bytes = max_bytes - incoming_bytes;
     for (auto& item : items) {
         if (total <= target_bytes) break;
+        if (item.protected_marker) continue;
         item.evict = true;
         total -= item.bytes;
     }
@@ -378,11 +390,12 @@ bool PosixDiagnosticsRetentionManager::MakeRoomLocked(
     return false;
 }
 
-bool PosixDiagnosticsRetentionManager::EnforceGlobalLocked(
+bool PosixDiagnosticsRetentionManager::MakeRoomGlobalLocked(
         int archive_dirfd, int spool_dirfd, uid_t expected_spool_owner_uid,
+        std::uint64_t incoming_bytes, const std::string& protected_spool_record_id,
         std::uint64_t max_bytes) try {
     if (archive_dirfd < 0 || spool_dirfd < 0 || max_bytes == 0 ||
-        max_bytes > kMaxCombinedBytes ||
+        max_bytes > kMaxCombinedBytes || incoming_bytes > max_bytes ||
         !RemoveStaleRetentionTemp(archive_dirfd)) return false;
     struct stat archive_stat{}, spool_stat{};
     if (fstat(archive_dirfd, &archive_stat) != 0 ||
@@ -404,6 +417,19 @@ bool PosixDiagnosticsRetentionManager::EnforceGlobalLocked(
     if (!ScanFiles(archive_dirfd, &items, &total) ||
         !ScanRomSpool(spool_dirfd, expected_spool_owner_uid, &items, &total)) return false;
 
+    std::uint64_t archive_total = 0;
+    std::uint64_t spool_total = 0;
+    for (const auto& item : items) {
+        std::uint64_t& pool_total = item.in_rom_spool ? spool_total : archive_total;
+        if (pool_total > UINT64_MAX - item.bytes) return false;
+        pool_total += item.bytes;
+    }
+    // The two physical pools each have a hard 2 MiB ceiling. Together they
+    // provide the 4 MiB system budget even while Android cannot access the
+    // recovery-owned archive. When both pools are mounted, this coordinator
+    // additionally restores global oldest-first ordering.
+    if (incoming_bytes > kMaxArchiveBytes ||
+        archive_total > kMaxArchiveBytes || spool_total > kMaxRomSpoolBytes) return false;
     std::sort(items.begin(), items.end(), [](const Item& a, const Item& b) {
         if (a.timestamp_ms != b.timestamp_ms) return a.timestamp_ms < b.timestamp_ms;
         if (a.kind != b.kind) return static_cast<int>(a.kind) < static_cast<int>(b.kind);
@@ -411,12 +437,29 @@ bool PosixDiagnosticsRetentionManager::EnforceGlobalLocked(
         if (a.in_rom_spool != b.in_rom_spool) return a.in_rom_spool < b.in_rom_spool;
         return a.offset < b.offset;
     });
+    const std::uint64_t target_bytes = max_bytes - incoming_bytes;
+    const std::uint64_t target_archive_bytes = kMaxArchiveBytes - incoming_bytes;
     for (auto& item : items) {
-        if (total <= max_bytes) break;
+        const bool global_over = total > target_bytes;
+        const bool archive_over = archive_total > target_archive_bytes;
+        const bool spool_over = spool_total > kMaxRomSpoolBytes;
+        if (!global_over && !archive_over && !spool_over) break;
+        // If only one physical pool exceeds its own quota, do not evict
+        // records from the other pool: such deletions cannot fix the violated
+        // constraint. If the combined budget is exceeded, choose globally
+        // oldest complete records regardless of pool.
+        const bool helps = global_over ||
+            (item.in_rom_spool ? spool_over : archive_over);
+        if (!helps || item.protected_marker ||
+            (item.in_rom_spool && !protected_spool_record_id.empty() &&
+             item.name == protected_spool_record_id + ".azdr")) continue;
         item.evict = true;
         total -= item.bytes;
+        if (item.in_rom_spool) spool_total -= item.bytes;
+        else archive_total -= item.bytes;
     }
-    if (total > max_bytes) return false;
+    if (total > target_bytes || archive_total > target_archive_bytes ||
+        spool_total > kMaxRomSpoolBytes) return false;
 
     bool rewrite_events = false;
     for (const auto& item : items) {
@@ -432,6 +475,13 @@ bool PosixDiagnosticsRetentionManager::EnforceGlobalLocked(
     return fsync(archive_dirfd) == 0 && fsync(spool_dirfd) == 0;
 } catch (...) {
     return false;
+}
+
+bool PosixDiagnosticsRetentionManager::EnforceGlobalLocked(
+        int archive_dirfd, int spool_dirfd, uid_t expected_spool_owner_uid,
+        std::uint64_t max_bytes) {
+    return MakeRoomGlobalLocked(archive_dirfd, spool_dirfd, expected_spool_owner_uid,
+                                0, {}, max_bytes);
 }
 
 bool PosixDiagnosticsRetentionManager::EnforceGlobal(
