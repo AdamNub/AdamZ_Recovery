@@ -108,6 +108,7 @@ int main() {
     assert(readback == encoded);
 
     assert(unlink(path_record.c_str()) == 0);
+    assert(unlink((std::string(directory) + "/boot-diagnostics.bin").c_str()) == 0);
     assert(unlink((std::string(directory) + "/boot-diagnostics.lock").c_str()) == 0);
     assert(rmdir(directory) == 0);
     return 0;

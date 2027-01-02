@@ -316,7 +316,9 @@ bool PosixRomDiagnosticSpool::Append(const RomDiagnosticRecord& record) try {
               AppendLocked(directory.value, record, encoded) &&
               EnforceBudget(directory.value,max_bytes_);
     (void)flock(lock.value, LOCK_UN);
-    if (!ok) initialized_ = false;
+    // A rejected duplicate-ID conflict or other append-level failure must not
+    // invalidate an otherwise usable spool. Initialization is rechecked on
+    // the next explicit Initialize/ReadAll operation.
     return ok;
 } catch (...) {
     initialized_ = false;

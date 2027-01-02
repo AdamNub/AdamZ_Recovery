@@ -2,9 +2,7 @@
 
 #include <cassert>
 #include <cerrno>
-#include <cstdio>
 #include <fcntl.h>
-#include <cstdio>
 #include <cstdlib>
 #include <string>
 #include <sys/stat.h>
