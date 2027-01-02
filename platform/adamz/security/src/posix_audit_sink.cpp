@@ -192,7 +192,8 @@ bool PosixAuditSink::GetNextSequence(std::uint64_t& next) {
 
 bool PosixAuditSink::Append(const AuditEvent& event) {
     std::lock_guard<std::mutex> guard(mutex_);
-    if(!initialized_||event.sequence!=next_sequence_)return false;
+    if(!initialized_||event.sequence!=next_sequence_||
+       event.sequence==std::numeric_limits<std::uint64_t>::max())return false;
     std::vector<std::uint8_t> frame;if(!Encode(event,frame))return false;
     Fd directory(directories_.OpenAuditDirectory());if(directory.value<0)return false;
     struct stat ds{};if(fstat(directory.value,&ds)!=0||!SafeDirectory(ds))return false;
