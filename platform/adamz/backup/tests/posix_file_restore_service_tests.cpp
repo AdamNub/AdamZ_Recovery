@@ -511,7 +511,7 @@ int main() {
     journal_fd = open(journal_path.c_str(), O_WRONLY | O_CLOEXEC | O_NOFOLLOW);
     assert(journal_fd >= 0);
     assert(pwrite(journal_fd, &original_byte, 1, 40) == 1 && fsync(journal_fd) == 0);
-    assert(lseek(journal_fd, 0, SEEK_END) == static_cast<off_t>(sizeof(TestRestoreJournalRecord)));
+    assert(lseek(journal_fd, 0, SEEK_END) == static_cast<off_t>(2 * sizeof(TestRestoreJournalRecord)));
     const unsigned char trailing = 0xa5;
     assert(write(journal_fd, &trailing, 1) == 1 && fsync(journal_fd) == 0);
     close(journal_fd);
