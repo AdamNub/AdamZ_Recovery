@@ -110,6 +110,7 @@ public:
     // Must be called for each mounted target before exposing restore capability.
     // Reconciles durable restore journals left by a prior recovery process.
     core::Result<bool> RecoverPendingTransactions(
+        const std::string& backup_reference,
         const storage::StorageLocation& target_location,
         const std::string& target_reference,
         std::uint64_t expected_mount_generation);
