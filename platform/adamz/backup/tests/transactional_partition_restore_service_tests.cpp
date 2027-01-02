@@ -103,7 +103,16 @@ public:
     bool throw_write{false};
     bool throw_abort{false};
     bool throw_commit{false};
+    bool recovery_clean{true};
+    bool throw_recovery{false};
+    int recovery_calls{0};
     Bytes staged;
+    core::Result<bool> RecoverPendingTransactions(
+        const backup::BackupDeviceSnapshot&) override {
+        ++recovery_calls;
+        if (throw_recovery) throw std::runtime_error("recovery exception");
+        return core::Result<bool>::Success(recovery_clean);
+    }
     core::Result<std::string> BeginRestore(
         const backup::BackupDeviceSnapshot&,
         const std::vector<std::string>& selected) override {
@@ -183,7 +192,22 @@ int main() {
     auto restored = service.Restore("archive-1", {"boot"}, "approved");
     assert(restored.ok() && restored.value() == "restore-result");
     assert(writer.began && writer.committed && !writer.aborted);
+    assert(writer.recovery_calls == 1);
     assert(writer.staged == archive.bytes);
+
+    // An unresolved durable transaction blocks admission before archive
+    // reads and, critically, before consuming the one-time approval.
+    Writer unresolved_writer;
+    unresolved_writer.recovery_clean = false;
+    Approvals unresolved_approval;
+    Archive unresolved_archive;
+    Configure(source, unresolved_archive);
+    backup::TransactionalPartitionRestoreService unresolved_service(
+        source, unresolved_archive, digests, unresolved_writer, unresolved_approval);
+    auto unresolved = unresolved_service.Restore("archive-1", {"boot"}, "approved");
+    assert(!unresolved.ok() && unresolved.error().code == core::ErrorCode::kRecoveryRequired &&
+           unresolved_writer.recovery_calls == 1 && !unresolved_writer.began &&
+           unresolved_archive.read_calls == 0 && unresolved_approval.calls == 0);
 
     // Target-size preflight must reject the request before reading even
     // one byte from the archive or consuming approval.
