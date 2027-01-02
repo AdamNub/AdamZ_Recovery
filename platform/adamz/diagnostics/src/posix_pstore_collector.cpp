@@ -103,7 +103,8 @@ bool RemoveStalePstoreTemps(int dirfd) {
         struct stat temp_stat{};
         if (fstatat(dirfd, name, &temp_stat, AT_SYMLINK_NOFOLLOW) != 0 ||
             !S_ISREG(temp_stat.st_mode) || temp_stat.st_uid != geteuid() ||
-            temp_stat.st_nlink != 1 || (temp_stat.st_mode & 0077) != 0 ||
+            (temp_stat.st_nlink != 1 && temp_stat.st_nlink != 2) ||
+            (temp_stat.st_mode & 0077) != 0 ||
             temp_stat.st_size <= 0) return false;
 
         const char* timestamp_begin = name + 12;
@@ -131,17 +132,33 @@ bool RemoveStalePstoreTemps(int dirfd) {
                 valid = temp.value >= 0 && fstat(temp.value, &opened) == 0 &&
                         opened.st_dev == temp_stat.st_dev &&
                         opened.st_ino == temp_stat.st_ino &&
-                        opened.st_nlink == 1 && fsync(temp.value) == 0;
+                        opened.st_nlink == temp_stat.st_nlink && fsync(temp.value) == 0;
                 if (valid) {
                     char final_name[192]{};
                     const int length = std::snprintf(final_name, sizeof(final_name),
                         "pstore-%llu-%s.log", timestamp, source_name.c_str());
                     valid = length > 0 && static_cast<std::size_t>(length) < sizeof(final_name);
-                    if (valid && linkat(dirfd, name, dirfd, final_name, 0) != 0) {
+                    if (valid && temp_stat.st_nlink == 2) {
+                        // A crash may occur after linkat publishes the final
+                        // snapshot but before the temporary name is removed.
+                        // Recover only when the final name is the same private
+                        // inode and both names account for exactly two links.
+                        struct stat final_stat{};
+                        valid = fstatat(dirfd, final_name, &final_stat,
+                                        AT_SYMLINK_NOFOLLOW) == 0 &&
+                                S_ISREG(final_stat.st_mode) &&
+                                final_stat.st_uid == geteuid() &&
+                                final_stat.st_nlink == 2 &&
+                                (final_stat.st_mode & 0077) == 0 &&
+                                final_stat.st_dev == temp_stat.st_dev &&
+                                final_stat.st_ino == temp_stat.st_ino;
+                    } else if (valid && linkat(dirfd, name, dirfd, final_name, 0) != 0) {
                         if (errno != EEXIST) return false;
                         struct stat final_stat{};
                         if (fstatat(dirfd, final_name, &final_stat, AT_SYMLINK_NOFOLLOW) != 0 ||
                             !S_ISREG(final_stat.st_mode) ||
+                            final_stat.st_uid != geteuid() || final_stat.st_nlink != 2 ||
+                            (final_stat.st_mode & 0077) != 0 ||
                             final_stat.st_dev != temp_stat.st_dev ||
                             final_stat.st_ino != temp_stat.st_ino) valid = false;
                     }
