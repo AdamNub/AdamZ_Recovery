@@ -98,7 +98,7 @@ diff --git a/gui/action.cpp b/gui/action.cpp
  		ADD_ACTION(refreshsizes);
  		ADD_ACTION(nandroid);
  		ADD_ACTION(fixcontexts);
-@@ -579,9 +580,35 @@
+@@ -579,9 +580,36 @@
  }
  
 -int GUIAction::page(std::string arg)
