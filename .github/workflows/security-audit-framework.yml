@@ -9,6 +9,7 @@ on:
       - ".github/workflows/security-audit-framework.yml"
   push:
     branches:
+      - main
       - security-audit-framework
   workflow_dispatch:
 
