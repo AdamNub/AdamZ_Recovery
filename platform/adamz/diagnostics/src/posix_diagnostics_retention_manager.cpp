@@ -438,9 +438,17 @@ bool PosixDiagnosticsRetentionManager::MakeRoomGlobalLocked(
     const std::uint64_t target_bytes = max_bytes - incoming_bytes;
     const std::uint64_t target_archive_bytes = kMaxArchiveBytes - incoming_bytes;
     for (auto& item : items) {
-        if (total <= target_bytes && archive_total <= target_archive_bytes &&
-            spool_total <= kMaxRomSpoolBytes) break;
-        if (item.protected_marker ||
+        const bool global_over = total > target_bytes;
+        const bool archive_over = archive_total > target_archive_bytes;
+        const bool spool_over = spool_total > kMaxRomSpoolBytes;
+        if (!global_over && !archive_over && !spool_over) break;
+        // If only one physical pool exceeds its own quota, do not evict
+        // records from the other pool: such deletions cannot fix the violated
+        // constraint. If the combined budget is exceeded, choose globally
+        // oldest complete records regardless of pool.
+        const bool helps = global_over ||
+            (item.in_rom_spool ? spool_over : archive_over);
+        if (!helps || item.protected_marker ||
             (item.in_rom_spool && !protected_spool_record_id.empty() &&
              item.name == protected_spool_record_id + ".azdr")) continue;
         item.evict = true;
