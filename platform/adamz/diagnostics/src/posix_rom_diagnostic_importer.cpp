@@ -129,29 +129,53 @@ bool PosixRomDiagnosticImporter::ImportAvailable(
         if (names.size() > kMaxSourceRecords) { ok = false; errno = E2BIG; break; }
     }
     closedir(stream);
-    std::sort(names.begin(), names.end());
-
-    std::uint64_t total_bytes = 0;
-    for (const auto& name : names) {
+    struct PendingRecord {
+        std::string name;
         RomDiagnosticRecord record;
-        std::uint64_t record_bytes = 0;
         struct stat source_identity{};
-        if (!ReadRecordAt(directory.fd, name, expected_owner_uid_, &record,
-                          &record_bytes, &source_identity) ||
-            total_bytes > kMaxSourceBytes - record_bytes) {
-            ok = false;
-            break;
+        std::uint64_t bytes{0};
+    };
+    std::vector<PendingRecord> pending;
+    std::uint64_t total_bytes = 0;
+    if (ok) {
+        pending.reserve(names.size());
+        for (const auto& name : names) {
+            PendingRecord item;
+            item.name = name;
+            if (!ReadRecordAt(directory.fd, name, expected_owner_uid_, &item.record,
+                              &item.bytes, &item.source_identity) ||
+                item.bytes > kMaxSourceBytes ||
+                total_bytes > kMaxSourceBytes - item.bytes) {
+                ok = false;
+                break;
+            }
+            total_bytes += item.bytes;
+            pending.push_back(std::move(item));
         }
-        total_bytes += record_bytes;
+    }
 
+    // Import in record chronology, not filename/lexicographic order. The
+    // per-session sequence is the deterministic tie-breaker when wall-clock
+    // timestamps are equal or unavailable.
+    std::sort(pending.begin(), pending.end(),
+              [](const PendingRecord& a, const PendingRecord& b) {
+        if (a.record.timestamp_unix_ms != b.record.timestamp_unix_ms)
+            return a.record.timestamp_unix_ms < b.record.timestamp_unix_ms;
+        if (a.record.boot_session_id != b.record.boot_session_id)
+            return a.record.boot_session_id < b.record.boot_session_id;
+        if (a.record.sequence != b.record.sequence)
+            return a.record.sequence < b.record.sequence;
+        return a.record.record_id < b.record.record_id;
+    });
+
+    if (ok) for (const auto& item : pending) {
         bool committed = false;
         try {
-            committed = sink_.Commit(record);
+            committed = sink_.Commit(item.record);
         } catch (...) {
             committed = false;
         }
         if (!committed) {
-            ++result->remaining;
             ok = false;
             break;
         }
@@ -159,16 +183,15 @@ bool PosixRomDiagnosticImporter::ImportAvailable(
         // The sink contract makes retry after a crash between Commit and
         // unlink safe: the same record_id is committed idempotently.
         struct stat current_identity{};
-        if (fstatat(directory.fd, name.c_str(), &current_identity,
+        if (fstatat(directory.fd, item.name.c_str(), &current_identity,
                     AT_SYMLINK_NOFOLLOW) != 0 ||
             !S_ISREG(current_identity.st_mode) ||
             current_identity.st_uid != expected_owner_uid_ ||
             current_identity.st_nlink != 1 || (current_identity.st_mode & 0077) != 0 ||
-            current_identity.st_dev != source_identity.st_dev ||
-            current_identity.st_ino != source_identity.st_ino ||
-            unlinkat(directory.fd, name.c_str(), 0) != 0 ||
+            current_identity.st_dev != item.source_identity.st_dev ||
+            current_identity.st_ino != item.source_identity.st_ino ||
+            unlinkat(directory.fd, item.name.c_str(), 0) != 0 ||
             fsync(directory.fd) != 0) {
-            ++result->remaining;
             ok = false;
             break;
         }
