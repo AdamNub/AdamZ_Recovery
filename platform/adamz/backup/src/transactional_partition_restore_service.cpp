@@ -242,7 +242,18 @@ core::Result<std::string> TransactionalPartitionRestoreService::Restore(
             transaction_reference, checked.value().hardware_id,
             checked.value().catalog_generation);
         if (!committed.ok()) {
-            commit_started = false;  // A returned failure guarantees rollback.
+            if (committed.error().code == core::ErrorCode::kRecoveryRequired ||
+                committed.error().code == core::ErrorCode::kPartialCompletion ||
+                committed.error().partial_state_possible) {
+                transaction_active = false;  // Commit outcome is ambiguous or partial.
+                commit_started = false;
+                return core::Result<std::string>::Failure({
+                    core::ErrorCode::kRecoveryRequired,
+                    "Restore commit returned an ambiguous or partial failure; writer state requires recovery: " +
+                        committed.error().message,
+                    "transactional-partition-restore", false, true});
+            }
+            commit_started = false;  // A non-partial failure guarantees rollback.
             return abort_with(committed.error());
         }
         if (committed.value().empty() || committed.value().size() > 512) {
