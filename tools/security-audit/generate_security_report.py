@@ -87,12 +87,16 @@ def main() -> int:
 
     by_status: dict[str, int] = {}
     by_severity: dict[str, int] = {}
+    review_categories: dict[str, int] = {}
     confirmed_critical = []
     for f in all_findings:
         st = f["verification_status"]
         sev = f["severity"]
         by_status[st] = by_status.get(st, 0) + 1
         by_severity[sev] = by_severity.get(sev, 0) + 1
+        if st == "needs_review":
+            cat = f.get("review_category", "general_review")
+            review_categories[cat] = review_categories.get(cat, 0) + 1
         if st == "confirmed_finding" and sev == "critical":
             confirmed_critical.append(f)
 
@@ -114,6 +118,7 @@ def main() -> int:
             "confirmed_critical": len(confirmed_critical),
             "by_status": by_status,
             "by_severity": by_severity,
+            "needs_review_by_category": dict(sorted(review_categories.items())),
             "unverified_checks": len(unverified_checks),
         },
         "auditors": auditors,
@@ -146,6 +151,11 @@ def main() -> int:
             f"| `{a['auditor']}` | `{a['status']}` | {a['total_checks']} | {a['confirmed_findings']} | "
             f"{a['confirmed_critical']} | {a['needs_review']} | {a['suppressed_documented']} | {a['unverified']} |"
         )
+
+    if review_categories:
+        md += ["", "## Needs-Review Breakdown", ""]
+        for cat, cnt in sorted(review_categories.items()):
+            md.append(f"- `{cat}`: {cnt}")
 
     if unverified_checks:
         md += ["", "## Unverified Checks (NOT Passed)", ""]

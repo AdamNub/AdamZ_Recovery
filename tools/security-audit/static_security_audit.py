@@ -208,7 +208,8 @@ def scan_file(path: Path, base: Path) -> list[dict[str, str]]:
     findings: list[dict[str, str]] = []
 
     def emit(rule_id: str, line: int, desc: str, scenario: str, severity_override: str | None = None,
-             remediation_override: str | None = None, status_override: str | None = None) -> None:
+             remediation_override: str | None = None, status_override: str | None = None,
+             review_category: str = "") -> None:
         meta = RULES[rule_id]
         sup_reason = suppressions.get(line, {}).get(rule_id)
         if sup_reason:
@@ -216,7 +217,7 @@ def scan_file(path: Path, base: Path) -> list[dict[str, str]]:
             desc = f"{desc} [Suppressed: {sup_reason}]"
         else:
             status = status_override or "needs_review"
-        findings.append({
+        entry = {
             "finding_id": f"{rule_id}:{rel}:{line}",
             "rule_id": rule_id,
             "severity": severity_override or meta.severity,
@@ -227,7 +228,10 @@ def scan_file(path: Path, base: Path) -> list[dict[str, str]]:
             "recommended_remediation": remediation_override or meta.remediation,
             "regression_test_reference": f"static_security_audit.py:{rule_id}",
             "verification_status": status,
-        })
+        }
+        if status == "needs_review" and review_category:
+            entry["review_category"] = review_category
+        findings.append(entry)
 
     # Track opened fd variable names and local open-flag variables in scopes.
     brace_depth = 0
@@ -247,11 +251,16 @@ def scan_file(path: Path, base: Path) -> list[dict[str, str]]:
     def flush_scope(scope: dict[str, tuple[int, bool]]) -> None:
         for var, (decl_line, handled) in scope.items():
             if not handled:
-                emit(
-                    "SA-FD-001", decl_line,
-                    f"File descriptor `{var}` opened at line {decl_line} has no matching close()/RAII release visible in scope.",
-                    f"Inspect `{rel}:{decl_line}` for early returns or missing descriptor cleanup.",
-                )
+                # Classify whether a nearby RAII wrapper/helper likely owns the descriptor.
+                ctx = "\n".join(lines[max(0, decl_line - 1) : min(len(lines), decl_line + 8)])
+                is_raii = bool(re.search(rf"\b(ScopedFd|Fd|UniqueFd|unique_fd)\s+\w+\s*[\(\{{]\s*{re.escape(var)}\b", ctx))
+                if not is_raii:
+                    emit(
+                        "SA-FD-001", decl_line,
+                        f"File descriptor `{var}` opened at line {decl_line} has no matching close()/RAII release visible in scope.",
+                        f"Inspect `{rel}:{decl_line}` for early returns or missing descriptor cleanup.",
+                        review_category="fd_ownership_check",
+                    )
 
     i = 0
     n = len(tokens)
@@ -315,7 +324,7 @@ def scan_file(path: Path, base: Path) -> list[dict[str, str]]:
                 # SA-FS-001: dangerous filesystem APIs
                 if name in DANGEROUS_FS_FUNCS:
                     emit("SA-FS-001", line_no, f"Call to `{name}()` detected.", f"Review `{rel}:{line_no}`.",
-                         remediation_override=DANGEROUS_FS_FUNCS[name])
+                         remediation_override=DANGEROUS_FS_FUNCS[name], review_category="deprecated_fs_api")
 
                 # SA-EXEC-001: unsafe shell execution
                 if name in UNSAFE_EXEC_FUNCS:
@@ -328,7 +337,8 @@ def scan_file(path: Path, base: Path) -> list[dict[str, str]]:
                     emit("SA-MEM-001", line_no, f"Unsafe memory/string API `{name}()` detected.",
                          f"Inspect buffer bounds at `{rel}:{line_no}`.",
                          remediation_override=UNSAFE_MEM_FUNCS[name],
-                         status_override="confirmed_finding" if name in {"gets", "strcpy", "strcat"} else "needs_review")
+                         status_override="confirmed_finding" if name in {"gets", "strcpy", "strcat"} else "needs_review",
+                         review_category="unsafe_c_string")
 
                 # SA-FS-002 + SA-PERM-001 + SA-FD-001: open() / openat()
                 if name in ("open", "openat"):
@@ -380,7 +390,8 @@ def scan_file(path: Path, base: Path) -> list[dict[str, str]]:
                         emit("SA-SYS-001", line_no,
                              f"Return value of syscall `{name}()` is explicitly discarded via `(void)`.",
                              f"Confirm failure of `{name}()` at `{rel}:{line_no}` cannot cause data corruption or security bypass.",
-                             severity_override="low", status_override="needs_review")
+                             severity_override="low", status_override="needs_review",
+                             review_category="explicit_void_syscall")
 
                 # SA-MEM-001 + SA-INT-001: malloc / calloc / read with arithmetic size
                 if name in ("malloc", "calloc", "realloc"):
@@ -396,7 +407,8 @@ def scan_file(path: Path, base: Path) -> list[dict[str, str]]:
                         if not re.search(r"(max|limit|cap|<=|>=|<|>|overflow)", ctx, re.IGNORECASE):
                             emit("SA-MEM-001", line_no,
                                  f"Dynamic allocation `{name}({size_expr})` lacks a visible upper-bound check.",
-                                 f"Supply oversized allocation count at `{rel}:{line_no}`.")
+                                 f"Supply oversized allocation count at `{rel}:{line_no}`.",
+                                 review_category="manual_bound_check")
                 if name in ("read", "pread") and len(args) >= 3:
                     ctx = "\n".join(lines[max(0, line_no - 8) : line_no])
                     size_tokens = args[2]
@@ -404,7 +416,8 @@ def scan_file(path: Path, base: Path) -> list[dict[str, str]]:
                         if not re.search(r"(sizeof|max|limit|cap|min|<=|<)", ctx, re.IGNORECASE):
                             emit("SA-MEM-001", line_no,
                                  f"`{name}()` uses variable length `{size_tokens[0].text}` without visible bound check.",
-                                 f"Inspect buffer capacity vs `{size_tokens[0].text}` at `{rel}:{line_no}`.")
+                                 f"Inspect buffer capacity vs `{size_tokens[0].text}` at `{rel}:{line_no}`.",
+                                 review_category="manual_bound_check")
 
                 # SA-LOG-001: sensitive identifier passed to log function
                 if name in LOG_FUNCS:
@@ -430,7 +443,8 @@ def scan_file(path: Path, base: Path) -> list[dict[str, str]]:
                     if not re.search(r"(overflow|max|limit|__builtin_mul_overflow)", ctx, re.IGNORECASE):
                         emit("SA-INT-001", tok.line,
                              f"Size calculation `{lhs}` multiplies variables without a visible overflow check.",
-                             f"Provide values causing integer wraparound into `{lhs}` at `{rel}:{tok.line}`.")
+                             f"Provide values causing integer wraparound into `{lhs}` at `{rel}:{tok.line}`.",
+                             review_category="integer_overflow_check")
         i += 1
 
     # Flush remaining scopes (file scope normally empty).
@@ -506,6 +520,11 @@ def main() -> int:
     confirmed_total = sum(1 for f in all_findings if f["verification_status"] == "confirmed_finding")
     needs_review = sum(1 for f in all_findings if f["verification_status"] == "needs_review")
     suppressed = sum(1 for f in all_findings if f["verification_status"] == "suppressed_documented")
+    review_categories: dict[str, int] = {}
+    for f in all_findings:
+        if f["verification_status"] == "needs_review":
+            cat = f.get("review_category", "general_review")
+            review_categories[cat] = review_categories.get(cat, 0) + 1
 
     payload = {
         "auditor": "static_security_audit",
@@ -515,6 +534,7 @@ def main() -> int:
         "confirmed_findings": confirmed_total,
         "confirmed_critical": confirmed_critical,
         "needs_review": needs_review,
+        "needs_review_by_category": dict(sorted(review_categories.items())),
         "suppressed_documented": suppressed,
         "unverified": 0,
         "rules_checked": sorted(RULES.keys()),

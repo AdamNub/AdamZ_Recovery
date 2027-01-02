@@ -109,6 +109,16 @@ def main() -> int:
             ],
             out_dir / "auth_audit_findings.json",
         ),
+        (
+            "archive_restore_security_auditor",
+            AUDIT_DIR / "src/archive_restore_security_auditor.cpp",
+            [
+                p / "backup/src/posix_backup_archive_store.cpp",
+                p / "backup/src/posix_file_backup_archive.cpp",
+                p / "backup/src/posix_file_restore_service.cpp",
+            ],
+            out_dir / "archive_restore_audit_findings.json",
+        ),
     ]
 
     report_inputs: list[Path] = []
