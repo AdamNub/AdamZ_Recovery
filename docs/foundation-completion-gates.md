@@ -1,6 +1,6 @@
 # Adamz Recovery — Foundation Completion Gates
 
-**Status date:** 2026-12-29  
+**Status date:** 2027-01-02  
 **Scope:** universal, device-independent foundations only. This document does not certify a bootable recovery or a supported device.
 
 ## Completion rule
@@ -94,9 +94,9 @@ These must not be marked complete by foundation tests:
 
 | Workstream | Evidence already passed | Open gate before calling the workstream fully complete |
 |---|---|---|
-| Universal architecture/repository | Source structure, module/source parity, 64 host tests | Complete host-level architecture and dependency-boundary tests; Soong is deferred to the later product/build gate |
+| Universal architecture/repository | Source structure, module/source parity, 118 host tests | Complete host-level architecture and dependency-boundary tests; Soong is deferred to the later product/build gate |
 | Source manifests/sync | 253-project clean sync, immutable pins, provenance checks, Repo-parser equivalence | Provenance/release review only; foundation sync gate is complete |
 | UI/glass dashboard | TWRP patch apply, XML, Core runtime composition/binding, host UI tests | Complete remaining device-independent UI tests; Android Soong linkage is deferred to the later product/build gate |
 | Backup/storage | Streaming/archive/storage foundations, TWRP lifecycle/bootstrap patch, runtime composition, read-only POSIX provider, 118-test host suite | Complete remaining device-independent safety/failure-path tests; Android Soong linkage is deferred to the later product/build gate |
 
-**Release safety statement:** no recovery image, nashc boot, restore/write capability, or release approval is implied by this foundation status.
+**Release safety statement:** no recovery image, nashc boot, restore/write capability, or release approval is implied by this foundation status. See [Deferred capabilities and enablement gates](deferred-capabilities.md); native TWRP mutating actions remain blocked until Core authorization and production runtime qualification are complete.

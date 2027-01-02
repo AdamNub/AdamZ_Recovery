@@ -63,7 +63,10 @@ valid eviction candidates. Startup reconciliation
 removes only verified stale compaction temporaries.
 
 The installed-ROM staging spool has its own 2 MiB bound and evicts whole
-AZDR records oldest-first. The recovery archive has a separate 2 MiB bound.
+AZDR records oldest-first. Boot lifecycle markers (`boot_start`, `boot_complete`,
+and `boot_failure`) are protected from retention eviction; if protected records
+alone exceed a configured budget, the writer fails closed rather than deleting
+the markers. The recovery archive has a separate 2 MiB bound.
 Recovery startup now performs a cross-pool reconciliation pass under both
 inter-process locks, using the fixed spool-then-archive lock order, and removes
 the globally oldest complete records if the combined committed records exceed

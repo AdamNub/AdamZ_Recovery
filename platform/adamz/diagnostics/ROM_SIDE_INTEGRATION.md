@@ -137,7 +137,7 @@ installer handoff remains unimplemented. Capture payload normalization and the
 current service-failure classifier are now shared host-testable helpers. Host
 and Soong tests have been added but have not yet been executed. ROM-specific
 SELinux policy, production service qualification, on-device source access and
-global cross-pool retention coordination remain outstanding.
+recovery-time global cross-pool reconciliation exists, while strict cross-pool oldest-first eviction during normal Android writes remains outstanding.
 
 ## ROM spool retention and interrupted-publication recovery
 
@@ -341,9 +341,11 @@ network upload is part of this design.
 The recovery-side host-testable recorder, checksummed event store, pstore
 snapshot collector, recovery startup coordinator, AZDR codec, bounded ROM
 spool, importer, durable archive sink, archive reader, metadata-only ROM export
-and opt-in startup importer exist as host/Soong code. The 2 MiB ROM staging
-spool plus 2 MiB recovery archive bound persistent diagnostics to 4 MiB, but
-cross-pool global chronological eviction is not implemented. Tests have not
+and opt-in startup importer exist as host/Soong code. The 2 MiB ROM staging spool plus 2 MiB recovery archive keep the combined
+persistent footprint within 4 MiB. Recovery-time reconciliation applies a
+cross-pool oldest-first pass after import; normal Android writes still enforce
+the ROM spool's local 2 MiB budget and cannot compare against the recovery
+archive. Strict global oldest-first retention at every write remains deferred. Tests have not
 yet been executed. The initial Android capture executable and init template now exist. Target-ROM SELinux source-label integration and enforcing qualification,
 trusted install-ID installer handoff, raw-payload privacy-safe
 viewing/export and end-to-end device tests remain unfinished. The examples above remain

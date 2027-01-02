@@ -34,6 +34,7 @@ The current host CI validates manifests, Soong/CMake declarations and source par
 - [Test strategy](docs/test-strategy.md)
 - [Source validation and CI](docs/source-validation.md)
 - [Release process](docs/release-process.md)
+- [Deferred capabilities and enablement gates](docs/deferred-capabilities.md)
 
 ## Source workspace
 
