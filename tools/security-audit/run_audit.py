@@ -84,6 +84,7 @@ def main() -> int:
             [
                 p / "storage/src/posix_safe_file_ops.cpp",
                 p / "diagnostics/src/rom_diagnostic_record.cpp",
+                p / "diagnostics/src/posix_diagnostics_retention_manager.cpp",
                 p / "diagnostics/src/posix_rom_diagnostic_spool.cpp",
             ],
             out_dir / "fs_audit_findings.json",
@@ -95,6 +96,7 @@ def main() -> int:
                 p / "core/src/operation_journal.cpp",
                 p / "backup/src/backup_archive_startup_recovery.cpp",
                 p / "diagnostics/src/rom_diagnostic_record.cpp",
+                p / "diagnostics/src/posix_diagnostics_retention_manager.cpp",
                 p / "diagnostics/src/posix_rom_diagnostic_spool.cpp",
             ],
             out_dir / "tx_audit_findings.json",
