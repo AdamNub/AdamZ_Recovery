@@ -2,10 +2,11 @@ diff --git a/gui/action.cpp b/gui/action.cpp
 --- a/gui/action.cpp
 +++ b/gui/action.cpp
 @@ -507,1 +507,1 @@
--		"page", "home", "key", "set",
+-		"page", "home", "key", "set", "clear", "compute", "addsubtract",
 +		"page", "home", "key", "set", "adbsideload", "adbsideloadcancel",
 @@ -514,1 +514,17 @@
--		"tw_selectimage", "tw_adamz_mode", "tw_adamz_high_contrast",
+-	if (kAdamzAllowedActions.find(function) == kAdamzAllowedActions.end()) {
++	static const std::set<std::string> kAdamzSafeSetVariables = {
 +		"tw_selectimage", "tw_adamz_mode", "tw_adamz_high_contrast",
 +		"tw_back", "tw_action", "tw_action_text1", "tw_action_text2",
 +		"tw_complete_text1", "tw_has_cancel", "tw_show_reboot", "tw_cancel_action",
@@ -14,3 +15,12 @@ diff --git a/gui/action.cpp b/gui/action.cpp
 +		"text_success_color", "text_fail_color", "highlight_color",
 +		"caps_highlight_color", "warning", "error", "highlight",
 +		"fileselector_linecolor", "fileselector_highlight_color"
++	};
++	const std::size_t separator = arg.find('=');
++	const std::string variable_name = separator == std::string::npos
++		? std::string() : arg.substr(0, separator);
++	const bool safe_state_write = function != "set" ||
++		(separator != std::string::npos &&
++		 kAdamzSafeSetVariables.find(variable_name) != kAdamzSafeSetVariables.end());
++	if (kAdamzAllowedActions.find(function) == kAdamzAllowedActions.end() ||
++		!safe_state_write) {
