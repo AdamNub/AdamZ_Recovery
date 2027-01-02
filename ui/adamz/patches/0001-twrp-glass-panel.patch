@@ -130,4 +130,14 @@ diff --git a/gui/action.cpp b/gui/action.cpp
 +	DataManager::SetValue("adamz_operation_state", "accepted");
 +	return 0;
 +}
+ +
++int GUIAction::adamzblocked(std::string arg)
++{
++	(void)arg;
++	DataManager::SetValue("adamz_operation_state", "denied");
++	DataManager::SetValue("adamz_operation_error",
++		"Native operation disabled: Core authorization is not qualified.");
++	LOGERR("Adamz: blocked native TWRP mutating action without Core authorization.\n");
++	return -1;
++}
  
