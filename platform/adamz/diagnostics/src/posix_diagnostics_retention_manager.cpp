@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <cerrno>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <dirent.h>
@@ -160,7 +159,6 @@ bool ScanFiles(int dirfd, std::vector<Item>* items, std::uint64_t* total) {
         dirent* entry = readdir(stream);
         if (entry == nullptr) { if (errno != 0) ok = false; break; }
         const std::string name(entry->d_name);
-        std::fprintf(stderr, "RETDBG scan entry=[%s]\\n", name.c_str());
         if (name == "." || name == ".." || name == kEventLog ||
             name == "boot-diagnostics.lock" || name == kTempLog ||
             name == ".adamz-rom-spool.lock" ||
@@ -168,8 +166,8 @@ bool ScanFiles(int dirfd, std::vector<Item>* items, std::uint64_t* total) {
             name.compare(0, 16, ".rom-import-tmp-") == 0) continue;
         Kind kind;
         std::uint64_t timestamp = 0;
-        const bool azdr_name = name.size() > 4 &&
-            name.compare(name.size() - 4, 4, ".azdr") == 0;
+        const bool azdr_name = name.size() > 5 &&
+            name.compare(name.size() - 5, 5, ".azdr") == 0;
         const bool pstore_name = name.compare(0, 7, "pstore-") == 0 &&
             name.size() >= 4 && name.compare(name.size() - 4, 4, ".log") == 0;
         if (azdr_name) {
@@ -354,18 +352,10 @@ bool PosixDiagnosticsRetentionManager::MakeRoomLocked(
         return a.offset < b.offset;
     });
     const std::uint64_t target_bytes = max_bytes - incoming_bytes;
-    std::fprintf(stderr, "RETDBG before=%llu target=%llu items=%zu\\n",
-                 static_cast<unsigned long long>(total),
-                 static_cast<unsigned long long>(target_bytes), items.size());
     for (auto& item : items) {
-        std::fprintf(stderr, "RETDBG item name=%s ts=%llu bytes=%llu kind=%d\\n",
-                     item.name.c_str(), static_cast<unsigned long long>(item.timestamp_ms),
-                     static_cast<unsigned long long>(item.bytes), static_cast<int>(item.kind));
         if (total <= target_bytes) break;
         item.evict = true;
         total -= item.bytes;
-        std::fprintf(stderr, "RETDBG evict name=%s remaining=%llu\\n", item.name.c_str(),
-                     static_cast<unsigned long long>(total));
     }
     if (total > target_bytes) return false;
 
