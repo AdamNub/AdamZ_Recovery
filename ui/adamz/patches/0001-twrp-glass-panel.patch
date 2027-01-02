@@ -23,7 +23,7 @@ diff --git a/gui/objects.hpp b/gui/objects.hpp
 +#include "../../../platform/adamz/ui-framework/include/adamz/ui/twrp_glass_panel_factory.h"
  
  #ifndef TW_X_OFFSET
-@@ -309,5 +310,8 @@
+@@ -309,5 +310,7 @@
  	int home(std::string arg);
  	int key(std::string arg);
 -	int page(std::string arg);
@@ -130,7 +130,7 @@ diff --git a/gui/action.cpp b/gui/action.cpp
 +	DataManager::SetValue("adamz_operation_state", "accepted");
 +	return 0;
 +}
- +
++
 +int GUIAction::adamzblocked(std::string arg)
 +{
 +	(void)arg;
