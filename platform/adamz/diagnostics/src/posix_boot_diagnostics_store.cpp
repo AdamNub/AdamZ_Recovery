@@ -1,4 +1,5 @@
 #include "adamz/diagnostics/posix_boot_diagnostics_store.h"
+#include "adamz/diagnostics/posix_diagnostics_retention_manager.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -275,6 +276,10 @@ bool PosixBootDiagnosticsStore::Initialize() try {
                                      max_file_bytes_);
         }
     }
+    file.Close();
+    if(ok) ok=PosixDiagnosticsRetentionManager::EnforceLocked(
+        dir.value, std::min(max_file_bytes_,
+                            PosixDiagnosticsRetentionManager::kMaxArchiveBytes));
     if(ok) ok=fsync(dir.value)==0;
     (void)flock(lockfd.value,LOCK_UN);
     initialized_=ok;
@@ -293,7 +298,13 @@ bool PosixBootDiagnosticsStore::Append(const BootDiagnosticEvent& event) try {
     if(dir.value<0) return false;
     Fd lockfd(OpenLock(dir.value));
     if(lockfd.value<0||flock(lockfd.value,LOCK_EX)!=0) return false;
-    if (!RemoveStaleCompactionTemp(dir.value)) { (void)flock(lockfd.value, LOCK_UN); return false; }
+    if (!RemoveStaleCompactionTemp(dir.value) ||
+        !PosixDiagnosticsRetentionManager::MakeRoomLocked(
+            dir.value, frame.size(),
+            std::min(max_file_bytes_,
+                     PosixDiagnosticsRetentionManager::kMaxArchiveBytes))) {
+        (void)flock(lockfd.value, LOCK_UN); return false;
+    }
     Fd file(OpenLog(dir.value));
     if(file.value<0) { (void)flock(lockfd.value,LOCK_UN); return false; }
     struct stat st{};

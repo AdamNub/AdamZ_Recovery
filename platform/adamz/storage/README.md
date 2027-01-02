@@ -137,3 +137,8 @@ adapter must still successfully quiesce and unregister, and must not unmount a
 filesystem while caller operations remain active. The host regression test verifies
 that an outstanding handle can outlive the broker object without a hang or
 use-after-free; device mount ordering still requires adapter-level validation.
+
+
+## Safe POSIX file-operation primitives (audited)
+
+SafeCopyFileAt publishes staged copies with an atomic no-replace hard-link step. Explicit overwrite is currently rejected until a race-safe replacement contract is implemented. SafeMoveFileAt uses Linux renameat2 with RENAME_NOREPLACE, rejects overwrite requests, and checks the moved inode against the opened source. SafeDeleteFileAt first moves the opened regular file to a unique same-directory quarantine name with no-replace semantics, verifies inode identity, and only then unlinks it. Symlinks, directories and special files are refused. Move/delete fail closed on platforms without renameat2 with RENAME_NOREPLACE; callers must not advertise those operations as available until the platform capability is verified. The code and regression tests have been updated, but build/test execution remains pending.

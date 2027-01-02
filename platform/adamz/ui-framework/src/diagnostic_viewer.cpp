@@ -1,6 +1,7 @@
 #include "adamz/ui/diagnostic_viewer.h"
 
 #include <sstream>
+#include <utility>
 
 namespace adamz::ui {
 namespace {
@@ -14,7 +15,6 @@ const char* SeverityName(adamz::diagnostics::DiagnosticSeverity value) {
     }
     return "Unknown";
 }
-
 const char* SourceName(adamz::diagnostics::DiagnosticSource value) {
     using adamz::diagnostics::DiagnosticSource;
     switch (value) {
@@ -32,7 +32,6 @@ const char* SourceName(adamz::diagnostics::DiagnosticSource value) {
     }
     return "Unknown";
 }
-
 DiagnosticViewerRow MakeRow(const adamz::diagnostics::BootDiagnosticEvent& event,
                              std::size_t index) {
     DiagnosticViewerRow row;
@@ -46,7 +45,6 @@ DiagnosticViewerRow MakeRow(const adamz::diagnostics::BootDiagnosticEvent& event
     row.summary = event.summary;
     return row;
 }
-
 std::string MakeDetail(const adamz::diagnostics::BootDiagnosticEvent& event) {
     std::ostringstream out;
     out << "Event #" << event.sequence
@@ -58,8 +56,79 @@ std::string MakeDetail(const adamz::diagnostics::BootDiagnosticEvent& event) {
         << "\n\n" << event.summary;
     return out.str();
 }
+const char* RomTypeName(adamz::diagnostics::RomDiagnosticRecordType type) {
+    using adamz::diagnostics::RomDiagnosticRecordType;
+    switch (type) {
+        case RomDiagnosticRecordType::kBootStart: return "Boot start";
+        case RomDiagnosticRecordType::kBootComplete: return "Boot complete";
+        case RomDiagnosticRecordType::kBootFailure: return "Boot failure";
+        case RomDiagnosticRecordType::kLogSnapshot: return "Log snapshot";
+        case RomDiagnosticRecordType::kTombstone: return "Tombstone";
+        case RomDiagnosticRecordType::kServiceFailure: return "Service failure";
+        case RomDiagnosticRecordType::kPstoreReference: return "Pstore reference";
+        case RomDiagnosticRecordType::kAgentStatus: return "Agent status";
+    }
+    return "Unknown";
+}
 }  // namespace
 
+bool DiagnosticViewerPresenter::RefreshRomRecords(
+    const adamz::diagnostics::RomDiagnosticArchiveQuery& query,
+    RomDiagnosticViewerModel* model) {
+    if (model == nullptr) return false;
+    *model = {};
+    rom_records_.clear();
+    if (!service_.QueryRomRecords(query, &rom_records_)) return false;
+    model->rows.reserve(rom_records_.size());
+    for (std::size_t i = 0; i < rom_records_.size(); ++i) {
+        const auto& record = rom_records_[i];
+        RomDiagnosticViewerRow row;
+        row.index = i;
+        row.timestamp_unix_ms = record.timestamp_unix_ms;
+        row.record_id = record.record_id;
+        row.install_id = record.rom_install_id;
+        row.boot_session_id = record.boot_session_id;
+        row.fingerprint = record.rom_fingerprint;
+        row.type = RomTypeName(record.type);
+        row.source = record.source;
+        row.payload_bytes = record.payload.size();
+        model->rows.push_back(std::move(row));
+    }
+    return true;
+}
+bool DiagnosticViewerPresenter::SelectRomRecord(
+    std::size_t row_index, RomDiagnosticViewerModel* model) const {
+    if (model == nullptr || row_index >= rom_records_.size() ||
+        row_index >= model->rows.size()) return false;
+    const auto& record = rom_records_[row_index];
+    std::ostringstream out;
+    out << "ROM diagnostic record: " << record.record_id
+        << "\nTimestamp (ms): " << record.timestamp_unix_ms
+        << "\nROM install: [WITHHELD]"
+        << "\nFingerprint: [WITHHELD]"
+        << "\nBoot session: " << record.boot_session_id
+        << "\nSequence: " << record.sequence
+        << "\nType: " << RomTypeName(record.type)
+        << "\nSource: " << record.source
+        << "\nPayload bytes: " << record.payload.size();
+    std::string safe_payload;
+    if (adamz::diagnostics::RedactRomDiagnosticPayload(record.payload, 64 * 1024, &safe_payload))
+        out << "\n\nRedacted payload (best-effort):\n" << safe_payload;
+    else out << "\n\nPayload withheld (redaction or output bound failed).";
+    model->selected_index = row_index;
+    model->has_selection = true;
+    model->detail = out.str();
+    return true;
+}
+bool DiagnosticViewerPresenter::ExportRomMetadata(
+    const adamz::diagnostics::RomDiagnosticArchiveQuery& query,
+    const adamz::diagnostics::DiagnosticExportOptions& options,
+    bool user_confirmed, std::string* json) const {
+    if (json == nullptr) return false;
+    json->clear();
+    if (!user_confirmed) return false;
+    return service_.ExportRomMetadataJson(query, options, json);
+}
 bool DiagnosticViewerPresenter::Refresh(
     const adamz::diagnostics::DiagnosticLogQuery& query, std::size_t read_limit,
     DiagnosticViewerModel* model) {
@@ -68,12 +137,9 @@ bool DiagnosticViewerPresenter::Refresh(
     events_.clear();
     if (!service_.QueryRecent(query, read_limit, &events_)) return false;
     model->rows.reserve(events_.size());
-    for (std::size_t i = 0; i < events_.size(); ++i) {
-        model->rows.push_back(MakeRow(events_[i], i));
-    }
+    for (std::size_t i = 0; i < events_.size(); ++i) model->rows.push_back(MakeRow(events_[i], i));
     return true;
 }
-
 bool DiagnosticViewerPresenter::Select(std::size_t row_index,
                                        DiagnosticViewerModel* model) const {
     if (model == nullptr || row_index >= events_.size() ||
@@ -83,7 +149,6 @@ bool DiagnosticViewerPresenter::Select(std::size_t row_index,
     model->detail = MakeDetail(events_[row_index]);
     return true;
 }
-
 bool DiagnosticViewerPresenter::Export(
     const adamz::diagnostics::DiagnosticLogQuery& query, std::size_t read_limit,
     const adamz::diagnostics::DiagnosticExportOptions& options,
@@ -93,5 +158,4 @@ bool DiagnosticViewerPresenter::Export(
     if (!user_confirmed) return false;
     return service_.ExportRecentJson(query, read_limit, options, json);
 }
-
 }  // namespace adamz::ui

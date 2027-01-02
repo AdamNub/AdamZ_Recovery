@@ -1,8 +1,17 @@
 # Android ROM-Side Diagnostics Agent Integration
 
-**Status: integration specification and illustrative snippets only — not a
-shippable ROM agent.** The ROM-side executable, Android init service,
-SELinux policy, event transport, and recovery importer are not implemented.
+**Status: recovery-side import primitives and an initial Android ROM producer are implemented; the producer is not yet shippable.**
+The shared AZDR codec, bounded POSIX spool, platform-neutral boot lifecycle
+engine, recovery importer, durable archive sink, bounded archive reader and
+opt-in recovery-startup invocation behind a verified device-adapter capability
+exist. An initial Android executable and init service now exist. It collects bounded
+system/crash logcat snapshots, tombstone files and supported pstore files.
+An installer-side UUIDv4 provisioning primitive and host tests now exist, but
+it is not wired into the installer because the production install workflow is
+not implemented. Pure capture normalization and service-failure extraction
+are shared with the Android daemon and have host/Soong tests. ROM-specific
+SELinux policy, Android builds, source-access qualification and on-device
+validation remain outstanding.
 Do not copy the examples into a production ROM and assume capture works. This
 document is the public integration contract for ROM maintainers and contributors.
 
@@ -33,10 +42,10 @@ Private persistent diagnostics spool
     |
     | next boot enters Adamz Recovery
     v
-Recovery-side importer (not yet implemented)
+Recovery-side importer + archive sink
     |-- validate envelope, ownership, size and checksums
-    |-- bind to ROM installation + boot/session identity
-    |-- deduplicate and import complete records only
+    |-- durable idempotent archive commit
+    |-- automatic startup invocation via verified adapter capability
     v
 4 MiB recovery diagnostics archive
     |
@@ -93,11 +102,13 @@ means wall time was unavailable; monotonic time and boot-session identity
 should still be supplied when available. CRC-32 detects accidental corruption
 only; it does not authenticate the producer or prove installation identity.
 
-The codec is a shared format primitive, not the ROM agent or importer. It
-does not write files, grant access to Android log sources, establish trusted
-install identity, or enable diagnostics capture. The ROM spool writer and
-recovery importer must still implement their separate atomic-publication,
-ownership, path-validation, idempotence and retention contracts.
+The codec is a shared format primitive, not the Android executable or a
+complete import pipeline. It does not grant access to Android log sources,
+establish trusted install identity, or enable diagnostics capture. The
+platform-neutral `RomDiagnosticsAgent` lifecycle engine now builds records
+for boot-start, boot-complete, boot-failure and caller-supplied allowlisted
+capture payloads. Android-specific source collection, boot event wiring,
+trusted identity and service policy remain outside that engine.
 
 ## Durable POSIX spool writer
 
@@ -115,10 +126,18 @@ returning any results.
 
 This is a spool primitive, not the Android service. The directory must be
 created and labeled by the ROM integration; the class never mounts storage,
-chooses a device path, grants log access, or starts itself at boot. The ROM
-agent, trusted install-ID handoff, recovery importer, end-to-end retention
-coordination and Android policy are still outstanding. The spool writer has
-host and Soong test targets, but those tests have not yet been executed.
+chooses a device path, grants log access, or starts itself at boot. The
+platform-neutral lifecycle engine, initial Android executable, init template,
+source capture and importer primitives now exist. Trusted install-ID provisioning now has a tested installer-side primitive:
+UUIDv4 generation from the kernel CSPRNG, private 0600 publication, no-overwrite
+initial creation, and compare-before-rotate semantics requiring the exact prior
+ID. It accepts only a caller-supplied trusted mounted directory with verified
+ownership and never creates an identity itself in the ROM daemon. The production
+installer handoff remains unimplemented. Capture payload normalization and the
+current service-failure classifier are now shared host-testable helpers. Host
+and Soong tests have been added but have not yet been executed. ROM-specific
+SELinux policy, production service qualification, on-device source access and
+global cross-pool retention coordination remain outstanding.
 
 ## ROM spool retention and interrupted-publication recovery
 
@@ -138,19 +157,27 @@ after the atomic no-replace link publishes a complete record but before the
 temporary link is removed, recovery accepts the two links only when they identify
 the same owned inode and removes the temporary name, preserving the final record. Unknown, malformed,
 symlinked, multiply-linked or otherwise inconsistent entries fail closed.
-The spool budget is a staging bound, not a substitute for the recovery archive's
-shared 4 MiB rolling-retention policy; the importer must coordinate transfer
-and source cleanup so imported records are not retained twice indefinitely.
+The spool budget is a staging bound. It is currently separate from the
+recovery event journal and pstore allocations; no single system-wide 4 MiB
+accounting or oldest-first eviction across all record types is implemented
+yet. The importer must coordinate transfer and source cleanup so imported
+records are not retained twice indefinitely.
 
 ## ROM init integration example (illustrative)
 
-The following is a **shape example**, not a working service declaration.
-The executable name, arguments, user/group, directories, property triggers,
-and SELinux labels must be finalized with the implementation and reviewed
-against each ROM's init/property service rules.
+The following is an integration template, not a ready-to-enable service declaration.
+The checked-in service template is under diagnostics/android but is not
+automatically installed by the Soong module. It specifies the explicit
+`u:r:adamz_rom_diagnostics:s0` domain; without the ROM's matching policy
+definition, init must not be configured to start the service. A ROM integration may include it
+only after reviewing init placement, file contexts, directory ownership and
+least-privilege SELinux access. The trusted installer must provision the
+owner-only /data/misc/adamz-diagnostics-identity/install-id file; the service never
+invents one. The install-ID file is deliberately outside the spool directory,
+which is reserved for importer-recognized AZDR records and its lock.
 
 ```rc
-# Illustrative only. No adamz-rom-diagnostics binary is shipped yet.
+# Initial integration template. Review labels and access rules for each ROM.
 on post-fs-data
     # The ROM/device integration must create and label a private persistent
     # spool before starting the agent. Never guess a block device or mount.
@@ -203,7 +230,11 @@ The eventual agent should:
    boot_start record as early as its permitted storage becomes available.
 2. Record boot_complete only after the relevant boot-completion condition is
    observed. A missing completion record after a subsequent boot is evidence
-   of an incomplete prior attempt, not proof of a specific cause.
+   of an incomplete prior attempt, not proof of a specific cause. The
+   platform-neutral lifecycle engine now detects prior sessions with a
+   boot_start but no terminal event and appends a boot_failure marker on the
+   next boot, explicitly recording that the cause is unknown. It excludes
+   the current session so an agent restart does not misclassify the same boot.
 3. Capture bounded, allowlisted logcat buffers and relevant crash/tombstone
    metadata. Do not collect unrestricted app data or secrets.
 4. Observe init/service failures through supported Android interfaces for
@@ -214,16 +245,20 @@ The eventual agent should:
 6. Flush complete records promptly and handle sudden power loss.
 7. Expose an agent_status record describing unavailable sources, permission
    denials, storage exhaustion and capture gaps.
-8. Never silently discard evidence. The POSIX staging spool now has an explicit
-   2 MiB ceiling and evicts only oldest complete records; the recovery archive
-   independently enforces its 4 MiB rolling policy. The ROM agent must remain
-   disabled until the importer and storage placement enforce the aggregate
-   system-wide 4 MiB budget without retaining duplicate copies indefinitely.
+8. Apply the documented rolling policy: the ROM staging spool is bounded to
+   2 MiB and the recovery archive is bounded to 2 MiB across events, pstore and
+   imported AZDR records. Each pool evicts only oldest complete records within
+   that pool; a global timestamp comparison across both filesystems remains a
+   qualification item. Never truncate a record. The ROM agent remains disabled
+   until its production capture and security integration pass validation.
 
 ## Recovery import contract
 
-The recovery importer must be implemented before this is considered
-end-to-end functionality. It must:
+The recovery-side importer, durable archive sink, startup hook and bounded
+AZDR archive reader are implemented as opt-in platform primitives. The trusted device adapter must
+supply an already-mounted spool and its verified owner UID. This does not make
+the ROM capture agent or complete end-to-end feature production-ready. The
+import path must:
 
 - Read only from a verified mounted location supplied by a trusted device
   adapter; never mount or guess paths itself.
@@ -236,16 +271,19 @@ end-to-end functionality. It must:
 - Stage and publish imported records transactionally; interrupted imports
   must be safely retryable and idempotent.
 - Preserve the original boot/session and ROM/install identifiers.
-- Enforce the single 4 MiB recovery archive budget and oldest-complete-record
-  retention. Never truncate a record.
+- Enforce the 4 MiB total persistent budget as a 2 MiB ROM staging pool plus a
+  shared 2 MiB recovery archive. Each pool evicts whole oldest records; global
+  cross-filesystem oldest-first ordering remains unqualified. Never truncate.
 - Redact sensitive values by default in viewer/export paths and require
   explicit user authorization for export.
 - Record provenance and import status so the same spool is not imported
   repeatedly.
 
 The importer must not trust a ROM fingerprint alone as proof of installation
-identity. The install ID must be generated and stored by a trusted install
-workflow, and its handoff/verification contract must be designed before use.
+identity. The `PosixRomDiagnosticsIdentityProvider` can consume a pre-provisioned install-ID file and boot UUID file supplied by a verified adapter. It enforces no-follow opens, separate install-file and boot-interface owner checks plus type/link/mode/size checks. The boot-session ID must be a canonical 36-character UUID with correctly placed hyphens and hexadecimal digits. It does not provision or authenticate the install ID. The ID must still be generated, bound to the installed ROM and stored by a trusted install workflow; the handoff and anti-substitution contract must be verified before production use.
+The current ROM-record export path is deliberately metadata-only: it omits raw
+payload bytes, build fingerprint and install ID. Raw payload viewing/export
+remains blocked until a reviewed allowlist/redaction format and tests exist.
 
 ## Compatibility and privacy
 
@@ -261,17 +299,39 @@ network upload is part of this design.
 
 ## Implementation checklist
 
-- [x] Define the v1 record envelope and shared C++ encode/decode codec (host/Android test targets added; execution still pending).\n- [x] Add the descriptor-relative POSIX spool writer and host/Soong test targets (execution pending).\n- [x] Implement a 2 MiB bounded staging spool with whole-record eviction and crash reconciliation (tests added; execution pending).
-- [ ] Implement transactional recovery importer and aggregate 4 MiB budget coordination.
-- [ ] Implement ROM agent, trusted boot-session/install identity and init/SELinux integration.
-- [ ] Add Android init service integration for supported Android releases.
-- [ ] Add narrowly scoped SELinux domain and file contexts; run enforcing.
-- [ ] Implement bounded logcat, tombstone, init/service and pstore capture.
-- [ ] Define trusted ROM-install identity creation and handoff.
-- [ ] Implement recovery-side validation, transactional import and deduplication.
-- [ ] Add host tests for malformed/torn/oversized records, traversal, symlinks,
-      duplicate IDs, interrupted writes/imports, retention and privacy redaction.
-- [ ] Add Android Soong tests and build the agent against supported API levels.
+- [x] Define the v1 record envelope and shared C++ encode/decode codec (host/Android test targets added; execution still pending).
+- [x] Add the descriptor-relative POSIX spool writer and host/Soong test targets (execution pending).
+- [x] Implement a 2 MiB bounded staging spool with whole-record eviction and crash reconciliation (tests added; execution pending).
+- [x] Add a bounded recovery importer with trusted owner UID, durable
+      idempotent sink, source locking, post-commit inode verification and
+      opt-in recovery-startup integration (host/Android tests pending).
+- [x] Add a platform-neutral ROM boot lifecycle engine with host/Soong test
+      target (tests not yet executed).
+- [x] Implement bounded, lock-coordinated search/retrieval of imported AZDR records by install, session, fingerprint, source, type, time and text.
+- [x] Implement durable archive sink and shared 2 MiB recovery retention
+      manager; separate 2 MiB ROM spool keeps combined persistent data bounded
+      to 4 MiB (cross-pool global oldest-first ordering still pending).
+- [x] Implement Android boot identity/fingerprint adapter and a ROM-only
+      executable target with bounded logcat, tombstone, init/service and pstore capture.
+- [x] Add an init-service template; it is deliberately not installed by the
+      Soong module until the ROM-specific security gate is approved.
+- [x] Add a narrowly scoped SELinux domain and executable/spool/identity
+      context template; keep it opt-in and deny generic proc/sysfs/tombstone
+      access. Target-specific source labels and enforcing qualification remain
+      required before enabling the service.
+- [x] Add exact-payload deduplication for logcat, tombstone and pstore records.
+- [x] Extract bounded file-capture normalization and current init/service-failure classification into shared host-testable helpers with host/Soong tests; broader failure classification remains pending.
+- [x] Add trusted installer-side UUIDv4 install-ID provisioning with private atomic publication and explicit expected-old-ID rotation; wiring it into the production installer remains pending.
+- [x] Implement recovery-side validation, transactional/idempotent import and
+      automatic startup invocation behind a verified adapter capability.
+- [x] Add focused host tests for malformed/torn/oversized records, traversal,
+      symlinks, duplicate IDs, interrupted writes/imports and retention.
+- [x] Add startup import-failure tests for missing capability, wrong owner,
+      failed sink commit with successful retry, and corrupt source preservation.
+      Execute them with the full diagnostics suite during validation.
+- [ ] Expand adversarial cross-pool retention and privacy-redaction tests; all
+      added diagnostics tests still require execution in the validation run.
+- [x] Add Soong tests for install-ID provisioning and capture normalization; execute them and build the Android agent against supported API levels during validation.
 - [ ] Validate on real ROM boots, forced boot failures, boot loops, locked-data
       scenarios, power interruption and full-storage conditions.
 - [ ] Keep the feature disabled until all applicable gates pass.
@@ -279,8 +339,12 @@ network upload is part of this design.
 ## Current implementation status
 
 The recovery-side host-testable recorder, checksummed event store, pstore
-snapshot collector, recovery startup coordinator and bounded 4 MiB archive
-foundations exist. The Android ROM-side agent, init/SELinux integration,
-trusted install-ID handoff, ROM spool importer, and end-to-end device tests do
-**not** exist yet. The examples above are integration guidance only and must
-not be represented as implemented or production-ready.
+snapshot collector, recovery startup coordinator, AZDR codec, bounded ROM
+spool, importer, durable archive sink, archive reader, metadata-only ROM export
+and opt-in startup importer exist as host/Soong code. The 2 MiB ROM staging
+spool plus 2 MiB recovery archive bound persistent diagnostics to 4 MiB, but
+cross-pool global chronological eviction is not implemented. Tests have not
+yet been executed. The initial Android capture executable and init template now exist. Target-ROM SELinux source-label integration and enforcing qualification,
+trusted install-ID installer handoff, raw-payload privacy-safe
+viewing/export and end-to-end device tests remain unfinished. The examples above remain
+integration guidance only and must not be represented as production-ready.

@@ -94,7 +94,7 @@ bool ReadExisting(int dirfd, const std::string& filename,
                   std::vector<std::uint8_t>* bytes);
 
 bool RemoveAbandonedTemps(int dirfd) {
-    const int duplicate = dup(dirfd);
+    const int duplicate = openat(dirfd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     if (duplicate < 0) return false;
     DIR* directory = fdopendir(duplicate);
     if (directory == nullptr) { close(duplicate); return false; }
@@ -182,7 +182,7 @@ bool ReadExisting(int dirfd, const std::string& filename,
 bool ScanRecords(int dirfd, std::vector<StoredRecord>* stored, std::uint64_t* total) {
     if (!stored || !total) return false;
     stored->clear(); *total = 0;
-    int copy = dup(dirfd); if (copy < 0) return false;
+    int copy = openat(dirfd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW); if (copy < 0) return false;
     DIR* d = fdopendir(copy); if (!d) { close(copy); return false; }
     bool ok = true;
     for (;;) {
@@ -316,7 +316,9 @@ bool PosixRomDiagnosticSpool::Append(const RomDiagnosticRecord& record) try {
               AppendLocked(directory.value, record, encoded) &&
               EnforceBudget(directory.value,max_bytes_);
     (void)flock(lock.value, LOCK_UN);
-    if (!ok) initialized_ = false;
+    // A rejected duplicate-ID conflict or other append-level failure must not
+    // invalidate an otherwise usable spool. Initialization is rechecked on
+    // the next explicit Initialize/ReadAll operation.
     return ok;
 } catch (...) {
     initialized_ = false;
@@ -341,6 +343,16 @@ bool PosixRomDiagnosticSpool::ReadAll(
     bool ok = ScanRecords(directory.value,&stored,&total) && total<=max_bytes_;
     if (ok && stored.size()>max_records) { ok=false; errno=E2BIG; }
     if (ok) {
+        std::sort(stored.begin(), stored.end(),
+                  [](const StoredRecord& a, const StoredRecord& b) {
+                      if (a.record.timestamp_unix_ms != b.record.timestamp_unix_ms)
+                          return a.record.timestamp_unix_ms < b.record.timestamp_unix_ms;
+                      if (a.record.monotonic_elapsed_ms != b.record.monotonic_elapsed_ms)
+                          return a.record.monotonic_elapsed_ms < b.record.monotonic_elapsed_ms;
+                      if (a.record.sequence != b.record.sequence)
+                          return a.record.sequence < b.record.sequence;
+                      return a.record.record_id < b.record.record_id;
+                  });
         records->reserve(stored.size());
         for (auto& item:stored) records->push_back(std::move(item.record));
     }

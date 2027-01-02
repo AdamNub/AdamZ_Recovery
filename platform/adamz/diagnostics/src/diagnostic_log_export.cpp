@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <regex>
 namespace adamz::diagnostics {
 namespace {
 std::string Lower(const std::string& value) {
@@ -44,8 +45,6 @@ std::string Redact(const std::string& in) {
         while (value_end < in.size() &&
                !std::isspace(static_cast<unsigned char>(in[value_end])) &&
                in[value_end] != ',' && in[value_end] != ';') ++value_end;
-        // Authorization headers commonly use a two-part "Bearer <token>"
-        // or "Basic <credentials>" value. Never leave the second part behind.
         if (Lower(key) == "authorization") {
             const std::string scheme = Lower(in.substr(pos, value_end - pos));
             if (scheme == "bearer" || scheme == "basic") {
@@ -54,12 +53,8 @@ std::string Redact(const std::string& in) {
                     ++pos;
                 while (pos < in.size() && !std::isspace(static_cast<unsigned char>(in[pos])) &&
                        in[pos] != ',' && in[pos] != ';') ++pos;
-            } else {
-                pos = value_end;
-            }
-        } else {
-            pos = value_end;
-        }
+            } else pos = value_end;
+        } else pos = value_end;
     }
     return out;
 }
@@ -68,8 +63,8 @@ std::string Quote(const std::string& raw, bool redact) {
     std::string out = "\"";
     for (unsigned char c : value) {
         switch (c) {
-            case '"': out += "\\\""; break;
-            case '\\': out += "\\\\"; break;
+            case '"': out.push_back('\\'); out.push_back('"'); break;
+            case '\\': out.push_back('\\'); out.push_back('\\'); break;
             case '\b': out += "\\b"; break;
             case '\f': out += "\\f"; break;
             case '\n': out += "\\n"; break;
@@ -111,6 +106,19 @@ const char* Source(DiagnosticSource s) {
     }
     return "unknown";
 }
+const char* RomType(RomDiagnosticRecordType type) {
+    switch (type) {
+        case RomDiagnosticRecordType::kBootStart: return "boot_start";
+        case RomDiagnosticRecordType::kBootComplete: return "boot_complete";
+        case RomDiagnosticRecordType::kBootFailure: return "boot_failure";
+        case RomDiagnosticRecordType::kLogSnapshot: return "log_snapshot";
+        case RomDiagnosticRecordType::kTombstone: return "tombstone";
+        case RomDiagnosticRecordType::kServiceFailure: return "service_failure";
+        case RomDiagnosticRecordType::kPstoreReference: return "pstore_reference";
+        case RomDiagnosticRecordType::kAgentStatus: return "agent_status";
+    }
+    return "unknown";
+}
 std::string Encode(const BootDiagnosticEvent& e, bool redact) {
     return "{\"sequence\":" + std::to_string(e.sequence) +
         ",\"timestamp_unix_seconds\":" + std::to_string(e.timestamp_unix_seconds) +
@@ -120,22 +128,86 @@ std::string Encode(const BootDiagnosticEvent& e, bool redact) {
         ",\"code\":" + Quote(e.code, redact) +
         ",\"summary\":" + Quote(e.summary, redact) + "}";
 }
-}  // namespace
-bool ExportDiagnosticEventsJson(const std::vector<BootDiagnosticEvent>& events,
-        const DiagnosticExportOptions& options, std::string* output) {
+std::string EncodeRomMetadata(const RomDiagnosticRecord& r) {
+    return "{\"record_id\":" + Quote(r.record_id, false) +
+        ",\"timestamp_unix_ms\":" + std::to_string(r.timestamp_unix_ms) +
+        ",\"boot_session_id\":" + Quote(r.boot_session_id, false) +
+        ",\"sequence\":" + std::to_string(r.sequence) +
+        ",\"type\":" + Quote(RomType(r.type), false) +
+        ",\"source\":" + Quote(r.source, false) +
+        ",\"payload_bytes\":" + std::to_string(r.payload.size()) +
+        ",\"payload_included\":false}";
+}
+template <typename T, typename Encoder>
+bool ExportArray(const std::vector<T>& records, const DiagnosticExportOptions& options,
+                 std::string* output, Encoder encode) {
     if (output == nullptr) return false;
     output->clear();
     if (options.max_bytes < 2 || options.max_events == 0) return false;
     output->push_back('[');
-    const std::size_t count = std::min(events.size(), options.max_events);
+    const std::size_t count = std::min(records.size(), options.max_events);
+    std::size_t written = 0;
     for (std::size_t i = 0; i < count; ++i) {
-        const std::string item = Encode(events[i], options.redact_sensitive_values);
-        const std::size_t separator = i == 0 ? 0 : 1;
+        const std::string item = encode(records[i]);
+        const std::size_t separator = written == 0 ? 0 : 1;
         if (output->size() + separator + item.size() + 1 > options.max_bytes) break;
         if (separator) output->push_back(',');
         output->append(item);
+        ++written;
     }
     output->push_back(']');
     return true;
+}
+}  // namespace
+
+bool RedactRomDiagnosticPayload(const std::vector<std::uint8_t>& payload,
+                                std::size_t max_output_bytes, std::string* output) {
+    if (output == nullptr) return false;
+    output->clear();
+    if (max_output_bytes == 0 || payload.size() > 256U * 1024U) return false;
+    std::string value;
+    value.reserve(payload.size());
+    for (std::uint8_t c : payload) {
+        if (c == '\n' || c == '\r' || c == '\t' || (c >= 0x20 && c != 0x7f))
+            value.push_back(static_cast<char>(c));
+        else value.push_back(' ');
+    }
+    static const std::regex authorization_scheme(
+        R"((authorization\s*[=:]\s*(?:bearer|basic)\s+)[^\s,;\r\n]+)",
+        std::regex::icase);
+    value = std::regex_replace(value, authorization_scheme, "$1[REDACTED]");
+    static const std::regex credentials(
+        R"((password|passwd|token|secret|authorization|cookie|api[_-]?key|access[_-]?key|refresh[_-]?token|client[_-]?secret|private[_-]?key)\s*([=:])\s*("[^"\r\n]*"|'[^'\r\n]*'|[^\s,;\r\n]+))",
+        std::regex::icase);
+    value = std::regex_replace(value, credentials, "$1$2[REDACTED]");
+    static const std::regex identity(
+        R"((imei|imsi|serial(?:_number)?|android_id|device_id|subscriber_id|phone(?:_number)?)\s*([=:])\s*[^\s,;\r\n]+)",
+        std::regex::icase);
+    value = std::regex_replace(value, identity, "$1$2[REDACTED]");
+    static const std::regex email(R"([A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})", std::regex::icase);
+    value = std::regex_replace(value, email, "[EMAIL]");
+    static const std::regex mac(R"((?:[0-9A-F]{2}:){5}[0-9A-F]{2})", std::regex::icase);
+    value = std::regex_replace(value, mac, "[MAC]");
+    static const std::regex ipv4(R"((?:[0-9]{1,3}\.){3}[0-9]{1,3})");
+    value = std::regex_replace(value, ipv4, "[IP]");
+    static const std::regex long_number(R"([0-9]{14,16})");
+    value = std::regex_replace(value, long_number, "[LONG_NUMBER]");
+    static const std::regex phone(R"([+]?[0-9][0-9 ()-]{7,}[0-9])");
+    value = std::regex_replace(value, phone, "[PHONE]");
+    if (value.size() > max_output_bytes) return false;
+    *output = value;
+    return true;
+}
+
+bool ExportDiagnosticEventsJson(const std::vector<BootDiagnosticEvent>& events,
+        const DiagnosticExportOptions& options, std::string* output) {
+    return ExportArray(events, options, output, [&](const BootDiagnosticEvent& event) {
+        return Encode(event, options.redact_sensitive_values);
+    });
+}
+bool ExportRomDiagnosticMetadataJson(
+        const std::vector<RomDiagnosticRecord>& records,
+        const DiagnosticExportOptions& options, std::string* output) {
+    return ExportArray(records, options, output, EncodeRomMetadata);
 }
 }  // namespace adamz::diagnostics
