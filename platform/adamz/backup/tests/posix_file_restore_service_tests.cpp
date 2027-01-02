@@ -83,8 +83,19 @@ public:
         const int fd = open(path_.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
         if (fd < 0) return core::Result<storage::StorageDirectoryHandle>::Failure(
             Error(core::ErrorCode::kIoFailure, "open target failed"));
+        struct stat root{};
+        if (fstat(fd, &root) != 0) {
+            close(fd);
+            return core::Result<storage::StorageDirectoryHandle>::Failure(
+                Error(core::ErrorCode::kIoFailure, "stat target failed"));
+        }
+        storage::StorageMountIdentity identity;
+        identity.filesystem_identity = "test-filesystem-identity";
+        identity.root_device_id = static_cast<std::uint64_t>(root.st_dev);
+        identity.root_inode_id = static_cast<std::uint64_t>(root.st_ino);
+        identity.stable_across_restart = true;
         return core::Result<storage::StorageDirectoryHandle>::Success(
-            {fd, 7, std::make_shared<int>(7)});
+            {fd, 7, std::make_shared<int>(7), identity});
     }
 private:
     std::string path_;
@@ -455,7 +466,7 @@ int main() {
     const unsigned char damaged_byte = static_cast<unsigned char>(original_byte ^ 0x5a);
     assert(pwrite(journal_fd, &damaged_byte, 1, 40) == 1 && fsync(journal_fd) == 0);
     close(journal_fd);
-    auto corrupt_journal = service.RecoverPendingTransactions(location, "target-ref", 7);
+    auto corrupt_journal = service.RecoverPendingTransactions("backup-ref", location, "target-ref", 7);
     assert(!corrupt_journal.ok() &&
            corrupt_journal.error().code == core::ErrorCode::kRecoveryRequired &&
            HasStaging(root + "/.adamz-restore-private") &&

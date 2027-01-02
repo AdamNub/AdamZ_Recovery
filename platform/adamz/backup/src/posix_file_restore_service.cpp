@@ -797,16 +797,37 @@ PosixFileRestoreService::PosixFileRestoreService(
       limits_(limits) {}
 
 core::Result<bool> PosixFileRestoreService::RecoverPendingTransactions(
+    const std::string& backup_reference,
     const storage::StorageLocation& target_location,
     const std::string& target_reference,
     std::uint64_t expected_mount_generation) {
     try {
-        if (target_reference.empty() || target_reference.size() > 1024 ||
+        if (backup_reference.empty() || backup_reference.size() > 1024 ||
+            target_reference.empty() || target_reference.size() > 1024 ||
             expected_mount_generation == 0) {
             return core::Result<bool>::Failure(RestoreError(
-                core::ErrorCode::kInvalidArgument, "A bounded target identity and mount generation are required."));
+                core::ErrorCode::kInvalidArgument, "A bounded backup/target identity and mount generation are required."));
         }
         std::lock_guard<std::mutex> operation_lock(mutex_);
+        auto manifest_result = archive_.LoadManifest(backup_reference);
+        if (!manifest_result.ok()) return core::Result<bool>::Failure(manifest_result.error());
+        auto validated = ValidateManifest(manifest_result.value(), limits_);
+        if (!validated.ok()) return core::Result<bool>::Failure(validated.error());
+        auto verified = archive_.Verify(backup_reference);
+        if (!verified.ok()) return core::Result<bool>::Failure(verified.error());
+        if (!verified.value()) return core::Result<bool>::Failure(RestoreError(
+            core::ErrorCode::kIntegrityFailure, "Backup verification failed; recovery was not started."));
+        auto fingerprint = ComputeFileRestoreManifestFingerprint(manifest_result.value(), digests_);
+        if (!fingerprint.ok()) return core::Result<bool>::Failure(fingerprint.error());
+        auto backup_destination = archive_.DestinationReferenceForBackup(backup_reference);
+        if (!backup_destination.ok()) return core::Result<bool>::Failure(backup_destination.error());
+        auto enabled = enablement_.IsRestoreEnabled(
+            backup_reference, fingerprint.value(), backup_destination.value(),
+            target_location, target_reference, expected_mount_generation);
+        if (!enabled.ok()) return core::Result<bool>::Failure(enabled.error());
+        if (!enabled.value()) return core::Result<bool>::Failure(RestoreError(
+            core::ErrorCode::kUnsupportedCapability,
+            "Restore transaction recovery is disabled until this exact backup and target are qualified."));
         auto opened = directories_.OpenLocationDirectory(target_location);
         if (!opened.ok()) return core::Result<bool>::Failure(opened.error());
         auto handle = std::move(opened.value());
@@ -816,6 +837,11 @@ core::Result<bool> PosixFileRestoreService::RecoverPendingTransactions(
         if (root.value < 0 || handle.mount_generation != expected_mount_generation ||
             handle.lifetime.use_count() == 0 || fstat(root.value, &root_status) != 0 ||
             !S_ISDIR(root_status.st_mode) ||
+            !storage::IsValidStorageMountIdentity(handle.mount_identity) ||
+            !handle.mount_identity.stable_across_restart ||
+            handle.mount_identity.filesystem_identity.empty() ||
+            handle.mount_identity.root_device_id != static_cast<std::uint64_t>(root_status.st_dev) ||
+            handle.mount_identity.root_inode_id != static_cast<std::uint64_t>(root_status.st_ino) ||
             (root_status.st_mode & (S_IWGRP | S_IWOTH)) != 0) {
             return core::Result<bool>::Failure(RestoreError(
                 core::ErrorCode::kPreconditionFailed, "Restore target mount is not safely verified."));
@@ -907,6 +933,11 @@ core::Result<std::string> PosixFileRestoreService::Restore(
         }
         struct stat root_status {};
         if (fstat(root.value, &root_status) != 0 || !S_ISDIR(root_status.st_mode) ||
+            !storage::IsValidStorageMountIdentity(target_handle.mount_identity) ||
+            !target_handle.mount_identity.stable_across_restart ||
+            target_handle.mount_identity.filesystem_identity.empty() ||
+            target_handle.mount_identity.root_device_id != static_cast<std::uint64_t>(root_status.st_dev) ||
+            target_handle.mount_identity.root_inode_id != static_cast<std::uint64_t>(root_status.st_ino) ||
             (root_status.st_mode & (S_IWGRP | S_IWOTH)) != 0) {
             return core::Result<std::string>::Failure(
                 RestoreError(core::ErrorCode::kPreconditionFailed,
