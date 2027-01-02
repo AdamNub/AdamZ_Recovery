@@ -229,6 +229,14 @@ int main() {
     long_lived_scope.expires_at_monotonic_seconds = 1121;
     assert(!approvals.RegisterApproval("grant-too-long", long_lived_scope,
         "local-presence:fixture").ok());
+    auto control_scope = scope;
+    control_scope.caller_id = "ui.wipe\\nforged";
+    assert(!approvals.RegisterApproval("grant-control", control_scope,
+        "local-presence:fixture").ok());
+    auto oversized_scope = scope;
+    oversized_scope.target.assign(2049, 'x');
+    assert(!approvals.RegisterApproval("grant-oversized", oversized_scope,
+        "local-presence:fixture").ok());
     assert(presence_verifier.verification_count == 2);
 
     auto wrong_scope = scope;
