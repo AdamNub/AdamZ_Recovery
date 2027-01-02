@@ -3,6 +3,7 @@
 #include "adamz/diagnostics/rom_diagnostic_record.h"
 
 #include <cassert>
+#include <cerrno>
 #include <dirent.h>
 #include <cstdio>
 #include <cstdlib>
@@ -221,8 +222,12 @@ int main() {
     assert(quota_archive_lock >= 0 && quota_spool_lock >= 0);
     assert(flock(quota_spool_lock, LOCK_EX) == 0);
     assert(flock(quota_archive_lock, LOCK_EX) == 0);
-    assert(PosixDiagnosticsRetentionManager::EnforceGlobalLocked(
-        quota_archive_fd, quota_spool_fd, geteuid()));
+    const bool quota_retained = PosixDiagnosticsRetentionManager::EnforceGlobalLocked(
+        quota_archive_fd, quota_spool_fd, geteuid());
+    if (!quota_retained) {
+        std::fprintf(stderr, "global retention quota fixture failed: errno=%d\\n", errno);
+    }
+    assert(quota_retained);
     assert(access(older_archive_record.c_str(), F_OK) == 0);
     DIR* quota_scan = fdopendir(openat(quota_spool_fd, ".",
         O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
