@@ -52,6 +52,15 @@ Result<OperationSubmission> OperationCoordinator::Submit(
     }
 
     bool submission_started = false;
+    const auto best_effort_transition = [&](OperationState state,
+                                            const std::string& detail) noexcept {
+        try {
+            (void)states_.Transition(request.operation_id, state, detail);
+        } catch (...) {
+            // Preserve the original failure. A failed state-store lock must
+            // never let an exception escape the security boundary.
+        }
+    };
     try {
     auto created = states_.Create(request.operation_id, request.caller_id,
                                   request.logical_target);
@@ -227,7 +236,7 @@ Result<OperationSubmission> OperationCoordinator::Submit(
     return Result<OperationSubmission>::Success(OperationSubmission{
         snapshot.value(), submitted.value(), preflight.value()});
     } catch (const std::exception&) {
-        states_.Transition(request.operation_id,
+        best_effort_transition(
             submission_started ? OperationState::kRecoveryRequired
                                : OperationState::kFailed,
             submission_started
@@ -239,7 +248,7 @@ Result<OperationSubmission> OperationCoordinator::Submit(
                     ? "Submission outcome is unknown; recovery is required."
                     : "Operation was denied because a coordinator dependency failed."));
     } catch (...) {
-        states_.Transition(request.operation_id,
+        best_effort_transition(
             submission_started ? OperationState::kRecoveryRequired
                                : OperationState::kFailed,
             submission_started
