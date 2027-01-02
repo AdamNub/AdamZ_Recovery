@@ -522,7 +522,7 @@ int main() {
            HasStaging(root + "/.adamz-restore-private") &&
            HasJournal(root + "/.adamz-restore-private"));
     journal_fd = open(journal_path.c_str(), O_WRONLY | O_CLOEXEC | O_NOFOLLOW);
-    assert(journal_fd >= 0 && ftruncate(journal_fd, sizeof(TestRestoreJournalRecord)) == 0 &&
+    assert(journal_fd >= 0 && ftruncate(journal_fd, 2 * sizeof(TestRestoreJournalRecord)) == 0 &&
            fsync(journal_fd) == 0);
     close(journal_fd);
     auto exception_recovery = service.RecoverPendingTransactions("backup-ref", location, "target-ref", 7);
