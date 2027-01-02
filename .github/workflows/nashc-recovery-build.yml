@@ -8,10 +8,10 @@ on:
 permissions:
   contents: read
 
-# Share the Android build slot with the Soong smoke job: both require a 47 GiB
-# source checkout and must not compete for the same ephemeral runner disk.
+# GitHub-hosted jobs receive isolated runners and disks. Keep the recovery
+# image build independent so it can proceed while the Soong smoke job runs.
 concurrency:
-  group: adamz-android-soong-smoke
+  group: adamz-nashc-recovery-build
   cancel-in-progress: false
 
 jobs:
