@@ -1,8 +1,8 @@
 #include "adamz/storage/posix_read_only_storage_provider.h"
+#include "adamz/core/posix_csprng.h"
 
 #include <dirent.h>
 #include <fcntl.h>
-#include <sys/random.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -72,15 +72,9 @@ StorageEntry MakeEntry(const std::string& id, const std::string& name,
 
 core::Result<std::string> PosixStorageOpaqueTokenProvider::GenerateToken() {
     std::array<unsigned char, 16> bytes{};
-    std::size_t offset = 0;
-    while (offset < bytes.size()) {
-        const auto count = getrandom(bytes.data() + offset, bytes.size() - offset, 0);
-        if (count < 0 && errno == EINTR) continue;
-        if (count <= 0) {
-            return core::Result<std::string>::Failure(
-                Io("The operating-system CSPRNG could not provide an opaque storage token."));
-        }
-        offset += static_cast<std::size_t>(count);
+    if (!core::FillRandomBytes(bytes.data(), bytes.size())) {
+        return core::Result<std::string>::Failure(
+            Io("The operating-system CSPRNG could not provide an opaque storage token."));
     }
     static constexpr char kHex[] = "0123456789abcdef";
     std::string token;

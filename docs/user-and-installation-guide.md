@@ -7,7 +7,7 @@
 | Area | Status | Notes |
 |---|---|---|
 | Core C++17 / POSIX platform libraries | Host-tested | Validated on Linux x86_64 CI (`CMake` + `CTest`). |
-| Diagnostics spool, retention & importer | Host-tested | ROM-side daemon (`adamz-rom-diagnostics`) requires Android API ≥ 28 (`getrandom`). |
+| Diagnostics spool, retention & importer | Host-tested | ROM-side daemon (`adamz-rom-diagnostics`) supports Android API 24+ via `/dev/urandom` fallback below API 28; Android SELinux and installer handoff still required. |
 | TWRP theme & UI patches (`ui/adamz/patches/`) | Patch-validated | Full native XML wiring for newer modules is still in progress. |
 | File & partition restore | **Disabled (fail-closed)** | Gated pending crash-consistency, journaling, and real-device qualification. |
 | Encrypted backups | **Deferred** | Crypto suite, KDF, and recovery-key design review pending. |

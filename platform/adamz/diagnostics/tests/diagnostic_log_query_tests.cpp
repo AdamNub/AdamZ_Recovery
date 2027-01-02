@@ -77,6 +77,13 @@ int main() {
     result = FilterDiagnosticEvents(events, query);
     assert(result.size() == 1 && result[0].sequence == 4);
 
+    query = {};
+    query.filter_min_severity = true;
+    query.min_severity = DiagnosticSeverity::kError;
+    result = FilterDiagnosticEvents(events, query);
+    assert(result.size() == 2 && result[0].sequence == 2 &&
+           result[1].sequence == 4);
+
     query.limit = 0;
     query.text = "not-present";
     assert(FilterDiagnosticEvents(events, query).empty());

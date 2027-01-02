@@ -21,8 +21,8 @@
 | Capability | Current state | Required before enablement |
 |---|---|---|
 | Installed-ROM diagnostics service | Not production-enabled; init and SELinux files are templates | Trusted installer identity handoff; target-specific source labels and enforcing SELinux qualification; Android Soong build; permission/source-access review; privacy review; forced boot-failure/loop tests; storage-full and power-loss tests |
-| Cross-pool 4 MiB retention | Recovery-time global reconciliation exists; ROM spool and recovery archive still have local 2 MiB caps | Shared cross-OS retention/locking contract so every append evicts the globally oldest complete record across both pools, preserves lifecycle markers, and never exceeds 4 MiB at any point; adversarial concurrency and crash tests |
-| Diagnostic viewing/export | Metadata export and best-effort redaction primitives exist | End-to-end UI authorization, privacy-reviewed redaction, sensitive-data tests, destination selection and explicit export approval |
+| Cross-pool 4 MiB retention | Shared cross-OS coordination hook (`ConfigureSharedRetention`, `--recovery-archive`), recovery-time global reconciliation and local 2 MiB caps are host-tested | Android SELinux and verified mount/owner handoff, adversarial concurrency and crash tests on device before production enablement |
+| Diagnostic viewing/export | `adamz_logs` Logs Center page, `LogsCenterPresenter`, full-history filtered search, viewer redaction and controlled `PosixDiagnosticExportWriter` are host-tested | End-to-end TWRP UI authorization, privacy-reviewed redaction, trusted destination selection, share-sheet handoff and device validation |
 
 ## Runtime and device integration
 

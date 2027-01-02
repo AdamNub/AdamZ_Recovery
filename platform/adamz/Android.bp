@@ -17,6 +17,7 @@ cc_library_static {
         "diagnostics/src/rom_diagnostics_capture.cpp",
         "diagnostics/src/diagnostic_log_query.cpp",
         "diagnostics/src/diagnostic_log_export.cpp",
+        "diagnostics/src/posix_diagnostic_export_writer.cpp",
         "diagnostics/src/diagnostic_log_service.cpp",
         "diagnostics/src/posix_boot_diagnostics_store.cpp",
         "diagnostics/src/posix_pstore_collector.cpp",
@@ -37,6 +38,7 @@ cc_library_static {
         "ui-framework/src/navigation.cpp",
         "ui-framework/src/workflow_screens.cpp",
         "ui-framework/src/diagnostic_viewer.cpp",
+        "ui-framework/src/logs_center.cpp",
         "ui-framework/src/localization.cpp",
         "ui-framework/src/locale_packs.cpp",
         "ui-framework/src/hardware_info.cpp",
@@ -264,6 +266,17 @@ cc_test {
 cc_test {
     name: "adamz_diagnostic_viewer_tests",
     srcs: ["ui-framework/tests/diagnostic_viewer_tests.cpp"],
+    local_include_dirs: ["ui-framework/include", "diagnostics/include"],
+    static_libs: ["libadamz_core"],
+    recovery: true,
+    test_suites: ["device-tests"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+}
+
+cc_test {
+    name: "adamz_logs_center_tests",
+    srcs: ["ui-framework/tests/logs_center_tests.cpp"],
     local_include_dirs: ["ui-framework/include", "diagnostics/include"],
     static_libs: ["libadamz_core"],
     recovery: true,

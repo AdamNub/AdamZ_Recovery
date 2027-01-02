@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adamz Recovery — Patched TWRP XML Preview</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+    background: #080A10; color: #E6EAF4;
+    display: flex; flex-direction: column; min-height: 100vh;
+  }
+  .bar {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+    padding: 12px 18px; border-bottom: 1px solid #222B3D; background: #0D111B;
+  }
+  .title { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 700; letter-spacing: .02em; }
+  .title small { font-weight: 500; color: #8A96B0; font-size: 12px; }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .seg { display: inline-flex; background: #141A28; border: 1px solid #29344A; border-radius: 10px; padding: 3px; gap: 2px; }
+  .seg button {
+    appearance: none; border: 0; background: transparent; color: #96A2BC; font: inherit; font-size: 12px;
+    font-weight: 600; padding: 6px 10px; border-radius: 7px; cursor: pointer;
+  }
+  .seg button[aria-pressed="true"] { background: #5C7DFF2B; color: #E6EAF4; box-shadow: inset 0 0 0 1px #5C7DFF66; }
+  .seg button:hover { color: #fff; }
+  .layout { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 330px; min-height: 0; }
+  .canvas-area {
+    position: relative; display: grid; place-items: center; overflow: hidden; padding: 16px;
+    background: radial-gradient(60% 60% at 50% 40%, #16203A, #080A10 75%);
+  }
+  .stage-wrap { position: relative; box-shadow: 0 24px 70px #0009, 0 0 0 1px #38455E; border-radius: 8px; overflow: hidden; }
+  .stage {
+    position: relative; transform-origin: top left; overflow: hidden;
+    --bg: #0C0F18; --accent: #5C7DFF; --accent-soft: #5C7DFF40;
+    --text: #F4F6FC; --text-button: #F4F6FC; --highlight: #FFFFFF18;
+    --success: #45C99A; --fail: #FF667A; --warning: #FFC45C;
+    background-color: var(--bg);
+    background-image:
+      radial-gradient(45% 36% at 12% 8%, var(--accent-soft), transparent 75%),
+      radial-gradient(40% 32% at 88% 90%, var(--accent-soft), transparent 75%),
+      linear-gradient(155deg, #ffffff06, transparent 45%, #00000022);
+    transition: background-color 200ms ease;
+  }
+  .stage[data-reduced="1"] * { transition: none !important; animation: none !important; }
+  .stage .glow {
+    position: absolute; border-radius: 50%; pointer-events: none;
+    background: radial-gradient(circle at 35% 35%, var(--accent), transparent 70%);
+    filter: blur(60px); opacity: .22;
+  }
+  .glass {
+    position: absolute; overflow: hidden;
+    box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight), inset 1px 0 0 #5C7DFF20, inset -1px 0 0 #35C8D018;
+  }
+  .glass::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(115deg, var(--glass-highlight), transparent 38%, transparent 75%, var(--accent-soft));
+  }
+  .tw-text { position: absolute; white-space: nowrap; line-height: 1.15; font-weight: 500; color: var(--text); }
+  .tw-text.accent { color: var(--accent); font-weight: 600; }
+  .tw-button {
+    position: absolute; appearance: none; border: 0; padding: 0; cursor: pointer;
+    display: grid; place-items: center; white-space: nowrap;
+    color: var(--text-button); background: transparent; font-family: inherit;
+    transition: background-color 140ms ease, box-shadow 140ms ease;
+  }
+  .tw-button.main:hover, .tw-button.main:focus-visible {
+    background: var(--highlight); box-shadow: inset 0 0 0 1px var(--accent-soft);
+  }
+  .tw-button.dock:hover, .tw-button.dock:focus-visible { background: var(--accent-soft); }
+  .tw-button:active { background: var(--accent-soft); }
+  .tw-button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+
+  .inspector { border-left: 1px solid #222B3D; background: #0D111B; display: flex; flex-direction: column; min-height: 0; }
+  .inspector h2 {
+    margin: 0; padding: 14px 16px 10px; font-size: 11px; letter-spacing: .12em; text-transform: uppercase;
+    color: #8A96B0; border-bottom: 1px solid #1A2232;
+  }
+  .inspector .body { padding: 14px 16px; overflow: auto; flex: 1; }
+  .kv { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; font-size: 12px; margin-bottom: 16px; }
+  .kv dt { color: #8A96B0; }
+  .kv dd { margin: 0; text-align: right; font-weight: 600; word-break: break-all; }
+  .tokens { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 18px; }
+  .token { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid #29344A; border-radius: 8px; font-size: 11px; background: #141A28; }
+  .swatch { width: 11px; height: 11px; border-radius: 3px; border: 1px solid #ffffff33; }
+  .log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
+  .log li { border: 1px solid #253047; background: #141A28; border-radius: 9px; padding: 8px 10px; font-size: 11px; line-height: 1.45; }
+  .log li strong { color: #F4F6FC; }
+  .log li code { color: #9DB4FF; font-family: ui-monospace, monospace; }
+  .log li span { color: #8A96B0; }
+  .empty { color: #8A96B0; font-size: 12px; }
+  pre.xml {
+    margin: 0; padding: 12px; border: 1px solid #253047; border-radius: 10px; background: #090C14;
+    font-family: ui-monospace, monospace; font-size: 10px; line-height: 1.5; color: #B7C6E6;
+    max-height: 420px; overflow: auto; white-space: pre-wrap; word-break: break-word;
+  }
+  .note { font-size: 11px; color: #8A96B0; line-height: 1.5; margin-top: 14px; border-top: 1px solid #1A2232; padding-top: 12px; }
+  .hidden { display: none; }
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+    .canvas-area { min-height: 65vh; }
+    .inspector { border-left: 0; border-top: 1px solid #222B3D; }
+  }
+  @media (prefers-reduced-motion: reduce) { .stage * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="bar">
+  <div class="title">Adamz Recovery <small>Patched TWRP XML preview</small></div>
+  <div class="controls">
+    <div class="seg" id="profileSeg" role="group" aria-label="Display profile"></div>
+    <div class="seg" id="pageSeg" role="group" aria-label="Patch page"></div>
+    <div class="seg" role="group" aria-label="Inspector view">
+      <button type="button" data-tab="state" aria-pressed="true">State</button>
+      <button type="button" data-tab="xml" aria-pressed="false">XML</button>
+    </div>
+  </div>
+</div>
+
+<div class="layout">
+  <div class="canvas-area" id="canvasArea">
+    <div class="stage-wrap" id="stageWrap"><div class="stage" id="stage"></div></div>
+  </div>
+  <aside class="inspector">
+    <h2 id="inspectorTitle">Source &amp; dispatch state</h2>
+    <div class="body">
+      <div id="stateTab">
+        <dl class="kv" id="meta"></dl>
+        <div class="tokens" id="tokens"></div>
+        <h2 style="padding:0 0 10px;border:0">Action dispatch</h2>
+        <ul class="log" id="log"><li class="empty">Tap a button on the recovery canvas to run its patched XML actions.</li></ul>
+        <p class="note" id="provenance"></p>
+      </div>
+      <div id="xmlTab" class="hidden"><pre class="xml" id="xmlView"></pre></div>
+    </div>
+  </aside>
+</div>
+
+<script>
+const DATA = __PAYLOAD__;
+const THEME_KEYS = [
+  'background_color','accent_color','accent_color_semitransparent','text_color','text_button_color',
+  'text_success_color','text_fail_color','highlight_color','caps_highlight_color','warning','error',
+  'highlight','fileselector_linecolor','fileselector_highlight_color','tw_adamz_mode',
+  'tw_adamz_reduce_motion','tw_adamz_high_contrast'
+];
+const FONT = {
+  hdpi: { text_l: 42, text_m: 28, text_m_accent: 26, main: 32, dock: 24 },
+  mdpi: { text_l: 21, text_m: 14, text_m_accent: 13, main: 16, dock: 12 }
+};
+const PROFILES = Object.keys(DATA.profiles);
+const state = {
+  profile: 'portrait_hdpi',
+  page: 'main2',
+  tab: 'state',
+  tokens: Object.fromEntries(THEME_KEYS.map(k => [k, DATA.profiles.portrait_hdpi.vars[k] ?? '']))
+};
+const $ = s => document.querySelector(s);
+const stage = $('#stage'), wrap = $('#stageWrap'), area = $('#canvasArea');
+
+function vars() {
+  const p = DATA.profiles[state.profile];
+  return { ...p.base, ...p.vars, ...state.tokens, tw_version: '0.1.0' };
+}
+function resolve(s) {
+  if (!s) return '';
+  return String(s).replace(/%([a-zA-Z0-9_]+)%/g, (_, k) => {
+    const v = vars()[k];
+    return v === undefined ? '' : String(v);
+  });
+}
+function applyTheme() {
+  const v = vars();
+  stage.style.setProperty('--bg', v.background_color);
+  stage.style.setProperty('--accent', v.accent_color);
+  stage.style.setProperty('--accent-soft', v.accent_color_semitransparent);
+  stage.style.setProperty('--text', v.text_color);
+  stage.style.setProperty('--text-button', v.text_button_color);
+  stage.style.setProperty('--highlight', v.highlight_color);
+  stage.style.setProperty('--success', v.text_success_color);
+  stage.style.setProperty('--fail', v.text_fail_color);
+  stage.style.setProperty('--warning', v.warning);
+  stage.dataset.reduced = v.tw_adamz_reduce_motion === '1' ? '1' : '0';
+}
+function fit() {
+  const p = DATA.profiles[state.profile];
+  const availW = area.clientWidth - 32, availH = area.clientHeight - 32;
+  const s = Math.min(availW / p.base.W, availH / p.base.H, 1);
+  wrap.style.width = p.base.W * s + 'px';
+  wrap.style.height = p.base.H * s + 'px';
+  stage.style.transform = `scale(${s})`;
+}
+function findChild(node, tag) {
+  return (node.children || []).find(c => c.tag === tag);
+}
+function visible(node) {
+  for (const c of (node.children || [])) {
+    if (c.tag === 'condition') {
+      if (String(vars()[c.attrs.var1]) !== c.attrs.var2) return false;
+    }
+  }
+  return true;
+}
+function place(el, attrs) {
+  const pl = findChild(attrs, 'placement');
+  if (!pl) return;
+  const a = pl.attrs;
+  if (a.x !== undefined) el.style.left = resolve(a.x) + 'px';
+  if (a.y !== undefined) el.style.top = resolve(a.y) + 'px';
+  if (a.w !== undefined) el.style.width = resolve(a.w) + 'px';
+  if (a.h !== undefined) el.style.height = resolve(a.h) + 'px';
+}
+function renderNode(node, parent) {
+  if (!visible(node)) return;
+  const f = FONT[DATA.profiles[state.profile].base.dpi];
+  if (node.tag === 'glass') {
+    const el = document.createElement('div');
+    el.className = 'glass';
+    place(el, node);
+    el.style.borderRadius = resolve(node.attrs.radius) + 'px';
+    el.style.background = resolve(node.attrs.tint);
+    el.style.border = '1px solid ' + resolve(node.attrs.border);
+    el.style.setProperty('--glass-highlight', resolve(node.attrs.highlight));
+    el.style.setProperty('--glass-shadow', '0 ' + Math.round(+resolve(node.attrs.radius) / 2) + 'px ' + (+resolve(node.attrs.radius) * 2) + 'px ' + resolve(node.attrs.shadow));
+    el.style.backdropFilter = 'blur(' + resolve(node.attrs.blur) + 'px) saturate(140%)';
+    el.style.webkitBackdropFilter = 'blur(' + resolve(node.attrs.blur) + 'px) saturate(140%)';
+    parent.appendChild(el);
+  } else if (node.tag === 'text') {
+    const el = document.createElement('div');
+    const style = node.attrs.style || 'text_m';
+    el.className = 'tw-text' + (style === 'text_m_accent' ? ' accent' : '');
+    el.style.fontSize = (f[style] || f.text_m) + 'px';
+    place(el, node);
+    const t = findChild(node, 'text');
+    el.textContent = resolve(t ? t.text : node.text);
+    parent.appendChild(el);
+  } else if (node.tag === 'button') {
+    const el = document.createElement('button');
+    el.type = 'button';
+    const style = node.attrs.style || 'adamz_main_button';
+    el.className = 'tw-button ' + (style === 'adamz_dock_button' ? 'dock' : 'main');
+    el.style.fontSize = (style === 'adamz_dock_button' ? f.dock : f.main) + 'px';
+    el.style.fontWeight = '500';
+    place(el, node);
+    const t = findChild(node, 'text');
+    const label = resolve(t ? t.text : node.text);
+    el.textContent = label;
+    el.addEventListener('click', () => runActions(node, label));
+    parent.appendChild(el);
+  }
+}
+function runActions(node, label) {
+  const acts = findChild(node, 'actions');
+  const list = acts ? (acts.children || []).filter(c => c.tag === 'action') : [];
+  let reload = false;
+  const details = [];
+  for (const a of list) {
+    const fn = a.attrs.function || '';
+    const val = resolve(a.text);
+    details.push(fn + (val ? ' ' + val : ''));
+    if (fn === 'set') {
+      const i = val.indexOf('=');
+      if (i > 0) state.tokens[val.slice(0, i)] = val.slice(i + 1);
+    } else if (fn === 'reload') {
+      reload = true;
+    } else if (fn === 'page') {
+      state.page = val;
+      reload = true;
+    }
+  }
+  applyTheme();
+  if (reload) renderPage();
+  logAction(label || state.page, details);
+}
+let logSeq = 0;
+function logAction(label, details) {
+  if (logSeq === 0) $('#log').innerHTML = '';
+  logSeq++;
+  const li = document.createElement('li');
+  li.innerHTML = `<strong>${esc(label)}</strong><br><code>${esc(details.join(' · ') || 'navigate')}</code><br><span>${state.profile} / ${state.page}</span>`;
+  $('#log').prepend(li);
+}
+function esc(s) {
+  return s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+function renderMeta() {
+  const p = DATA.profiles[state.profile];
+  $('#meta').innerHTML = `
+    <dt>Display profile</dt><dd>${state.profile}</dd>
+    <dt>Framebuffer geometry</dt><dd>${p.base.W} × ${p.base.H}</dd>
+    <dt>Patch page</dt><dd>&lt;page name="${state.page}"&gt;</dd>
+    <dt>Corner radius / blur</dt><dd>${vars().adamz_corner_radius}px / ${vars().adamz_blur_radius}px</dd>
+    <dt>tw_adamz_mode</dt><dd>${vars().tw_adamz_mode}</dd>
+    <dt>High contrast</dt><dd>${vars().tw_adamz_high_contrast}</dd>
+    <dt>Reduced motion</dt><dd>${vars().tw_adamz_reduce_motion}</dd>`;
+  $('#tokens').innerHTML = ['background_color','accent_color','text_color','highlight_color','warning','error']
+    .map(k => `<span class="token"><span class="swatch" style="background:${esc(vars()[k])}"></span>${k}</span>`).join('');
+  $('#provenance').textContent =
+    'Pages, placements, glass attributes, conditions and actions are extracted verbatim from the added lines of ui/adamz/patches/0002-adamz-dashboard-theme.patch (portrait) and 0003-adamz-landscape-dashboard.patch (landscape). Base variables not modified by the patches (indent, center_x, content_width, header text positions) are reconstructed from the four target geometries. Glass surfaces use CSS backdrop-filter as a web approximation of the software minui renderer; no recovery binary or device I/O is involved.';
+  $('#xmlView').textContent = DATA.profiles[state.profile].xml[state.page];
+}
+function renderPage() {
+  const p = DATA.profiles[state.profile];
+  stage.style.width = p.base.W + 'px';
+  stage.style.height = p.base.H + 'px';
+  stage.innerHTML = '';
+  const glow = document.createElement('div');
+  glow.className = 'glow';
+  glow.style.width = p.base.W * 0.4 + 'px';
+  glow.style.height = p.base.H * 0.3 + 'px';
+  glow.style.left = p.base.W * 0.55 + 'px';
+  glow.style.top = p.base.H * 0.08 + 'px';
+  stage.appendChild(glow);
+  applyTheme();
+  const root = p.pages[state.page];
+  const pageEl = root.tag === 'page' ? root : (root.children || []).find(c => c.tag === 'page');
+  for (const child of (pageEl.children || [])) renderNode(child, stage);
+  renderMeta();
+  fit();
+  document.querySelectorAll('#pageSeg button').forEach(b =>
+    b.setAttribute('aria-pressed', String(b.dataset.page === state.page)));
+}
+function buildControls() {
+  $('#profileSeg').innerHTML = PROFILES
+    .map(p => `<button type="button" data-profile="${p}" aria-pressed="${p === state.profile}">${p.replace('_', ' ')}</button>`).join('');
+  $('#pageSeg').innerHTML = ['main2','adamz_logs','adamz_appearance']
+    .map(p => `<button type="button" data-page="${p}" aria-pressed="${p === state.page}">${p}</button>`).join('');
+  $('#profileSeg').addEventListener('click', e => {
+    const b = e.target.closest('[data-profile]'); if (!b) return;
+    state.profile = b.dataset.profile;
+    document.querySelectorAll('#profileSeg button').forEach(x =>
+      x.setAttribute('aria-pressed', String(x === b)));
+    renderPage();
+  });
+  $('#pageSeg').addEventListener('click', e => {
+    const b = e.target.closest('[data-page]'); if (!b) return;
+    state.page = b.dataset.page;
+    renderPage();
+  });
+  document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => {
+    state.tab = b.dataset.tab;
+    document.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    $('#stateTab').classList.toggle('hidden', state.tab !== 'state');
+    $('#xmlTab').classList.toggle('hidden', state.tab !== 'xml');
+    $('#inspectorTitle').textContent = state.tab === 'xml' ? 'Patched XML source' : 'Source & dispatch state';
+  }));
+}
+new ResizeObserver(fit).observe(area);
+buildControls();
+renderPage();
+</script>
+</body>
+</html>

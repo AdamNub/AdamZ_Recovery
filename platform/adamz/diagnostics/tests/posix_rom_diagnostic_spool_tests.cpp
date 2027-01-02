@@ -165,6 +165,26 @@ int main() {
     assert(records.empty());
     assert(unlink(hardlink_path.c_str()) == 0);
 
+    // Shared retention with an unmounted archive still enforces the local
+    // 2 MiB bound; with an accessible but untrusted archive it fails closed.
+    PosixRomDiagnosticSpool unmounted(directory, 900);
+    assert(unmounted.ConfigureSharedRetention(
+        "/nonexistent/adamz-recovery-archive", geteuid()));
+    assert(unmounted.Initialize());
+    RomDiagnosticRecord local = first;
+    local.record_id = "local-retention-record";
+    local.sequence = 5;
+    assert(unmounted.Append(local));
+    assert(unlink((std::string(directory) + "/local-retention-record.azdr").c_str()) == 0);
+
+    char bad_archive[] = "/tmp/adamz-bad-archive-XXXXXX";
+    char* bad_archive_dir = mkdtemp(bad_archive);
+    assert(bad_archive_dir != nullptr && chmod(bad_archive_dir, 0700) == 0);
+    PosixRomDiagnosticSpool blocked(directory, 900);
+    assert(blocked.ConfigureSharedRetention(bad_archive_dir, geteuid()));
+    assert(!blocked.Initialize());
+    assert(rmdir(bad_archive_dir) == 0);
+
     if (access(first_path.c_str(), F_OK) == 0) assert(unlink(first_path.c_str()) == 0);
     if (access(second_path.c_str(), F_OK) == 0) assert(unlink(second_path.c_str()) == 0);
     if (access(third_path.c_str(), F_OK) == 0) assert(unlink(third_path.c_str()) == 0);

@@ -1,11 +1,12 @@
 #include "adamz/diagnostics/posix_rom_diagnostics_install_id_provisioner.h"
+#include "adamz/core/posix_csprng.h"
+
 #include <array>
 #include <cerrno>
 #include <cstdint>
 #include <cstdio>
 #include <fcntl.h>
 #include <sys/file.h>
-#include <sys/random.h>
 #include <sys/stat.h>
 #include <unistd.h>
 namespace adamz::diagnostics {
@@ -28,8 +29,8 @@ bool ReadExistingId(int dirfd,const std::string& name,uid_t owner,std::string* v
     return true;
 }
 bool MakeUuid(std::string* output) {
-    if(!output)return false;std::array<std::uint8_t,16> b{};std::size_t done=0;
-    while(done<b.size()){ssize_t n=getrandom(b.data()+done,b.size()-done,0);if(n<0&&errno==EINTR)continue;if(n<=0)return false;done+=static_cast<std::size_t>(n);}
+    if(!output)return false;std::array<std::uint8_t,16> b{};
+    if(!core::FillRandomBytes(b.data(),b.size()))return false;
     b[6]=static_cast<std::uint8_t>((b[6]&0x0fU)|0x40U);b[8]=static_cast<std::uint8_t>((b[8]&0x3fU)|0x80U);
     char text[37]{};
     std::snprintf(text,sizeof(text),"%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x",

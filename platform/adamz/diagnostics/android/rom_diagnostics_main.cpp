@@ -320,8 +320,10 @@ void CaptureLogs(RomDiagnosticsAgent* agent, PosixRomDiagnosticSpool& spool) {
 }
 
 bool ParseArgs(int argc, char** argv, std::string* spool, std::string* install,
-               std::string* boot, std::string* tombstones, std::string* pstore) {
+               std::string* boot, std::string* tombstones, std::string* pstore,
+               std::string* recovery_archive, uid_t* recovery_archive_uid) {
     if (!spool || !install || !boot || !tombstones || !pstore ||
+        !recovery_archive || !recovery_archive_uid ||
         argc < 2 || (argc - 1) % 2 != 0) return false;
     for (int i = 1; i + 1 < argc; i += 2) {
         const std::string key(argv[i]);
@@ -331,8 +333,17 @@ bool ParseArgs(int argc, char** argv, std::string* spool, std::string* install,
         else if (key == "--boot-id") *boot = value;
         else if (key == "--tombstones") *tombstones = value;
         else if (key == "--pstore") *pstore = value;
-        else return false;
+        else if (key == "--recovery-archive") *recovery_archive = value;
+        else if (key == "--recovery-archive-uid") {
+            char* end = nullptr;
+            errno = 0;
+            const unsigned long parsed = std::strtoul(value.c_str(), &end, 10);
+            if (errno != 0 || end == value.c_str() || *end != '\0' ||
+                parsed == 0 || parsed > UINT32_MAX) return false;
+            *recovery_archive_uid = static_cast<uid_t>(parsed);
+        } else return false;
     }
+    if (recovery_archive->empty() != (*recovery_archive_uid == 0)) return false;
     return !spool->empty() && !install->empty() && !boot->empty() &&
            !tombstones->empty() && !pstore->empty();
 }
@@ -340,8 +351,11 @@ bool ParseArgs(int argc, char** argv, std::string* spool, std::string* install,
 
 int main(int argc, char** argv) {
     std::string spool_path, install_path, boot_path, tombstone_path, pstore_path;
+    std::string recovery_archive_path;
+    uid_t recovery_archive_uid = 0;
     if (!ParseArgs(argc, argv, &spool_path, &install_path, &boot_path,
-                   &tombstone_path, &pstore_path)) return 2;
+                   &tombstone_path, &pstore_path, &recovery_archive_path,
+                   &recovery_archive_uid)) return 2;
     struct sigaction action{};
     action.sa_handler = StopHandler;
     sigemptyset(&action.sa_mask);
@@ -349,6 +363,8 @@ int main(int argc, char** argv) {
     (void)sigaction(SIGINT, &action, nullptr);
 
     PosixRomDiagnosticSpool spool(spool_path);
+    if (!recovery_archive_path.empty())
+        (void)spool.ConfigureSharedRetention(recovery_archive_path, recovery_archive_uid);
     AndroidFingerprint fingerprint;
     PosixRomDiagnosticsIdentityProvider identity(
         install_path, boot_path, geteuid(), 0, fingerprint);

@@ -14,6 +14,8 @@ namespace adamz::diagnostics {
 struct DiagnosticLogQuery {
     bool filter_severity{false};
     DiagnosticSeverity severity{DiagnosticSeverity::kInfo};
+    bool filter_min_severity{false};
+    DiagnosticSeverity min_severity{DiagnosticSeverity::kInfo};
     bool filter_source{false};
     DiagnosticSource source{DiagnosticSource::kOther};
     std::string boot_session_id;

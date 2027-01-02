@@ -96,6 +96,28 @@ int main() {
         assert(!presenter.Refresh(query, 0, &model));
         assert(model.rows.empty());
         assert(!presenter.Select(0, &model));
+
+        // Recovery event viewing must redact sensitive values just like export.
+        BootDiagnosticEvent sensitive;
+        sensitive.sequence = 2;
+        sensitive.timestamp_unix_seconds = 1700000001;
+        sensitive.boot_session_id = "boot-sensitive";
+        sensitive.severity = DiagnosticSeverity::kWarning;
+        sensitive.source = DiagnosticSource::kInit;
+        sensitive.code = "INIT_CREDENTIAL";
+        sensitive.summary = "token=abc123 password=hunter2 authorization=Bearer xyz789";
+        assert(store.Append(sensitive));
+        DiagnosticLogQuery sensitive_query;
+        sensitive_query.boot_session_id = "boot-sensitive";
+        assert(presenter.Refresh(sensitive_query, 50, &model));
+        assert(model.rows.size() == 1);
+        assert(model.rows[0].summary.find("abc123") == std::string::npos);
+        assert(model.rows[0].summary.find("hunter2") == std::string::npos);
+        assert(presenter.Select(0, &model));
+        assert(model.detail.find("[REDACTED]") != std::string::npos);
+        assert(model.detail.find("abc123") == std::string::npos);
+        assert(model.detail.find("hunter2") == std::string::npos);
+        assert(model.detail.find("xyz789") == std::string::npos);
     }
     const std::string active = std::string(directory) + "/boot-diagnostics.bin";
     const std::string lock = std::string(directory) + "/boot-diagnostics.lock";

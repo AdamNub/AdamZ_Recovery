@@ -3,6 +3,7 @@
 #include "adamz/diagnostics/diagnostic_log_export.h"
 #include "adamz/diagnostics/diagnostic_log_query.h"
 #include "adamz/diagnostics/posix_boot_diagnostics_store.h"
+#include "adamz/diagnostics/posix_diagnostic_export_writer.h"
 #include "adamz/diagnostics/posix_rom_diagnostic_archive_reader.h"
 
 #include <cstddef>
@@ -24,11 +25,23 @@ public:
                      std::vector<BootDiagnosticEvent>* events);
     bool ExportRecentJson(const DiagnosticLogQuery& query, std::size_t read_limit,
                           const DiagnosticExportOptions& options, std::string* output);
+    // Formats and atomically publishes a redacted JSON export to a caller-
+    // supplied private destination after explicit confirmation.
+    bool ExportRecentJsonTo(const DiagnosticLogQuery& query, std::size_t read_limit,
+                            const DiagnosticExportOptions& options,
+                            bool user_confirmed,
+                            PosixDiagnosticExportWriter& writer,
+                            const std::string& filename);
     bool QueryRomRecords(const RomDiagnosticArchiveQuery& query,
                          std::vector<RomDiagnosticRecord>* records) const;
     bool ExportRomMetadataJson(const RomDiagnosticArchiveQuery& query,
                                const DiagnosticExportOptions& options,
                                std::string* output) const;
+    bool ExportRomMetadataJsonTo(const RomDiagnosticArchiveQuery& query,
+                                 const DiagnosticExportOptions& options,
+                                 bool user_confirmed,
+                                 PosixDiagnosticExportWriter& writer,
+                                 const std::string& filename) const;
 
 private:
     PosixBootDiagnosticsStore& store_;

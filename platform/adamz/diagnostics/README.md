@@ -78,21 +78,25 @@ commit completes. Pstore capture uses the same spool-then-archive lock order and
 global reservation. ROM spool appends reserve local capacity before publication,
 so the physical 2 MiB spool limit is not exceeded during a write.
 
-Important limitation: while Android is running, the ROM service can enforce
-the spool's local 2 MiB bound but cannot compare its records with the recovery
-archive's timestamps. Therefore, a spool eviction during normal Android
-operation is oldest-first within the spool, not guaranteed to be the globally
-oldest record across both pools. The recovery-time pass provides global
-ordering only when recovery has both directories mounted and accessible. A
-shared cross-OS retention coordinator or common writable metadata/lock
-contract is still required for strict global oldest-first behavior at every
-write. Timestamps, boot-session IDs, sequence numbers and checksums are
-preserved for retained records. The UI must disclose that oldest diagnostics
-may be removed as new records arrive.
+Shared cross-OS coordination: `PosixRomDiagnosticSpool::ConfigureSharedRetention`
+accepts a verified recovery-archive path and expected archive owner UID. When
+both pools are mounted and accessible to the ROM process, every spool append
+reserves capacity by calling `MakeRoomGlobalLocked` under the fixed
+spool-then-archive lock order, so the globally oldest complete record is
+evicted across both pools (4 MiB combined, 2 MiB per pool) before publication.
+The ROM agent accepts `--recovery-archive` and `--recovery-archive-uid` for
+this handoff. When the recovery archive is not mounted, the local 2 MiB spool
+bound still preserves the physical 4 MiB ceiling; an accessible but invalid
+archive fails closed. Unknown private files in either pool are counted toward
+the budget as non-evictable entries, and lifecycle markers are protected.
+Timestamps, boot-session IDs, sequence numbers and checksums are preserved
+for retained records. The UI must disclose that oldest diagnostics may be
+removed as new records arrive; this coordination still requires Android
+SELinux and device-level qualification before production enablement.
 
 The event journal repairs only an incomplete final frame at EOF; a complete
 frame with a checksum failure always fails closed. Recent retrieval is capped
-at 1,000 events. The event reader revalidates owner, single-link regular-file type
+at 4,096 complete events. The event reader revalidates owner, single-link regular-file type
 and restrictive permissions before reading. The AZDR archive reader applies
 the same checks, validates the envelope checksum and filename/record identity,
 and serializes reads with archive writers. It returns complete records; UI and
@@ -100,10 +104,16 @@ export layers must still apply privacy policy before exposing payload bytes.
 
 ## Filtering and search
 
-Queries support severity, source, exact boot-session ID, inclusive timestamp
-bounds, and case-insensitive ASCII substring matching across session ID, event
-code and summary. Filters are conjunctive, input order is preserved, and the
-result limit is bounded.
+Queries support severity (exact or minimum), source, exact boot-session ID,
+inclusive timestamp bounds, and case-insensitive ASCII substring matching
+across session ID, event code and summary. Filters are conjunctive, input
+order is preserved, and the result limit is bounded. `DiagnosticLogService`
+reads the full retained journal (up to 4,096 complete events via
+`PosixBootDiagnosticsStore::ReadAll`) **before** applying filters, so older
+matching records are still searchable beyond any recent-event window.
+`LogsCenterPresenter` exposes the Logs Center presets (all, errors/critical,
+ROM failures, boot sessions, text search) used by the `adamz_logs` TWRP page
+added in `ui/adamz/patches/0007-adamz-logs-center.patch`.
 
 ## Controlled export and viewer presentation
 
@@ -111,10 +121,13 @@ JSON export is bounded by event count (default 1,000) and output bytes
 (default 256 KiB); it emits only complete events and escapes JSON control
 characters. Sensitive key/value pairs such as passwords, tokens, secrets,
 authorization credentials, cookies, private keys and API keys are redacted by
-default. The viewer presenter requires explicit caller confirmation before
-returning export data. It does not write files or transmit data: a future
-TWRP-facing UI/runtime must still choose a trusted destination and obtain
-authorization.
+default through `RedactDiagnosticText`, applied to both export and viewer rows
+/details. The viewer presenter requires explicit caller confirmation before
+returning export data. `PosixDiagnosticExportWriter` publishes redacted JSON
+atomically to a caller-supplied, owner-private destination directory with
+`0600` permissions, never overwriting an existing export; a trusted UI may
+then hand the path to the platform share sheet. No upload or network
+transmission is performed.
 
 Imported ROM records support bounded metadata-only JSON export after
 explicit confirmation. It includes record/session identifiers, timestamp,
@@ -168,7 +181,8 @@ pstore. An initial Android ROM producer executable and an init-service template 
 exist. The executable is built against a small ROM-only diagnostics library,
 not the recovery platform library. It provides bounded main/system/crash logcat snapshots, tombstone capture, pstore
 snapshots and trusted install-ID input. Capture payloads are sensitive and
-remain private; raw log payload export is not enabled. The init
+remain private; raw log payload export is not enabled. CSPRNG generation now
+falls back to `/dev/urandom` below Android API 28. The init
 template is deliberately not installed by the Soong module until ROM-specific
 SELinux and trusted installer integration are qualified. It still requires ROM-specific SELinux policy, installer
 provisioning of the install ID, Soong/API-level builds, runtime qualification
@@ -240,5 +254,4 @@ must be owned by the explicitly configured ROM service UID. A stale ROM spool
 temporary causes the pass to fail closed; the spool must reconcile its
 temporary records before this pass. Both directories must be private and
 distinct. Startup reports whether the global pass was attempted and succeeded.
-This integration is implemented but remains uncompiled, untested, and not
-production-qualified.
+This integration is host-tested but remains not Android-runtime-qualified.

@@ -1,0 +1,110 @@
+diff --git a/gui/theme/common/portrait.xml b/gui/theme/common/portrait.xml
+--- a/gui/theme/common/portrait.xml
++++ b/gui/theme/common/portrait.xml
+@@ -242 +242 @@
+-			<button style="adamz_dock_button"><placement x="%adamz_dock4_x%" y="%adamz_dock_y%" w="%adamz_dock_button_width%" h="%adamz_dock_button_height%"/><text>Logs</text><action function="adamz_workflow">logs</action></button>
++			<button style="adamz_dock_button"><placement x="%adamz_dock4_x%" y="%adamz_dock_y%" w="%adamz_dock_button_width%" h="%adamz_dock_button_height%"/><text>Logs</text><action function="page">adamz_logs</action></button>
+@@ -322,0 +323,48 @@
++<page name="adamz_logs">
++<template name="page"/>
++<glass radius="%adamz_corner_radius%" blur="%adamz_blur_radius%" tint="#191E2BB8" border="%accent_color_semitransparent%" highlight="%highlight_color%" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
++<placement x="%indent%" y="%adamz_header_y%" w="%content_width%" h="%adamz_header_height%"/>
++</glass>
++<text style="text_l"><placement x="%col1_x_header%" y="%row3_header_y%"/><text>Logs Center</text></text>
++<text style="text_m"><placement x="%col1_x_header%" y="%row4_header_y%"/><text>Filter, inspect and export diagnostics</text></text>
++<text style="text_m_accent"><placement x="%indent%" y="%row1a_y%"/><text>Offline-first  |  Redacted by default</text></text>
++<glass radius="%adamz_corner_radius%" blur="%adamz_blur_radius%" tint="#191E2BB8" border="%accent_color_semitransparent%" highlight="%highlight_color%" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
++<placement x="%indent%" y="%adamz_row2a_y%" w="%adamz_card_width%" h="%adamz_card_height%"/>
++</glass>
++<button style="adamz_main_button"><placement x="%indent%" y="%adamz_row2a_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>All Events</text><action function="adamz_workflow">logs_all</action></button>
++<glass radius="%adamz_corner_radius%" blur="%adamz_blur_radius%" tint="#191E2BB8" border="%accent_color_semitransparent%" highlight="%highlight_color%" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
++<placement x="%center_x%" y="%adamz_row2a_y%" w="%adamz_card_width%" h="%adamz_card_height%"/>
++</glass>
++<button style="adamz_main_button"><placement x="%center_x%" y="%adamz_row2a_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>Errors / Critical</text><action function="adamz_workflow">logs_errors</action></button>
++<glass radius="%adamz_corner_radius%" blur="%adamz_blur_radius%" tint="#191E2BB8" border="%accent_color_semitransparent%" highlight="%highlight_color%" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
++<placement x="%indent%" y="%adamz_row8_y%" w="%adamz_card_width%" h="%adamz_card_height%"/>
++</glass>
++<button style="adamz_main_button"><placement x="%indent%" y="%adamz_row8_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>ROM Failures</text><action function="adamz_workflow">logs_rom</action></button>
++<glass radius="%adamz_corner_radius%" blur="%adamz_blur_radius%" tint="#191E2BB8" border="%accent_color_semitransparent%" highlight="%highlight_color%" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
++<placement x="%center_x%" y="%adamz_row8_y%" w="%adamz_card_width%" h="%adamz_card_height%"/>
++</glass>
++<button style="adamz_main_button"><placement x="%center_x%" y="%adamz_row8_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>Boot Sessions</text><action function="adamz_workflow">logs_sessions</action></button>
++<glass radius="%adamz_corner_radius%" blur="%adamz_blur_radius%" tint="#191E2BB8" border="%accent_color_semitransparent%" highlight="%highlight_color%" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
++<placement x="%indent%" y="%adamz_row13a_y%" w="%adamz_card_width%" h="%adamz_card_height%"/>
++</glass>
++<button style="adamz_main_button"><placement x="%indent%" y="%adamz_row13a_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>Search Text</text><action function="adamz_workflow">logs_search</action></button>
++<glass radius="%adamz_corner_radius%" blur="%adamz_blur_radius%" tint="#191E2BB8" border="%accent_color_semitransparent%" highlight="%highlight_color%" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
++<placement x="%center_x%" y="%adamz_row13a_y%" w="%adamz_card_width%" h="%adamz_card_height%"/>
++</glass>
++<button style="adamz_main_button"><placement x="%center_x%" y="%adamz_row13a_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>View Details</text><action function="adamz_workflow">logs_view</action></button>
++<glass radius="%adamz_corner_radius%" blur="%adamz_blur_radius%" tint="#191E2BB8" border="%accent_color_semitransparent%" highlight="%highlight_color%" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
++<placement x="%indent%" y="%adamz_row19_y%" w="%adamz_card_width%" h="%adamz_card_height%"/>
++</glass>
++<button style="adamz_main_button"><placement x="%indent%" y="%adamz_row19_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>Export JSON</text><action function="adamz_workflow">logs_export</action></button>
++<glass radius="%adamz_corner_radius%" blur="%adamz_blur_radius%" tint="#191E2BB8" border="%accent_color_semitransparent%" highlight="%highlight_color%" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
++<placement x="%center_x%" y="%adamz_row19_y%" w="%adamz_card_width%" h="%adamz_card_height%"/>
++</glass>
++<button style="adamz_main_button"><placement x="%center_x%" y="%adamz_row19_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>Return Home</text><action function="page">main</action></button>
++<glass radius="%adamz_corner_radius%" blur="%adamz_blur_radius%" tint="#191E2BB8" border="%accent_color_semitransparent%" highlight="%highlight_color%" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
++<placement x="%indent%" y="%adamz_dock_y%" w="%content_width%" h="%adamz_dock_height%"/>
++</glass>
++<button style="adamz_dock_button"><placement x="%adamz_dock1_x%" y="%adamz_dock_y%" w="%adamz_dock_button_width%" h="%adamz_dock_button_height%"/><text>Home</text><action function="page">main</action></button>
++<button style="adamz_dock_button"><placement x="%adamz_dock2_x%" y="%adamz_dock_y%" w="%adamz_dock_button_width%" h="%adamz_dock_button_height%"/><text>Tools</text><action function="page">advanced</action></button>
++<button style="adamz_dock_button"><placement x="%adamz_dock3_x%" y="%adamz_dock_y%" w="%adamz_dock_button_width%" h="%adamz_dock_button_height%"/><text>Appearance</text><action function="page">adamz_appearance</action></button>
++<button style="adamz_dock_button"><placement x="%adamz_dock4_x%" y="%adamz_dock_y%" w="%adamz_dock_button_width%" h="%adamz_dock_button_height%"/><text>Logs</text><action function="page">adamz_logs</action></button>
++</page>
+diff --git a/gui/theme/common/landscape.xml b/gui/theme/common/landscape.xml
+--- a/gui/theme/common/landscape.xml
++++ b/gui/theme/common/landscape.xml
+@@ -277 +277 @@
+-			<button style="adamz_dock_button"><placement x="%adamz_dock4_x%" y="%adamz_dock_y%" w="%adamz_dock_button_width%" h="%adamz_dock_button_height%"/><text>Logs</text><action function="adamz_workflow">logs</action></button>
++			<button style="adamz_dock_button"><placement x="%adamz_dock4_x%" y="%adamz_dock_y%" w="%adamz_dock_button_width%" h="%adamz_dock_button_height%"/><text>Logs</text><action function="page">adamz_logs</action></button>
+@@ -357,0 +358,48 @@
++<page name="adamz_logs">
++<template name="page"/>
++<glass radius="%adamz_corner_radius%" blur="%adamz_blur_radius%" tint="#191E2BB8" border="%accent_color_semitransparent%" highlight="%highlight_color%" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
++<placement x="%indent%" y="%adamz_header_y%" w="%content_width%" h="%adamz_header_height%"/>
++</glass>
++<text style="text_l"><placement x="%col1_x_header%" y="%row3_header_y%"/><text>Logs Center</text></text>
++<text style="text_m"><placement x="%col1_x_header%" y="%row4_header_y%"/><text>Filter, inspect and export diagnostics</text></text>
++<text style="text_m_accent"><placement x="%indent%" y="%row1a_y%"/><text>Offline-first  |  Redacted by default</text></text>
++<glass radius="%adamz_corner_radius%" blur="%adamz_blur_radius%" tint="#191E2BB8" border="%accent_color_semitransparent%" highlight="%highlight_color%" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
++<placement x="%indent%" y="%adamz_row2a_y%" w="%adamz_card_width%" h="%adamz_card_height%"/>
++</glass>
++<button style="adamz_main_button"><placement x="%indent%" y="%adamz_row2a_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>All Events</text><action function="adamz_workflow">logs_all</action></button>
++<glass radius="%adamz_corner_radius%" blur="%adamz_blur_radius%" tint="#191E2BB8" border="%accent_color_semitransparent%" highlight="%highlight_color%" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
++<placement x="%center_x%" y="%adamz_row2a_y%" w="%adamz_card_width%" h="%adamz_card_height%"/>
++</glass>
++<button style="adamz_main_button"><placement x="%center_x%" y="%adamz_row2a_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>Errors / Critical</text><action function="adamz_workflow">logs_errors</action></button>
++<glass radius="%adamz_corner_radius%" blur="%adamz_blur_radius%" tint="#191E2BB8" border="%accent_color_semitransparent%" highlight="%highlight_color%" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
++<placement x="%indent%" y="%adamz_row8_y%" w="%adamz_card_width%" h="%adamz_card_height%"/>
++</glass>
++<button style="adamz_main_button"><placement x="%indent%" y="%adamz_row8_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>ROM Failures</text><action function="adamz_workflow">logs_rom</action></button>
++<glass radius="%adamz_corner_radius%" blur="%adamz_blur_radius%" tint="#191E2BB8" border="%accent_color_semitransparent%" highlight="%highlight_color%" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
++<placement x="%center_x%" y="%adamz_row8_y%" w="%adamz_card_width%" h="%adamz_card_height%"/>
++</glass>
++<button style="adamz_main_button"><placement x="%center_x%" y="%adamz_row8_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>Boot Sessions</text><action function="adamz_workflow">logs_sessions</action></button>
++<glass radius="%adamz_corner_radius%" blur="%adamz_blur_radius%" tint="#191E2BB8" border="%accent_color_semitransparent%" highlight="%highlight_color%" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
++<placement x="%indent%" y="%adamz_row13a_y%" w="%adamz_card_width%" h="%adamz_card_height%"/>
++</glass>
++<button style="adamz_main_button"><placement x="%indent%" y="%adamz_row13a_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>Search Text</text><action function="adamz_workflow">logs_search</action></button>
++<glass radius="%adamz_corner_radius%" blur="%adamz_blur_radius%" tint="#191E2BB8" border="%accent_color_semitransparent%" highlight="%highlight_color%" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
++<placement x="%center_x%" y="%adamz_row13a_y%" w="%adamz_card_width%" h="%adamz_card_height%"/>
++</glass>
++<button style="adamz_main_button"><placement x="%center_x%" y="%adamz_row13a_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>View Details</text><action function="adamz_workflow">logs_view</action></button>
++<glass radius="%adamz_corner_radius%" blur="%adamz_blur_radius%" tint="#191E2BB8" border="%accent_color_semitransparent%" highlight="%highlight_color%" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
++<placement x="%indent%" y="%adamz_row19_y%" w="%adamz_card_width%" h="%adamz_card_height%"/>
++</glass>
++<button style="adamz_main_button"><placement x="%indent%" y="%adamz_row19_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>Export JSON</text><action function="adamz_workflow">logs_export</action></button>
++<glass radius="%adamz_corner_radius%" blur="%adamz_blur_radius%" tint="#191E2BB8" border="%accent_color_semitransparent%" highlight="%highlight_color%" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
++<placement x="%center_x%" y="%adamz_row19_y%" w="%adamz_card_width%" h="%adamz_card_height%"/>
++</glass>
++<button style="adamz_main_button"><placement x="%center_x%" y="%adamz_row19_y%" w="%adamz_card_width%" h="%adamz_card_height%"/><text>Return Home</text><action function="page">main</action></button>
++<glass radius="%adamz_corner_radius%" blur="%adamz_blur_radius%" tint="#191E2BB8" border="%accent_color_semitransparent%" highlight="%highlight_color%" shadow="#00000080" reduce_motion="%tw_adamz_reduce_motion%">
++<placement x="%indent%" y="%adamz_dock_y%" w="%content_width%" h="%adamz_dock_height%"/>
++</glass>
++<button style="adamz_dock_button"><placement x="%adamz_dock1_x%" y="%adamz_dock_y%" w="%adamz_dock_button_width%" h="%adamz_dock_button_height%"/><text>Home</text><action function="page">main</action></button>
++<button style="adamz_dock_button"><placement x="%adamz_dock2_x%" y="%adamz_dock_y%" w="%adamz_dock_button_width%" h="%adamz_dock_button_height%"/><text>Tools</text><action function="page">advanced</action></button>
++<button style="adamz_dock_button"><placement x="%adamz_dock3_x%" y="%adamz_dock_y%" w="%adamz_dock_button_width%" h="%adamz_dock_button_height%"/><text>Appearance</text><action function="page">adamz_appearance</action></button>
++<button style="adamz_dock_button"><placement x="%adamz_dock4_x%" y="%adamz_dock_y%" w="%adamz_dock_button_width%" h="%adamz_dock_button_height%"/><text>Logs</text><action function="page">adamz_logs</action></button>
++</page>

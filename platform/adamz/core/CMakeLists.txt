@@ -22,6 +22,7 @@ add_library(adamz_core
     ../diagnostics/src/diagnostic_log_query.cpp
     ../diagnostics/src/diagnostic_log_service.cpp
     ../diagnostics/src/diagnostic_log_export.cpp
+    ../diagnostics/src/posix_diagnostic_export_writer.cpp
     ../diagnostics/src/posix_boot_diagnostics_store.cpp
     ../diagnostics/src/posix_pstore_collector.cpp
     ../diagnostics/src/recovery_diagnostics_startup.cpp
@@ -42,6 +43,7 @@ add_library(adamz_core
     ../ui-framework/src/workflow_screens.cpp
     ../ui-framework/src/dashboard.cpp
     ../ui-framework/src/diagnostic_viewer.cpp
+    ../ui-framework/src/logs_center.cpp
     ../ui-framework/src/localization.cpp
     ../ui-framework/src/locale_packs.cpp
     ../ui-framework/src/hardware_info.cpp
@@ -204,6 +206,9 @@ if(ADAMZ_BUILD_TESTS)
     add_executable(adamz_diagnostic_viewer_tests ../ui-framework/tests/diagnostic_viewer_tests.cpp)
     target_link_libraries(adamz_diagnostic_viewer_tests PRIVATE adamz_core)
     add_test(NAME adamz_diagnostic_viewer_tests COMMAND adamz_diagnostic_viewer_tests)
+    add_executable(adamz_logs_center_tests ../ui-framework/tests/logs_center_tests.cpp)
+    target_link_libraries(adamz_logs_center_tests PRIVATE adamz_core)
+    add_test(NAME adamz_logs_center_tests COMMAND adamz_logs_center_tests)
 
     add_executable(adamz_glass_renderer_tests ../ui-framework/tests/glass_renderer_tests.cpp)
     target_link_libraries(adamz_glass_renderer_tests PRIVATE adamz_core)

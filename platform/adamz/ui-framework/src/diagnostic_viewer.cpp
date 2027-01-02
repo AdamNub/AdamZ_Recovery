@@ -38,22 +38,22 @@ DiagnosticViewerRow MakeRow(const adamz::diagnostics::BootDiagnosticEvent& event
     row.index = index;
     row.sequence = event.sequence;
     row.timestamp_unix_seconds = event.timestamp_unix_seconds;
-    row.session_id = event.boot_session_id;
+    row.session_id = adamz::diagnostics::RedactDiagnosticText(event.boot_session_id);
     row.severity = SeverityName(event.severity);
     row.source = SourceName(event.source);
-    row.code = event.code;
-    row.summary = event.summary;
+    row.code = adamz::diagnostics::RedactDiagnosticText(event.code);
+    row.summary = adamz::diagnostics::RedactDiagnosticText(event.summary);
     return row;
 }
 std::string MakeDetail(const adamz::diagnostics::BootDiagnosticEvent& event) {
     std::ostringstream out;
     out << "Event #" << event.sequence
         << "\nTimestamp: " << event.timestamp_unix_seconds
-        << "\nBoot session: " << event.boot_session_id
+        << "\nBoot session: " << adamz::diagnostics::RedactDiagnosticText(event.boot_session_id)
         << "\nSeverity: " << SeverityName(event.severity)
         << "\nSource: " << SourceName(event.source)
-        << "\nCode: " << event.code
-        << "\n\n" << event.summary;
+        << "\nCode: " << adamz::diagnostics::RedactDiagnosticText(event.code)
+        << "\n\n" << adamz::diagnostics::RedactDiagnosticText(event.summary);
     return out.str();
 }
 const char* RomTypeName(adamz::diagnostics::RomDiagnosticRecordType type) {

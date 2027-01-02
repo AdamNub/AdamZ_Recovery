@@ -1,4 +1,5 @@
 #include "adamz/diagnostics/posix_rom_diagnostic_spool.h"
+#include "adamz/diagnostics/posix_diagnostics_retention_manager.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -218,7 +219,37 @@ bool ScanRecords(int dirfd, std::vector<StoredRecord>* stored, std::uint64_t* to
     return ok;
 }
 bool EnforceBudget(int dirfd, std::uint64_t limit, std::uint64_t incoming_bytes = 0,
-                   std::size_t incoming_records = 0) {
+                   std::size_t incoming_records = 0,
+                   const std::string& shared_archive_path = {},
+                   uid_t expected_archive_owner_uid = 0,
+                   const std::string& protected_record_id = {}) {
+    if (incoming_bytes > limit || incoming_records > kMaxRecords) return false;
+    if (!shared_archive_path.empty()) {
+        // Caller already holds the ROM spool lock; acquire the archive lock
+        // second so the spool -> archive lock order is preserved.
+        Fd archive(open(shared_archive_path.c_str(),
+                        O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+        if (archive.value >= 0) {
+            Fd archive_lock(openat(archive.value, "boot-diagnostics.lock",
+                                   O_RDWR | O_CLOEXEC | O_NOFOLLOW));
+            struct stat lock_stat{};
+            if (archive_lock.value < 0 ||
+                fstat(archive_lock.value, &lock_stat) != 0 ||
+                !S_ISREG(lock_stat.st_mode) ||
+                lock_stat.st_uid != expected_archive_owner_uid ||
+                lock_stat.st_nlink != 1 || (lock_stat.st_mode & 0077) != 0 ||
+                flock(archive_lock.value, LOCK_EX) != 0) return false;
+            const bool ok = PosixDiagnosticsRetentionManager::MakeRoomGlobalLocked(
+                archive.value, dirfd, geteuid(), incoming_bytes, protected_record_id,
+                PosixDiagnosticsRetentionManager::kMaxCombinedBytes,
+                expected_archive_owner_uid);
+            (void)flock(archive_lock.value, LOCK_UN);
+            return ok;
+        }
+        if (errno != ENOENT) return false;
+        // The recovery archive is not mounted; the local 2 MiB spool bound
+        // still preserves the physical 4 MiB combined ceiling.
+    }
     std::vector<StoredRecord> items; std::uint64_t total=0;
     if (!ScanRecords(dirfd,&items,&total)) return false;
     std::sort(items.begin(),items.end(),[](const StoredRecord& a,const StoredRecord& b) {
@@ -229,7 +260,6 @@ bool EnforceBudget(int dirfd, std::uint64_t limit, std::uint64_t incoming_bytes 
         if (a.record.sequence!=b.record.sequence) return a.record.sequence<b.record.sequence;
         return a.record.record_id<b.record.record_id;
     });
-    if (incoming_bytes > limit || incoming_records > kMaxRecords) return false;
     const std::uint64_t target_bytes = limit - incoming_bytes;
     const std::size_t target_records = kMaxRecords - incoming_records;
     bool changed=false; std::size_t count=items.size();
@@ -295,6 +325,15 @@ bool AppendLocked(int dirfd, const RomDiagnosticRecord& record,
 PosixRomDiagnosticSpool::PosixRomDiagnosticSpool(std::string path, std::uint64_t max_bytes)
     : directory_path_(std::move(path)), max_bytes_(max_bytes==0 || max_bytes>kAbsoluteMaxBytes ? kAbsoluteMaxBytes : max_bytes) {}
 
+bool PosixRomDiagnosticSpool::ConfigureSharedRetention(
+        std::string archive_directory_path, uid_t expected_archive_owner_uid) {
+    std::lock_guard<std::mutex> guard(mutex_);
+    shared_archive_path_ = std::move(archive_directory_path);
+    shared_archive_owner_uid_ = expected_archive_owner_uid;
+    initialized_ = false;
+    return true;
+}
+
 bool PosixRomDiagnosticSpool::Initialize() try {
     std::lock_guard<std::mutex> guard(mutex_);
     initialized_ = false;
@@ -304,7 +343,9 @@ bool PosixRomDiagnosticSpool::Initialize() try {
     if (directory.value < 0 || !PrivateDirectory(directory.value)) return false;
     Fd lock(OpenLock(directory.value));
     if (lock.value < 0 || flock(lock.value, LOCK_EX) != 0) return false;
-    const bool ok = RemoveAbandonedTemps(directory.value) && EnforceBudget(directory.value,max_bytes_);
+    const bool ok = RemoveAbandonedTemps(directory.value) &&
+        EnforceBudget(directory.value, max_bytes_, 0, 0,
+                      shared_archive_path_, shared_archive_owner_uid_);
     (void)flock(lock.value, LOCK_UN);
     initialized_ = ok;
     return ok;
@@ -330,11 +371,14 @@ bool PosixRomDiagnosticSpool::Append(const RomDiagnosticRecord& record) try {
                     &existing, AT_SYMLINK_NOFOLLOW) == 0) {
             // An identical retry does not add bytes and needs no reservation.
             ok = AppendLocked(directory.value, record, encoded) &&
-                 EnforceBudget(directory.value, max_bytes_);
+                 EnforceBudget(directory.value, max_bytes_, 0, 0,
+                               shared_archive_path_, shared_archive_owner_uid_);
         } else if (errno == ENOENT) {
-            // Reserve space before publication so the spool never temporarily
+            // Reserve space before publication so neither pool temporarily
             // exceeds its byte or record ceiling during append.
-            ok = EnforceBudget(directory.value, max_bytes_, encoded.size(), 1) &&
+            ok = EnforceBudget(directory.value, max_bytes_, encoded.size(), 1,
+                               shared_archive_path_, shared_archive_owner_uid_,
+                               record.record_id) &&
                  AppendLocked(directory.value, record, encoded);
         } else {
             ok = false;

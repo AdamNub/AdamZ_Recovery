@@ -160,6 +160,10 @@ bool ExportArray(const std::vector<T>& records, const DiagnosticExportOptions& o
 }
 }  // namespace
 
+std::string RedactDiagnosticText(const std::string& value) {
+    return Redact(value);
+}
+
 bool RedactRomDiagnosticPayload(const std::vector<std::uint8_t>& payload,
                                 std::size_t max_output_bytes, std::string* output) {
     if (output == nullptr) return false;

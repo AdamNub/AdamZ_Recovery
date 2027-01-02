@@ -17,7 +17,7 @@
 - **Android/Termux hosts:**
   - `/tmp` is not writable — use `$TMPDIR`.
   - SELinux may deny `linkat()` (hard links) inside app data directories, causing `SafeCopyFileAt` / `PosixRomDiagnosticSpool` publication tests to fail closed.
-  - Default API level 24 lacks `getrandom()`; `adamz-rom-diagnostics` requires Android API ≥ 28 (satisfied by Android 12.1 Soong).
+  - Default API level 24 lacks `getrandom()`; `adamz-rom-diagnostics` falls back to `/dev/urandom` on API < 28 (Android 12.1 Soong uses `getrandom()` directly).
 - **Physical power-loss:** Userspace `fork()`/`SIGKILL` tests cannot certify flash translation layer (FTL/eMMC/UFS) durability.
 
 ## 2. Compatibility Matrix (Summary)
@@ -37,7 +37,7 @@
 | `libadamz_core omits CMake sources` | Source list drift between CMake and Soong | Align `platform/adamz/core/CMakeLists.txt` and `platform/adamz/Android.bp`. |
 | `linkat()` returns `EACCES` / `EPERM` on Android/Termux | App sandbox SELinux blocks hard links | Run full `linkat`-dependent tests on Ubuntu Linux CI or a qualified target environment. |
 | `mkdtemp("/tmp/...")` fails | `/tmp` is non-writable (Termux/Android) | Honor `TMPDIR` env var before falling back to `/tmp`. |
-| `use of undeclared identifier 'getrandom'` | Compiling ROM diagnostics daemon below Android API 28 | Build with Android 12.1 Soong (`aosp_x86_64-eng`) or API ≥ 28 sysroot. |
+| `use of undeclared identifier 'getrandom'` | Older tree before the `adamz/core/posix_csprng.h` fallback | Update to the current tree; API < 28 now uses `/dev/urandom`, or build with Android 12.1 Soong (`aosp_x86_64-eng`). |
 | `fdopendir()` returns empty on second scan | Reused `dup()` fd shares EOF directory offset | Use `openat(dirfd, ".", O_RDONLY \| O_DIRECTORY \| O_CLOEXEC \| O_NOFOLLOW)` or call `rewinddir()`. |
 | `unbound variable` in Android `envsetup.sh` | Shell `set -u` (`nounset`) enabled | Use `set +u` when sourcing `build/envsetup.sh`, running `lunch`, or calling `m`. |
 | `disk space < 60 GiB` in Soong/image CI | Insufficient storage for pinned 47+ GiB checkout | Free storage or use a larger runner. Never bypass the safety threshold. |

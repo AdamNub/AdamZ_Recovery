@@ -4,7 +4,8 @@
 
 namespace adamz::diagnostics {
 namespace {
-constexpr std::size_t kMaximumReadEvents = 1000;
+constexpr std::size_t kMaximumReadEvents =
+    PosixBootDiagnosticsStore::kMaxReadableEvents;
 }
 
 bool DiagnosticLogService::QueryRecent(const DiagnosticLogQuery& query,
@@ -15,11 +16,15 @@ bool DiagnosticLogService::QueryRecent(const DiagnosticLogQuery& query,
         return false;
     }
     events->clear();
-    std::vector<BootDiagnosticEvent> recent;
-    if (!store_.ReadRecent(std::min(read_limit, kMaximumReadEvents), &recent)) {
+    // Filters must see the full retained journal, not only the newest 1000
+    // events; otherwise older matching diagnostics become unsearchable.
+    std::vector<BootDiagnosticEvent> retained;
+    if (!store_.ReadAll(&retained)) {
         return false;
     }
-    *events = FilterDiagnosticEvents(recent, query);
+    *events = FilterDiagnosticEvents(retained, query);
+    const std::size_t cap = std::min(read_limit, kMaximumReadEvents);
+    if (events->size() > cap) events->resize(cap);
     return true;
 }
 
@@ -32,6 +37,16 @@ bool DiagnosticLogService::ExportRecentJson(const DiagnosticLogQuery& query,
     std::vector<BootDiagnosticEvent> selected;
     if (!QueryRecent(query, read_limit, &selected)) return false;
     return ExportDiagnosticEventsJson(selected, options, output);
+}
+
+bool DiagnosticLogService::ExportRecentJsonTo(
+        const DiagnosticLogQuery& query, std::size_t read_limit,
+        const DiagnosticExportOptions& options, bool user_confirmed,
+        PosixDiagnosticExportWriter& writer, const std::string& filename) {
+    if (!user_confirmed) return false;
+    std::string json;
+    if (!ExportRecentJson(query, read_limit, options, &json)) return false;
+    return writer.WriteJson(filename, json, true);
 }
 
 bool DiagnosticLogService::QueryRomRecords(
@@ -50,6 +65,16 @@ bool DiagnosticLogService::ExportRomMetadataJson(
     std::vector<RomDiagnosticRecord> records;
     if (!QueryRomRecords(query, &records)) return false;
     return ExportRomDiagnosticMetadataJson(records, options, output);
+}
+
+bool DiagnosticLogService::ExportRomMetadataJsonTo(
+        const RomDiagnosticArchiveQuery& query,
+        const DiagnosticExportOptions& options, bool user_confirmed,
+        PosixDiagnosticExportWriter& writer, const std::string& filename) const {
+    if (!user_confirmed) return false;
+    std::string json;
+    if (!ExportRomMetadataJson(query, options, &json)) return false;
+    return writer.WriteJson(filename, json, true);
 }
 
 }  // namespace adamz::diagnostics

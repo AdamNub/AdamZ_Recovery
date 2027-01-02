@@ -16,17 +16,24 @@ namespace adamz::diagnostics {
 class PosixBootDiagnosticsStore final : public IBootDiagnosticsStore {
 public:
     static constexpr std::uint64_t kDefaultMaxFileBytes = 2ULL * 1024ULL * 1024ULL;
+    // Upper bound on frames decoded into memory in a single read (matches the
+    // retention manager's 4,096 complete-record scan bound).
+    static constexpr std::size_t kMaxReadableEvents = 4096;
     explicit PosixBootDiagnosticsStore(
         std::string directory_path,
         std::uint64_t max_file_bytes = kDefaultMaxFileBytes);
     bool Initialize();
     bool Append(const BootDiagnosticEvent& event) override;
     // Returns the newest records from the active file.
-    // max_events is clamped to 1000; output is cleared on failure.
+    // max_events is clamped to kMaxReadableEvents; output is cleared on failure.
     bool ReadRecent(std::size_t max_events,
                     std::vector<BootDiagnosticEvent>* events);
+    // Returns every retained complete record in append order so query filters
+    // can see the full archive rather than only the newest window.
+    bool ReadAll(std::vector<BootDiagnosticEvent>* events);
 
 private:
+    bool ReadValidatedLocked(std::vector<BootDiagnosticEvent>* events);
     std::string directory_path_;
     std::uint64_t max_file_bytes_;
     std::mutex mutex_;

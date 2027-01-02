@@ -225,7 +225,7 @@ int main() {
     const bool quota_retained = PosixDiagnosticsRetentionManager::EnforceGlobalLocked(
         quota_archive_fd, quota_spool_fd, geteuid());
     if (!quota_retained) {
-        std::fprintf(stderr, "global retention quota fixture failed: errno=%d\\n", errno);
+        std::fprintf(stderr, "global retention quota fixture failed: errno=%d\n", errno);
     }
     assert(quota_retained);
     assert(access(older_archive_record.c_str(), F_OK) == 0);
@@ -278,6 +278,17 @@ int main() {
     assert(flock(lockfd, LOCK_UN) == 0);
     for (const auto& tiny : tiny_paths) assert(access(tiny.c_str(), F_OK) == 0);
     for (const auto& tiny : tiny_paths) assert(unlink(tiny.c_str()) == 0);
+
+    // Unknown private files consume the 4 MiB budget without being evicted;
+    // a budget smaller than their size must fail closed rather than truncate.
+    const std::string unknown_path = std::string(directory) + "/unknown-private.dat";
+    WriteFile(unknown_path, std::vector<std::uint8_t>(4096, 'u'));
+    assert(flock(lockfd, LOCK_EX) == 0);
+    assert(!PosixDiagnosticsRetentionManager::MakeRoomLocked(dirfd, 0, 1024));
+    assert(access(unknown_path.c_str(), F_OK) == 0);
+    assert(flock(lockfd, LOCK_UN) == 0);
+    assert(unlink(unknown_path.c_str()) == 0);
+
     close(lockfd);
     close(dirfd);
 

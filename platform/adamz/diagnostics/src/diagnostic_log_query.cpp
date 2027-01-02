@@ -17,6 +17,9 @@ bool ContainsInsensitive(const std::string& value, const std::string& needle) {
 
 bool Matches(const BootDiagnosticEvent& event, const DiagnosticLogQuery& query) {
     if (query.filter_severity && event.severity != query.severity) return false;
+    if (query.filter_min_severity &&
+        static_cast<unsigned>(event.severity) <
+            static_cast<unsigned>(query.min_severity)) return false;
     if (query.filter_source && event.source != query.source) return false;
     if (!query.boot_session_id.empty() &&
         event.boot_session_id != query.boot_session_id) return false;

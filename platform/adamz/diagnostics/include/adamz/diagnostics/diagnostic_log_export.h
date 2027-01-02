@@ -14,6 +14,9 @@ struct DiagnosticExportOptions {
 bool ExportDiagnosticEventsJson(const std::vector<BootDiagnosticEvent>& events,
                                 const DiagnosticExportOptions& options,
                                 std::string* output);
+// Applies bounded best-effort key/value redaction to free-form diagnostic text
+// before display or export. Sensitive keys are masked while preserving structure.
+std::string RedactDiagnosticText(const std::string& value);
 // Applies bounded best-effort redaction to ROM payloads before display.
 // This is defense-in-depth, not a guarantee for arbitrary vendor log formats.
 bool RedactRomDiagnosticPayload(const std::vector<std::uint8_t>& payload,

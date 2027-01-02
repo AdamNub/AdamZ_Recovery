@@ -331,15 +331,10 @@ bool PosixBootDiagnosticsStore::Append(const BootDiagnosticEvent& event) try {
     return false;
 }
 
-bool PosixBootDiagnosticsStore::ReadRecent(
-        std::size_t max_events, std::vector<BootDiagnosticEvent>* events) try {
-    if (events == nullptr) return false;
+// Caller holds mutex_ and the inter-process lock.
+bool PosixBootDiagnosticsStore::ReadValidatedLocked(
+        std::vector<BootDiagnosticEvent>* events) {
     events->clear();
-    if (max_events == 0) return true;
-    if (max_events > 1000) max_events = 1000;
-    if (!Initialize()) return false;
-
-    std::lock_guard<std::mutex> lock(mutex_);
     Fd dir(open(directory_path_.c_str(), O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW));
     if (dir.value < 0) return false;
     Fd lockfd(OpenLock(dir.value));
@@ -364,6 +359,7 @@ bool PosixBootDiagnosticsStore::ReadRecent(
         std::uint64_t offset = 0;
         const auto file_size = static_cast<std::uint64_t>(st.st_size);
         while (offset < file_size) {
+            if (events->size() >= kMaxReadableEvents) { ok = false; errno = E2BIG; break; }
             std::uint8_t head[8];
             if (!ReadAllAt(file.value, head, sizeof(head), static_cast<off_t>(offset)) ||
                 std::memcmp(head, kMagic, 4) != 0) { ok = false; break; }
@@ -384,7 +380,31 @@ bool PosixBootDiagnosticsStore::ReadRecent(
         if (!ok) break;
     }
     (void)flock(lockfd.value, LOCK_UN);
-    if (!ok) { events->clear(); return false; }
+    return ok;
+}
+
+bool PosixBootDiagnosticsStore::ReadAll(
+        std::vector<BootDiagnosticEvent>* events) try {
+    if (events == nullptr) return false;
+    events->clear();
+    if (!Initialize()) return false;
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!ReadValidatedLocked(events)) { events->clear(); return false; }
+    return true;
+} catch (...) {
+    if (events != nullptr) events->clear();
+    return false;
+}
+
+bool PosixBootDiagnosticsStore::ReadRecent(
+        std::size_t max_events, std::vector<BootDiagnosticEvent>* events) try {
+    if (events == nullptr) return false;
+    events->clear();
+    if (max_events == 0) return true;
+    if (max_events > kMaxReadableEvents) max_events = kMaxReadableEvents;
+    if (!Initialize()) return false;
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!ReadValidatedLocked(events)) { events->clear(); return false; }
     if (events->size() > max_events)
         events->erase(events->begin(), events->end() - static_cast<std::ptrdiff_t>(max_events));
     return true;
