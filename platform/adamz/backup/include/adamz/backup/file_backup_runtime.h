@@ -59,6 +59,7 @@ public:
     // Reconcile pending file-restore transactions for a mounted target before
     // advertising restore capability for that target.
     core::Result<bool> RecoverRestoreTarget(
+        const std::string& backup_reference,
         const storage::StorageLocation& target_location,
         const std::string& target_reference,
         std::uint64_t expected_mount_generation);
