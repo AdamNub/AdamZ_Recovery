@@ -243,6 +243,12 @@ int main() {
     assert(approvals.RegisterApproval("grant-1", scope,
         "local-presence:fixture").ok());
     assert(presence_verifier.verification_count == 2);
+    assert(approvals.RegisterApproval("grant-revoked", scope,
+        "local-presence:fixture").ok());
+    assert(approvals.Revoke("grant-revoked"));
+    assert(!approvals.ConsumeApproval("grant-revoked", scope).ok());
+    assert(!approvals.RegisterApproval("grant-revoked", scope,
+        "local-presence:fixture").ok());
     auto long_lived_scope = scope;
     long_lived_scope.expires_at_monotonic_seconds = 1121;
     assert(!approvals.RegisterApproval("grant-too-long", long_lived_scope,
