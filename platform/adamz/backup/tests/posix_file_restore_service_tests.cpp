@@ -220,6 +220,7 @@ struct TestRestoreJournalRecord {
     std::uint32_t version;
     std::uint64_t target_device;
     std::uint64_t target_inode;
+    char filesystem_identity[257];
     std::uint64_t stage_device;
     std::uint64_t stage_inode;
     char stage_name[96];
@@ -498,9 +499,10 @@ int main() {
     assert(stat((root + "/CrashPublished").c_str(), &published_identity) == 0);
     TestRestoreJournalRecord published_journal{};
     std::memcpy(published_journal.magic, "ADMRSTJ1", 8);
-    published_journal.version = 1;
+    published_journal.version = 2;
     published_journal.target_device = static_cast<std::uint64_t>(root_identity.st_dev);
     published_journal.target_inode = static_cast<std::uint64_t>(root_identity.st_ino);
+    std::strcpy(published_journal.filesystem_identity, "test-filesystem-identity");
     published_journal.stage_device = static_cast<std::uint64_t>(published_identity.st_dev);
     published_journal.stage_inode = static_cast<std::uint64_t>(published_identity.st_ino);
     std::strcpy(published_journal.stage_name, ".adamz-restore-tmp-crash-token");
@@ -534,9 +536,10 @@ int main() {
     assert(mkdir((private_path + "/" + empty_stage_name).c_str(), 0700) == 0);
     TestRestoreJournalRecord empty_journal{};
     std::memcpy(empty_journal.magic, "ADMRSTJ1", 8);
-    empty_journal.version = 1;
+    empty_journal.version = 2;
     empty_journal.target_device = static_cast<std::uint64_t>(root_identity.st_dev);
     empty_journal.target_inode = static_cast<std::uint64_t>(root_identity.st_ino);
+    std::strcpy(empty_journal.filesystem_identity, "test-filesystem-identity");
     std::strcpy(empty_journal.stage_name, empty_stage_name.c_str());
     std::strcpy(empty_journal.final_name, "NeverPublished");
     empty_journal.checksum = TestJournalChecksum(empty_journal);
