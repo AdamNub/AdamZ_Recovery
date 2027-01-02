@@ -59,8 +59,12 @@ bool WriteAll(int fd, const std::uint8_t* bytes, std::size_t size) {
 }
 }  // namespace
 
-PosixRomDiagnosticArchiveSink::PosixRomDiagnosticArchiveSink(std::string path)
-    : archive_directory_(std::move(path)) {}
+PosixRomDiagnosticArchiveSink::PosixRomDiagnosticArchiveSink(
+        std::string path, std::string rom_spool_directory,
+        uid_t rom_spool_owner_uid)
+    : archive_directory_(std::move(path)),
+      rom_spool_directory_(std::move(rom_spool_directory)),
+      rom_spool_owner_uid_(rom_spool_owner_uid) {}
 
 bool PosixRomDiagnosticArchiveSink::Commit(
         const RomDiagnosticRecord& record) try {
@@ -71,12 +75,23 @@ bool PosixRomDiagnosticArchiveSink::Commit(
     Fd directory(open(archive_directory_.c_str(),
                       O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
     if (directory.fd < 0) return false;
+    Fd spool_directory(rom_spool_directory_.empty() ? -1 :
+        open(rom_spool_directory_.c_str(),
+             O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+    if (!rom_spool_directory_.empty() && spool_directory.fd < 0) return false;
     struct stat directory_stat{};
     if (fstat(directory.fd, &directory_stat) != 0 ||
         !S_ISDIR(directory_stat.st_mode) ||
         directory_stat.st_uid != geteuid() ||
         (directory_stat.st_mode & 0077) != 0) return false;
 
+    if (spool_directory.fd >= 0) {
+        struct stat spool_stat{};
+        if (fstat(spool_directory.fd, &spool_stat) != 0 ||
+            !S_ISDIR(spool_stat.st_mode) ||
+            spool_stat.st_uid != rom_spool_owner_uid_ ||
+            (spool_stat.st_mode & 0077) != 0) return false;
+    }
     Fd lock(openat(directory.fd, kLock,
                    O_RDWR | O_CLOEXEC | O_NOFOLLOW));
     struct stat lock_stat{};
@@ -85,6 +100,18 @@ bool PosixRomDiagnosticArchiveSink::Commit(
         lock_stat.st_nlink != 1 || (lock_stat.st_mode & 0077) != 0 ||
         flock(lock.fd, LOCK_EX) != 0) return false;
 
+    auto make_room = [&]() {
+        if (spool_directory.fd >= 0) {
+            // ImportAvailable holds the ROM spool lock before entering Commit;
+            // this function acquires the archive lock second, preserving the
+            // global spool -> archive lock order.
+            return PosixDiagnosticsRetentionManager::MakeRoomGlobalLocked(
+                directory.fd, spool_directory.fd, rom_spool_owner_uid_,
+                encoded.size(), record.record_id);
+        }
+        return PosixDiagnosticsRetentionManager::MakeRoomLocked(
+            directory.fd, encoded.size());
+    };
     const std::string final_name = record.record_id + kSuffix;
     struct stat final_stat{};
     if (fstatat(directory.fd, final_name.c_str(), &final_stat,
@@ -141,8 +168,7 @@ bool PosixRomDiagnosticArchiveSink::Commit(
         std::vector<std::uint8_t> stale_bytes;
         const bool complete = ReadExisting(directory.fd, temp_name, &stale_bytes);
         if (complete && stale_bytes == encoded) {
-            if (!PosixDiagnosticsRetentionManager::MakeRoomLocked(
-                    directory.fd, encoded.size())) {
+            if (!make_room()) {
                 (void)flock(lock.fd, LOCK_UN);
                 return false;
             }
@@ -169,8 +195,7 @@ bool PosixRomDiagnosticArchiveSink::Commit(
         (void)flock(lock.fd, LOCK_UN);
         return false;
     }
-    if (!PosixDiagnosticsRetentionManager::MakeRoomLocked(
-            directory.fd, encoded.size())) {
+    if (!make_room()) {
         (void)flock(lock.fd, LOCK_UN);
         return false;
     }
