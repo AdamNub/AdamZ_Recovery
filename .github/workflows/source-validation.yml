@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: adamz-source-validation-${{ github.event.workflow_run.head_branch }}
+  group: adamz-source-validation-${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref }}
   cancel-in-progress: false
 
 permissions:
