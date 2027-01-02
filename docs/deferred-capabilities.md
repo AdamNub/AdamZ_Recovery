@@ -44,3 +44,4 @@
 - Host tests do not prove Android SELinux access, mount identity, filesystem durability, power-loss behavior, or hardware safety.
 - Do not enable a feature because a UI page, dispatcher, C ABI hook, adapter interface, or test double exists.
 - Record each gate's implementation commit, CI evidence, Android build evidence, device evidence, and reviewer approval before changing its state.
+- Repository branch protection and ruleset enforcement could not be verified through the available repository endpoints. A maintainer must verify that `main` requires successful Host CI, Source Validation, Soong smoke and TWRP patch validation, disallows force-push/bypass, and protects the default branch before release.
