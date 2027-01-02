@@ -9,8 +9,9 @@ twrp_path = ROOT / "twrp.cpp"
 ors_path = ROOT / "openrecoveryscript.cpp"
 init_path = ROOT / "etc/init.rc"
 theme_path = ROOT / "gui/theme/common/portrait.xml"
+board_config_path = Path("devices/realme/nashc/twrp/BoardConfig.mk")
 
-for path in (action_path, twrp_path, ors_path, init_path, theme_path):
+for path in (action_path, twrp_path, ors_path, init_path, theme_path, board_config_path):
     if not path.is_file():
         raise SystemExit(f"Missing pinned TWRP source file: {path}")
 
@@ -19,6 +20,7 @@ twrp = twrp_path.read_text()
 ors = ors_path.read_text()
 init_rc = init_path.read_text()
 theme = theme_path.read_text()
+board_config = board_config_path.read_text()
 
 match = re.search(
     r"kAdamzAllowedActions\s*=\s*\{(.*?)\};", action, re.DOTALL
@@ -40,6 +42,16 @@ if gate < 0 or dispatch < 0 or gate > dispatch:
     raise SystemExit("Default-deny gate must run before native action dispatch")
 if "return -1;" not in do_action[gate:dispatch]:
     raise SystemExit("Denied native action does not return failure")
+
+# TWRP action_page substitutes tw_action into a second native dispatch.
+# That dynamic dispatch must still pass through GUIAction::doAction above.
+action_page_start = theme.find('<page name="action_page">')
+action_page_end = theme.find("</page>", action_page_start)
+if action_page_start < 0 or action_page_end < 0:
+    raise SystemExit("Stock TWRP action_page is missing")
+action_page = theme[action_page_start:action_page_end]
+if '<action function="%tw_action%">%tw_action_param%</action>' not in action_page:
+    raise SystemExit("TWRP dynamic action_page dispatch shape changed; review required")
 
 # Validate the complete native action registry, not only a hand-picked danger list.
 registration_matches = re.findall(
@@ -190,6 +202,11 @@ if missing_root_adb:
     raise SystemExit("Full root ADB support is missing required init rules: " + ", ".join(missing_root_adb))
 if "setprop service.adb.root 0" in init_rc:
     raise SystemExit("TWRP init rules explicitly disable root ADB")
+
+# Fastbootd exposes a separate privileged flashing interface and stays off
+# until the nashc device port has passed its hardware validation.
+if not re.search(r"^\s*TW_INCLUDE_FASTBOOTD\s*:=\s*false\s*$", board_config, re.MULTILINE):
+    raise SystemExit("nashc fastbootd must remain disabled during initial bring-up")
 
 print(
     "PASS: GUI native actions default-deny except the explicit ADB sideload "
