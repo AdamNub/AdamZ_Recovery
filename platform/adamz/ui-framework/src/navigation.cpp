@@ -6,6 +6,17 @@ namespace {
 bool Has(const std::vector<std::string>& caps,const std::string& required){
  return required.empty()||std::find(caps.begin(),caps.end(),required)!=caps.end();
 }
+bool SafeUiToken(const std::string& value, std::size_t max_len) {
+ if(value.empty()||value.size()>max_len)return false;
+ for(unsigned char c:value)if(!((c>='a'&&c<='z')||(c>='A'&&c<='Z')||
+  (c>='0'&&c<='9')||c=='.'||c=='-'||c=='_'))return false;
+ return true;
+}
+bool SafeLabel(const std::string& label) {
+ if(label.empty()||label.size()>32)return false;
+ for(unsigned char c:label)if(c<0x20||c==0x7f)return false;
+ return true;
+}
 bool SafeId(const std::string& id){
  if(id.empty()||id.size()>40)return false;
  for(char c:id)if(!((c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='.'||c=='-'||c=='_'))return false;
@@ -15,8 +26,9 @@ bool SafeId(const std::string& id){
 bool NavigationModel::SetItems(std::vector<NavigationItem> items){
  if(items.empty()||items.size()>8)return false;
  for(std::size_t i=0;i<items.size();++i){
-  if(!SafeId(items[i].id)||items[i].label.empty()||items[i].label.size()>32||
-   items[i].icon_name.empty()||items[i].icon_name.size()>48||items[i].required_capability.size()>80)return false;
+  if(!SafeId(items[i].id)||!SafeLabel(items[i].label)||
+   !SafeUiToken(items[i].icon_name,48)||
+   (!items[i].required_capability.empty()&&!SafeUiToken(items[i].required_capability,80)))return false;
   for(std::size_t j=0;j<i;++j)if(items[i].id==items[j].id)return false;
  }
  items_=std::move(items);

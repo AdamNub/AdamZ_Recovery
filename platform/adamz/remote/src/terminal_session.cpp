@@ -1,6 +1,7 @@
 #include "adamz/remote/terminal_session.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace adamz::remote {
 
@@ -51,7 +52,7 @@ TerminalHistoryEntry RecoveryTerminalSession::Run(const std::string& command_lin
     if (cmd == "help") {
         entry.allowed = true;
         entry.exit_code = 0;
-        entry.output = "Read-only: ls cat df du uname date id pwd stat free uptime getprop sha256sum help clear";
+        entry.output = "Read-only: uname date id pwd free uptime help clear";
         return Record(std::move(entry));
     }
 
@@ -59,7 +60,9 @@ TerminalHistoryEntry RecoveryTerminalSession::Run(const std::string& command_lin
     entry.allowed = true;
     if (!exec_res.ok()) {
         entry.exit_code = -1;
-        entry.output = exec_res.error().message;
+        const std::string& error_message = exec_res.error().message;
+        entry.output = error_message.substr(0, max_output_bytes_);
+        entry.output_truncated = error_message.size() > max_output_bytes_;
         return Record(std::move(entry));
     }
 

@@ -1,6 +1,8 @@
 #include "adamz/ui/hardware_info.h"
 
+#include <algorithm>
 #include <cstdio>
+#include <utility>
 #include <iomanip>
 #include <locale>
 #include <sstream>
@@ -9,7 +11,17 @@ namespace adamz::ui {
 namespace {
 
 std::string SafeValueOrUnknown(const std::string& value) {
-    return value.empty() ? "Unknown" : value;
+    if (value.empty()) return "Unknown";
+    constexpr std::size_t kMaxDisplayValueBytes = 128;
+    std::string safe;
+    safe.reserve(std::min(value.size(), kMaxDisplayValueBytes));
+    for (unsigned char c : value) {
+        if (safe.size() >= kMaxDisplayValueBytes) break;
+        // Replace controls instead of allowing terminal/UI control sequences
+        // from device-tree, sysfs, or profile-provided identity strings.
+        safe.push_back((c < 0x20 || c == 0x7f) ? ' ' : static_cast<char>(c));
+    }
+    return safe.empty() ? "Unknown" : safe;
 }
 
 std::string FormatTenthsCelsius(int tenths_c) {
@@ -83,9 +95,9 @@ HardwareInfoView HardwareInfoPresenter::Build(
         const auto& report = *device_report;
         view.identity_verified = report.identity_verified;
         if (!report.product.empty()) {
-            view.headline = report.product;
+            view.headline = SafeValueOrUnknown(report.product);
         } else if (!report.codename.empty()) {
-            view.headline = report.codename;
+            view.headline = SafeValueOrUnknown(report.codename);
         } else {
             view.headline = "Unknown Device";
         }

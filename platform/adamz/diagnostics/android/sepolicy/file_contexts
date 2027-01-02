@@ -1,0 +1,3 @@
+/system/bin/adamz-rom-diagnostics u:object_r:adamz_rom_diagnostics_exec:s0
+/data/misc/adamz-diagnostics(/.*)? u:object_r:adamz_rom_diagnostics_data_file:s0
+/data/misc/adamz-diagnostics-identity(/.*)? u:object_r:adamz_rom_diagnostics_identity_file:s0

@@ -1,4 +1,5 @@
 #include "adamz/ui/crash_report_formatter.h"
+#include "adamz/diagnostics/diagnostic_log_export.h"
 
 #include <algorithm>
 #include <cctype>
@@ -8,6 +9,7 @@
 #include <sstream>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 namespace adamz::ui {
@@ -82,7 +84,14 @@ core::Result<CrashReportSummary> BuildCrashReportSummary(
     out << "Adamz Recovery Diagnostic Report\n"
         << "Note: sensitive tokens must remain redacted before sharing.\n\n";
     if (hardware_view != nullptr) {
-        out << "Device: " << hardware_view->headline
+        std::string safe_headline;
+        const std::vector<std::uint8_t> headline_bytes(hardware_view->headline.begin(),
+                                                        hardware_view->headline.end());
+        if (!adamz::diagnostics::RedactRomDiagnosticPayload(headline_bytes, 1024,
+                                                              &safe_headline)) {
+            safe_headline = "withheld";
+        }
+        out << "Device: " << safe_headline
             << " (" << (hardware_view->identity_verified ? "verified" : "unverified") << ")\n";
     }
     out << "Events: " << summary.total_events
@@ -93,9 +102,21 @@ core::Result<CrashReportSummary> BuildCrashReportSummary(
     std::string body = out.str();
     bool truncated = false;
     for (const auto& row : viewer.rows) {
+        const auto redact = [](const std::string& value, std::string* safe) {
+            const std::vector<std::uint8_t> bytes(value.begin(), value.end());
+            return adamz::diagnostics::RedactRomDiagnosticPayload(bytes, 4096, safe);
+        };
+        std::string safe_severity, safe_source, safe_code, safe_summary;
+        if (!redact(row.severity, &safe_severity) || !redact(row.source, &safe_source) ||
+            !redact(row.code, &safe_code) || !redact(row.summary, &safe_summary)) {
+            safe_severity = "REDACTED";
+            safe_source = "REDACTED";
+            safe_code = "REDACTED";
+            safe_summary = "Sensitive diagnostic fields withheld";
+        }
         std::ostringstream line;
-        line << "#" << row.sequence << " [" << row.severity << "] "
-             << row.source << " " << row.code << ": " << row.summary << "\n";
+        line << "#" << row.sequence << " [" << safe_severity << "] "
+             << safe_source << " " << safe_code << ": " << safe_summary << "\n";
         const std::string entry = line.str();
         if (body.size() + entry.size() + 32 > max_bytes) {
             truncated = true;
@@ -135,6 +156,15 @@ core::Result<bool> ExportCrashReportFile(const std::string& destination_path,
                       "Destination is not a safe regular file path"));
     }
 
+    const std::vector<std::uint8_t> raw_bytes(report_content.begin(), report_content.end());
+    std::string safe_content;
+    if (!adamz::diagnostics::RedactRomDiagnosticPayload(
+            raw_bytes, kMaxCrashReportTextBytes, &safe_content) || safe_content.empty()) {
+        return core::Result<bool>::Failure(
+            MakeError(core::ErrorCode::kInvalidArgument,
+                      "Crash report could not be safely redacted within the configured limit"));
+    }
+
     std::string tmpl = destination_path + ".tmp.XXXXXX";
     std::vector<char> temp_path(tmpl.begin(), tmpl.end());
     temp_path.push_back('\0');
@@ -147,10 +177,11 @@ core::Result<bool> ExportCrashReportFile(const std::string& destination_path,
     const int flags = fcntl(fd, F_GETFD);
     const bool write_ok = flags >= 0 && fcntl(fd, F_SETFD, flags | FD_CLOEXEC) == 0 &&
                           fchmod(fd, S_IRUSR | S_IWUSR) == 0 &&
-                          WriteAll(fd, report_content.data(), report_content.size()) &&
+                          WriteAll(fd, safe_content.data(), safe_content.size()) &&
                           fsync(fd) == 0;
     const bool close_ok = close(fd) == 0;
-    bool committed = write_ok && close_ok && rename(actual_temp.c_str(), destination_path.c_str()) == 0;
+    bool committed = write_ok && close_ok && link(actual_temp.c_str(), destination_path.c_str()) == 0 &&
+                      unlink(actual_temp.c_str()) == 0;
     if (committed) {
         const int dir_fd = open(ParentDirectory(destination_path).c_str(),
                                 O_RDONLY | O_CLOEXEC | O_DIRECTORY);

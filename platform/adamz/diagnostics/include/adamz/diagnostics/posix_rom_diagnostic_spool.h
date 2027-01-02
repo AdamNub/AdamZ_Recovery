@@ -14,6 +14,7 @@ namespace adamz::diagnostics {
 class PosixRomDiagnosticSpool final {
 public:
     static constexpr std::uint64_t kDefaultMaxBytes = 2ULL * 1024ULL * 1024ULL;
+    static constexpr std::size_t kMaxRecords = 4096;
     explicit PosixRomDiagnosticSpool(std::string directory_path, std::uint64_t max_bytes = kDefaultMaxBytes);
     bool Initialize();
     // Idempotent for byte-identical record IDs; conflicting reuse fails.

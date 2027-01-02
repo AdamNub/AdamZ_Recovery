@@ -74,8 +74,8 @@ int main() {
     Check(ReadFile(dir + "/copy.txt") == "hello recovery", "copied content matches");
     Check(!SafeCopyFileAt(dfd, "alpha.txt", dfd, "copy.txt", true, false).ok(),
           "overwrite refused when disabled");
-    Check(SafeCopyFileAt(dfd, "alpha.txt", dfd, "copy.txt", true, true).ok(),
-          "overwrite allowed when explicit");
+    auto overwrite = SafeCopyFileAt(dfd, "alpha.txt", dfd, "copy.txt", true, true);
+    Check(!overwrite.ok(), "overwrite disabled until race-safe replacement exists");
 
     // Safe copy enforces max_bytes cap.
     Check(!SafeCopyFileAt(dfd, "alpha.txt", dfd, "tiny.txt", true, false, 4).ok(),
@@ -84,6 +84,10 @@ int main() {
     // Safe move.
     Check(!SafeMoveFileAt(dfd, "sym.txt", dfd, "moved.txt", true).ok(),
           "symlink move refused");
+    WriteFile(dir + "/occupied.txt", "keep");
+    Check(!SafeMoveFileAt(dfd, "alpha.txt", dfd, "occupied.txt", true, false).ok(),
+          "move refuses an existing destination without replacing it");
+    Check(ReadFile(dir + "/occupied.txt") == "keep", "existing move destination preserved");
     Check(SafeMoveFileAt(dfd, "copy.txt", dfd, "moved.txt", true).ok(),
           "regular file moved");
     Check(ReadFile(dir + "/moved.txt") == "hello recovery", "moved content preserved");
@@ -96,6 +100,7 @@ int main() {
 
     close(dfd);
     unlink(sym_path.c_str());
+    unlink((dir + "/occupied.txt").c_str());
     unlink(src_path.c_str());
     rmdir(sub.c_str());
     rmdir(dir.c_str());

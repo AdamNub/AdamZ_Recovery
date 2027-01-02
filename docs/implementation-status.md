@@ -1,6 +1,6 @@
 # Adamz Recovery Implementation Status
 
-Last updated: 2026-12-29
+Last updated: 2027-01-01
 
 This tracker separates documentation, source implementation, tests, and device validation.
 
@@ -154,11 +154,11 @@ The partition archive startup scan previously deleted unrecognized `.adamz-tmp-*
 
 ## Contributed recovery platform modules 0.1
 
-The following device-independent C++17 modules and host unit tests are integrated into `platform/adamz/core/CMakeLists.txt` and `platform/adamz/Android.bp`. All compile cleanly with `-std=c++17 -Wall -Wextra -Werror` under `g++` and `clang++` and pass `scripts/validate-adamz-tree.py`; Android Soong builds, native TWRP XML wiring, and hardware validation remain pending.
+The following device-independent C++17 modules and host unit tests are integrated into `platform/adamz/core/CMakeLists.txt` and `platform/adamz/Android.bp`. CMake and Soong source/test declarations are present. The friend-contribution audit has identified and corrected several issues, but no fresh compile, test execution, or CI result is claimed for this branch; those validations remain pending. Native TWRP wiring and hardware validation also remain pending.
 
 - **Installation History** (`install/installation_history.*`): thread-safe bounded history tracking with monotonic sequence numbers, conjunctive filtering, escaped JSON export, and a crash-safe mode-`0600` POSIX store with FNV-1a checksum verification.
 - **Package Catalog** (`install/package_catalog.*`): read-only `.zip`/`.azp`/`.img` package discovery over `StorageFileEngine`.
-- **Localization** (`ui-framework/localization.*`): BCP-47 locale catalog with `region -> base -> en` fallback, UTF-8 support, ASCII-safe built-in English defaults, and single-pass placeholder formatting.
+- **Localization** (`ui-framework/localization.*`): bounded locale catalog supporting a language plus one region/script subtag, with `exact -> base -> en` fallback, UTF-8 support, ASCII-safe built-in English defaults, and single-pass placeholder formatting.
 - **Navigation History** (`ui-framework/navigation.*`): bounded back-stack with anchored root, breadcrumbs, and capability-based pruning.
 - **Hardware Information** (`ui-framework/hardware_info.*`): sanitized presenter for device identity, battery, memory, storage, and display snapshots plus binary byte formatting.
 - **Storage Overview & File Manager Presenter** (`storage/storage_overview.*`, `storage/file_manager_presenter.*`): sorted volume overview with low-space flags, plus browse/search/sort and confirmation-gated mutation request validation over `StorageFileEngine`.
@@ -166,3 +166,10 @@ The following device-independent C++17 modules and host unit tests are integrate
 - **Backup Scheduler** (`backup/backup_scheduler.*`): validated policy and fail-closed safety evaluator (defaults to unsupported execution).
 - **Transport Controls** (`remote/transport_controls.*`): ADB sideload state machine, read-only-default MTP controller, and deny-by-default `RecoveryTerminalPolicy` blocking shell metacharacters and unallowlisted commands.
 - **Theme Presets & Tokens** (`customization/theme_presets.*`): five WCAG-validated presets (Midnight, Daylight, Electric AMOLED, High Contrast Dark/Light), built-in icon tokens, and monotonic typography scale.
+
+
+## Friend contribution security audit — 2027-01-01
+
+The 12 original commits from Pradeep's contribution remain intact on the development branch. Audit fixes added as separate follow-up commits include: race-safe no-replace publication for safe copies; no-replace move semantics and identity-checked quarantine deletion; explicit disabling of unsafe overwrite until a race-safe replacement design exists; best-effort redaction before crash-report export; restricted fixed-form read-only terminal commands with all free-form elevated commands disabled; ADB/MTP state-transition validation; descriptor-relative no-follow battery sysfs probing that safely follows only validated /sys/class relative links into /sys/devices; strict UTF-8 validation for localization values; invalid terminal permission rejection and bounded executor-error output; scheduler clock and opaque destination-token validation; owner/mode/link-count checks for private history, schedule and theme stores; overflow-safe storage summaries; sequence-exhaustion handling; and stricter theme/navigation display-token validation.
+
+These changes are source-reviewed but not yet compiled or test-executed in this audit. Safe POSIX move/delete now require Linux renameat2 with RENAME_NOREPLACE support and fail closed when it is unavailable. Backup schedule evaluation remains policy-only with execution disabled by default. Reboot, ADB and MTP controllers still require qualified production adapters. Package header recognition is not signature verification; signature_verified remains false until the separate trusted signature-verifier path is used. Full UI integration and device qualification remain pending.

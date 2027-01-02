@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
@@ -53,6 +54,18 @@ int main() {
     Check(report.value().formatted_text.find("MOUNT_FAIL") != std::string::npos,
           "event details included");
 
+    DiagnosticViewerModel sensitive_viewer;
+    sensitive_viewer.rows = {
+        {0, 4, 103, "boot-2", "ERROR", "service", "AUTH",
+         "user=alice@example.com ip=192.168.1.22 Authorization: Bearer topsecret"},
+    };
+    auto redacted_report = BuildCrashReportSummary(sensitive_viewer, nullptr);
+    Check(redacted_report.ok(), "sensitive report built");
+    Check(redacted_report.value().formatted_text.find("alice@example.com") == std::string::npos &&
+              redacted_report.value().formatted_text.find("192.168.1.22") == std::string::npos &&
+              redacted_report.value().formatted_text.find("topsecret") == std::string::npos,
+          "report summary redacts email, IP and bearer credentials");
+
     // Truncation test.
     auto trunc = BuildCrashReportSummary(viewer, &hw, 200);
     Check(trunc.ok() && trunc.value().formatted_text.size() <= 200,
@@ -61,6 +74,7 @@ int main() {
     const std::string dir = MakeTempDir();
     const std::string out_path = dir + "/report.txt";
     const std::string sym_path = dir + "/report_sym.txt";
+    const std::string sensitive_path = dir + "/sensitive.txt";
 
     Check(!ExportCrashReportFile(out_path, report.value().formatted_text, false).ok(),
           "unconfirmed export refused");
@@ -74,9 +88,23 @@ int main() {
     Check(symlink(out_path.c_str(), sym_path.c_str()) == 0, "symlink created");
     Check(!ExportCrashReportFile(sym_path, report.value().formatted_text, true).ok(),
           "symlink destination refused");
+    Check(!ExportCrashReportFile(out_path, report.value().formatted_text, true).ok(),
+          "existing destination is never replaced");
+    const std::string sensitive_raw =
+        "user=alice@example.com ip=192.168.1.22 Authorization: Bearer topsecret";
+    Check(ExportCrashReportFile(sensitive_path, sensitive_raw, true).ok(),
+          "direct export redacts untrusted report content");
+    std::ifstream sensitive_file(sensitive_path, std::ios::binary);
+    const std::string sensitive_saved((std::istreambuf_iterator<char>(sensitive_file)),
+                                      std::istreambuf_iterator<char>());
+    Check(sensitive_saved.find("alice@example.com") == std::string::npos &&
+              sensitive_saved.find("192.168.1.22") == std::string::npos &&
+              sensitive_saved.find("topsecret") == std::string::npos,
+          "exported file contains no raw email, IP or bearer credential");
 
     unlink(sym_path.c_str());
     unlink(out_path.c_str());
+    unlink(sensitive_path.c_str());
     rmdir(dir.c_str());
 
     std::cout << "All crash report formatter tests passed\n";

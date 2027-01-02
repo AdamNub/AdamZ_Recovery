@@ -55,6 +55,11 @@ int main() {
     const StorageLocation loc{"prov-1", "loc-1"};
 
     // Default browse: hides dotfiles, dirs first, alphabetical case-insensitive.
+    auto invalid_location = presenter.Browse(StorageLocation{});
+    Check(!invalid_location.ok(), "invalid storage location rejected before provider call");
+    auto invalid_sort = FileBrowseOptions{};
+    invalid_sort.sort_by = static_cast<FileSortField>(99);
+    Check(!presenter.Browse(loc, "", invalid_sort).ok(), "unknown sort mode rejected");
     auto page = presenter.Browse(loc);
     Check(page.ok(), "default browse succeeds");
     Check(page.value().next_page_token == "tok-2", "pagination token preserved");
@@ -85,6 +90,8 @@ int main() {
     req.user_confirmed = true;
     Check(presenter.ValidateMutationRequest(req).ok(), "confirmed delete validated");
 
+    req.kind = static_cast<FileMutationKind>(99);
+    Check(!presenter.ValidateMutationRequest(req).ok(), "unknown mutation kind rejected");
     req.kind = FileMutationKind::kCopy;
     req.destination_location = loc;
     req.destination_name = "../escape.zip";

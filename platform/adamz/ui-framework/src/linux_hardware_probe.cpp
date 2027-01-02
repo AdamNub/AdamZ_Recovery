@@ -41,7 +41,34 @@ std::string ToLowerAscii(std::string value) {
 }
 
 std::optional<std::string> ReadBoundedFile(const std::string& path, std::size_t max_bytes) {
-    const int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    const int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    if (fd < 0) return std::nullopt;
+    struct stat st {};
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+        close(fd);
+        return std::nullopt;
+    }
+    std::string out;
+    char buf[512];
+    while (out.size() <= max_bytes) {
+        const std::size_t chunk = std::min(sizeof(buf), (max_bytes + 1) - out.size());
+        const ssize_t n = read(fd, buf, chunk);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            close(fd);
+            return std::nullopt;
+        }
+        if (n == 0) break;
+        out.append(buf, static_cast<std::size_t>(n));
+    }
+    close(fd);
+    if (out.empty() || out.size() > max_bytes) return std::nullopt;
+    return out;
+}
+
+std::optional<std::string> ReadBoundedFileAt(int dir_fd, const char* name, std::size_t max_bytes) {
+    if (dir_fd < 0 || !name || name[0] == '\0') return std::nullopt;
+    const int fd = openat(dir_fd, name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     if (fd < 0) return std::nullopt;
 
     struct stat st {};
@@ -101,6 +128,32 @@ BatteryHealth ParseBatteryHealth(const std::string& raw) {
     return BatteryHealth::kUnknown;
 }
 
+bool GetTrustedPowerSupplyClassTarget(int root_fd, const char* name, std::string* target_out) {
+    if (target_out == nullptr) return false;
+    char target[4096];
+    const ssize_t length = readlinkat(root_fd, name, target, sizeof(target) - 1);
+    if (length <= 0 || static_cast<std::size_t>(length) >= sizeof(target) - 1) return false;
+    const std::string resolved(target, static_cast<std::size_t>(length));
+    constexpr const char* kTrustedPrefix = "../../devices/";
+    const std::size_t prefix_size = std::char_traits<char>::length(kTrustedPrefix);
+    if (resolved.compare(0, prefix_size, kTrustedPrefix) != 0) return false;
+    std::size_t start = prefix_size;
+    while (start < resolved.size()) {
+        const std::size_t end = resolved.find('/', start);
+        const std::string component = resolved.substr(
+            start, end == std::string::npos ? std::string::npos : end - start);
+        if (component.empty() || component == "." || component == "..") return false;
+        for (unsigned char c : component) {
+            if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                  (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.' || c == ':')) return false;
+        }
+        if (end == std::string::npos) break;
+        start = end + 1;
+    }
+    *target_out = resolved;
+    return true;
+}
+
 bool IsSafeEntryName(const char* name) {
     if (!name || name[0] == '\0' || name[0] == '.') return false;
     for (const char* p = name; *p != '\0'; ++p) {
@@ -125,36 +178,70 @@ std::optional<std::uint64_t> ParseMeminfoKiBLine(const std::string& line,
 
 std::optional<BatterySnapshot> ReadLinuxBatterySnapshot(const std::string& power_supply_dir) {
     if (power_supply_dir.empty()) return std::nullopt;
-    DIR* dir = opendir(power_supply_dir.c_str());
-    if (!dir) return std::nullopt;
+    const int root_fd = open(power_supply_dir.c_str(),
+                             O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW);
+    if (root_fd < 0) return std::nullopt;
+    const int scan_fd = dup(root_fd);
+    if (scan_fd < 0) {
+        close(root_fd);
+        return std::nullopt;
+    }
+    DIR* dir = fdopendir(scan_fd);
+    if (!dir) {
+        close(scan_fd);
+        close(root_fd);
+        return std::nullopt;
+    }
 
     std::optional<BatterySnapshot> found;
     std::size_t scanned = 0;
     while (struct dirent* entry = readdir(dir)) {
         if (++scanned > kMaxPowerSupplyEntries) break;
         if (!IsSafeEntryName(entry->d_name)) continue;
+        struct stat entry_stat {};
+        if (fstatat(root_fd, entry->d_name, &entry_stat, AT_SYMLINK_NOFOLLOW) != 0) continue;
+        int battery_fd = -1;
+        if (S_ISDIR(entry_stat.st_mode)) {
+            battery_fd = openat(root_fd, entry->d_name,
+                                O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW);
+        } else if (S_ISLNK(entry_stat.st_mode)) {
+            std::string trusted_target;
+            if (GetTrustedPowerSupplyClassTarget(root_fd, entry->d_name, &trusted_target)) {
+                // Open the validated target itself rather than re-following the
+                // class symlink, avoiding a link-target swap between validation
+                // and open. Standard class links resolve into /sys/devices.
+                battery_fd = openat(root_fd, trusted_target.c_str(),
+                                    O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW);
+            }
+        }
+        if (battery_fd < 0) continue;
+        struct stat battery_stat {};
+        if (fstat(battery_fd, &battery_stat) != 0 || !S_ISDIR(battery_stat.st_mode)) {
+            close(battery_fd);
+            continue;
+        }
 
-        const std::string base = power_supply_dir + "/" + entry->d_name;
-        const auto type = ReadBoundedFile(base + "/type", kMaxSysfsFileBytes);
-        if (!type.has_value() || ToLowerAscii(Trim(*type)) != "battery") continue;
+        const auto type = ReadBoundedFileAt(battery_fd, "type", kMaxSysfsFileBytes);
+        if (!type.has_value() || ToLowerAscii(Trim(*type)) != "battery") {
+            close(battery_fd);
+            continue;
+        }
 
         BatterySnapshot bat;
         bat.present = true;
-        if (const auto present = ReadBoundedFile(base + "/present", kMaxSysfsFileBytes)) {
-            if (const auto val = ParseStrictInt64(*present)) {
-                bat.present = (*val != 0);
-            }
+        if (const auto present = ReadBoundedFileAt(battery_fd, "present", kMaxSysfsFileBytes)) {
+            if (const auto val = ParseStrictInt64(*present)) bat.present = (*val != 0);
         }
-        if (const auto cap = ReadBoundedFile(base + "/capacity", kMaxSysfsFileBytes)) {
+        if (const auto cap = ReadBoundedFileAt(battery_fd, "capacity", kMaxSysfsFileBytes)) {
             if (const auto val = ParseStrictInt64(*cap)) {
                 if (*val >= 0 && *val <= 100) bat.percent = static_cast<int>(*val);
             }
         }
-        if (const auto status = ReadBoundedFile(base + "/status", kMaxSysfsFileBytes)) {
-            const std::string s = ToLowerAscii(Trim(*status));
-            bat.charging = (s == "charging" || s == "full");
+        if (const auto status = ReadBoundedFileAt(battery_fd, "status", kMaxSysfsFileBytes)) {
+            const std::string value = ToLowerAscii(Trim(*status));
+            bat.charging = (value == "charging" || value == "full");
         }
-        if (const auto temp = ReadBoundedFile(base + "/temp", kMaxSysfsFileBytes)) {
+        if (const auto temp = ReadBoundedFileAt(battery_fd, "temp", kMaxSysfsFileBytes)) {
             if (const auto val = ParseStrictInt64(*temp)) {
                 if (*val >= -500 && *val <= 1200) {
                     bat.temperature_tenths_c = static_cast<int>(*val);
@@ -162,22 +249,23 @@ std::optional<BatterySnapshot> ReadLinuxBatterySnapshot(const std::string& power
                 }
             }
         }
-        if (const auto volt = ReadBoundedFile(base + "/voltage_now", kMaxSysfsFileBytes)) {
+        if (const auto volt = ReadBoundedFileAt(battery_fd, "voltage_now", kMaxSysfsFileBytes)) {
             if (const auto val = ParseStrictInt64(*volt)) {
                 if (*val > 0 && *val <= 20000000) {
-                    // Linux voltage_now is reported in microvolts.
                     bat.voltage_mv = static_cast<std::uint32_t>(*val / 1000);
                 }
             }
         }
-        if (const auto health = ReadBoundedFile(base + "/health", kMaxSysfsFileBytes)) {
+        if (const auto health = ReadBoundedFileAt(battery_fd, "health", kMaxSysfsFileBytes)) {
             bat.health = ParseBatteryHealth(*health);
         }
+        close(battery_fd);
         found = bat;
         break;
     }
 
     closedir(dir);
+    close(root_fd);
     return found;
 }
 

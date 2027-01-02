@@ -94,11 +94,10 @@ bool ReadExisting(int dirfd, const std::string& filename,
                   std::vector<std::uint8_t>* bytes);
 
 bool RemoveAbandonedTemps(int dirfd) {
-    const int duplicate = dup(dirfd);
+    const int duplicate = openat(dirfd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     if (duplicate < 0) return false;
     DIR* directory = fdopendir(duplicate);
     if (directory == nullptr) { close(duplicate); return false; }
-    rewinddir(directory);
     bool ok = true;
     for (;;) {
         errno = 0;
@@ -183,9 +182,8 @@ bool ReadExisting(int dirfd, const std::string& filename,
 bool ScanRecords(int dirfd, std::vector<StoredRecord>* stored, std::uint64_t* total) {
     if (!stored || !total) return false;
     stored->clear(); *total = 0;
-    int copy = dup(dirfd); if (copy < 0) return false;
+    int copy = openat(dirfd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW); if (copy < 0) return false;
     DIR* d = fdopendir(copy); if (!d) { close(copy); return false; }
-    rewinddir(d);
     bool ok = true;
     for (;;) {
         errno = 0; dirent* e = readdir(d);
@@ -237,19 +235,13 @@ bool EnforceBudget(int dirfd, std::uint64_t limit) {
 }
 
 bool AppendLocked(int dirfd, const RomDiagnosticRecord& record,
-                  const std::vector<std::uint8_t>& encoded,
-                  bool* conflict = nullptr) {
-    if (conflict != nullptr) *conflict = false;
+                  const std::vector<std::uint8_t>& encoded) {
     const std::string final_name = record.record_id + kRecordSuffix;
     const std::string temp_name = std::string(kTempPrefix) + record.record_id;
     struct stat final_stat{};
     if (fstatat(dirfd, final_name.c_str(), &final_stat, AT_SYMLINK_NOFOLLOW) == 0) {
         std::vector<std::uint8_t> existing;
-        if (!ReadExisting(dirfd, final_name, &existing)) return false;
-        if (existing == encoded) return true;
-        if (conflict != nullptr) *conflict = true;
-        errno = EEXIST;
-        return false;
+        return ReadExisting(dirfd, final_name, &existing) && existing == encoded;
     }
     if (errno != ENOENT) return false;
 
@@ -320,12 +312,13 @@ bool PosixRomDiagnosticSpool::Append(const RomDiagnosticRecord& record) try {
     if (directory.value < 0 || !PrivateDirectory(directory.value)) return false;
     Fd lock(OpenLock(directory.value));
     if (lock.value < 0 || flock(lock.value, LOCK_EX) != 0) return false;
-    bool conflict = false;
     bool ok = RemoveAbandonedTemps(directory.value) &&
-              AppendLocked(directory.value, record, encoded, &conflict) &&
+              AppendLocked(directory.value, record, encoded) &&
               EnforceBudget(directory.value,max_bytes_);
     (void)flock(lock.value, LOCK_UN);
-    if (!ok && !conflict) initialized_ = false;
+    // A rejected duplicate-ID conflict or other append-level failure must not
+    // invalidate an otherwise usable spool. Initialization is rechecked on
+    // the next explicit Initialize/ReadAll operation.
     return ok;
 } catch (...) {
     initialized_ = false;
@@ -350,6 +343,16 @@ bool PosixRomDiagnosticSpool::ReadAll(
     bool ok = ScanRecords(directory.value,&stored,&total) && total<=max_bytes_;
     if (ok && stored.size()>max_records) { ok=false; errno=E2BIG; }
     if (ok) {
+        std::sort(stored.begin(), stored.end(),
+                  [](const StoredRecord& a, const StoredRecord& b) {
+                      if (a.record.timestamp_unix_ms != b.record.timestamp_unix_ms)
+                          return a.record.timestamp_unix_ms < b.record.timestamp_unix_ms;
+                      if (a.record.monotonic_elapsed_ms != b.record.monotonic_elapsed_ms)
+                          return a.record.monotonic_elapsed_ms < b.record.monotonic_elapsed_ms;
+                      if (a.record.sequence != b.record.sequence)
+                          return a.record.sequence < b.record.sequence;
+                      return a.record.record_id < b.record.record_id;
+                  });
         records->reserve(stored.size());
         for (auto& item:stored) records->push_back(std::move(item.record));
     }

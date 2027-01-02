@@ -35,6 +35,11 @@ int main() {
     auto policy = MakePolicy();
     Check(ValidateBackupSchedulePolicy(policy).ok(), "valid schedule accepted");
 
+    auto bad_destination = policy;
+    bad_destination.destination_reference = "../outside";
+    Check(!ValidateBackupSchedulePolicy(bad_destination).ok(),
+          "path-like destination reference rejected");
+
     auto bad_interval = policy;
     bad_interval.interval_hours = 0;
     Check(!ValidateBackupSchedulePolicy(bad_interval).ok(), "zero interval rejected");
@@ -61,6 +66,12 @@ int main() {
     disabled.enabled = false;
     Check(EvaluateBackupSchedule(disabled, ctx).reason == ScheduleDecisionReason::kDisabled,
           "disabled schedule skipped");
+
+    auto no_clock = ctx;
+    no_clock.now_unix_seconds = 0;
+    Check(EvaluateBackupSchedule(policy, no_clock).reason ==
+              ScheduleDecisionReason::kClockUnavailable,
+          "missing wall clock blocks scheduled execution");
 
     auto no_exec = ctx;
     no_exec.execution_supported = false;

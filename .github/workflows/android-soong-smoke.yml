@@ -1,6 +1,9 @@
 name: Adamz Android Soong module smoke build
 
 on:
+  push:
+    branches:
+      - work/rom-diagnostics-importer
   workflow_dispatch:
 
 permissions:
@@ -54,9 +57,6 @@ jobs:
       - name: Remove Repo metadata after patching
         run: |
           set -euo pipefail
-          # Repo can leave git maintenance/object-pack subprocesses alive
-          # after sync. This is an isolated runner, so stop those processes
-          # before deleting the metadata they may still be touching.
           pkill -x git || true
           for attempt in 1 2 3 4 5; do
             rm -rf "$ADAMZ_SOURCE_WORKSPACE/.repo" && break
@@ -72,7 +72,7 @@ jobs:
           available_gib=$((available_kib / 1024 / 1024))
           echo "Free disk after source sync: ${available_gib} GiB"
           if (( available_gib < 20 )); then
-            echo "::error::Less than 20 GiB remains after sync; refusing to start Soong to avoid a partial or corrupted build."
+            echo "::error::Less than 20 GiB remains after source sync; refusing to start Soong to avoid a partial or corrupted build."
             exit 1
           fi
           test -s "$ADAMZ_SOURCE_WORKSPACE/.adamz-source-lock.json"

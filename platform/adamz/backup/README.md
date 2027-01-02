@@ -204,3 +204,8 @@ The host tests cover callback/unregister races, deferred self-unregistration, co
 ### Exception-safe archive directory enumeration
 
 Directory streams in the partition archive store, file-backup archive validation/removal/recovery, and file-restore cleanup/recovery use independent `openat(".")` descriptors and are owned by non-copyable scoped wrappers. Early returns and C++ exceptions close the DIR stream (and its owned descriptor) automatically, including recursive payload validation and cleanup paths. This is resource-lifetime hardening only: uncertain or unowned staging trees continue to be preserved, and no new recovery deletion behavior is enabled.
+
+
+## Backup schedule persistence and execution boundary
+
+The schedule evaluator validates bounded schedule metadata and fails closed unless a qualified execution backend is explicitly reported. The POSIX schedule store requires a regular, single-link, owner-only file owned by the current effective user and validates the FNV-1a corruption checksum. FNV-1a is not cryptographic authentication. No scheduled backup execution is enabled by this module; a production scheduler, durable run coordination, verified destination integration and retention enforcement remain separate requirements.

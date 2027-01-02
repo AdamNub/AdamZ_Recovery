@@ -1,5 +1,6 @@
 #pragma once
 #include "adamz/diagnostics/boot_diagnostics.h"
+#include "adamz/diagnostics/rom_diagnostic_record.h"
 #include <cstddef>
 #include <string>
 #include <vector>
@@ -13,4 +14,14 @@ struct DiagnosticExportOptions {
 bool ExportDiagnosticEventsJson(const std::vector<BootDiagnosticEvent>& events,
                                 const DiagnosticExportOptions& options,
                                 std::string* output);
+// Applies bounded best-effort redaction to ROM payloads before display.
+// This is defense-in-depth, not a guarantee for arbitrary vendor log formats.
+bool RedactRomDiagnosticPayload(const std::vector<std::uint8_t>& payload,
+                                std::size_t max_output_bytes, std::string* output);
+// Exports ROM record metadata only. Raw payload, build fingerprint and install
+// identity are deliberately excluded from export. Callers must obtain explicit
+// user confirmation before exposing metadata.
+bool ExportRomDiagnosticMetadataJson(
+    const std::vector<RomDiagnosticRecord>& records,
+    const DiagnosticExportOptions& options, std::string* output);
 }  // namespace adamz::diagnostics

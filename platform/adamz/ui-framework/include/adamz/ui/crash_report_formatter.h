@@ -26,8 +26,9 @@ core::Result<CrashReportSummary> BuildCrashReportSummary(
     const HardwareInfoView* hardware_view = nullptr,
     std::size_t max_bytes = kMaxCrashReportTextBytes);
 
-// Writes an already-formatted report atomically with owner-only permissions (0600).
-// Refuses unconfirmed exports, empty/oversized payloads, and symlink destinations.
+// Re-redacts the supplied report content, then publishes it atomically with owner-only
+// permissions (0600) and no-overwrite semantics. Refuses unconfirmed exports, empty or
+// oversized payloads, and symlink/existing destinations.
 core::Result<bool> ExportCrashReportFile(const std::string& destination_path,
                                          const std::string& report_content,
                                          bool user_confirmed);

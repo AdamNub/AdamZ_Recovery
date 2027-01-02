@@ -68,6 +68,40 @@ int main() {
     Check(bat->health == BatteryHealth::kGood, "battery health parsed");
 
     Check(!ReadLinuxBatterySnapshot(root + "/missing").has_value(), "missing ps dir returns nullopt");
+    const std::string external_dir = root + "/external";
+    const std::string symlink_supply = root + "/symlink_supply";
+    const std::string link_only_supply = root + "/link_only_supply";
+    Check(mkdir(external_dir.c_str(), 0700) == 0, "mkdir external battery target");
+    WriteFile(external_dir + "/type", "Battery\n");
+    Check(symlink(external_dir.c_str(), symlink_supply.c_str()) == 0,
+          "create battery root symlink");
+    Check(mkdir(link_only_supply.c_str(), 0700) == 0, "mkdir link-only supply");
+    Check(symlink(external_dir.c_str(), (link_only_supply + "/battery").c_str()) == 0,
+          "create child battery symlink");
+    Check(!ReadLinuxBatterySnapshot(link_only_supply).has_value(),
+          "symlink battery directory rejected");
+    Check(!ReadLinuxBatterySnapshot(symlink_supply).has_value(),
+          "symlink power-supply root rejected");
+
+    const std::string trusted_sys = root + "/trusted_sys";
+    const std::string trusted_class = trusted_sys + "/class";
+    const std::string trusted_supply = trusted_class + "/power_supply";
+    const std::string trusted_devices = trusted_sys + "/devices/virtual/power_supply";
+    const std::string trusted_battery = trusted_devices + "/battery";
+    Check(mkdir(trusted_sys.c_str(), 0700) == 0, "mkdir trusted sys root");
+    Check(mkdir(trusted_class.c_str(), 0700) == 0, "mkdir trusted class");
+    Check(mkdir(trusted_supply.c_str(), 0700) == 0, "mkdir trusted supply");
+    Check(mkdir((trusted_sys + "/devices").c_str(), 0700) == 0, "mkdir devices");
+    Check(mkdir((trusted_sys + "/devices/virtual").c_str(), 0700) == 0, "mkdir virtual");
+    Check(mkdir(trusted_devices.c_str(), 0700) == 0, "mkdir trusted devices power supply");
+    Check(mkdir(trusted_battery.c_str(), 0700) == 0, "mkdir trusted battery");
+    WriteFile(trusted_battery + "/type", "Battery\n");
+    Check(symlink("../../devices/virtual/power_supply/battery",
+                  (trusted_supply + "/battery").c_str()) == 0,
+          "create standard relative sysfs class link");
+    auto trusted_link_battery = ReadLinuxBatterySnapshot(trusted_supply);
+    Check(trusted_link_battery.has_value() && trusted_link_battery->present,
+          "trusted relative sysfs class link is followed safely");
 
     WriteFile(mem_path,
               "MemTotal:        8000000 kB\n"
@@ -107,6 +141,20 @@ int main() {
     unlink((bat_dir + "/present").c_str());
     unlink((bat_dir + "/type").c_str());
     unlink((usb_dir + "/type").c_str());
+    unlink((link_only_supply + "/battery").c_str());
+    rmdir(link_only_supply.c_str());
+    unlink(symlink_supply.c_str());
+    unlink((trusted_supply + "/battery").c_str());
+    unlink((trusted_battery + "/type").c_str());
+    rmdir(trusted_battery.c_str());
+    rmdir(trusted_devices.c_str());
+    rmdir((trusted_sys + "/devices/virtual").c_str());
+    rmdir((trusted_sys + "/devices").c_str());
+    rmdir(trusted_supply.c_str());
+    rmdir(trusted_class.c_str());
+    rmdir(trusted_sys.c_str());
+    unlink((external_dir + "/type").c_str());
+    rmdir(external_dir.c_str());
     rmdir(bat_dir.c_str());
     rmdir(usb_dir.c_str());
     rmdir(ps_dir.c_str());

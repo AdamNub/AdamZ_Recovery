@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <utility>
 
 namespace adamz::storage {
 namespace {
@@ -51,6 +52,11 @@ core::Result<StoragePage> FileManagerPresenter::Browse(
     const StorageLocation& location,
     const std::string& page_token,
     const FileBrowseOptions& options) const {
+    if (!IsValidLocation(location) || page_token.size() > 512 ||
+        (options.sort_by != FileSortField::kName && options.sort_by != FileSortField::kSize)) {
+        return core::Result<StoragePage>::Failure(
+            MakeError(core::ErrorCode::kInvalidArgument, "Browse location, page token, or sort mode is invalid"));
+    }
     if (!IsSafeSearch(options.search_text)) {
         return core::Result<StoragePage>::Failure(
             MakeError(core::ErrorCode::kInvalidArgument, "Search text is invalid"));
@@ -99,6 +105,12 @@ core::Result<StoragePage> FileManagerPresenter::Browse(
 
 core::Result<bool> FileManagerPresenter::ValidateMutationRequest(
     const FileMutationRequest& request) const {
+    if (request.kind != FileMutationKind::kCopy &&
+        request.kind != FileMutationKind::kMove &&
+        request.kind != FileMutationKind::kDelete) {
+        return core::Result<bool>::Failure(
+            MakeError(core::ErrorCode::kInvalidArgument, "Unknown file mutation kind"));
+    }
     if (!IsValidLocation(request.source_location) ||
         request.source_entry_id.empty() || request.source_entry_id.size() > 512) {
         return core::Result<bool>::Failure(

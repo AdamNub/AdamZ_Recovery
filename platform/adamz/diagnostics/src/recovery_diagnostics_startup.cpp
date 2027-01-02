@@ -1,23 +1,37 @@
 #include "adamz/diagnostics/recovery_diagnostics_startup.h"
-
 #include <cstdio>
-
 namespace adamz::diagnostics {
-
 RecoveryDiagnosticsStartupReport RecoveryDiagnosticsStartup::Start(
         std::uint64_t timestamp_unix_seconds) try {
     RecoveryDiagnosticsStartupReport report;
     if (timestamp_unix_seconds == 0 || boot_session_id_.empty()) return report;
-
     report.store_ready = store_.Initialize();
     if (!report.store_ready) return report;
-
     report.session_started = recorder_.BeginSession(boot_session_id_);
     if (!report.session_started) return report;
-
     report.startup_event_recorded = recorder_.Record(
         DiagnosticSeverity::kInfo, DiagnosticSource::kRecoveryStartup,
         "recovery.startup", "Recovery diagnostics session started");
+
+    // Import previous-boot Android records before pstore capture competes for
+    // the shared archive budget. The importer only deletes after durable sink
+    // acknowledgement; failures never block recovery startup.
+    if (rom_importer_ != nullptr) {
+        report.rom_import_attempted = true;
+        RomDiagnosticImportResult imported;
+        report.rom_import_succeeded = rom_importer_->ImportAvailable(&imported);
+        report.rom_records_imported = imported.imported;
+        report.rom_records_remaining = imported.remaining;
+        (void)recorder_.Record(
+            report.rom_import_succeeded ? DiagnosticSeverity::kInfo
+                                        : DiagnosticSeverity::kWarning,
+            DiagnosticSource::kRecoveryStartup,
+            report.rom_import_succeeded ? "rom_diagnostics.import"
+                                        : "rom_diagnostics.import_failed",
+            report.rom_import_succeeded
+                ? "Previous Android ROM diagnostics import pass completed"
+                : "ROM diagnostics import failed; uncommitted source records were retained");
+    }
 
     report.pstore = pstore_collector_.Capture(timestamp_unix_seconds);
     char summary[256]{};
@@ -36,8 +50,6 @@ RecoveryDiagnosticsStartupReport RecoveryDiagnosticsStartup::Start(
     }
     return report;
 } catch (...) {
-    // Diagnostics are best-effort and must never prevent recovery startup.
     return {};
 }
-
 }  // namespace adamz::diagnostics

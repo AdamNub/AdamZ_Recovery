@@ -34,4 +34,22 @@ bool DiagnosticLogService::ExportRecentJson(const DiagnosticLogQuery& query,
     return ExportDiagnosticEventsJson(selected, options, output);
 }
 
+bool DiagnosticLogService::QueryRomRecords(
+        const RomDiagnosticArchiveQuery& query,
+        std::vector<RomDiagnosticRecord>* records) const {
+    if (records == nullptr) return false;
+    records->clear();
+    return rom_reader_ != nullptr && rom_reader_->Query(query, records);
+}
+
+bool DiagnosticLogService::ExportRomMetadataJson(
+        const RomDiagnosticArchiveQuery& query,
+        const DiagnosticExportOptions& options, std::string* output) const {
+    if (output == nullptr) return false;
+    output->clear();
+    std::vector<RomDiagnosticRecord> records;
+    if (!QueryRomRecords(query, &records)) return false;
+    return ExportRomDiagnosticMetadataJson(records, options, output);
+}
+
 }  // namespace adamz::diagnostics
