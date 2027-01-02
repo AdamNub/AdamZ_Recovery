@@ -86,15 +86,16 @@ int main() {
     Check(backend.submit_calls == 1, "missing approval denied before submit");
     Check(!coordinator.Start(install, false, "approval:1", result),
           "install requires explicit UI confirmation");
-    Check(coordinator.Start(install, true, "approval:1", result),
-          "install submits after confirmation and approval reference");
-    Check(backend.last_approval == "approval:1", "approval reference reaches trusted backend");
+    Check(!coordinator.Start(install, true, "approval:1", result),
+          "caller confirmation and a supplied reference cannot authorize install");
+    Check(backend.submit_calls == 1, "mutating install is blocked before backend submission");
 
     WorkflowRequest wipe{WorkflowKind::kWipePartition, "partition:data", "", "", ""};
     Check(RiskFor(wipe.kind) == WorkflowRisk::kCritical, "wipe classified critical");
     Check(!coordinator.Start(wipe, false, "approval:2", result),
           "wipe cannot bypass confirmation");
-    Check(coordinator.Start(wipe, true, "approval:2", result), "approved wipe passes preflight");
+    Check(!coordinator.Start(wipe, true, "approval:2", result),
+          "caller confirmation and a supplied reference cannot authorize wipe");
 
     WorkflowRequest bad = install;
     bad.source_reference = "../escape.zip";
@@ -153,16 +154,23 @@ int main() {
         {WorkflowKind::kReboot, "", "", "", ""}
     };
     int before_all = backend.submit_calls;
+    int read_only_workflows = 0;
     for (const auto& request : workflows) {
         const auto risk = RiskFor(request.kind);
-        const bool mutating = risk != WorkflowRisk::kReadOnly;
-        Check(coordinator.Start(request, mutating, mutating ? "approval:simulated" : "", result),
-              "simulated recovery workflow passes identity, artifact and partition preflight");
-        Check(result.risk == risk && result.submission.accepted,
-              "workflow risk and accepted submission are returned");
+        const bool started = coordinator.Start(
+            request, true, "approval:simulated", result);
+        if (risk == WorkflowRisk::kReadOnly) {
+            Check(started, "read-only workflow passes identity and preflight");
+            Check(result.risk == risk && result.submission.accepted,
+                  "read-only workflow result is returned");
+            ++read_only_workflows;
+        } else {
+            Check(!started, "mutating and critical workflows fail closed without Core authorization");
+        }
     }
-    Check(backend.submit_calls == before_all + 20,
-          "all twenty recovery workflow types reach the simulated backend");
+    Check(backend.submit_calls == before_all + read_only_workflows &&
+          read_only_workflows == 4,
+          "only the four reviewed read-only workflow types reach the backend");
 
     WorkflowRequest missing_partition{WorkflowKind::kWipePartition, "partition:unknown", "", "", ""};
     Check(!coordinator.Start(missing_partition, true, "approval:bad-partition", result),
