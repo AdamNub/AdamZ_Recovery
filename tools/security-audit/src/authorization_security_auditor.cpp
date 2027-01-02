@@ -164,14 +164,21 @@ int main(int argc, char** argv) {
         const bool replay_consume = !reg.ConsumeApproval("ref-once", scope).ok();
         const bool rereg_after_consume = !reg.RegisterApproval("ref-once", scope, "ev-fresh").ok();
         const bool reuse_evidence = !reg.RegisterApproval("ref-second", scope, "ev-once").ok();
+        const bool register_revoked = reg.RegisterApproval("ref-revoked", scope, "ev-revoked").ok();
+        const bool revoke_grant = reg.Revoke("ref-revoked");
+        const bool consume_revoked = !reg.ConsumeApproval("ref-revoked", scope).ok();
+        const bool reregister_revoked =
+            !reg.RegisterApproval("ref-revoked", scope, "ev-revoked-again").ok();
 
         collector.Check(
-            reg1 && dup_reg && consume1 && replay_consume && rereg_after_consume && reuse_evidence,
+            reg1 && dup_reg && consume1 && replay_consume && rereg_after_consume &&
+                reuse_evidence && register_revoked && revoke_grant &&
+                consume_revoked && reregister_revoked,
             "AUTH-REPLAY-001", "critical",
             "platform/adamz/security/src/authorization.cpp", "AuthorizationRegistry",
-            "Single-use approval reference, duplicate registration, and replayed evidence are all blocked.",
-            "Attempt double Register, double Consume, re-Register after Consume, and reused evidence reference.",
-            "Maintain consumed grants and pending reference reservations under mutex.",
+            "Single-use approval references, duplicate registration, revoked grants, and replayed evidence are blocked.",
+            "Attempt duplicate Register, replay Consume, re-register after consume/revoke, revoke a live grant, and reuse evidence.",
+            "Maintain consumed/revoked tombstones and pending reference reservations under mutex.",
             "authorization_security_auditor:AUTH-REPLAY-001");
     }
 
