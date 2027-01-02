@@ -23,7 +23,7 @@ diff --git a/gui/objects.hpp b/gui/objects.hpp
 +#include "../../../platform/adamz/ui-framework/include/adamz/ui/twrp_glass_panel_factory.h"
  
  #ifndef TW_X_OFFSET
-@@ -309,5 +310,7 @@
+@@ -309,5 +310,8 @@
  	int home(std::string arg);
  	int key(std::string arg);
 -	int page(std::string arg);
@@ -98,7 +98,7 @@ diff --git a/gui/action.cpp b/gui/action.cpp
  		ADD_ACTION(refreshsizes);
  		ADD_ACTION(nandroid);
  		ADD_ACTION(fixcontexts);
-@@ -579,9 +580,26 @@
+@@ -579,9 +580,35 @@
  }
  
 -int GUIAction::page(std::string arg)
