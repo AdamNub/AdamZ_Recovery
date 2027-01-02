@@ -207,6 +207,8 @@ if "setprop service.adb.root 0" in init_rc:
 # until the nashc device port has passed its hardware validation.
 if not re.search(r"^\s*TW_INCLUDE_FASTBOOTD\s*:=\s*false\s*$", board_config, re.MULTILINE):
     raise SystemExit("nashc fastbootd must remain disabled during initial bring-up")
+if not re.search(r"^\s*TW_INCLUDE_INJECTTWRP\s*:=\s*false\s*$", board_config, re.MULTILINE):
+    raise SystemExit("automatic TWRP reinjection after ZIP/sideload must remain disabled")
 
 print(
     "PASS: GUI native actions default-deny except the explicit ADB sideload "
