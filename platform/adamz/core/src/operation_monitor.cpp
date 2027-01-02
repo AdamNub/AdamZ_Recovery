@@ -1,5 +1,7 @@
 #include "adamz/core/operation_monitor.h"
 
+#include <exception>
+
 namespace adamz::core {
 namespace {
 Error MonitorError(ErrorCode code, const std::string& message,
@@ -25,7 +27,19 @@ Result<MonitoredOperation> OperationMonitor::Poll(
                          "Only running or verifying operations can be monitored."));
     }
 
-    auto progress = bridge_.QueryProgress(operation_id);
+    Result<recovery::OperationProgress> progress = Result<recovery::OperationProgress>::Failure(
+        MonitorError(ErrorCode::kIoFailure, "Progress query failed."));
+    try {
+        progress = bridge_.QueryProgress(operation_id);
+    } catch (...) {
+        auto recovery = states_.Transition(
+            operation_id, OperationState::kRecoveryRequired,
+            "Recovery Bridge progress query threw; operation state is unknown.");
+        if (!recovery.ok()) return Result<MonitoredOperation>::Failure(recovery.error());
+        return Result<MonitoredOperation>::Failure(
+            MonitorError(ErrorCode::kIoFailure,
+                         "Operation state is unknown; recovery is required."));
+    }
     if (!progress.ok()) {
         return Result<MonitoredOperation>::Failure(progress.error());
     }
@@ -50,7 +64,19 @@ Result<MonitoredOperation> OperationMonitor::Poll(
                 }
                 updated = verifying.value();
             }
-            auto verified = bridge_.VerifyOperation(operation_id);
+            Result<bool> verified = Result<bool>::Failure(
+                MonitorError(ErrorCode::kIoFailure, "Completion verification failed."));
+            try {
+                verified = bridge_.VerifyOperation(operation_id);
+            } catch (...) {
+                auto recovery = states_.Transition(
+                    operation_id, OperationState::kRecoveryRequired,
+                    "Recovery Bridge completion verification threw; outcome is untrusted.");
+                if (!recovery.ok()) return Result<MonitoredOperation>::Failure(recovery.error());
+                return Result<MonitoredOperation>::Failure(
+                    MonitorError(ErrorCode::kIoFailure,
+                                 "Completion could not be verified; recovery is required."));
+            }
             if (!verified.ok() || !verified.value()) {
                 auto failed = states_.Transition(
                     operation_id, OperationState::kFailed,
