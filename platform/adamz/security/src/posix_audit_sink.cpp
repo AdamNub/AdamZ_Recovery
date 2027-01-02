@@ -163,6 +163,33 @@ bool PosixAuditSink::Initialize() {
     next_sequence_=next;initialized_=true;return true;
 }
 
+bool PosixAuditSink::GetNextSequence(std::uint64_t& next) {
+    std::lock_guard<std::mutex> guard(mutex_);
+    if (!initialized_) return false;
+    Fd directory(directories_.OpenAuditDirectory());
+    if (directory.value < 0) { initialized_ = false; return false; }
+    struct stat ds{};
+    if (fstat(directory.value, &ds) != 0 || !SafeDirectory(ds)) {
+        initialized_ = false;
+        return false;
+    }
+    int raw = openat(directory.value, kFileName, O_RDWR | O_APPEND |
+                     O_CLOEXEC | O_NOFOLLOW);
+    if (raw < 0) { initialized_ = false; return false; }
+    Fd file(raw);
+    if (flock(file.value, LOCK_EX) != 0) { initialized_ = false; return false; }
+    struct stat fs{};
+    std::uint64_t disk_next = 1;
+    const bool valid = fstat(file.value, &fs) == 0 &&
+        SafeAuditFile(fs, ds) &&
+        Scan(file.value, static_cast<std::uint64_t>(fs.st_size), disk_next);
+    (void)flock(file.value, LOCK_UN);
+    if (!valid) { initialized_ = false; return false; }
+    next_sequence_ = disk_next;
+    next = disk_next;
+    return true;
+}
+
 bool PosixAuditSink::Append(const AuditEvent& event) {
     std::lock_guard<std::mutex> guard(mutex_);
     if(!initialized_||event.sequence!=next_sequence_)return false;
