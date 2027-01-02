@@ -142,7 +142,8 @@ int main(int argc, char** argv) {
 
         collector.Check(
             reg_expired_rejected && reg_equal_now_rejected && live_ok &&
-                consume_expired_rejected && rollback_rejected && mid_verify_expired &&\n                registration_rollback_rejected,
+                consume_expired_rejected && rollback_rejected && mid_verify_expired &&
+                registration_rollback_rejected,
             "AUTH-EXPIRY-001", "critical",
             "platform/adamz/security/src/authorization.cpp", "AuthorizationRegistry",
             "Expired approvals rejected at registration, consumption, and when expiring mid-verification.",
