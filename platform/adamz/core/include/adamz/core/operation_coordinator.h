@@ -5,7 +5,7 @@
 
 #include "adamz/core/capability_registry.h"
 #include "adamz/core/operation_state_machine.h"
-#include "adamz/recovery/bridge.h"
+#include "adamz/recovery/guarded_bridge.h"
 #include "adamz/security/authorization.h"
 #include "adamz/security/audit_log.h"
 #include "adamz/security/policy.h"
@@ -53,7 +53,7 @@ public:
                          security::AuthorizationRegistry& authorizations,
                          security::SecurityAuditLog& audit_log,
                          IOperationReadinessGate& readiness_gate,
-                         recovery::IRecoveryBridge& bridge);
+                         recovery::GuardedRecoveryBridge& bridge);
 
     // Runs identity and preflight checks, applies policy, consumes any
     // required one-time approval, then submits through the Recovery Bridge.
@@ -67,7 +67,7 @@ private:
     security::AuthorizationRegistry& authorizations_;
     security::SecurityAuditLog& audit_log_;
     IOperationReadinessGate& readiness_gate_;
-    recovery::IRecoveryBridge& bridge_;
+    recovery::GuardedRecoveryBridge& bridge_;
 };
 
 }  // namespace adamz::core
