@@ -212,18 +212,28 @@ void CaptureTombstones(const std::string& path, RomDiagnosticsAgent* agent,
         struct stat st{};
         if (fstatat(dirfd, entry->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0 ||
             !S_ISREG(st.st_mode) || st.st_size <= 0 ||
-            static_cast<std::uint64_t>(st.st_size) > kFileLimit) continue;
+            static_cast<std::uint64_t>(st.st_size) > kFileLimit) {
+            RecordAgentStatus(agent, spool, "tombstone", "metadata_rejected");
+            continue;
+        }
         std::vector<std::uint8_t> bytes;
         struct stat opened{};
-        if (!ReadBoundedFileAt(dirfd, entry->d_name, &bytes, kFileLimit, &opened)) continue;
+        if (!ReadBoundedFileAt(dirfd, entry->d_name, &bytes, kFileLimit, &opened)) {
+            RecordAgentStatus(agent, spool, "tombstone", "read_failed");
+            continue;
+        }
         std::vector<std::uint8_t> payload;
         if (!BuildFileCapturePayload(entry->d_name,
                 static_cast<std::int64_t>(opened.st_mtime), bytes.size(), bytes,
-                kFileLimit + 512U, &payload)) continue;
+                kFileLimit + 512U, &payload)) {
+            RecordAgentStatus(agent, spool, "tombstone", "payload_rejected");
+            continue;
+        }
         if (AlreadyCaptured(spool, RomDiagnosticRecordType::kTombstone,
                             "tombstone", payload)) continue;
         if (agent->RecordCapture(RomDiagnosticRecordType::kTombstone,
                                  "tombstone", payload)) ++captured;
+        else RecordAgentStatus(agent, spool, "tombstone", "record_write_failed");
     }
     const bool enumeration_failed = errno != 0;
     closedir(dir);
@@ -261,15 +271,22 @@ void CapturePstore(const std::string& path, RomDiagnosticsAgent* agent,
         std::vector<std::uint8_t> bytes;
         struct stat st{};
         if (!ReadBoundedFileAt(dirfd, entry->d_name, &bytes, kFileLimit, &st) ||
-            bytes.empty()) continue;
+            bytes.empty()) {
+            RecordAgentStatus(agent, spool, "pstore", "read_failed");
+            continue;
+        }
         std::vector<std::uint8_t> payload;
         if (!BuildFileCapturePayload(entry->d_name,
                 static_cast<std::int64_t>(st.st_mtime), bytes.size(), bytes,
-                kFileLimit + 512U, &payload)) continue;
+                kFileLimit + 512U, &payload)) {
+            RecordAgentStatus(agent, spool, "pstore", "payload_rejected");
+            continue;
+        }
         if (AlreadyCaptured(spool, RomDiagnosticRecordType::kPstoreReference,
                             "pstore", payload)) continue;
         if (agent->RecordCapture(RomDiagnosticRecordType::kPstoreReference,
                                  "pstore", payload)) ++captured;
+        else RecordAgentStatus(agent, spool, "pstore", "record_write_failed");
     }
     const bool enumeration_failed = errno != 0;
     closedir(dir);
