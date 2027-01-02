@@ -80,25 +80,42 @@ Result<OperationSubmission> OperationCoordinator::Submit(
                       "Security audit is unavailable; operation was not submitted."));
     }
 
+    const auto deny_before_submission = [&](ErrorCode code,
+                                            const std::string& message,
+                                            const std::string& reason) {
+        const bool recorded = audit_log_.Record(
+            request.caller_id, "operation.deny", request.logical_target,
+            "deny", reason);
+        auto failed = states_.Transition(
+            request.operation_id, OperationState::kFailed, reason);
+        if (!failed.ok()) {
+            return Result<OperationSubmission>::Failure(failed.error());
+        }
+        if (!recorded) {
+            return Result<OperationSubmission>::Failure(
+                MakeError(ErrorCode::kIoFailure,
+                          "Security audit could not persist the denial record."));
+        }
+        return Result<OperationSubmission>::Failure(MakeError(code, message));
+    };
+
     auto capability = capabilities_.Query(request.required_capability);
     if (!capability.ok() ||
         capability.value().status != CapabilityStatus::kSupportedTested) {
-        states_.Transition(request.operation_id, OperationState::kFailed,
-                           "Required capability is not validated as tested.");
-        return Result<OperationSubmission>::Failure(
-            MakeError(capability.ok() ? ErrorCode::kUnsupportedCapability
-                                      : ErrorCode::kUnknownCapability,
-                      "Operation requires a registered, tested capability."));
+        return deny_before_submission(
+            capability.ok() ? ErrorCode::kUnsupportedCapability
+                            : ErrorCode::kUnknownCapability,
+            "Operation requires a registered, tested capability.",
+            "capability_unavailable");
     }
 
     auto identity = bridge_.QueryIdentity();
     if (!identity.ok() || !identity.value().verified ||
         identity.value().codename.empty() || identity.value().hardware_id.empty()) {
-        states_.Transition(request.operation_id, OperationState::kFailed,
-                           "Device identity verification failed.");
-        return Result<OperationSubmission>::Failure(
-            MakeError(ErrorCode::kDeviceIdentityMismatch,
-                      "Recovery Bridge did not provide a verified device identity."));
+        return deny_before_submission(
+            ErrorCode::kDeviceIdentityMismatch,
+            "Recovery Bridge did not provide a verified device identity.",
+            "device_identity_unverified");
     }
 
     // Core derives risk independently of caller/UI input. Pass only this
@@ -114,19 +131,19 @@ Result<OperationSubmission> OperationCoordinator::Submit(
     const auto readiness = readiness_gate_.Check(normalized_request);
     if (!readiness.ready || readiness.hardware_id != identity.value().hardware_id ||
         readiness.evidence_reference.empty()) {
-        states_.Transition(request.operation_id, OperationState::kFailed,
-                           readiness.reason.empty()
-                               ? "Fresh device compatibility gate denied the operation."
-                               : readiness.reason);
-        return Result<OperationSubmission>::Failure(
-            MakeError(ErrorCode::kPreconditionFailed,
-                      "Fresh device compatibility gate denied or could not verify the operation."));
+        return deny_before_submission(
+            ErrorCode::kPreconditionFailed,
+            "Fresh device compatibility gate denied or could not verify the operation.",
+            "readiness_gate_denied");
     }
 
     auto preflight_state = states_.Transition(request.operation_id,
                                                OperationState::kPreflight);
     if (!preflight_state.ok()) {
-        return Result<OperationSubmission>::Failure(preflight_state.error());
+        return deny_before_submission(
+            preflight_state.error().code,
+            preflight_state.error().message,
+            "preflight_state_transition_failed");
     }
 
     auto preflight = bridge_.Preflight(request.operation_type,
@@ -136,11 +153,10 @@ Result<OperationSubmission> OperationCoordinator::Submit(
         preflight.value().device_identity_reference.empty() ||
         preflight.value().target_reference.empty() ||
         preflight.value().capability_reference.empty()) {
-        states_.Transition(request.operation_id, OperationState::kFailed,
-                           "Preflight did not provide complete passing evidence.");
-        return Result<OperationSubmission>::Failure(
-            MakeError(ErrorCode::kPreconditionFailed,
-                      "Operation preflight failed or its evidence was incomplete."));
+        return deny_before_submission(
+            ErrorCode::kPreconditionFailed,
+            "Operation preflight failed or its evidence was incomplete.",
+            "preflight_denied_or_incomplete");
     }
 
     security::PolicyRequest policy_request{};
@@ -158,7 +174,9 @@ Result<OperationSubmission> OperationCoordinator::Submit(
         auto waiting = states_.Transition(request.operation_id,
                                           OperationState::kAwaitingApproval);
         if (!waiting.ok()) {
-            return Result<OperationSubmission>::Failure(waiting.error());
+            return deny_before_submission(
+                waiting.error().code, waiting.error().message,
+                "approval_state_transition_failed");
         }
         security::ApprovalScope scope{
             request.caller_id, request.operation_type, request.logical_target,
@@ -166,9 +184,9 @@ Result<OperationSubmission> OperationCoordinator::Submit(
         auto approved = authorizations_.ConsumeApproval(
             request.approval_reference, scope);
         if (!approved.ok()) {
-            states_.Transition(request.operation_id, OperationState::kFailed,
-                               "Required approval was absent, expired, or out of scope.");
-            return Result<OperationSubmission>::Failure(approved.error());
+            return deny_before_submission(
+                approved.error().code, approved.error().message,
+                "approval_absent_expired_or_out_of_scope");
         }
         policy_request.approval_present = true;
         policy_request.approval_scope_matches = true;
@@ -176,10 +194,8 @@ Result<OperationSubmission> OperationCoordinator::Submit(
 
     const auto decision = policy_.Evaluate(policy_request);
     if (decision.decision != security::Decision::kAllow) {
-        states_.Transition(request.operation_id, OperationState::kFailed,
-                           decision.reason);
-        return Result<OperationSubmission>::Failure(
-            MakeError(ErrorCode::kPolicyDenied, decision.reason));
+        return deny_before_submission(
+            ErrorCode::kPolicyDenied, decision.reason, "policy_denied");
     }
 
     // Persist the allow decision before crossing the recovery boundary. Audit
@@ -197,7 +213,9 @@ Result<OperationSubmission> OperationCoordinator::Submit(
     auto running = states_.Transition(request.operation_id,
                                       OperationState::kRunning);
     if (!running.ok()) {
-        return Result<OperationSubmission>::Failure(running.error());
+        return deny_before_submission(
+            running.error().code, running.error().message,
+            "running_state_transition_failed");
     }
 
     // From this point onward, an exception or ambiguous result means the
