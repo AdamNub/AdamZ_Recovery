@@ -1,0 +1,73 @@
+name: Adamz Security & Reliability Audit Framework
+
+on:
+  pull_request:
+    paths:
+      - "platform/adamz/**"
+      - "tools/security-audit/**"
+      - "docs/security-audit-framework.md"
+      - ".github/workflows/security-audit-framework.yml"
+  push:
+    branches:
+      - security-audit-framework
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: adamz-security-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  security-audit:
+    name: Run filesystem, transaction, authorization, fault-injection and static audits
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Run static analyzer self-tests on isolated fixtures
+        run: python3 tools/security-audit/static_security_audit.py --self-test
+
+      - name: Run full Security & Reliability Audit Framework
+        run: |
+          set -euo pipefail
+          out_dir="$RUNNER_TEMP/adamz-security-audit"
+          set +e
+          python3 tools/security-audit/run_audit.py \
+            --out-dir "$out_dir" \
+            --fail-on-critical \
+            --require-all-verified
+          audit_rc=$?
+          set -e
+          if [[ -s "$out_dir/security-audit-report.md" ]]; then
+            cat "$out_dir/security-audit-report.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::error::Security audit report was not generated."
+            echo "### Security Audit Framework: **FAIL (missing report)**" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if (( audit_rc != 0 )); then
+            echo "::error::Security & Reliability Audit failed (exit code $audit_rc). Review security-audit-report.md and uploaded artifacts."
+            exit "$audit_rc"
+          fi
+
+      - name: Upload machine-readable and Markdown audit artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: adamz-security-audit-report
+          if-no-files-found: warn
+          retention-days: 30
+          path: |
+            ${{ runner.temp }}/adamz-security-audit/security-audit-report.json
+            ${{ runner.temp }}/adamz-security-audit/security-audit-report.md
+            ${{ runner.temp }}/adamz-security-audit/*_findings.json
+            ${{ runner.temp }}/adamz-security-audit/logs/
