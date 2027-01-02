@@ -4,6 +4,9 @@ on:
   workflow_run:
     workflows: ["Adamz Recovery source validation"]
     types: [completed]
+    branches:
+      - main
+      - work/rom-diagnostics-importer
 
   workflow_dispatch:
 
