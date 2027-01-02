@@ -2,23 +2,24 @@
 """Static regression checks for Adamz' fail-closed TWRP native action boundary."""
 from pathlib import Path
 import re
-import sys
 
 ROOT = Path("bootable/recovery")
 action_path = ROOT / "gui/action.cpp"
 twrp_path = ROOT / "twrp.cpp"
 ors_path = ROOT / "openrecoveryscript.cpp"
+init_path = ROOT / "etc/init.rc"
 
-for path in (action_path, twrp_path, ors_path):
+for path in (action_path, twrp_path, ors_path, init_path):
     if not path.is_file():
         raise SystemExit(f"Missing pinned TWRP source file: {path}")
 
 action = action_path.read_text()
 twrp = twrp_path.read_text()
 ors = ors_path.read_text()
+init_rc = init_path.read_text()
 
 match = re.search(
-    r"kAdamzAllowedActions\s*=\s*\{(.*?)\};", action, re.DOTALL
+    r"kAdamzAllowedActions\\s*=\\s*\\{(.*?)\\};", action, re.DOTALL
 )
 if not match:
     raise SystemExit("TWRP action dispatcher has no explicit Adamz allowlist")
@@ -27,7 +28,7 @@ allowed = set(re.findall(r'"([A-Za-z0-9_]+)"', match.group(1)))
 do_action_start = action.find("int GUIAction::doAction(Action action)")
 if do_action_start < 0:
     raise SystemExit("GUIAction::doAction was not found")
-do_action_end = action.find("\nvoid GUIAction::operation_start", do_action_start)
+do_action_end = action.find("\\nvoid GUIAction::operation_start", do_action_start)
 if do_action_end < 0:
     raise SystemExit("Could not isolate GUIAction::doAction")
 do_action = action[do_action_start:do_action_end]
@@ -80,9 +81,8 @@ if "PartitionManager.Enable_MTP()" in twrp:
 if "blocked automatic MTP enable" not in twrp:
     raise SystemExit("Automatic MTP block is not auditable")
 
-
 cli_start = ors.find("void OpenRecoveryScript::Run_CLI_Command")
-cli_end = ors.find("\nint OpenRecoveryScript::remountrw", cli_start)
+cli_end = ors.find("\\nint OpenRecoveryScript::remountrw", cli_start)
 if cli_start < 0 or cli_end < 0:
     raise SystemExit("Could not isolate OpenRecoveryScript CLI dispatcher")
 cli = ors[cli_start:cli_end]
@@ -97,7 +97,7 @@ if "openrecoveryscript" in allowed:
     raise SystemExit("GUI action allowlist exposes OpenRecoveryScript")
 
 set_match = re.search(
-    r"kAdamzSafeSetVariables\s*=\s*\{(.*?)\};", action, re.DOTALL
+    r"kAdamzSafeSetVariables\\s*=\\s*\\{(.*?)\\};", action, re.DOTALL
 )
 if not set_match:
     raise SystemExit("TWRP set action has no variable allowlist")
@@ -117,7 +117,24 @@ if {"tw_gui_done", "tw_reboot_arg", "tw_mtp_enabled", "tw_action_busy"} & safe_s
 if 'const bool safe_state_write = function != "set" ||' not in action or "kAdamzSafeSetVariables.find(variable_name)" not in action:
     raise SystemExit("TWRP set action is not constrained by its variable allowlist")
 
+# Full root ADB is an explicit product requirement. Keep the upstream eng
+# recovery service intact and make its privileged trust boundary auditable.
+required_root_adb = (
+    "service adbd /system/bin/adbd --root_seclabel=u:r:su:s0 --device_banner=recovery",
+    "on property:ro.debuggable=1",
+    "setprop service.adb.root 1",
+    "on property:service.adb.root=1",
+    "restart adbd",
+    "on property:sys.usb.config=adb",
+    "start adbd",
+)
+missing_root_adb = [line for line in required_root_adb if line not in init_rc]
+if missing_root_adb:
+    raise SystemExit("Full root ADB support is missing required init rules: " + ", ".join(missing_root_adb))
+if "setprop service.adb.root 0" in init_rc:
+    raise SystemExit("TWRP init rules explicitly disable root ADB")
+
 print(
-    "PASS: GUI native actions default-deny; mutating actions are not allowlisted; "
-    "startup ORS and mutating CLI/script commands are blocked."
+    "PASS: GUI native actions default-deny; mutating GUI/ORS/script actions are "
+    "blocked; full root ADB remains enabled as a privileged maintenance interface."
 )
