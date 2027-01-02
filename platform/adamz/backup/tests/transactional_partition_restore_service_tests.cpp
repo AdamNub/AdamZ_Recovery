@@ -103,7 +103,10 @@ public:
     bool throw_write{false};
     bool throw_abort{false};
     bool throw_commit{false};
+    bool fail_commit_partial{false};
+    bool fail_commit_clean{false};
     bool recovery_clean{true};
+    bool fail_recovery{false};
     bool throw_recovery{false};
     int recovery_calls{0};
     Bytes staged;
@@ -111,6 +114,8 @@ public:
         const backup::BackupDeviceSnapshot&) override {
         ++recovery_calls;
         if (throw_recovery) throw std::runtime_error("recovery exception");
+        if (fail_recovery) return core::Result<bool>::Failure(
+            {core::ErrorCode::kIoFailure, "recovery io failure", {}, false, false});
         return core::Result<bool>::Success(recovery_clean);
     }
     core::Result<std::string> BeginRestore(
@@ -136,6 +141,10 @@ public:
         const std::string&, const std::string& hardware, std::uint64_t generation) override {
         assert(hardware == "generic-device" && generation == 7);
         if (throw_commit) throw std::runtime_error("commit exception");
+        if (fail_commit_partial) return core::Result<std::string>::Failure(
+            {core::ErrorCode::kIoFailure, "ambiguous commit io", {}, false, true});
+        if (fail_commit_clean) return core::Result<std::string>::Failure(
+            {core::ErrorCode::kIoFailure, "clean commit reject", {}, false, false});
         committed = true;
         return core::Result<std::string>::Success("restore-result");
     }
@@ -208,6 +217,32 @@ int main() {
     assert(!unresolved.ok() && unresolved.error().code == core::ErrorCode::kRecoveryRequired &&
            unresolved_writer.recovery_calls == 1 && !unresolved_writer.began &&
            unresolved_archive.read_calls == 0 && unresolved_approval.calls == 0);
+
+    // Startup reconciliation errors and exceptions must also fail closed
+    // before reading the archive, consuming approval, or beginning writes.
+    Writer fail_recovery_writer;
+    fail_recovery_writer.fail_recovery = true;
+    Approvals fail_recovery_approval;
+    Archive fail_recovery_archive;
+    Configure(source, fail_recovery_archive);
+    backup::TransactionalPartitionRestoreService fail_recovery_service(
+        source, fail_recovery_archive, digests, fail_recovery_writer, fail_recovery_approval);
+    auto fail_recovery = fail_recovery_service.Restore("archive-1", {"boot"}, "approved");
+    assert(!fail_recovery.ok() && fail_recovery.error().code == core::ErrorCode::kIoFailure &&
+           fail_recovery_writer.recovery_calls == 1 && !fail_recovery_writer.began &&
+           fail_recovery_archive.read_calls == 0 && fail_recovery_approval.calls == 0);
+
+    Writer throw_recovery_writer;
+    throw_recovery_writer.throw_recovery = true;
+    Approvals throw_recovery_approval;
+    Archive throw_recovery_archive;
+    Configure(source, throw_recovery_archive);
+    backup::TransactionalPartitionRestoreService throw_recovery_service(
+        source, throw_recovery_archive, digests, throw_recovery_writer, throw_recovery_approval);
+    auto throw_recovery = throw_recovery_service.Restore("archive-1", {"boot"}, "approved");
+    assert(!throw_recovery.ok() && throw_recovery.error().code == core::ErrorCode::kInternalError &&
+           throw_recovery_writer.recovery_calls == 1 && !throw_recovery_writer.began &&
+           throw_recovery_archive.read_calls == 0 && throw_recovery_approval.calls == 0);
 
     // Target-size preflight must reject the request before reading even
     // one byte from the archive or consuming approval.
@@ -308,6 +343,27 @@ int main() {
     auto commit_throw = commit_throw_service.Restore("archive-1", {"boot"}, "approved");
     assert(!commit_throw.ok() && !commit_throw_writer.aborted &&
            commit_throw.error().code == core::ErrorCode::kRecoveryRequired);
+
+    // An ambiguous/partial commit failure must never trigger AbortRestore();
+    // a clean non-partial commit failure must still abort staged state.
+    Writer partial_commit_writer;
+    partial_commit_writer.fail_commit_partial = true;
+    Approvals partial_commit_approval;
+    backup::TransactionalPartitionRestoreService partial_commit_service(
+        source, archive, digests, partial_commit_writer, partial_commit_approval);
+    auto partial_commit = partial_commit_service.Restore("archive-1", {"boot"}, "approved");
+    assert(!partial_commit.ok() && !partial_commit_writer.aborted &&
+           partial_commit.error().code == core::ErrorCode::kRecoveryRequired &&
+           partial_commit.error().partial_state_possible);
+
+    Writer clean_commit_fail_writer;
+    clean_commit_fail_writer.fail_commit_clean = true;
+    Approvals clean_commit_fail_approval;
+    backup::TransactionalPartitionRestoreService clean_commit_fail_service(
+        source, archive, digests, clean_commit_fail_writer, clean_commit_fail_approval);
+    auto clean_commit_fail = clean_commit_fail_service.Restore("archive-1", {"boot"}, "approved");
+    assert(!clean_commit_fail.ok() && clean_commit_fail_writer.aborted &&
+           clean_commit_fail.error().code == core::ErrorCode::kIoFailure);
 
     Archive corrupt_archive;
     Configure(source, corrupt_archive);
