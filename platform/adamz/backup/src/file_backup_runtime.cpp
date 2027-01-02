@@ -103,6 +103,7 @@ core::Result<std::string> FileBackupRuntime::Create(
 }
 
 core::Result<bool> FileBackupRuntime::RecoverRestoreTarget(
+    const std::string& backup_reference,
     const storage::StorageLocation& target_location,
     const std::string& target_reference,
     std::uint64_t expected_mount_generation) {
@@ -115,7 +116,8 @@ core::Result<bool> FileBackupRuntime::RecoverRestoreTarget(
     }
     ready_restore_targets_.erase(target_reference);
     auto recovered = restore_service_->RecoverPendingTransactions(
-        target_location, target_reference, expected_mount_generation);
+        backup_reference, target_location, target_reference,
+        expected_mount_generation);
     if (!recovered.ok()) return recovered;
     if (ready_restore_targets_.find(target_reference) == ready_restore_targets_.end() &&
         ready_restore_targets_.size() >= 128) {

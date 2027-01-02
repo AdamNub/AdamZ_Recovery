@@ -8,10 +8,15 @@ on:
       - "**"
       - "!audit-remediation"
 
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: adamz-android-soong-smoke
@@ -24,10 +29,27 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
+      - name: Wait for successful PR source validation
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 60); do
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/source-validation.yml/runs?head_sha=$HEAD_SHA&event=pull_request&per_page=20")
+            state=$(jq -r --arg sha "$HEAD_SHA" '[.workflow_runs[] | select(.head_sha == $sha)] | sort_by(.created_at) | last | if . == null then "missing" else (.status + ":" + (.conclusion // "")) end' <<< "$runs")
+            echo "Source validation: $state"
+            if [[ "$state" == "completed:success" ]]; then exit 0; fi
+            if [[ "$state" == completed:* ]]; then echo "::error::Source validation did not pass: $state"; exit 1; fi
+            sleep 30
+          done
+          echo "::error::Timed out waiting for PR source validation."
+          exit 1
       - name: Check out Adamz bootstrap
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || (github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha) }}
 
       - name: Install Android Repo launcher and prerequisites
         run: |

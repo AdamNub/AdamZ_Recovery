@@ -25,8 +25,19 @@ public:
         const int fd = open(path_.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
         if (fd < 0) return core::Result<storage::StorageDirectoryHandle>::Failure(
             {core::ErrorCode::kIoFailure, "open source", {}, false, false});
+        struct stat root{};
+        if (fstat(fd, &root) != 0) {
+            close(fd);
+            return core::Result<storage::StorageDirectoryHandle>::Failure(
+                {core::ErrorCode::kIoFailure, "stat source", {}, false, false});
+        }
+        storage::StorageMountIdentity identity;
+        identity.filesystem_identity = "runtime-test-filesystem";
+        identity.root_device_id = static_cast<std::uint64_t>(root.st_dev);
+        identity.root_inode_id = static_cast<std::uint64_t>(root.st_ino);
+        identity.stable_across_restart = true;
         return core::Result<storage::StorageDirectoryHandle>::Success(
-            {fd, 7, std::make_shared<int>(7)});
+            {fd, 7, std::make_shared<int>(7), std::move(identity)});
     }
 private:
     std::string path_;
@@ -274,7 +285,7 @@ int main() {
     // Recovery bootstrap must reconcile the target volume before the UI
     // advertises file/folder restore for this mount generation.
     auto target_recovery = runtime.RecoverRestoreTarget(
-        {"test", "source"}, "source-target", 7);
+        backup.value(), {"test", "source"}, "source-target", 7);
     if (!target_recovery.ok() || !target_recovery.value() ||
         !runtime.IsRestoreTargetReady("source-target", 7)) return 21;
     auto restored = runtime.Restore(

@@ -511,7 +511,7 @@ int main() {
     journal_fd = open(journal_path.c_str(), O_WRONLY | O_CLOEXEC | O_NOFOLLOW);
     assert(journal_fd >= 0);
     assert(pwrite(journal_fd, &original_byte, 1, 40) == 1 && fsync(journal_fd) == 0);
-    assert(lseek(journal_fd, 0, SEEK_END) == static_cast<off_t>(sizeof(TestRestoreJournalRecord)));
+    assert(lseek(journal_fd, 0, SEEK_END) == static_cast<off_t>(2 * sizeof(TestRestoreJournalRecord)));
     const unsigned char trailing = 0xa5;
     assert(write(journal_fd, &trailing, 1) == 1 && fsync(journal_fd) == 0);
     close(journal_fd);
@@ -522,7 +522,7 @@ int main() {
            HasStaging(root + "/.adamz-restore-private") &&
            HasJournal(root + "/.adamz-restore-private"));
     journal_fd = open(journal_path.c_str(), O_WRONLY | O_CLOEXEC | O_NOFOLLOW);
-    assert(journal_fd >= 0 && ftruncate(journal_fd, sizeof(TestRestoreJournalRecord)) == 0 &&
+    assert(journal_fd >= 0 && ftruncate(journal_fd, 2 * sizeof(TestRestoreJournalRecord)) == 0 &&
            fsync(journal_fd) == 0);
     close(journal_fd);
     auto exception_recovery = service.RecoverPendingTransactions("backup-ref", location, "target-ref", 7);
