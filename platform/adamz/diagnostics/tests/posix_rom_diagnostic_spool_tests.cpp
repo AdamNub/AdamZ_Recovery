@@ -1,7 +1,6 @@
 #include "adamz/diagnostics/posix_rom_diagnostic_spool.h"
 
 #include <cassert>
-#include <cerrno>
 #include <fcntl.h>
 #include <cstdlib>
 #include <string>
@@ -42,10 +41,7 @@ int main() {
     second.type = RomDiagnosticRecordType::kBootComplete;
     second.sequence = 2;
     second.payload = {'d', 'o', 'n', 'e'};
-    if (!spool.Append(second)) {
-        std::fprintf(stderr, "spool.Append(second) failed: errno=%d\n", errno);
-        return 20;
-    }
+    assert(spool.Append(second));
 
     auto third = first;
     third.record_id = "boot1-failure";
