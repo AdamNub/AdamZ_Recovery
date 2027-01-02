@@ -51,6 +51,18 @@ int main() {
         std::to_string(recovered_payload.size());
     WriteFile(recovered_temp, recovered_payload);
 
+    // Simulate a crash after publishing the final hard link but before
+    // unlinking the temporary name. Startup reconciliation must retire only
+    // the temporary link and preserve the complete final snapshot.
+    const std::string linked_payload = "published-before-crash";
+    const std::string linked_temp = std::string(destination) +
+        "/.pstore-tmp-1700000002-1-dmesg-ramoops-crash-" +
+        std::to_string(linked_payload.size());
+    const std::string linked_final = std::string(destination) +
+        "/pstore-1700000002-dmesg-ramoops-crash.log";
+    WriteFile(linked_temp, linked_payload);
+    assert(link(linked_temp.c_str(), linked_final.c_str()) == 0);
+
     adamz::diagnostics::PosixPstoreCollector collector(source, destination);
     const auto report = collector.Capture(1700001234);
     assert(access(stale_temp.c_str(), F_OK) != 0);
@@ -61,6 +73,11 @@ int main() {
            S_ISREG(recovered_stat.st_mode) &&
            static_cast<std::uint64_t>(recovered_stat.st_size) == recovered_payload.size());
     assert(access(recovered_temp.c_str(), F_OK) != 0);
+    assert(access(linked_temp.c_str(), F_OK) != 0);
+    struct stat linked_stat{};
+    assert(lstat(linked_final.c_str(), &linked_stat) == 0 &&
+           S_ISREG(linked_stat.st_mode) && linked_stat.st_nlink == 1 &&
+           static_cast<std::uint64_t>(linked_stat.st_size) == linked_payload.size());
     assert(report.source_available);
     assert(report.destination_available);
     assert(report.files_seen == 4);
