@@ -96,10 +96,13 @@ bool RecoveryWorkflowCoordinator::Start(const WorkflowRequest& request,
                                         WorkflowStartResult& result) {
     if (!ValidRequest(request)) return false;
     const WorkflowRisk risk = RiskFor(request.kind);
-    if (risk != WorkflowRisk::kReadOnly && !confirmed) return false;
-    if (risk != WorkflowRisk::kReadOnly &&
-        (approval_reference.empty() || approval_reference.size() > 128 ||
-         !SafeReference(approval_reference, false))) return false;
+    // This facade does not own a trusted approval registry and a UI boolean
+    // plus caller-supplied reference is not authorization. Until the workflow
+    // backend is wired to the Core AuthorizationRegistry, dispatch read-only
+    // workflows only; all mutating/critical workflows fail closed.
+    if (risk != WorkflowRisk::kReadOnly) return false;
+    (void)confirmed;
+    (void)approval_reference;
 
     VerifiedDeviceContext context;
     if (!backend_.QueryVerifiedDeviceContext(context) ||
