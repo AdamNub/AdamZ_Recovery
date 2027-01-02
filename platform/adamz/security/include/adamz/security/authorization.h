@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <mutex>
@@ -48,6 +49,7 @@ public:
     // Keep approvals short-lived so a stale confirmation cannot authorize a
     // later operation after the user has left the confirmation context.
     static constexpr std::uint64_t kMaximumApprovalLifetimeSeconds = 120;
+    static constexpr std::size_t kMaximumApprovalReferences = 4096;
     AuthorizationRegistry(ITrustedUserPresenceVerifier& verifier,
                           const ITrustedMonotonicClock& clock);
 
