@@ -15,21 +15,23 @@ diff --git a/gui/Android.bp b/gui/Android.bp
 diff --git a/gui/objects.hpp b/gui/objects.hpp
 --- a/gui/objects.hpp
 +++ b/gui/objects.hpp
-@@ -35,5 +35,6 @@
+@@ -35,5 +35,7 @@
  #include "pages.hpp"
  #include "../partitions.hpp"
 -#include "gui/placement.h"
 +#include "gui/placement.h"
 +#include "../../../platform/adamz/ui-framework/include/adamz/ui/twrp_glass_panel_factory.h"
++#include "../../../platform/adamz/workflows/include/adamz/workflows/recovery_workflow.h"
  
  #ifndef TW_X_OFFSET
-@@ -309,5 +310,7 @@
+@@ -309,5 +310,8 @@
  	int home(std::string arg);
  	int key(std::string arg);
 -	int page(std::string arg);
 +	int page(std::string arg);
 +	int adamzworkflow(std::string arg);
 +	int adamzsubmit(std::string arg);
++	int adamzblocked(std::string arg);
  	int reload(std::string arg);
  	int savesettings(std::string arg);
 diff --git a/gui/pages.cpp b/gui/pages.cpp
@@ -82,23 +84,28 @@ diff --git a/gui/pages.cpp b/gui/pages.cpp
 diff --git a/gui/action.cpp b/gui/action.cpp
 --- a/gui/action.cpp
 +++ b/gui/action.cpp
-@@ -168,5 +168,6 @@
+@@ -168,5 +168,7 @@
  		ADD_ACTION(home);
  		ADD_ACTION(key);
 -		ADD_ACTION(page);
 +		ADD_ACTION(page);
 +		ADD_ACTION_EX("adamz_workflow", adamzworkflow);
++		ADD_ACTION_EX("adamz_blocked", adamzblocked);
  		ADD_ACTION(reload);
  		ADD_ACTION(savesettings);
 @@ -218,6 +218,7 @@
  		// These actions will run in a separate thread
 +		ADD_ACTION_EX("adamz_submit", adamzsubmit);
- 		ADD_ACTION(flash);
- 		ADD_ACTION(wipe);
+-		ADD_ACTION(flash);
+-		ADD_ACTION(wipe);
++		ADD_ACTION_EX("flash", adamzblocked);
++		ADD_ACTION_EX("wipe", adamzblocked);
  		ADD_ACTION(refreshsizes);
- 		ADD_ACTION(nandroid);
- 		ADD_ACTION(fixcontexts);
-@@ -579,9 +580,26 @@
+-		ADD_ACTION(nandroid);
+-		ADD_ACTION(fixcontexts);
++		ADD_ACTION_EX("nandroid", adamzblocked);
++		ADD_ACTION_EX("fixcontexts", adamzblocked);
+@@ -579,9 +580,36 @@
  }
  
 -int GUIAction::page(std::string arg)
@@ -129,5 +136,15 @@ diff --git a/gui/action.cpp b/gui/action.cpp
 +	DataManager::SetValue("adamz_operation_id", result.submission.operation_id);
 +	DataManager::SetValue("adamz_operation_state", "accepted");
 +	return 0;
++}
++
++int GUIAction::adamzblocked(std::string arg)
++{
++	(void)arg;
++	DataManager::SetValue("adamz_operation_state", "denied");
++	DataManager::SetValue("adamz_operation_error",
++		"Native operation disabled: Core authorization is not qualified.");
++	LOGERR("Adamz: blocked native TWRP mutating action without Core authorization.\n");
++	return -1;
 +}
  
