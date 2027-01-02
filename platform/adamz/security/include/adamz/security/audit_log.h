@@ -16,6 +16,13 @@ class IAuditSink {
 public:
     virtual ~IAuditSink() = default;
     virtual bool Append(const AuditEvent& event) = 0;
+    // Persistent sinks may report their durable next sequence on every write,
+    // allowing a new logger instance or a stale concurrent writer to resync.
+    // Volatile/test sinks can retain the logger-local sequence by returning false.
+    virtual bool GetNextSequence(std::uint64_t& next) {
+        (void)next;
+        return false;
+    }
 };
 class IAuditClock {
 public:
