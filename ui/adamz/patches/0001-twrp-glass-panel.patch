@@ -96,11 +96,13 @@ diff --git a/gui/action.cpp b/gui/action.cpp
 @@ -218,6 +218,7 @@
  		// These actions will run in a separate thread
 +		ADD_ACTION_EX("adamz_submit", adamzsubmit);
- 		ADD_ACTION(flash);
- 		ADD_ACTION(wipe);
++		ADD_ACTION_EX("flash", adamzblocked);
++		ADD_ACTION_EX("wipe", adamzblocked);
  		ADD_ACTION(refreshsizes);
- 		ADD_ACTION(nandroid);
- 		ADD_ACTION(fixcontexts);
+-		ADD_ACTION(nandroid);
+-		ADD_ACTION(fixcontexts);
++		ADD_ACTION_EX("nandroid", adamzblocked);
++		ADD_ACTION_EX("fixcontexts", adamzblocked);
 @@ -579,9 +580,36 @@
  }
  
