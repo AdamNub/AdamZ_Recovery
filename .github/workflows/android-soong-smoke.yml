@@ -111,6 +111,12 @@ jobs:
         shell: bash
         env:
           TW_THEME: portrait_hdpi
+          # Minimal twrp-12.1 omits non-recovery Java/doc trees (external/junit,
+          # external/guava) and TeamWin/android_build strips tools/droiddoc/
+          # templates-sdk. Allow Soong to skip unrelated targets (e.g. dx-docs,
+          # tztools_common_testing) while still strictly compiling, linking, and
+          # verifying every Adamz module, libguitwrp, daemon, and test binary.
+          ALLOW_MISSING_DEPENDENCIES: "true"
         run: |
           set -eo pipefail
           set +u
@@ -122,6 +128,12 @@ jobs:
         shell: bash
         env:
           TW_THEME: portrait_hdpi
+          # Minimal twrp-12.1 omits non-recovery Java/doc trees (external/junit,
+          # external/guava) and TeamWin/android_build strips tools/droiddoc/
+          # templates-sdk. Allow Soong to skip unrelated targets (e.g. dx-docs,
+          # tztools_common_testing) while still strictly compiling, linking, and
+          # verifying every Adamz module, libguitwrp, daemon, and test binary.
+          ALLOW_MISSING_DEPENDENCIES: "true"
         run: |
           set -eo pipefail
           repo_root="$GITHUB_WORKSPACE"
