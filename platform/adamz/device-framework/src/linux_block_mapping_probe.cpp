@@ -263,6 +263,7 @@ PosixLinuxBlockMappingProbe::Scan() const {
         }
 
         // /sys/block entries are kernel-owned links to block-device directories.
+        // adamz-audit-allow: SA-FS-002 reason=Linux /sys/block entries are kernel-owned symlinks; single child name validated by Safe()
         const int device = openat(root, name.c_str(),
                                   O_RDONLY | O_DIRECTORY | O_CLOEXEC);
         if (device < 0) {
@@ -320,6 +321,7 @@ PosixLinuxBlockMappingProbe::Scan() const {
             }
             if (!S_ISDIR(child_status.st_mode)) continue;
 
+            // adamz-audit-allow: SA-FS-002 reason=Linux sysfs partition entries are kernel-owned symlinks; single child name validated by Safe()
             const int partition = openat(device, child_name.c_str(),
                                          O_RDONLY | O_DIRECTORY | O_CLOEXEC);
             if (partition < 0) {

@@ -261,12 +261,13 @@ core::Result<bool> PosixBackupScheduleStore::Save(
     bool committed = ok && close_ok && rename(actual_temp.c_str(), path_.c_str()) == 0;
     if (committed) {
         const int dir_fd = open(ParentDirectory(path_).c_str(),
-                                O_RDONLY | O_CLOEXEC | O_DIRECTORY);
+                                O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW);
         committed = dir_fd >= 0 && fsync(dir_fd) == 0;
         if (dir_fd >= 0) close(dir_fd);
     }
     if (!committed) {
-        unlink(actual_temp.c_str());
+        // adamz-audit-allow: SA-SYS-001 reason=best-effort temp cleanup on already-failed commit
+        (void)unlink(actual_temp.c_str());
         return core::Result<bool>::Failure(
             MakeError(core::ErrorCode::kIoFailure, "Failed to commit schedule store"));
     }

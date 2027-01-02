@@ -184,12 +184,13 @@ core::Result<bool> ExportCrashReportFile(const std::string& destination_path,
                       unlink(actual_temp.c_str()) == 0;
     if (committed) {
         const int dir_fd = open(ParentDirectory(destination_path).c_str(),
-                                O_RDONLY | O_CLOEXEC | O_DIRECTORY);
+                                O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW);
         committed = dir_fd >= 0 && fsync(dir_fd) == 0;
         if (dir_fd >= 0) close(dir_fd);
     }
     if (!committed) {
-        unlink(actual_temp.c_str());
+        // adamz-audit-allow: SA-SYS-001 reason=best-effort temp cleanup on already-failed export
+        (void)unlink(actual_temp.c_str());
         return core::Result<bool>::Failure(
             MakeError(core::ErrorCode::kIoFailure, "Failed to commit crash report export"));
     }

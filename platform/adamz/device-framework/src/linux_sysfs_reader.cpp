@@ -221,6 +221,7 @@ PosixLinuxSysfsInventorySource::ReadPartitionInventory() {
             return core::Result<LinuxSysfsInventory>::Failure(
                 InvalidSysfs("sysfs block entry limit exceeded"));
         }
+        // adamz-audit-allow: SA-FS-002 reason=Linux /sys/block entries are kernel-owned symlinks; single child name validated by SafeEntryName()
         const int disk_fd = openat(root_fd, disk_entry->d_name,
                                    O_RDONLY | O_DIRECTORY | O_CLOEXEC);
         if (disk_fd < 0) {

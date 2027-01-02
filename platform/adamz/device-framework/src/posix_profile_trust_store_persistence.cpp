@@ -187,7 +187,12 @@ core::Result<bool> PosixProfileTrustStorePersistence::Commit(
     if(close(fd)!=0)ok=false;
     if(ok) ok=renameat(directory_fd_,temp.c_str(),directory_fd_,state_file_.c_str())==0;
     if(ok) ok=fsync(directory_fd_)==0;
-    if(!ok){unlinkat(directory_fd_,temp.c_str(),0);close(lockfd);return core::Result<bool>::Failure(IoError("Atomic trust-store commit failed"));}
+    if(!ok){
+        // adamz-audit-allow: SA-SYS-001 reason=best-effort staging cleanup on already-failed commit
+        (void)unlinkat(directory_fd_,temp.c_str(),0);
+        close(lockfd);
+        return core::Result<bool>::Failure(IoError("Atomic trust-store commit failed"));
+    }
     close(lockfd);return core::Result<bool>::Success(true);
 }
 } // namespace adamz::device
