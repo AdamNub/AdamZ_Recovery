@@ -75,6 +75,9 @@ public:
 class DirectoryProvider final : public storage::IStorageDirectoryProvider {
 public:
     explicit DirectoryProvider(std::string path) : path_(std::move(path)) {}
+    void SetFilesystemIdentity(std::string identity) {
+        filesystem_identity_ = std::move(identity);
+    }
     core::Result<storage::StorageDirectoryHandle> OpenLocationDirectory(
         const storage::StorageLocation& location) override {
         if (location.provider_id != "test-provider" || location.opaque_location_id != "target")
@@ -90,7 +93,7 @@ public:
                 Error(core::ErrorCode::kIoFailure, "stat target failed"));
         }
         storage::StorageMountIdentity identity;
-        identity.filesystem_identity = "test-filesystem-identity";
+        identity.filesystem_identity = filesystem_identity_;
         identity.root_device_id = static_cast<std::uint64_t>(root.st_dev);
         identity.root_inode_id = static_cast<std::uint64_t>(root.st_ino);
         identity.stable_across_restart = true;
@@ -99,6 +102,7 @@ public:
     }
 private:
     std::string path_;
+    std::string filesystem_identity_{"test-filesystem-identity"};
 };
 
 class Tokens final : public storage::IStorageOpaqueTokenProvider {
@@ -467,6 +471,16 @@ int main() {
     const unsigned char damaged_byte = static_cast<unsigned char>(original_byte ^ 0x5a);
     assert(pwrite(journal_fd, &damaged_byte, 1, 40) == 1 && fsync(journal_fd) == 0);
     close(journal_fd);
+    // A changed persistent filesystem identity must not reconcile a journal
+    // even when the current root device/inode tuple happens to match.
+    directories.SetFilesystemIdentity("different-filesystem-identity");
+    auto wrong_filesystem_identity = service.RecoverPendingTransactions(
+        "backup-ref", location, "target-ref", 7);
+    assert(!wrong_filesystem_identity.ok() &&
+           wrong_filesystem_identity.error().code == core::ErrorCode::kPreconditionFailed &&
+           HasStaging(root + "/.adamz-restore-private") &&
+           HasJournal(root + "/.adamz-restore-private"));
+    directories.SetFilesystemIdentity("test-filesystem-identity");
     auto corrupt_journal = service.RecoverPendingTransactions("backup-ref", location, "target-ref", 7);
     assert(!corrupt_journal.ok() &&
            corrupt_journal.error().code == core::ErrorCode::kRecoveryRequired &&
