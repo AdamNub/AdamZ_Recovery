@@ -341,12 +341,13 @@ core::Result<bool> PosixNotificationStore::Save(const std::vector<NotificationIt
     const bool closed = close(fd) == 0;
     bool committed = ok && closed && rename(actual.c_str(), path_.c_str()) == 0;
     if (committed) {
-        const int dir_fd = open(ParentDir(path_).c_str(), O_RDONLY | O_CLOEXEC | O_DIRECTORY);
+        const int dir_fd = open(ParentDir(path_).c_str(), O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW);
         committed = dir_fd >= 0 && fsync(dir_fd) == 0;
         if (dir_fd >= 0) close(dir_fd);
     }
     if (!committed) {
-        unlink(actual.c_str());
+        // adamz-audit-allow: SA-SYS-001 reason=best-effort temp cleanup on already-failed commit
+        (void)unlink(actual.c_str());
         return core::Result<bool>::Failure(
             MakeError(core::ErrorCode::kIoFailure, "Failed to commit notification store"));
     }
