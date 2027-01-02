@@ -49,6 +49,15 @@ jobs:
           bash scripts/init-nashc-source.sh "$workspace" 2>&1 | tee "$RUNNER_TEMP/adamz-nashc-source-sync.log"
           echo "ADAMZ_SOURCE_WORKSPACE=$workspace" >> "$GITHUB_ENV"
 
+      - name: Apply and validate the complete Adamz TWRP patch series
+        run: |
+          set -euo pipefail
+          bash "$GITHUB_WORKSPACE/tools/apply-adamz-twrp-ui.sh" "$ADAMZ_SOURCE_WORKSPACE"
+          cd "$ADAMZ_SOURCE_WORKSPACE"
+          python3 "$GITHUB_WORKSPACE/tools/validate-adamz-twrp-actions.py"
+          git -C bootable/recovery diff --check
+          git -C bootable/recovery diff --stat | tee "$RUNNER_TEMP/adamz-twrp-patch-report.txt"
+
       - name: Verify source lock and build disk headroom
         run: |
           set -euo pipefail
@@ -120,3 +129,4 @@ jobs:
             ${{ runner.temp }}/adamz-nashc-soong-build.log
             ${{ runner.temp }}/adamz-nashc-recovery-build.log
             ${{ runner.temp }}/adamz-nashc-recovery-sha256.txt
+            ${{ runner.temp }}/adamz-twrp-patch-report.txt
