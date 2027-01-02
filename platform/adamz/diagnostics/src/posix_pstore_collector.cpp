@@ -165,8 +165,11 @@ bool RemoveStalePstoreTemps(int dirfd) {
                 }
             }
         }
-        // Invalid/incomplete legacy temps are unpublished partial records.
-        // Complete temps are retained only when the encoded metadata matches.
+        // A two-link temp is an ambiguous published object unless its final
+        // name was verified above. Never unlink an unrecognized hard link.
+        if (temp_stat.st_nlink == 2 && !valid) return false;
+        // Invalid/incomplete single-link legacy temps are unpublished partial
+        // records and may be discarded as whole files.
         if (unlinkat(dirfd, name, 0) != 0) return false;
         changed = true;
     }
