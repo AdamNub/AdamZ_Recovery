@@ -211,7 +211,9 @@ bool ScanFiles(int dirfd, std::vector<Item>* items, std::uint64_t* total) {
     return ok;
 }
 bool ScanRomSpool(int dirfd, uid_t expected_owner_uid, std::vector<Item>* items, std::uint64_t* total) {
-    const int duplicate = fcntl(dirfd, F_DUPFD_CLOEXEC, 0);
+    // Open a new directory description: dup()/F_DUPFD_CLOEXEC shares the
+    // directory stream offset with the caller, so later scans can start at EOF.
+    const int duplicate = openat(dirfd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     if (duplicate < 0) return false;
     DIR* stream = fdopendir(duplicate);
     if (stream == nullptr) { close(duplicate); return false; }
