@@ -116,6 +116,7 @@ int main() {
     char* spool_directory = mkdtemp(spool_template);
     assert(spool_directory != nullptr && chmod(spool_directory, 0700) == 0);
     RomDiagnosticRecord old_rom = rom;
+    old_rom.type = RomDiagnosticRecordType::kLogSnapshot;
     old_rom.record_id = "old-rom-spool";
     old_rom.timestamp_unix_ms = 1000000;
     std::vector<std::uint8_t> old_encoded;
