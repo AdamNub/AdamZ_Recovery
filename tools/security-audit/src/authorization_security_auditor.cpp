@@ -112,6 +112,9 @@ int main(int argc, char** argv) {
         const bool reg_equal_now_rejected = !reg.RegisterApproval("ref-exp-2", MakeScope("p", "f", 1000), "ev-2").ok();
 
         const bool live_ok = reg.RegisterApproval("ref-live", MakeScope("p", "f", 1050), "ev-3").ok();
+        clock.now.store(999);
+        const bool rollback_rejected =
+            !reg.ConsumeApproval("ref-live", MakeScope("p", "f", 1050)).ok();
         clock.now.store(1050);
         const bool consume_expired_rejected = !reg.ConsumeApproval("ref-live", MakeScope("p", "f", 1050)).ok();
 
@@ -124,7 +127,7 @@ int main(int argc, char** argv) {
 
         collector.Check(
             reg_expired_rejected && reg_equal_now_rejected && live_ok &&
-                consume_expired_rejected && mid_verify_expired,
+                consume_expired_rejected && rollback_rejected && mid_verify_expired,
             "AUTH-EXPIRY-001", "critical",
             "platform/adamz/security/src/authorization.cpp", "AuthorizationRegistry",
             "Expired approvals rejected at registration, consumption, and when expiring mid-verification.",
