@@ -258,6 +258,12 @@ int main() {
     assert(!mismatch.ok());
     assert(mismatch.error().code == ErrorCode::kPolicyDenied);
 
+    authorization_clock.now = 999;
+    auto clock_rollback = approvals.ConsumeApproval("grant-1", scope);
+    assert(!clock_rollback.ok());
+    assert(clock_rollback.error().code == ErrorCode::kAuthorizationExpired);
+    authorization_clock.now = 1000;
+
     assert(approvals.ConsumeApproval("grant-1", scope).ok());
     auto replay = approvals.ConsumeApproval("grant-1", scope);
     assert(!replay.ok());
