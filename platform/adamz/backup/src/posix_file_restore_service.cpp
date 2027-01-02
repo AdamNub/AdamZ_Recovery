@@ -718,6 +718,7 @@ bool RecoverStaleStages(int root_fd, int target_fd) {
                !FinalizePublishedRestore(target_fd, final, selected, target)) return false;
         }
         if(!RemoveJournal(root_fd,name,js)) return false;
+        // adamz-audit-allow: SA-FS-001 reason=C++ STL std::remove erase-remove idiom, not POSIX remove()
         stages.erase(std::remove(stages.begin(),stages.end(),stage),stages.end());
     }
     return stages.empty();

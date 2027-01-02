@@ -227,6 +227,10 @@ core::Result<LogicalMetadataModel> LogicalMetadataDecoder::Decode(
  }
  if(std::find(extent_claimed.begin(),extent_claimed.end(),false)!=extent_claimed.end())
   return core::Result<LogicalMetadataModel>::Failure(Bad("Metadata contains unreferenced extents."));
+ if(a.size==0 || a.slots==0 ||
+    std::uint64_t(a.size)>(std::numeric_limits<std::uint64_t>::max()-kMetadataStart)/2 ||
+    std::uint64_t(a.slots)>(std::numeric_limits<std::uint64_t>::max()-kMetadataStart)/(2*std::uint64_t(a.size)))
+  return core::Result<LogicalMetadataModel>::Failure(Bad("Super metadata region calculation overflows."));
  const std::uint64_t metadata_region_bytes=kMetadataStart+2*std::uint64_t(a.size)*a.slots;
  const auto& super_device=out.block_devices.front();
  if(super_device.first_logical_sector>super_device.size_bytes/kSector ||

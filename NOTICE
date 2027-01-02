@@ -1,0 +1,31 @@
+Adamz Recovery — Licensing and Attribution Notice
+==================================================
+
+This repository contains original Adamz Recovery orchestration code,
+documentation, tests, and platform foundation modules alongside references
+to pinned upstream Android/TWRP and Linux components.
+
+1. Original Adamz Recovery Code
+   Licensing status for original Adamz Recovery code is tracked in
+   docs/licensing-and-attribution.md. Apache-2.0 adoption for original
+   Adamz Recovery code is planned at the agreed final release stage; do
+   not strip or re-license existing headers before that decision is finalized.
+
+2. Upstream and Third-Party Components (Licenses Preserved)
+   This repository does NOT re-license any upstream or third-party code.
+   All original copyrights, license texts, and attribution notices of pinned
+   external repositories remain governed by their respective upstream licenses,
+   including (but not limited to):
+   - Team Win Recovery Project (TWRP) / android_bootable_recovery
+   - Android Open Source Project (AOSP) / Soong / Bionic / BoringSSL
+   - Linux kernel sources and device trees (e.g., Realme 8 / nashc)
+
+   Pinned upstream revisions are recorded in manifests/source-lock.json and
+   can be exported as a machine-readable inventory via:
+       python3 scripts/generate-sbom.py --out sbom.json
+
+3. Bundled Binaries & Redistribution
+   This source repository intentionally does not redistribute compiled
+   third-party binaries or proprietary firmware blobs. Before publishing any
+   release image or archive, operators must verify redistribution obligations
+   and license exceptions for every component included in the final build.

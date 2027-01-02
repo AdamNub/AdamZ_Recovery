@@ -68,6 +68,14 @@ int main() {
     Check(!SafeCopyFileAt(dfd, "subdir", dfd, "copy.txt", true).ok(),
           "directory source rejected");
 
+    // Hard-linked source must be rejected (FS-HARDLINK-001) when host allows linkat().
+    const std::string hard_path = dir + "/hard.txt";
+    if (linkat(dfd, "alpha.txt", dfd, "hard.txt", 0) == 0) {
+        Check(!SafeCopyFileAt(dfd, "hard.txt", dfd, "hard_copy.txt", true).ok(),
+              "hard-linked source rejected");
+        unlink(hard_path.c_str());
+    }
+
     // Safe copy works and refuses overwrite by default.
     auto copied = SafeCopyFileAt(dfd, "alpha.txt", dfd, "copy.txt", true);
     Check(copied.ok() && copied.value() == 14, "copied exact byte count");

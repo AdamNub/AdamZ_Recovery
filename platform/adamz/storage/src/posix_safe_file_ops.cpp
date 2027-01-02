@@ -135,11 +135,12 @@ core::Result<std::uint64_t> SafeCopyFileAt(int src_dir_fd,
 
     struct stat src_st {};
     if (fstat(src_fd, &src_st) != 0 || !S_ISREG(src_st.st_mode) ||
+        src_st.st_nlink != 1 ||
         src_st.st_size < 0 || static_cast<std::uint64_t>(src_st.st_size) > max_bytes) {
         close(src_fd);
         return core::Result<std::uint64_t>::Failure(
             MakeError(core::ErrorCode::kPreconditionFailed,
-                      "Source is not a regular file within size limits"));
+                      "Source is not a unique regular file within size limits"));
     }
 
     std::string temp_name;
@@ -178,7 +179,8 @@ core::Result<std::uint64_t> SafeCopyFileAt(int src_dir_fd,
     close(src_fd);
 
     if (!sync_ok || !close_dst_ok) {
-        unlinkat(dst_dir_fd, temp_name.c_str(), 0);
+        // adamz-audit-allow: SA-SYS-001 reason=best-effort staging cleanup after write/fsync failure
+        (void)unlinkat(dst_dir_fd, temp_name.c_str(), 0);
         return core::Result<std::uint64_t>::Failure(
             MakeError(core::ErrorCode::kIoFailure, "Failed to write or sync destination file"));
     }
@@ -189,7 +191,8 @@ core::Result<std::uint64_t> SafeCopyFileAt(int src_dir_fd,
     // could otherwise retry while the final file is already present).
     if (linkat(dst_dir_fd, temp_name.c_str(), dst_dir_fd, dst_name.c_str(), 0) != 0) {
         const int saved_errno = errno;
-        unlinkat(dst_dir_fd, temp_name.c_str(), 0);
+        // adamz-audit-allow: SA-SYS-001 reason=best-effort staging cleanup after linkat failure
+        (void)unlinkat(dst_dir_fd, temp_name.c_str(), 0);
         errno = saved_errno;
         return core::Result<std::uint64_t>::Failure(
             MakeError(core::ErrorCode::kIoFailure, "Failed to publish destination file"));
@@ -197,6 +200,7 @@ core::Result<std::uint64_t> SafeCopyFileAt(int src_dir_fd,
 
     // A failed unlink leaves only a private, uniquely named staging hardlink.
     // The published destination remains valid and must be reported as success.
+    // adamz-audit-allow: SA-SYS-001 reason=post-linkat staging cleanup must not roll back committed copy
     (void)unlinkat(dst_dir_fd, temp_name.c_str(), 0);
 
     if (fsync(dst_dir_fd) != 0) {

@@ -80,6 +80,7 @@ bool PosixRomDiagnosticsInstallIdProvisioner::ProvisionNewInstall(
         if(ok&&unlinkat(dirfd,temp.c_str(),0)!=0)ok=false;
     }
     if(ok)ok=fsync(dirfd)==0;
+    // adamz-audit-allow: SA-SYS-001 reason=best-effort temp install-id cleanup after failed provision
     if(!ok)(void)unlinkat(dirfd,temp.c_str(),0);
     if(ok)*new_install_id=generated;
     (void)flock(lockfd,LOCK_UN);close(lockfd);close(dirfd);return ok;

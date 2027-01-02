@@ -208,7 +208,9 @@ bool CompactAndAppend(int dirfd, int oldfd, std::uint64_t old_size,
     if (ok) ok = renameat(dirfd, kCompactionTemp, dirfd, kActive) == 0;
     if (ok) ok = fsync(dirfd) == 0;
     if (!ok) {
+        // adamz-audit-allow: SA-SYS-001 reason=best-effort compaction temp cleanup after failed commit
         (void)unlinkat(dirfd, kCompactionTemp, 0);
+        // adamz-audit-allow: SA-SYS-001 reason=best-effort dir sync after already-failed compaction commit
         (void)fsync(dirfd);
     }
     return ok;

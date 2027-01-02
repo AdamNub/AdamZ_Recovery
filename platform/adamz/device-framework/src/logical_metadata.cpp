@@ -69,6 +69,12 @@ core::Result<VerifiedLogicalMetadata> LogicalMetadataValidator::Validate(
             Invalid("Logical metadata table counts are outside supported bounds."));
     }
 
+    if (g.metadata_max_size == 0 || g.slot_count == 0 ||
+        g.metadata_max_size > (std::numeric_limits<std::uint64_t>::max() - 8192ULL) / 2ULL ||
+        g.slot_count > (std::numeric_limits<std::uint64_t>::max() - 8192ULL) / (2ULL * g.metadata_max_size)) {
+        return core::Result<VerifiedLogicalMetadata>::Failure(
+            Invalid("Super metadata region calculation overflows."));
+    }
     const std::uint64_t metadata_region_bytes =
         8192ULL + 2ULL * g.metadata_max_size * g.slot_count;
     const auto& metadata_device = model.block_devices.front();
