@@ -78,6 +78,9 @@ public:
     void SetFilesystemIdentity(std::string identity) {
         filesystem_identity_ = std::move(identity);
     }
+    void SetStableAcrossRestart(bool stable) {
+        stable_across_restart_ = stable;
+    }
     core::Result<storage::StorageDirectoryHandle> OpenLocationDirectory(
         const storage::StorageLocation& location) override {
         if (location.provider_id != "test-provider" || location.opaque_location_id != "target")
@@ -96,13 +99,14 @@ public:
         identity.filesystem_identity = filesystem_identity_;
         identity.root_device_id = static_cast<std::uint64_t>(root.st_dev);
         identity.root_inode_id = static_cast<std::uint64_t>(root.st_ino);
-        identity.stable_across_restart = true;
+        identity.stable_across_restart = stable_across_restart_;
         return core::Result<storage::StorageDirectoryHandle>::Success(
             {fd, 7, std::make_shared<int>(7), identity});
     }
 private:
     std::string path_;
     std::string filesystem_identity_{"test-filesystem-identity"};
+    bool stable_across_restart_{true};
 };
 
 class Tokens final : public storage::IStorageOpaqueTokenProvider {
@@ -471,6 +475,24 @@ int main() {
     const unsigned char damaged_byte = static_cast<unsigned char>(original_byte ^ 0x5a);
     assert(pwrite(journal_fd, &damaged_byte, 1, 40) == 1 && fsync(journal_fd) == 0);
     close(journal_fd);
+    enablement.allow = false;
+    auto disabled_recovery = service.RecoverPendingTransactions(
+        "backup-ref", location, "target-ref", 7);
+    assert(!disabled_recovery.ok() &&
+           disabled_recovery.error().code == core::ErrorCode::kUnsupportedCapability &&
+           HasStaging(root + "/.adamz-restore-private") &&
+           HasJournal(root + "/.adamz-restore-private"));
+    enablement.allow = true;
+
+    directories.SetStableAcrossRestart(false);
+    auto unstable_mount = service.RecoverPendingTransactions(
+        "backup-ref", location, "target-ref", 7);
+    assert(!unstable_mount.ok() &&
+           unstable_mount.error().code == core::ErrorCode::kPreconditionFailed &&
+           HasStaging(root + "/.adamz-restore-private") &&
+           HasJournal(root + "/.adamz-restore-private"));
+    directories.SetStableAcrossRestart(true);
+
     // A changed persistent filesystem identity must not reconcile a journal
     // even when the current root device/inode tuple happens to match.
     directories.SetFilesystemIdentity("different-filesystem-identity");
@@ -489,6 +511,19 @@ int main() {
     journal_fd = open(journal_path.c_str(), O_WRONLY | O_CLOEXEC | O_NOFOLLOW);
     assert(journal_fd >= 0);
     assert(pwrite(journal_fd, &original_byte, 1, 40) == 1 && fsync(journal_fd) == 0);
+    assert(lseek(journal_fd, 0, SEEK_END) == static_cast<off_t>(sizeof(TestRestoreJournalRecord)));
+    const unsigned char trailing = 0xa5;
+    assert(write(journal_fd, &trailing, 1) == 1 && fsync(journal_fd) == 0);
+    close(journal_fd);
+    auto trailing_journal = service.RecoverPendingTransactions(
+        "backup-ref", location, "target-ref", 7);
+    assert(!trailing_journal.ok() &&
+           trailing_journal.error().code == core::ErrorCode::kRecoveryRequired &&
+           HasStaging(root + "/.adamz-restore-private") &&
+           HasJournal(root + "/.adamz-restore-private"));
+    journal_fd = open(journal_path.c_str(), O_WRONLY | O_CLOEXEC | O_NOFOLLOW);
+    assert(journal_fd >= 0 && ftruncate(journal_fd, sizeof(TestRestoreJournalRecord)) == 0 &&
+           fsync(journal_fd) == 0);
     close(journal_fd);
     auto exception_recovery = service.RecoverPendingTransactions("backup-ref", location, "target-ref", 7);
     assert(exception_recovery.ok() && exception_recovery.value() &&

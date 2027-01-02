@@ -608,6 +608,19 @@ bool ValidJournalRecord(const RestoreJournalRecord& r, const struct stat& target
     return stage.rfind(kStagePrefix,0)==0 &&
         SafeToken(stage.substr(std::strlen(kStagePrefix))) && SafeComponent(final);
 }
+bool ReadJournalRecord(int fd, RestoreJournalRecord* record, off_t offset) {
+    if (fd < 0 || record == nullptr || offset < 0) return false;
+    auto* bytes = reinterpret_cast<std::uint8_t*>(record);
+    std::size_t done = 0;
+    while (done < sizeof(*record)) {
+        const ssize_t count = pread(fd, bytes + done, sizeof(*record) - done,
+                                    offset + static_cast<off_t>(done));
+        if (count < 0 && errno == EINTR) continue;
+        if (count <= 0) return false;
+        done += static_cast<std::size_t>(count);
+    }
+    return true;
+}
 bool WriteJournalRecord(int fd, RestoreJournalRecord* r, off_t offset) {
     r->checksum=JournalChecksum(*r);
     const auto* p=reinterpret_cast<const std::uint8_t*>(r);
@@ -688,14 +701,14 @@ bool RecoverStaleStages(int root_fd, int target_fd, const std::string& filesyste
         Fd fd(openat(root_fd,name.c_str(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK));
         struct stat js{}; if(fd.value<0||fstat(fd.value,&js)!=0||!S_ISREG(js.st_mode)||
             js.st_uid!=geteuid()||(js.st_mode&0777)!=0600||js.st_nlink!=1||
-            js.st_size<static_cast<off_t>(sizeof(RestoreJournalRecord))||
-            js.st_size>static_cast<off_t>(2*sizeof(RestoreJournalRecord))) return false;
+            (js.st_size!=static_cast<off_t>(sizeof(RestoreJournalRecord))&&
+             js.st_size!=static_cast<off_t>(2*sizeof(RestoreJournalRecord)))) return false;
         RestoreJournalRecord r[2]{};
-        if(pread(fd.value,&r[0],sizeof(r[0]),0)!=static_cast<ssize_t>(sizeof(r[0]))||
+        if(!ReadJournalRecord(fd.value,&r[0],0)||
            !ValidJournalRecord(r[0],target,filesystem_identity)) return false;
         RestoreJournalRecord selected=r[0];
         if(js.st_size==static_cast<off_t>(2*sizeof(RestoreJournalRecord))){
-            if(pread(fd.value,&r[1],sizeof(r[1]),sizeof(RestoreJournalRecord))!=static_cast<ssize_t>(sizeof(r[1]))||
+            if(!ReadJournalRecord(fd.value,&r[1],sizeof(RestoreJournalRecord))||
                !ValidJournalRecord(r[1],target,filesystem_identity)) return false;
             selected=r[1];
         }

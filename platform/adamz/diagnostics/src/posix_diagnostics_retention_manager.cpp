@@ -416,13 +416,18 @@ bool PosixDiagnosticsRetentionManager::MakeRoomGlobalLocked(
         !ScanRomSpool(spool_dirfd, expected_spool_owner_uid, &items, &total)) return false;
 
     std::uint64_t archive_total = 0;
+    std::uint64_t spool_total = 0;
     for (const auto& item : items) {
-        if (!item.in_rom_spool) {
-            if (archive_total > UINT64_MAX - item.bytes) return false;
-            archive_total += item.bytes;
-        }
+        std::uint64_t& pool_total = item.in_rom_spool ? spool_total : archive_total;
+        if (pool_total > UINT64_MAX - item.bytes) return false;
+        pool_total += item.bytes;
     }
-    if (incoming_bytes > kMaxArchiveBytes) return false;
+    // The two physical pools each have a hard 2 MiB ceiling. Together they
+    // provide the 4 MiB system budget even while Android cannot access the
+    // recovery-owned archive. When both pools are mounted, this coordinator
+    // additionally restores global oldest-first ordering.
+    if (incoming_bytes > kMaxArchiveBytes ||
+        archive_total > kMaxArchiveBytes || spool_total > kMaxRomSpoolBytes) return false;
     std::sort(items.begin(), items.end(), [](const Item& a, const Item& b) {
         if (a.timestamp_ms != b.timestamp_ms) return a.timestamp_ms < b.timestamp_ms;
         if (a.kind != b.kind) return static_cast<int>(a.kind) < static_cast<int>(b.kind);
@@ -433,15 +438,18 @@ bool PosixDiagnosticsRetentionManager::MakeRoomGlobalLocked(
     const std::uint64_t target_bytes = max_bytes - incoming_bytes;
     const std::uint64_t target_archive_bytes = kMaxArchiveBytes - incoming_bytes;
     for (auto& item : items) {
-        if (total <= target_bytes && archive_total <= target_archive_bytes) break;
+        if (total <= target_bytes && archive_total <= target_archive_bytes &&
+            spool_total <= kMaxRomSpoolBytes) break;
         if (item.protected_marker ||
             (item.in_rom_spool && !protected_spool_record_id.empty() &&
              item.name == protected_spool_record_id + ".azdr")) continue;
         item.evict = true;
         total -= item.bytes;
-        if (!item.in_rom_spool) archive_total -= item.bytes;
+        if (item.in_rom_spool) spool_total -= item.bytes;
+        else archive_total -= item.bytes;
     }
-    if (total > target_bytes || archive_total > target_archive_bytes) return false;
+    if (total > target_bytes || archive_total > target_archive_bytes ||
+        spool_total > kMaxRomSpoolBytes) return false;
 
     bool rewrite_events = false;
     for (const auto& item : items) {
