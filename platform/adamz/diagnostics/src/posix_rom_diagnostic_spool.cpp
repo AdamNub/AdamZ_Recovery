@@ -235,6 +235,7 @@ bool EnforceBudget(int dirfd, std::uint64_t limit) {
         if (unlinkat(dirfd,item.filename.c_str(),0)!=0) return false;
         total-=item.bytes; --count; changed=true;
     }
+    if (total > limit || count > kMaxRecords) return false;
     return !changed || fsync(dirfd)==0;
 }
 
