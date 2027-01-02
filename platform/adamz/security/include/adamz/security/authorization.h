@@ -72,6 +72,7 @@ private:
     mutable std::mutex mutex_;
     std::map<std::string, ApprovalGrant> grants_;
     std::set<std::string> pending_references_;
+    std::set<std::string> revoked_references_;
 };
 
 }  // namespace adamz::security
