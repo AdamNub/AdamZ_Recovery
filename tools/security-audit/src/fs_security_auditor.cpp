@@ -53,12 +53,6 @@ bool HostSupportsLinkat(int dir_fd) {
     return ok;
 }
 
-bool VerifyFileModeOwnerPrivate(int dir_fd, const std::string& name, mode_t* observed = nullptr) {
-    struct stat st{};
-    if (fstatat(dir_fd, name.c_str(), &st, AT_SYMLINK_NOFOLLOW) != 0) return false;
-    if (observed != nullptr) *observed = st.st_mode & 0777;
-    return (st.st_mode & (S_IWGRP | S_IWOTH | S_IROTH)) == 0;
-}
 
 RomDiagnosticRecord MakeSampleRecord(const std::string& id, const std::string& text) {
     RomDiagnosticRecord r;
