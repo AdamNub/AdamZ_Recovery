@@ -21,6 +21,7 @@ struct ApprovalScope {
 struct ApprovalGrant {
     std::string reference;
     ApprovalScope scope;
+    std::uint64_t registered_at_monotonic_seconds{0};
     bool consumed{false};
 };
 
