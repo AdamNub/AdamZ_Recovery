@@ -48,7 +48,13 @@ bash scripts/build-platform.sh --mode validate
 bash scripts/build-platform.sh --mode android-modules --android-top "$HOME/AdamzRecovery-source"
 ```
 
-This disables shell `nounset` only while sourcing Android's `build/envsetup.sh`, builds `libadamz_core`, `libadamz_twrp_ui`, `libguitwrp`, and every `adamz_*_tests` module declared in `platform/adamz/Android.bp`, and validates outputs in `out/soong/.intermediates`.
+This discovers all `Android.bp` files under `platform/adamz` (including `device-framework/Android.bp` and `storage/Android.bp`) via `scripts/list-soong-modules.py`, disables shell `nounset` while running Android's `build/envsetup.sh` and `m`, explicitly builds `libadamz_core`, `libadamz_rom_diagnostics_core`, `libadamz_twrp_ui`, `libguitwrp`, the `adamz-rom-diagnostics` daemon, and every discovered `cc_test` module, records phase logs and a failure summary, and verifies every expected artifact in `out/soong/.intermediates`.
+
+List discovered Soong modules directly:
+
+```bash
+python3 scripts/list-soong-modules.py --root platform/adamz --format summary
+```
 
 ## 2. Artifact validation
 

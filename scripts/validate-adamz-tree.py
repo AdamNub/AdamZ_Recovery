@@ -352,6 +352,18 @@ def validate_build_files() -> None:
         if '"libadamz_twrp_ui"' not in gui_patch:
             errors.append("Adamz TWRP GUI patch does not link libadamz_twrp_ui")
 
+    # Verify the ROM diagnostics daemon and its static core library are declared.
+    if not re.search(r'cc_library_static\s*\{(?=[\s\S]*?name\s*:\s*"libadamz_rom_diagnostics_core")[\s\S]*?\n\}', root_text):
+        errors.append("platform/adamz/Android.bp: libadamz_rom_diagnostics_core module is missing")
+    daemon_match = re.search(
+        r'cc_binary\s*\{(?=[\s\S]*?name\s*:\s*"adamz-rom-diagnostics")[\s\S]*?\n\}',
+        root_text,
+    )
+    if not daemon_match:
+        errors.append("platform/adamz/Android.bp: adamz-rom-diagnostics cc_binary module is missing")
+    elif '"libadamz_rom_diagnostics_core"' not in daemon_match.group(0):
+        errors.append("adamz-rom-diagnostics must link libadamz_rom_diagnostics_core")
+
     if errors:
         for error in errors:
             print(f"ERROR: {error}", file=sys.stderr)
