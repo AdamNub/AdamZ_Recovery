@@ -195,7 +195,12 @@ bool CopyRecord(int source_dir, int destination_dir, int spool_dirfd,
     struct stat existing{};
     if (fstatat(destination_dir, final_name, &existing, AT_SYMLINK_NOFOLLOW) == 0)
         return false;
-    if (errno != ENOENT || !make_room(amount)) return false;
+    if (errno != ENOENT) return false;
+    const bool room = spool_dirfd >= 0
+        ? PosixDiagnosticsRetentionManager::MakeRoomGlobalLocked(
+              destination_dir, spool_dirfd, spool_owner_uid, amount, {})
+        : MakeArchiveRoom(destination_dir, amount);
+    if (!room) return false;
 
     Fd output(openat(destination_dir, temporary_name,
         O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600));
