@@ -41,6 +41,36 @@ if gate < 0 or dispatch < 0 or gate > dispatch:
 if "return -1;" not in do_action[gate:dispatch]:
     raise SystemExit("Denied native action does not return failure")
 
+# Validate the complete native action registry, not only a hand-picked danger list.
+registration_matches = re.findall(
+    r'ADD_ACTION(?:_EX)?\s*\(\s*(?:"([A-Za-z0-9_]+)"|([A-Za-z0-9_]+))',
+    action,
+)
+registered_actions = {named or bare for named, bare in registration_matches}
+expected_allowed = {
+    "adamz_workflow", "adamz_submit", "adamz_blocked",
+    "page", "home", "key", "set", "adbsideload", "adbsideloadcancel",
+    "overlay", "reload", "sleep", "sleepcounter",
+    "readBackup", "checkpartitionlist", "getpartitiondetails",
+    "fileexists", "checkbackupname", "checkpartitionlifetimewrites",
+    "checkforapp", "generatebackupname", "appenddatetobackupname",
+    "queuezip", "queueclear", "cancelzip",
+}
+if allowed != expected_allowed:
+    added = sorted(allowed - expected_allowed)
+    missing = sorted(expected_allowed - allowed)
+    raise SystemExit(
+        "Native action allowlist differs from the exact reviewed policy; "
+        f"unexpected={added}, missing={missing}"
+    )
+if not expected_allowed.issubset(registered_actions):
+    raise SystemExit("Reviewed safe/operator actions are not all registered natively")
+for blocked_name in ("flash", "wipe", "nandroid", "fixcontexts"):
+    if not re.search(
+        rf'ADD_ACTION_EX\s*\(\s*"{blocked_name}"\s*,\s*adamzblocked\s*\)',
+        action,
+    ):
+        raise SystemExit(f"Legacy mutating action is not routed to adamzblocked: {blocked_name}")
 dangerous = {
     "reboot", "mount", "unmount", "umount", "flash", "wipe", "nandroid",
     "fixcontexts", "fixpermissions", "dd", "partitionsd", "cmd",
