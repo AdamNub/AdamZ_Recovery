@@ -15,6 +15,8 @@ This is the initial, conservative TWRP device configuration for Realme 8 4G
 - No broad ueventd permissions or UFS sda/sdb aliases are copied.
 - Fastbootd, crypto, FBE decryption and write-capable filesystem operations are
   disabled.
+- Automatic TWRP reinjection after ZIP installation or ADB sideload is disabled;
+  sideload must not implicitly write the boot partition.
 
 ## ADB access and security boundary
 
