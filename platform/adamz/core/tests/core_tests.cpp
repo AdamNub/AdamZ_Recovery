@@ -118,6 +118,12 @@ public:
     adamz::core::Result<adamz::recovery::OperationProgress> QueryProgress(
         const adamz::core::OperationId& id) override {
         if (throw_on_progress) throw std::runtime_error("progress query fixture failure");
+        if (return_progress_error)
+            return adamz::core::Result<adamz::recovery::OperationProgress>::Failure(
+                {adamz::core::ErrorCode::kIoFailure, "progress unavailable", "", false, false});
+        if (mismatch_progress_id)
+            return adamz::core::Result<adamz::recovery::OperationProgress>::Success(
+                {"unexpected-operation", progress_completed, 1, "mock-phase", progress_outcome, "mock detail"});
         return adamz::core::Result<adamz::recovery::OperationProgress>::Success(
             {id, progress_completed, 1, "mock-phase", progress_outcome, "mock detail"});
     }
@@ -137,6 +143,8 @@ public:
     bool return_submit_error{false};
     bool mismatch_submit_id{false};
     bool throw_on_progress{false};
+    bool return_progress_error{false};
+    bool mismatch_progress_id{false};
     bool throw_on_verify{false};
     std::uint64_t progress_completed{0};
     adamz::recovery::OperationOutcome progress_outcome{
@@ -207,12 +215,17 @@ int main() {
     adamz::security::AuthorizationRegistry approvals(
         presence_verifier, authorization_clock);
     adamz::security::ApprovalScope scope{
-        "ui.wipe", "wipe", "logical:cache", "sha256:params-a", 5000};
+        "ui.wipe", "wipe", "logical:cache", "sha256:params-a", 1100};
     assert(!approvals.RegisterApproval("grant-1", scope, "").ok());
     presence_verifier.allow = false;
     assert(!approvals.RegisterApproval("grant-1", scope, "local-presence:fixture").ok());
     presence_verifier.allow = true;
     assert(approvals.RegisterApproval("grant-1", scope,
+        "local-presence:fixture").ok());
+    assert(presence_verifier.verification_count == 2);
+    auto long_lived_scope = scope;
+    long_lived_scope.expires_at_monotonic_seconds = 1121;
+    assert(!approvals.RegisterApproval("grant-too-long", long_lived_scope,
         "local-presence:fixture").ok());
     assert(presence_verifier.verification_count == 2);
 
@@ -227,10 +240,10 @@ int main() {
     assert(!replay.ok());
 
     auto expiring_scope = scope;
-    expiring_scope.expires_at_monotonic_seconds = 6000;
+    expiring_scope.expires_at_monotonic_seconds = 1120;
     assert(approvals.RegisterApproval("grant-expired", expiring_scope,
         "local-presence:fixture").ok());
-    authorization_clock.now = 6000;
+    authorization_clock.now = 1120;
     auto expired = approvals.ConsumeApproval("grant-expired", expiring_scope);
     authorization_clock.now = 1000;
     assert(!expired.ok());
@@ -267,7 +280,7 @@ int main() {
     // A denied fresh readiness check must happen before approval consumption
     // and before any Recovery Bridge submission.
     adamz::security::ApprovalScope protected_scope{
-        "ui.inspect", "wipe", "logical:cache", "sha256:protected", 9000};
+        "ui.inspect", "wipe", "logical:cache", "sha256:protected", 1100};
     assert(coordinator_approvals.RegisterApproval(
         "grant-readiness-denied", protected_scope, "local-presence:fixture").ok());
     auto protected_request = coordinator_request;
@@ -391,6 +404,31 @@ int main() {
            OperationState::kRecoveryRequired);
     mock_bridge.throw_on_progress = false;
 
+    // A returned progress error or mismatched operation identity is also an
+    // untrusted outcome and must require recovery rather than leave "running".
+    mock_bridge.submitted_id = "op-progress-error";
+    auto progress_error_request = coordinator_request;
+    progress_error_request.operation_id = "op-progress-error";
+    assert(coordinator.Submit(progress_error_request).ok());
+    mock_bridge.return_progress_error = true;
+    auto progress_error = monitor.Poll("op-progress-error");
+    assert(!progress_error.ok());
+    assert(coordinator_states.Get("op-progress-error").value().state ==
+           OperationState::kRecoveryRequired);
+    mock_bridge.return_progress_error = false;
+
+    mock_bridge.submitted_id = "op-progress-mismatch";
+    auto progress_mismatch_request = coordinator_request;
+    progress_mismatch_request.operation_id = "op-progress-mismatch";
+    assert(coordinator.Submit(progress_mismatch_request).ok());
+    mock_bridge.mismatch_progress_id = true;
+    auto progress_mismatch = monitor.Poll("op-progress-mismatch");
+    assert(!progress_mismatch.ok());
+    assert(progress_mismatch.error().code == ErrorCode::kIntegrityFailure);
+    assert(coordinator_states.Get("op-progress-mismatch").value().state ==
+           OperationState::kRecoveryRequired);
+    mock_bridge.mismatch_progress_id = false;
+
     // Completion verification exceptions must never mark an operation successful.
     mock_bridge.submitted_id = "op-verify-exception";
     auto verify_exception_request = coordinator_request;
@@ -404,6 +442,19 @@ int main() {
     assert(coordinator_states.Get("op-verify-exception").value().state ==
            OperationState::kRecoveryRequired);
     mock_bridge.throw_on_verify = false;
+
+    // A negative verification result is not proof that the operation failed.
+    mock_bridge.submitted_id = "op-verify-false";
+    auto verify_false_request = coordinator_request;
+    verify_false_request.operation_id = "op-verify-false";
+    assert(coordinator.Submit(verify_false_request).ok());
+    mock_bridge.progress_completed = 1;
+    mock_bridge.progress_outcome = adamz::recovery::OperationOutcome::kSucceeded;
+    mock_bridge.verification_passes = false;
+    auto verify_false = monitor.Poll("op-verify-false");
+    assert(verify_false.ok());
+    assert(verify_false.value().operation.state == OperationState::kRecoveryRequired);
+    mock_bridge.verification_passes = true;
 
     mock_bridge.submitted_id = "op-coordinator";
     mock_bridge.progress_completed = 0;
