@@ -6,6 +6,7 @@ on:
     paths:
       - "ui/adamz/patches/**"
       - "tools/apply-adamz-twrp-ui.sh"
+      - "tools/validate-adamz-twrp-actions.py"
       - ".github/workflows/twrp-ui-patch-validation.yml"
   pull_request:
     paths:
@@ -37,6 +38,8 @@ jobs:
           test "$(git -C bootable/recovery rev-parse HEAD)" = "5c3d206a5eeb3d446bcda8248a405a4b278bab5c"
       - name: Apply all Adamz TWRP UI patches
         run: bash tools/apply-adamz-twrp-ui.sh "$GITHUB_WORKSPACE"
+      - name: Validate native TWRP action and script entry-point blocking
+        run: python3 tools/validate-adamz-twrp-actions.py
       - name: Check patch whitespace and XML syntax
         run: |
           set -euo pipefail

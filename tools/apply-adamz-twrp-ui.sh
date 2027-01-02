@@ -11,6 +11,7 @@ PATCHES=(
     "$ROOT/ui/adamz/patches/0004-adamz-backup-mount-lifecycle.patch"
     "$ROOT/ui/adamz/patches/0005-adamz-backup-startup-reconciliation.patch"
     "$ROOT/ui/adamz/patches/0006-adamz-diagnostics-startup.patch"
+    "$ROOT/ui/adamz/patches/0007-adamz-native-action-gate.patch"
 )
 EXPECTED="5c3d206a5eeb3d446bcda8248a405a4b278bab5c"
 
@@ -34,4 +35,4 @@ for PATCH in "${PATCHES[@]}"; do
     git -C "$RECOVERY" apply --ignore-whitespace --unidiff-zero "$PATCH"
     echo "Applied: $(basename "$PATCH")"
 done
-echo "Applied Adamz TWRP UI, responsive dashboard, and backup mount lifecycle patches."
+echo "Applied Adamz TWRP UI, responsive dashboard, lifecycle, and native action security patches."
