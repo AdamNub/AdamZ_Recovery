@@ -575,6 +575,7 @@ struct RestoreJournalRecord {
     std::uint32_t version;
     std::uint64_t target_device;
     std::uint64_t target_inode;
+    char filesystem_identity[257];
     std::uint64_t stage_device;
     std::uint64_t stage_inode;
     char stage_name[96];
@@ -583,17 +584,20 @@ struct RestoreJournalRecord {
 };
 #pragma pack(pop)
 static_assert(std::is_trivially_copyable<RestoreJournalRecord>::value, "journal record must be byte-copyable");
-static_assert(sizeof(RestoreJournalRecord) == 400, "restore journal disk layout must remain stable");
+static_assert(sizeof(RestoreJournalRecord) == 657, "restore journal v2 disk layout must remain stable");
 std::uint32_t JournalChecksum(const RestoreJournalRecord& r) {
     const auto* p = reinterpret_cast<const unsigned char*>(&r);
     std::uint32_t h = 2166136261U;
     for (std::size_t i=0; i<offsetof(RestoreJournalRecord, checksum); ++i) { h ^= p[i]; h *= 16777619U; }
     return h;
 }
-bool ValidJournalRecord(const RestoreJournalRecord& r, const struct stat& target) {
-    if (std::memcmp(r.magic,"ADMRSTJ1",8)!=0 || r.version!=1 ||
+bool ValidJournalRecord(const RestoreJournalRecord& r, const struct stat& target,
+                        const std::string& filesystem_identity) {
+    if (std::memcmp(r.magic,"ADMRSTJ1",8)!=0 || r.version!=2 ||
         r.target_device!=static_cast<std::uint64_t>(target.st_dev) ||
         r.target_inode!=static_cast<std::uint64_t>(target.st_ino) ||
+        std::memchr(r.filesystem_identity, '\0', sizeof(r.filesystem_identity)) == nullptr ||
+        filesystem_identity != r.filesystem_identity ||
         r.checksum!=JournalChecksum(r) ||
         std::memchr(r.stage_name,'\0',sizeof(r.stage_name))==nullptr ||
         std::memchr(r.final_name,'\0',sizeof(r.final_name))==nullptr) return false;
@@ -603,6 +607,19 @@ bool ValidJournalRecord(const RestoreJournalRecord& r, const struct stat& target
         r.stage_device != static_cast<std::uint64_t>(target.st_dev)) return false;
     return stage.rfind(kStagePrefix,0)==0 &&
         SafeToken(stage.substr(std::strlen(kStagePrefix))) && SafeComponent(final);
+}
+bool ReadJournalRecord(int fd, RestoreJournalRecord* record, off_t offset) {
+    if (fd < 0 || record == nullptr || offset < 0) return false;
+    auto* bytes = reinterpret_cast<std::uint8_t*>(record);
+    std::size_t done = 0;
+    while (done < sizeof(*record)) {
+        const ssize_t count = pread(fd, bytes + done, sizeof(*record) - done,
+                                    offset + static_cast<off_t>(done));
+        if (count < 0 && errno == EINTR) continue;
+        if (count <= 0) return false;
+        done += static_cast<std::size_t>(count);
+    }
+    return true;
 }
 bool WriteJournalRecord(int fd, RestoreJournalRecord* r, off_t offset) {
     r->checksum=JournalChecksum(*r);
@@ -663,7 +680,7 @@ bool FinalizePublishedRestore(int target_fd, const std::string& final_name,
         named.st_ino == after.st_ino && fsync(target_fd) == 0;
 }
 
-bool RecoverStaleStages(int root_fd, int target_fd) {
+bool RecoverStaleStages(int root_fd, int target_fd, const std::string& filesystem_identity) {
     struct stat target{}; if(fstat(target_fd,&target)!=0||!S_ISDIR(target.st_mode)) return false;
     const int copy=openat(root_fd,".",O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
     if(copy<0) return false;
@@ -684,15 +701,15 @@ bool RecoverStaleStages(int root_fd, int target_fd) {
         Fd fd(openat(root_fd,name.c_str(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK));
         struct stat js{}; if(fd.value<0||fstat(fd.value,&js)!=0||!S_ISREG(js.st_mode)||
             js.st_uid!=geteuid()||(js.st_mode&0777)!=0600||js.st_nlink!=1||
-            js.st_size<static_cast<off_t>(sizeof(RestoreJournalRecord))||
-            js.st_size>static_cast<off_t>(2*sizeof(RestoreJournalRecord))) return false;
+            (js.st_size!=static_cast<off_t>(sizeof(RestoreJournalRecord))&&
+             js.st_size!=static_cast<off_t>(2*sizeof(RestoreJournalRecord)))) return false;
         RestoreJournalRecord r[2]{};
-        if(pread(fd.value,&r[0],sizeof(r[0]),0)!=static_cast<ssize_t>(sizeof(r[0]))||
-           !ValidJournalRecord(r[0],target)) return false;
+        if(!ReadJournalRecord(fd.value,&r[0],0)||
+           !ValidJournalRecord(r[0],target,filesystem_identity)) return false;
         RestoreJournalRecord selected=r[0];
         if(js.st_size==static_cast<off_t>(2*sizeof(RestoreJournalRecord))){
-            if(pread(fd.value,&r[1],sizeof(r[1]),sizeof(RestoreJournalRecord))!=static_cast<ssize_t>(sizeof(r[1]))||
-               !ValidJournalRecord(r[1],target)) return false;
+            if(!ReadJournalRecord(fd.value,&r[1],sizeof(RestoreJournalRecord))||
+               !ValidJournalRecord(r[1],target,filesystem_identity)) return false;
             selected=r[1];
         }
         const std::string stage(selected.stage_name), final(selected.final_name);
@@ -798,16 +815,37 @@ PosixFileRestoreService::PosixFileRestoreService(
       limits_(limits) {}
 
 core::Result<bool> PosixFileRestoreService::RecoverPendingTransactions(
+    const std::string& backup_reference,
     const storage::StorageLocation& target_location,
     const std::string& target_reference,
     std::uint64_t expected_mount_generation) {
     try {
-        if (target_reference.empty() || target_reference.size() > 1024 ||
+        if (backup_reference.empty() || backup_reference.size() > 1024 ||
+            target_reference.empty() || target_reference.size() > 1024 ||
             expected_mount_generation == 0) {
             return core::Result<bool>::Failure(RestoreError(
-                core::ErrorCode::kInvalidArgument, "A bounded target identity and mount generation are required."));
+                core::ErrorCode::kInvalidArgument, "A bounded backup/target identity and mount generation are required."));
         }
         std::lock_guard<std::mutex> operation_lock(mutex_);
+        auto manifest_result = archive_.LoadManifest(backup_reference);
+        if (!manifest_result.ok()) return core::Result<bool>::Failure(manifest_result.error());
+        auto validated = ValidateManifest(manifest_result.value(), limits_);
+        if (!validated.ok()) return core::Result<bool>::Failure(validated.error());
+        auto verified = archive_.Verify(backup_reference);
+        if (!verified.ok()) return core::Result<bool>::Failure(verified.error());
+        if (!verified.value()) return core::Result<bool>::Failure(RestoreError(
+            core::ErrorCode::kIntegrityFailure, "Backup verification failed; recovery was not started."));
+        auto fingerprint = ComputeFileRestoreManifestFingerprint(manifest_result.value(), digests_);
+        if (!fingerprint.ok()) return core::Result<bool>::Failure(fingerprint.error());
+        auto backup_destination = archive_.DestinationReferenceForBackup(backup_reference);
+        if (!backup_destination.ok()) return core::Result<bool>::Failure(backup_destination.error());
+        auto enabled = enablement_.IsRestoreEnabled(
+            backup_reference, fingerprint.value(), backup_destination.value(),
+            target_location, target_reference, expected_mount_generation);
+        if (!enabled.ok()) return core::Result<bool>::Failure(enabled.error());
+        if (!enabled.value()) return core::Result<bool>::Failure(RestoreError(
+            core::ErrorCode::kUnsupportedCapability,
+            "Restore transaction recovery is disabled until this exact backup and target are qualified."));
         auto opened = directories_.OpenLocationDirectory(target_location);
         if (!opened.ok()) return core::Result<bool>::Failure(opened.error());
         auto handle = std::move(opened.value());
@@ -817,6 +855,11 @@ core::Result<bool> PosixFileRestoreService::RecoverPendingTransactions(
         if (root.value < 0 || handle.mount_generation != expected_mount_generation ||
             handle.lifetime.use_count() == 0 || fstat(root.value, &root_status) != 0 ||
             !S_ISDIR(root_status.st_mode) ||
+            !storage::IsValidStorageMountIdentity(handle.mount_identity) ||
+            !handle.mount_identity.stable_across_restart ||
+            handle.mount_identity.filesystem_identity.empty() ||
+            handle.mount_identity.root_device_id != static_cast<std::uint64_t>(root_status.st_dev) ||
+            handle.mount_identity.root_inode_id != static_cast<std::uint64_t>(root_status.st_ino) ||
             (root_status.st_mode & (S_IWGRP | S_IWOTH)) != 0) {
             return core::Result<bool>::Failure(RestoreError(
                 core::ErrorCode::kPreconditionFailed, "Restore target mount is not safely verified."));
@@ -842,7 +885,7 @@ core::Result<bool> PosixFileRestoreService::RecoverPendingTransactions(
             return core::Result<bool>::Failure(RestoreError(
                 core::ErrorCode::kUnsupportedCapability, "Verified same-filesystem restore staging is unavailable."));
         }
-        if (!RecoverStaleStages(staging_root.value, root.value)) {
+        if (!RecoverStaleStages(staging_root.value, root.value, handle.mount_identity.filesystem_identity)) {
             return core::Result<bool>::Failure(RestoreError(
                 core::ErrorCode::kRecoveryRequired,
                 "Pending file-restore transactions could not be safely reconciled.", true, true));
@@ -908,6 +951,11 @@ core::Result<std::string> PosixFileRestoreService::Restore(
         }
         struct stat root_status {};
         if (fstat(root.value, &root_status) != 0 || !S_ISDIR(root_status.st_mode) ||
+            !storage::IsValidStorageMountIdentity(target_handle.mount_identity) ||
+            !target_handle.mount_identity.stable_across_restart ||
+            target_handle.mount_identity.filesystem_identity.empty() ||
+            target_handle.mount_identity.root_device_id != static_cast<std::uint64_t>(root_status.st_dev) ||
+            target_handle.mount_identity.root_inode_id != static_cast<std::uint64_t>(root_status.st_ino) ||
             (root_status.st_mode & (S_IWGRP | S_IWOTH)) != 0) {
             return core::Result<std::string>::Failure(
                 RestoreError(core::ErrorCode::kPreconditionFailed,
@@ -961,7 +1009,7 @@ core::Result<std::string> PosixFileRestoreService::Restore(
         // unresolved stage is a recovery condition, not an authorization
         // failure, and must not burn a valid user approval.
         recovery_scan_pending = true;
-        if (!RecoverStaleStages(staging_root.value, root.value)) return core::Result<std::string>::Failure(
+        if (!RecoverStaleStages(staging_root.value, root.value, target_handle.mount_identity.filesystem_identity)) return core::Result<std::string>::Failure(
             RestoreError(core::ErrorCode::kRecoveryRequired,
                          "Stale restore staging could not be safely recovered.", true, true));
         recovery_scan_pending = false;
@@ -997,14 +1045,19 @@ core::Result<std::string> PosixFileRestoreService::Restore(
         const std::string journal_name = std::string(kJournalPrefix) + token.value();
         RestoreJournalRecord journal_record{};
         std::memcpy(journal_record.magic, "ADMRSTJ1", 8);
-        journal_record.version = 1;
+        journal_record.version = 2;
         journal_record.target_device = static_cast<std::uint64_t>(root_status.st_dev);
         journal_record.target_inode = static_cast<std::uint64_t>(root_status.st_ino);
-        if (stage_name.size() >= sizeof(journal_record.stage_name) ||
+        if (target_handle.mount_identity.filesystem_identity.empty() ||
+            target_handle.mount_identity.filesystem_identity.size() >= sizeof(journal_record.filesystem_identity) ||
+            stage_name.size() >= sizeof(journal_record.stage_name) ||
             new_directory_name.size() >= sizeof(journal_record.final_name)) {
             return core::Result<std::string>::Failure(
                 RestoreError(core::ErrorCode::kInvalidArgument, "Restore journal identity exceeds bounds."));
         }
+        std::memcpy(journal_record.filesystem_identity,
+                    target_handle.mount_identity.filesystem_identity.c_str(),
+                    target_handle.mount_identity.filesystem_identity.size() + 1);
         std::memcpy(journal_record.stage_name, stage_name.c_str(), stage_name.size() + 1);
         std::memcpy(journal_record.final_name, new_directory_name.c_str(), new_directory_name.size() + 1);
         Fd journal(openat(staging_root.value, journal_name.c_str(),
