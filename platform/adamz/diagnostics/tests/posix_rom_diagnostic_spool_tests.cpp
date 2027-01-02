@@ -116,11 +116,11 @@ int main() {
 
 
     // An untrusted symlink with a valid-looking record filename fails closed.
-    const std::string link = std::string(directory) + "/forged.azdr";
-    assert(symlink("/etc/passwd", link.c_str()) == 0);
+    const std::string symlink_path = std::string(directory) + "/forged.azdr";
+    assert(symlink("/etc/passwd", symlink_path.c_str()) == 0);
     assert(!spool.ReadAll(&records));
     assert(records.empty());
-    assert(unlink(link.c_str()) == 0);
+    assert(unlink(symlink_path.c_str()) == 0);
 
     // The writer never follows a directory path that is itself a symlink.
     const std::string alias = std::string(directory) + "-alias";
