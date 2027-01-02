@@ -5,6 +5,8 @@
 
 ## Completion rule
 
+**Evidence scope:** the 118-test CI runs referenced below are historical `main`-branch baseline evidence. The current `audit-remediation` branch changes have not yet been built or tested; they must pass the staged validation chain before their status changes.
+
 A foundation workstream is complete only when its source, host-build integration, automated tests, and evidence agree. A design document or a green host test alone is not enough. Android Soong compilation, generated Android module-graph verification, image packaging, and hardware validation are later product/build gates and are intentionally deferred until the four foundations are complete.
 
 ## 1. Universal architecture and repository

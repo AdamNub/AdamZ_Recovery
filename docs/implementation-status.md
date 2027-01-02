@@ -1,3 +1,5 @@
+> **Historical implementation log — status reconciliation (2027-01-02):** The detailed milestones below preserve the test counts and CI states recorded when each item was implemented; references such as 32/32 and “CI pending” are historical snapshots, not current validation evidence. The last known `main` baseline passed Host CI with 118 tests. The `audit-remediation` branch has not yet been built or tested. Use [foundation completion gates](foundation-completion-gates.md) for the current architecture status and [deferred capabilities](deferred-capabilities.md) for the authoritative enablement checklist. Native TWRP flash/wipe/nandroid/fix-contexts actions are now blocked pending Core mediation; file/partition restore and production ROM diagnostics remain gated.
+
 # Adamz Recovery Implementation Status
 
 Last updated: 2027-01-01
