@@ -115,6 +115,7 @@ public:
     }
     adamz::core::Result<adamz::recovery::OperationProgress> QueryProgress(
         const adamz::core::OperationId& id) override {
+        if (throw_on_progress) throw std::runtime_error("progress query fixture failure");
         return adamz::core::Result<adamz::recovery::OperationProgress>::Success(
             {id, progress_completed, 1, "mock-phase", progress_outcome, "mock detail"});
     }
@@ -125,6 +126,7 @@ public:
     }
     adamz::core::Result<bool> VerifyOperation(
         const adamz::core::OperationId&) override {
+        if (throw_on_verify) throw std::runtime_error("verification fixture failure");
         return adamz::core::Result<bool>::Success(verification_passes);
     }
     std::string submitted_id{"op-coordinator"};
@@ -132,6 +134,8 @@ public:
     bool throw_on_submit{false};
     bool return_submit_error{false};
     bool mismatch_submit_id{false};
+    bool throw_on_progress{false};
+    bool throw_on_verify{false};
     std::uint64_t progress_completed{0};
     adamz::recovery::OperationOutcome progress_outcome{
         adamz::recovery::OperationOutcome::kInProgress};
@@ -371,6 +375,36 @@ int main() {
     mock_bridge.mismatch_submit_id = false;
 
     adamz::core::OperationMonitor monitor(coordinator_states, mock_bridge);
+
+    // A progress exception must not leave a running operation looking healthy.
+    mock_bridge.submitted_id = "op-progress-exception";
+    auto progress_exception_request = coordinator_request;
+    progress_exception_request.operation_id = "op-progress-exception";
+    assert(coordinator.Submit(progress_exception_request).ok());
+    mock_bridge.throw_on_progress = true;
+    auto progress_exception = monitor.Poll("op-progress-exception");
+    assert(!progress_exception.ok());
+    assert(coordinator_states.Get("op-progress-exception").value().state ==
+           OperationState::kRecoveryRequired);
+    mock_bridge.throw_on_progress = false;
+
+    // Completion verification exceptions must never mark an operation successful.
+    mock_bridge.submitted_id = "op-verify-exception";
+    auto verify_exception_request = coordinator_request;
+    verify_exception_request.operation_id = "op-verify-exception";
+    assert(coordinator.Submit(verify_exception_request).ok());
+    mock_bridge.progress_completed = 1;
+    mock_bridge.progress_outcome = adamz::recovery::OperationOutcome::kSucceeded;
+    mock_bridge.throw_on_verify = true;
+    auto verify_exception = monitor.Poll("op-verify-exception");
+    assert(!verify_exception.ok());
+    assert(coordinator_states.Get("op-verify-exception").value().state ==
+           OperationState::kRecoveryRequired);
+    mock_bridge.throw_on_verify = false;
+
+    mock_bridge.submitted_id = "op-coordinator";
+    mock_bridge.progress_completed = 0;
+    mock_bridge.progress_outcome = adamz::recovery::OperationOutcome::kInProgress;
     auto in_progress = monitor.Poll("op-coordinator");
     assert(in_progress.ok());
     assert(!in_progress.value().terminal);
