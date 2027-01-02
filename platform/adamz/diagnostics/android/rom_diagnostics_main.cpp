@@ -303,15 +303,20 @@ bool IsBootComplete() {
 
 void CaptureLogs(RomDiagnosticsAgent* agent, PosixRomDiagnosticSpool& spool) {
     std::vector<std::uint8_t> logs;
-    if (!RunLogcat(&logs) || logs.empty()) return;
-    if (!AlreadyCaptured(spool, RomDiagnosticRecordType::kLogSnapshot, "logcat", logs))
-        (void)agent->RecordCapture(RomDiagnosticRecordType::kLogSnapshot, "logcat", logs);
+    if (!RunLogcat(&logs) || logs.empty()) {
+        RecordAgentStatus(agent, spool, "logcat", "capture_failed_or_empty");
+        return;
+    }
+    if (!AlreadyCaptured(spool, RomDiagnosticRecordType::kLogSnapshot, "logcat", logs) &&
+        !agent->RecordCapture(RomDiagnosticRecordType::kLogSnapshot, "logcat", logs))
+        RecordAgentStatus(agent, spool, "logcat", "record_write_failed");
     const std::string text(logs.begin(), logs.end());
     std::vector<std::uint8_t> failures;
     (void)ExtractServiceFailureLines(text, 16U * 1024U, &failures);
     if (!failures.empty() &&
-        !AlreadyCaptured(spool, RomDiagnosticRecordType::kServiceFailure, "init", failures))
-        (void)agent->RecordCapture(RomDiagnosticRecordType::kServiceFailure, "init", failures);
+        !AlreadyCaptured(spool, RomDiagnosticRecordType::kServiceFailure, "init", failures) &&
+        !agent->RecordCapture(RomDiagnosticRecordType::kServiceFailure, "init", failures))
+        RecordAgentStatus(agent, spool, "init", "service_failure_record_write_failed");
 }
 
 bool ParseArgs(int argc, char** argv, std::string* spool, std::string* install,
