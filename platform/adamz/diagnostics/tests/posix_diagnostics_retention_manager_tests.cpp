@@ -137,6 +137,23 @@ int main() {
     assert(access(old_spool_path.c_str(), F_OK) != 0);
     assert(stat(pstore_path.c_str(), &retained) == 0 && retained.st_size == 128);
 
+    // Global retention must preserve boot lifecycle markers even when they
+    // are older than recovery-side records.
+    RomDiagnosticRecord boot_marker = rom;
+    boot_marker.type = RomDiagnosticRecordType::kBootStart;
+    boot_marker.record_id = "older-boot-start-marker";
+    boot_marker.timestamp_unix_ms = 500000;
+    boot_marker.sequence = 0;
+    std::vector<std::uint8_t> marker_encoded;
+    assert(RomDiagnosticRecordCodec::Encode(boot_marker, &marker_encoded));
+    const std::string marker_spool_path = std::string(spool_directory) +
+        "/" + boot_marker.record_id + ".azdr";
+    WriteFile(marker_spool_path, marker_encoded);
+    assert(PosixDiagnosticsRetentionManager::EnforceGlobalLocked(
+        dirfd, spool_dirfd, geteuid(), encoded.size() + marker_encoded.size()));
+    assert(access(marker_spool_path.c_str(), F_OK) == 0);
+    assert(access(pstore_path.c_str(), F_OK) != 0);
+
     // A stale, unpublished ROM spool temporary makes global reconciliation
     // fail closed. It must not be counted as a record or trigger eviction.
     const std::string stale_temp_path = std::string(spool_directory) +
@@ -145,7 +162,7 @@ int main() {
     assert(!PosixDiagnosticsRetentionManager::EnforceGlobalLocked(
         dirfd, spool_dirfd, geteuid(), global_budget));
     assert(access(stale_temp_path.c_str(), F_OK) == 0);
-    assert(stat(pstore_path.c_str(), &retained) == 0 && retained.st_size == 128);
+    assert(access(marker_spool_path.c_str(), F_OK) == 0);
     assert(unlink(stale_temp_path.c_str()) == 0);
 
     // A malformed committed-looking ROM record also fails closed. No valid
@@ -156,13 +173,14 @@ int main() {
     assert(!PosixDiagnosticsRetentionManager::EnforceGlobalLocked(
         dirfd, spool_dirfd, geteuid(), global_budget));
     assert(access(corrupt_spool_path.c_str(), F_OK) == 0);
-    assert(stat(pstore_path.c_str(), &retained) == 0 && retained.st_size == 128);
+    assert(access(marker_spool_path.c_str(), F_OK) == 0);
     assert(unlink(corrupt_spool_path.c_str()) == 0);
 
     assert(flock(spool_lockfd, LOCK_UN) == 0);
     close(spool_lockfd);
     close(spool_dirfd);
     assert(flock(lockfd, LOCK_UN) == 0);
+    assert(unlink(marker_spool_path.c_str()) == 0);
     assert(unlink((std::string(spool_directory) + "/.adamz-rom-spool.lock").c_str()) == 0);
     assert(rmdir(spool_directory) == 0);
 
