@@ -107,8 +107,11 @@ public:
         const std::string&) override {
         ++submit_count;
         if (throw_on_submit) throw std::runtime_error("bridge submission fixture failure");
+        if (return_submit_error)
+            return adamz::core::Result<adamz::recovery::BridgeResult>::Failure(
+                {adamz::core::ErrorCode::kIoFailure, "ambiguous bridge error", "", false, false});
         return adamz::core::Result<adamz::recovery::BridgeResult>::Success(
-            {true, submitted_id, "mock-diagnostic"});
+            {true, mismatch_submit_id ? "unexpected-operation" : submitted_id, "mock-diagnostic"});
     }
     adamz::core::Result<adamz::recovery::OperationProgress> QueryProgress(
         const adamz::core::OperationId& id) override {
@@ -127,6 +130,8 @@ public:
     std::string submitted_id{"op-coordinator"};
     int submit_count{0};
     bool throw_on_submit{false};
+    bool return_submit_error{false};
+    bool mismatch_submit_id{false};
     std::uint64_t progress_completed{0};
     adamz::recovery::OperationOutcome progress_outcome{
         adamz::recovery::OperationOutcome::kInProgress};
@@ -345,6 +350,25 @@ int main() {
     assert(coordinator_states.Get("op-submit-exception").value().state ==
            OperationState::kRecoveryRequired);
     mock_bridge.throw_on_submit = false;
+
+    mock_bridge.return_submit_error = true;
+    auto submit_error_request = coordinator_request;
+    submit_error_request.operation_id = "op-submit-error";
+    auto submit_error = coordinator.Submit(submit_error_request);
+    assert(!submit_error.ok());
+    assert(coordinator_states.Get("op-submit-error").value().state ==
+           OperationState::kRecoveryRequired);
+    mock_bridge.return_submit_error = false;
+
+    mock_bridge.mismatch_submit_id = true;
+    auto submit_mismatch_request = coordinator_request;
+    submit_mismatch_request.operation_id = "op-submit-mismatch";
+    auto submit_mismatch = coordinator.Submit(submit_mismatch_request);
+    assert(!submit_mismatch.ok());
+    assert(submit_mismatch.error().code == ErrorCode::kIntegrityFailure);
+    assert(coordinator_states.Get("op-submit-mismatch").value().state ==
+           OperationState::kRecoveryRequired);
+    mock_bridge.mismatch_submit_id = false;
 
     adamz::core::OperationMonitor monitor(coordinator_states, mock_bridge);
     auto in_progress = monitor.Poll("op-coordinator");
