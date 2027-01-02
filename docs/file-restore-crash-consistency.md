@@ -91,7 +91,7 @@ Host regression coverage currently exercises malformed and torn journals, filesy
 - failure syncing target root after rename;
 - crash/failure during ownership and mode finalization;
 - crash after finalization but before record retirement;
-- crash after record unlink but before parent-directory sync;
+- interruption immediately after journal unlink and parent-directory sync, verifying the published tree remains committed without a journal;
 - stale/malformed/duplicate transaction records and unsafe symlink substitutions;
 - mount-generation change during an active operation, stable filesystem-identity mismatch after restart, and inode mismatch during recovery;
 - concurrent recovery/restore lock contention;
