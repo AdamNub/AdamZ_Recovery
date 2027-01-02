@@ -113,6 +113,26 @@ void TestSymlinkRejected() {
     Check(!unsafe.Initialize(),"audit symlink rejected");
     RemoveDirectory(path);
 }
+
+void TestHardLinkedAuditFileRejected() {
+    const auto path=MakeDirectory();Directory provider(path);
+    int fd=open((path+"/target.bin").c_str(),O_CREAT|O_WRONLY|O_CLOEXEC,0600);
+    Check(fd>=0,"create hardlink target");close(fd);
+    Check(link((path+"/target.bin").c_str(),(path+"/audit.bin").c_str())==0,
+          "create audit hardlink");
+    PosixAuditSink unsafe(provider);
+    Check(!unsafe.Initialize(),"audit file with multiple hard links rejected");
+    RemoveDirectory(path);
+}
+void TestWritableAuditDirectoryRejected() {
+    const auto path=MakeDirectory();Directory provider(path);
+    Check(chmod(path.c_str(),0777)==0,"make audit directory writable");
+    PosixAuditSink unsafe(provider);
+    Check(!unsafe.Initialize(),"group/world-writable audit directory rejected");
+    Check(chmod(path.c_str(),0700)==0,"restore audit directory permissions");
+    RemoveDirectory(path);
+}
+
 }
 int main(){
     TestRestartAndTornTail();
@@ -120,6 +140,8 @@ int main(){
     TestCorruptChecksumRejected();
     TestUnsafePermissionsRejected();
     TestSymlinkRejected();
+    TestHardLinkedAuditFileRejected();
+    TestWritableAuditDirectoryRejected();
     std::cout<<"All POSIX audit sink tests passed\n";
     return 0;
 }

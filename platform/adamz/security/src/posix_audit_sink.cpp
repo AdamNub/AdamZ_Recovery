@@ -120,6 +120,14 @@ bool Scan(int fd,std::uint64_t size,std::uint64_t& next) {
     return true;
 }
 
+bool SafeDirectory(const struct stat& status) {
+    return S_ISDIR(status.st_mode) && (status.st_mode & 0022) == 0;
+}
+bool SafeAuditFile(const struct stat& file, const struct stat& directory) {
+    return S_ISREG(file.st_mode) && file.st_uid == directory.st_uid &&
+           file.st_nlink == 1 && (file.st_mode & 0077) == 0 &&
+           file.st_size >= 0;
+}
 } // namespace
 
 bool PosixAuditSink::Initialize() {
@@ -128,7 +136,7 @@ bool PosixAuditSink::Initialize() {
     next_sequence_=1;
     Fd directory(directories_.OpenAuditDirectory());
     if(directory.value<0)return false;
-    struct stat ds{};if(fstat(directory.value,&ds)!=0||!S_ISDIR(ds.st_mode))return false;
+    struct stat ds{};if(fstat(directory.value,&ds)!=0||!SafeDirectory(ds))return false;
     int raw=openat(directory.value,kFileName,
                    O_RDWR|O_APPEND|O_CREAT|O_EXCL|O_CLOEXEC|O_NOFOLLOW,0600);
     const bool created=raw>=0;
@@ -144,8 +152,7 @@ bool PosixAuditSink::Initialize() {
     if(created&&fsync(directory.value)!=0)return false;
     if(flock(file.value,LOCK_EX)!=0)return false;
     struct stat fs{};
-    if(fstat(file.value,&fs)!=0||!S_ISREG(fs.st_mode)||
-       (fs.st_mode&0077)!=0||fs.st_size<0) {
+    if(fstat(file.value,&fs)!=0||!SafeAuditFile(fs,ds)) {
         (void)flock(file.value,LOCK_UN);
         return false;
     }
@@ -161,16 +168,15 @@ bool PosixAuditSink::Append(const AuditEvent& event) {
     if(!initialized_||event.sequence!=next_sequence_)return false;
     std::vector<std::uint8_t> frame;if(!Encode(event,frame))return false;
     Fd directory(directories_.OpenAuditDirectory());if(directory.value<0)return false;
-    struct stat ds{};if(fstat(directory.value,&ds)!=0||!S_ISDIR(ds.st_mode))return false;
+    struct stat ds{};if(fstat(directory.value,&ds)!=0||!SafeDirectory(ds))return false;
     int raw=openat(directory.value,kFileName,O_RDWR|O_APPEND|O_CLOEXEC|O_NOFOLLOW);
     if(raw<0)return false;Fd file(raw);
     struct stat fs{};
-    if(fstat(file.value,&fs)!=0||!S_ISREG(fs.st_mode)||(fs.st_mode&0077)!=0||
-       fs.st_size<0||flock(file.value,LOCK_EX)!=0)return false;
+    if(fstat(file.value,&fs)!=0||!SafeAuditFile(fs,ds)||
+       flock(file.value,LOCK_EX)!=0)return false;
     // Re-stat after the inter-process lock: another process may have appended
     // between open/fstat and lock acquisition.
-    bool ok=fstat(file.value,&fs)==0&&S_ISREG(fs.st_mode)&&
-            (fs.st_mode&0077)==0&&fs.st_size>=0&&
+    bool ok=fstat(file.value,&fs)==0&&SafeAuditFile(fs,ds)&&
             static_cast<std::uint64_t>(fs.st_size)<=kMaxLogBytes-frame.size();
     std::uint64_t disk_next=1;
     if(ok)ok=Scan(file.value,static_cast<std::uint64_t>(fs.st_size),disk_next)&&
