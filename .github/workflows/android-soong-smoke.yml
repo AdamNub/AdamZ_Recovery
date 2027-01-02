@@ -5,8 +5,8 @@ on:
     workflows: ["Adamz Recovery source validation"]
     types: [completed]
     branches:
-      - main
-      - work/rom-diagnostics-importer
+      - "**"
+      - "!audit-remediation"
 
   workflow_dispatch:
 
