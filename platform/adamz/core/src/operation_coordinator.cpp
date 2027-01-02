@@ -36,7 +36,7 @@ OperationCoordinator::OperationCoordinator(
     security::AuthorizationRegistry& authorizations,
     security::SecurityAuditLog& audit_log,
     IOperationReadinessGate& readiness_gate,
-    recovery::IRecoveryBridge& bridge)
+    recovery::GuardedRecoveryBridge& bridge)
     : capabilities_(capabilities), states_(states), policy_(policy),
       authorizations_(authorizations), audit_log_(audit_log),
       readiness_gate_(readiness_gate), bridge_(bridge) {}
