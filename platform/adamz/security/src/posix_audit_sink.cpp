@@ -203,14 +203,30 @@ bool PosixAuditSink::Append(const AuditEvent& event) {
        flock(file.value,LOCK_EX)!=0)return false;
     // Re-stat after the inter-process lock: another process may have appended
     // between open/fstat and lock acquisition.
-    bool ok=fstat(file.value,&fs)==0&&SafeAuditFile(fs,ds)&&
-            static_cast<std::uint64_t>(fs.st_size)<=kMaxLogBytes-frame.size();
+    bool valid_file = fstat(file.value,&fs)==0&&SafeAuditFile(fs,ds)&&
+        static_cast<std::uint64_t>(fs.st_size)<=kMaxLogBytes-frame.size();
     std::uint64_t disk_next=1;
-    if(ok)ok=Scan(file.value,static_cast<std::uint64_t>(fs.st_size),disk_next)&&
-             disk_next==event.sequence;
-    if(ok)ok=WriteAll(file.value,frame.data(),frame.size())&&fdatasync(file.value)==0;
+    if(valid_file) {
+        valid_file = Scan(file.value,static_cast<std::uint64_t>(fs.st_size),disk_next);
+    }
+    if(!valid_file) {
+        (void)flock(file.value,LOCK_UN);
+        initialized_=false;
+        return false;
+    }
+    // A different process may have appended after GetNextSequence(). This is
+    // a recoverable stale-writer conflict, not file corruption; retain the
+    // initialized sink so the next logger call can rescan and continue.
+    if(disk_next!=event.sequence) {
+        next_sequence_=disk_next;
+        (void)flock(file.value,LOCK_UN);
+        return false;
+    }
+    const bool written=WriteAll(file.value,frame.data(),frame.size())&&
+                       fdatasync(file.value)==0;
     (void)flock(file.value,LOCK_UN);
-    if(!ok){initialized_=false;return false;}
-    ++next_sequence_;return true;
+    if(!written){initialized_=false;return false;}
+    next_sequence_=disk_next+1;
+    return true;
 }
 } // namespace adamz::security
