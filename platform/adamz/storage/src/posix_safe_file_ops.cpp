@@ -103,8 +103,14 @@ core::Result<std::uint64_t> SafeCopyFileAt(int src_dir_fd,
     if (!user_confirmed) {
         return core::Result<std::uint64_t>::Failure(
             MakeError(core::ErrorCode::kAuthorizationRequired,
-                      "User confirmation required before copying file"));
+                      "Trusted Core authorization is required for file mutation"));
     }
+    // A caller-controlled boolean is not a trusted, scope-bound approval.
+    // Keep the low-level mutation path disabled until it is wired to Core's
+    // one-time AuthorizationRegistry and trusted local-presence provider.
+    return core::Result<std::uint64_t>::Failure(
+        MakeError(core::ErrorCode::kUnsupportedCapability,
+                  "File mutation is disabled until trusted Core approval is integrated"));
     if (src_dir_fd < 0 || dst_dir_fd < 0 ||
         !IsSafeDirectName(src_name) || !IsSafeDirectName(dst_name) ||
         max_bytes == 0 || max_bytes > kMaxSafeFileCopyBytes) {
@@ -220,8 +226,14 @@ core::Result<bool> SafeMoveFileAt(int src_dir_fd,
     if (!user_confirmed) {
         return core::Result<bool>::Failure(
             MakeError(core::ErrorCode::kAuthorizationRequired,
-                      "User confirmation required before moving file"));
+                      "Trusted Core authorization is required for file mutation"));
     }
+    // A caller-controlled boolean is not a trusted, scope-bound approval.
+    // Keep the low-level mutation path disabled until it is wired to Core's
+    // one-time AuthorizationRegistry and trusted local-presence provider.
+    return core::Result<bool>::Failure(
+        MakeError(core::ErrorCode::kUnsupportedCapability,
+                  "File mutation is disabled until trusted Core approval is integrated"));
     if (src_dir_fd < 0 || dst_dir_fd < 0 ||
         !IsSafeDirectName(src_name) || !IsSafeDirectName(dst_name) ||
         (src_dir_fd == dst_dir_fd && src_name == dst_name)) {
@@ -287,8 +299,14 @@ core::Result<bool> SafeDeleteFileAt(int dir_fd,
     if (!user_confirmed) {
         return core::Result<bool>::Failure(
             MakeError(core::ErrorCode::kAuthorizationRequired,
-                      "User confirmation required before deleting file"));
+                      "Trusted Core authorization is required for file mutation"));
     }
+    // A caller-controlled boolean is not a trusted, scope-bound approval.
+    // Keep the low-level mutation path disabled until it is wired to Core's
+    // one-time AuthorizationRegistry and trusted local-presence provider.
+    return core::Result<bool>::Failure(
+        MakeError(core::ErrorCode::kUnsupportedCapability,
+                  "File mutation is disabled until trusted Core approval is integrated"));
     if (dir_fd < 0 || !IsSafeDirectName(entry_name)) {
         return core::Result<bool>::Failure(
             MakeError(core::ErrorCode::kInvalidArgument, "Invalid delete arguments"));
