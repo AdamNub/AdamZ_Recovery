@@ -10,6 +10,7 @@ ors_path = ROOT / "openrecoveryscript.cpp"
 init_path = ROOT / "etc/init.rc"
 theme_path = ROOT / "gui/theme/common/portrait.xml"
 board_config_path = Path("devices/realme/nashc/twrp/BoardConfig.mk")
+readme_path = Path("devices/realme/nashc/twrp/README.md")
 
 for path in (action_path, twrp_path, ors_path, init_path, theme_path, board_config_path):
     if not path.is_file():
@@ -21,6 +22,7 @@ ors = ors_path.read_text()
 init_rc = init_path.read_text()
 theme = theme_path.read_text()
 board_config = board_config_path.read_text()
+readme = readme_path.read_text()
 
 match = re.search(
     r"kAdamzAllowedActions\s*=\s*\{(.*?)\};", action, re.DOTALL
@@ -202,6 +204,16 @@ if missing_root_adb:
     raise SystemExit("Full root ADB support is missing required init rules: " + ", ".join(missing_root_adb))
 if "setprop service.adb.root 0" in init_rc:
     raise SystemExit("TWRP init rules explicitly disable root ADB")
+
+# Keep the privileged ADB boundary explicit in the device-port documentation.
+for statement in (
+    "retains full root ADB access",
+    "Root ADB and ADB sideload are privileged operator interfaces.",
+    "GUI action gate still blocks unqualified",
+    "Automatic TWRP reinjection after ZIP installation or ADB sideload is disabled",
+):
+    if statement not in readme:
+        raise SystemExit("nashc README is missing required ADB/sideload security boundary: " + statement)
 
 # Fastbootd exposes a separate privileged flashing interface and stays off
 # until the nashc device port has passed its hardware validation.
