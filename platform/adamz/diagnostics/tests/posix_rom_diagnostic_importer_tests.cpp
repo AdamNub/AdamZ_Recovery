@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <map>
 #include <string>
+#include <vector>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -17,12 +18,14 @@ public:
     std::string replace_path;
     bool replace_after_commit{false};
     std::map<std::string, adamz::diagnostics::RomDiagnosticRecord> records;
+    std::vector<std::string> commit_order;
 
     bool Commit(const adamz::diagnostics::RomDiagnosticRecord& record) override {
         if (fail) return false;
         const auto found = records.find(record.record_id);
         if (found != records.end()) return found->second.payload == record.payload;
         records.emplace(record.record_id, record);
+        commit_order.push_back(record.record_id);
         if (replace_after_commit) {
             const std::string held = replace_path + ".held";
             if (rename(replace_path.c_str(), held.c_str()) != 0 ||
@@ -88,6 +91,23 @@ int main() {
     assert(access((raced_path + ".held").c_str(), F_OK) == 0);
     assert(unlink(raced_path.c_str()) == 0);
     assert(unlink((raced_path + ".held").c_str()) == 0);
+
+    // Import chronology is based on record timestamps, not lexical filenames.
+    RomDiagnosticRecord earlier = record;
+    earlier.record_id = "z-earlier";
+    earlier.timestamp_unix_ms = 1000;
+    earlier.sequence = 3;
+    RomDiagnosticRecord later = record;
+    later.record_id = "a-later";
+    later.timestamp_unix_ms = 2000;
+    later.sequence = 4;
+    assert(spool.Append(later));
+    assert(spool.Append(earlier));
+    sink.commit_order.clear();
+    assert(importer.ImportAvailable(&result));
+    assert(sink.commit_order.size() == 2);
+    assert(sink.commit_order[0] == "z-earlier");
+    assert(sink.commit_order[1] == "a-later");
 
     // A filename-shaped symlink is untrusted input and must never be followed.
     const std::string forged = std::string(directory) + "/forged.azdr";

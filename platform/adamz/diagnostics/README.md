@@ -44,7 +44,9 @@ previous-boot failure investigation.
 
 ## Trusted ROM identity input
 
-`PosixRomDiagnosticsIdentityProvider` reads a pre-provisioned install ID from a caller-supplied trusted file and the current Linux boot UUID from a caller-supplied kernel interface. Both inputs are opened with no-follow semantics and checked for regular-file type, separately configured expected owners, single-link identity, bounded size and safe permissions; the install ID additionally requires owner-only permissions. A separate platform adapter supplies the build fingerprint. The provider does not create or authenticate install IDs: a trusted installer must provision the file, and a verified device adapter must select its path and expected owner. A fingerprint alone is never accepted as install identity.\n\n## Persistent store and retrieval
+`PosixRomDiagnosticsIdentityProvider` reads a pre-provisioned install ID from a caller-supplied trusted file and the current Linux boot UUID from a caller-supplied kernel interface. Both inputs are opened with no-follow semantics and checked for regular-file type, separately configured expected owners, single-link identity, bounded size and safe permissions; the install ID additionally requires owner-only permissions. A separate platform adapter supplies the build fingerprint. The provider does not create or authenticate install IDs: a trusted installer must provision the file, and a verified device adapter must select its path and expected owner. A fingerprint alone is never accepted as install identity.
+
+## Persistent store and retrieval
 
 The recovery archive has a shared 2 MiB budget coordinated by
 `PosixDiagnosticsRetentionManager` under the single
@@ -63,12 +65,18 @@ valid eviction candidates. Startup reconciliation
 removes only verified stale compaction temporaries.
 
 The installed-ROM staging spool has its own 2 MiB bound and evicts whole
-AZDR records oldest-first. The recovery archive has a separate 2 MiB bound.
-Recovery startup now performs a cross-pool reconciliation pass under both
-inter-process locks, using the fixed spool-then-archive lock order, and removes
-the globally oldest complete records if the combined committed records exceed
-4 MiB. During import, the archive sink reserves capacity before publication,
-so source and destination copies remain within the two individual pool bounds.
+AZDR records oldest-first. Boot lifecycle markers (`boot_start`, `boot_complete`,
+and `boot_failure`) are protected from retention eviction; if protected records
+alone exceed a configured budget, the writer fails closed rather than deleting
+the markers. The recovery archive has a separate 2 MiB bound.
+Recovery startup performs a cross-pool reconciliation pass under both
+inter-process locks, using the fixed spool-then-archive lock order. The
+coordinator enforces the 4 MiB combined ceiling and the 2 MiB per-pool ceilings
+by selecting complete evictable records in global timestamp order. During import, the archive sink now reserves capacity across both pools
+before publication while protecting the source record until the durable archive
+commit completes. Pstore capture uses the same spool-then-archive lock order and
+global reservation. ROM spool appends reserve local capacity before publication,
+so the physical 2 MiB spool limit is not exceeded during a write.
 
 Important limitation: while Android is running, the ROM service can enforce
 the spool's local 2 MiB bound but cannot compare its records with the recovery

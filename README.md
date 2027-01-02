@@ -8,7 +8,7 @@ Adamz Recovery combines a purpose-built recovery platform, a premium Liquid Glas
 
 **Universal source-manifest foundation complete (2026-12-30):** the current lock contains 253 universal Android/TWRP projects pinned to immutable 40-character SHAs. GitHub Actions completed a fresh universal-only sync and verified all 253 checkout revisions against the resolved manifest in [run 52749231669](https://github.com/AdamNub/AdamZ_Recovery/actions/runs/52749231669). The two nashc-only repositories remain isolated under `reference/`. The lock is reproducible source provenance, not release approval.
 
-The current host CI validates manifests, Soong/CMake declarations and source parity, builds all host targets, and passes 64 tests. TWRP patch CI applies all five integration patches against the pinned upstream revision and checks XML syntax plus backup runtime startup ordering. Android Soong compilation of the Core, TWRP UI and declared Android test modules is being validated separately.
+The `main` baseline last passed Host CI with 118 tests. The TWRP patch workflow applies the integration patches against the pinned upstream revision. Android Soong compilation of the Core, TWRP UI and declared Android test modules is validated separately. Changes on `audit-remediation` are not yet tested; do not treat baseline CI evidence as validation of that branch.
 
 **Not yet a bootable or release-ready recovery:** no successful full Android Soong build, production recovery runtime composition, recovery image, nashc hardware boot, or destructive-operation validation is claimed. The nashc AERA tree and RR kernel remain reference material, not active universal platform projects.
 
@@ -34,6 +34,7 @@ The current host CI validates manifests, Soong/CMake declarations and source par
 - [Test strategy](docs/test-strategy.md)
 - [Source validation and CI](docs/source-validation.md)
 - [Release process](docs/release-process.md)
+- [Deferred capabilities and enablement gates](docs/deferred-capabilities.md)
 
 ## Source workspace
 

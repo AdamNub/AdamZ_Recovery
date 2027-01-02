@@ -1,9 +1,11 @@
 # Adamz Recovery — Foundation Completion Gates
 
-**Status date:** 2026-12-29  
+**Status date:** 2027-01-02  
 **Scope:** universal, device-independent foundations only. This document does not certify a bootable recovery or a supported device.
 
 ## Completion rule
+
+**Evidence scope:** the 118-test CI runs referenced below are historical `main`-branch baseline evidence. The current `audit-remediation` branch changes have not yet been built or tested; they must pass the staged validation chain before their status changes.
 
 A foundation workstream is complete only when its source, host-build integration, automated tests, and evidence agree. A design document or a green host test alone is not enough. Android Soong compilation, generated Android module-graph verification, image packaging, and hardware validation are later product/build gates and are intentionally deferred until the four foundations are complete.
 
@@ -13,7 +15,7 @@ A foundation workstream is complete only when its source, host-build integration
 - Modular Adamz source tree with public headers and implementation units for core coordination, security, workflows, UI, storage, backup, install/update, networking, remote sessions, customization, plugins, developer tooling, and device-framework abstractions.
 - Canonical `libadamz_core` Soong module and CMake host build source parity.
 - Validator checks module uniqueness, source existence, CMake/Soong source parity, and required Soong test declarations.
-- Host CI passed **64 tests** in run `52539595266`, including the startup coordinator, dependency-injected backup runtime, runtime-initializer registry, and read-only POSIX storage provider. The latest host validation including the TWRP runtime bootstrap and UI runtime binding passed under run `52541047647`.
+- Host CI passed **118 tests** in run `52539595266`, including the startup coordinator, dependency-injected backup runtime, runtime-initializer registry, and read-only POSIX storage provider. The latest host validation including the TWRP runtime bootstrap and UI runtime binding passed under run `52541047647`.
 
 ### Remaining foundation work
 - Run a real Android Soong compile against the pinned Android/TWRP workspace; declaration validation is not compilation.
@@ -47,7 +49,7 @@ A foundation workstream is complete only when its source, host-build integration
 - Adamz glass renderer, minui canvas adapter, panel factory, dashboard, navigation/workflow presentation and theme foundations exist in the platform tree.
 - TWRP integration patches are pinned to the selected upstream base and have passed patch-application and XML validation.
 - The Soong UI adapter declaration is consolidated; source validation checks its sources, include paths, core/minui dependencies, and patched GUI linkage.
-- `CoreWorkflowSubmissionDispatcher` now connects validated native-form action requests to `WorkflowSubmissionAdapter` and `RecoveryWorkflowCoordinator`; `CoreWorkflowRuntime` composes the dashboard submission path, and `TwrpWorkflowRuntimeBinding` supplies a scoped TWRP binding. Host tests cover capability and risk downgrade rejection and the composed action path.
+- `CoreWorkflowSubmissionDispatcher` connects validated Adamz workflow submissions to `WorkflowSubmissionAdapter` and `RecoveryWorkflowCoordinator`; `CoreWorkflowRuntime` composes the dashboard submission path, and `TwrpWorkflowRuntimeBinding` supplies a scoped TWRP binding. This generic seam does not yet authorize native TWRP flash, wipe, nandroid or fix-contexts actions: the integration patch now blocks those native mutating actions until exact operation context, production Core authorization and runtime binding are qualified. Host tests cover capability and risk downgrade rejection and the composed Adamz submission path.
 - Host UI renderer/workflow tests are part of the passing host suite.
 
 ### Remaining foundation work
@@ -55,7 +57,7 @@ A foundation workstream is complete only when its source, host-build integration
 - Prove navigation/action dispatch against the patched TWRP GUI in an Android Soong build.
 - Validate rendering, touch, scaling, and lifecycle on a real recovery display; visual host tests cannot establish hardware behavior.
 
-**Status:** UI framework, generic runtime composition and TWRP binding seam are implemented and host-tested. Device providers and real-display validation remain later integration work; Android Soong linkage is deferred to the final build gate.
+**Status:** UI framework, generic runtime composition and TWRP binding seam are implemented and host-tested. Native destructive TWRP actions are blocked pending production Core mediation. Device providers and real-display validation remain later integration work; Android Soong linkage is deferred to the final build gate.
 
 ## 4. Backup and storage foundations
 
@@ -94,9 +96,9 @@ These must not be marked complete by foundation tests:
 
 | Workstream | Evidence already passed | Open gate before calling the workstream fully complete |
 |---|---|---|
-| Universal architecture/repository | Source structure, module/source parity, 64 host tests | Complete host-level architecture and dependency-boundary tests; Soong is deferred to the later product/build gate |
+| Universal architecture/repository | Source structure, module/source parity, 118 host tests | Complete host-level architecture and dependency-boundary tests; Soong is deferred to the later product/build gate |
 | Source manifests/sync | 253-project clean sync, immutable pins, provenance checks, Repo-parser equivalence | Provenance/release review only; foundation sync gate is complete |
 | UI/glass dashboard | TWRP patch apply, XML, Core runtime composition/binding, host UI tests | Complete remaining device-independent UI tests; Android Soong linkage is deferred to the later product/build gate |
-| Backup/storage | Streaming/archive/storage foundations, TWRP lifecycle/bootstrap patch, runtime composition, read-only POSIX provider, 64-test host suite | Complete remaining device-independent safety/failure-path tests; Android Soong linkage is deferred to the later product/build gate |
+| Backup/storage | Streaming/archive/storage foundations, TWRP lifecycle/bootstrap patch, runtime composition, read-only POSIX provider, 118-test host suite | Complete remaining device-independent safety/failure-path tests; Android Soong linkage is deferred to the later product/build gate |
 
-**Release safety statement:** no recovery image, nashc boot, restore/write capability, or release approval is implied by this foundation status.
+**Release safety statement:** no recovery image, nashc boot, restore/write capability, or release approval is implied by this foundation status. See [Deferred capabilities and enablement gates](deferred-capabilities.md); native TWRP mutating actions remain blocked until Core authorization and production runtime qualification are complete.

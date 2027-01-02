@@ -7,6 +7,7 @@
 #include <vector>
 #include <string>
 #include <sys/stat.h>
+#include <sys/file.h>
 #include <unistd.h>
 
 int main() {
@@ -108,6 +109,52 @@ int main() {
     assert(readback == encoded);
 
     assert(unlink(path_record.c_str()) == 0);
+
+    // Production import uses the global reservation while the importer holds
+    // the spool lock, then the sink acquires the archive lock second.
+    char spool_path[] = "/tmp/adamz-rom-archive-spool-XXXXXX";
+    char* spool_directory = mkdtemp(spool_path);
+    assert(spool_directory != nullptr && chmod(spool_directory, 0700) == 0);
+    const std::string spool_lock_path = std::string(spool_directory) +
+        "/.adamz-rom-spool.lock";
+    int spool_lock_fd = open(spool_lock_path.c_str(),
+        O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+    assert(spool_lock_fd >= 0);
+    RomDiagnosticRecord source_record = record;
+    source_record.type = RomDiagnosticRecordType::kLogSnapshot;
+    source_record.record_id = "global-source-record";
+    source_record.timestamp_unix_ms = 1600000000000ULL;
+    source_record.sequence = 3;
+    std::vector<std::uint8_t> source_encoded;
+    assert(RomDiagnosticRecordCodec::Encode(source_record, &source_encoded));
+    const std::string source_path = std::string(spool_directory) +
+        "/" + source_record.record_id + ".azdr";
+    int source_fd = open(source_path.c_str(),
+        O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+    assert(source_fd >= 0);
+    written = 0;
+    while (written < source_encoded.size()) {
+        const ssize_t count = write(source_fd, source_encoded.data() + written,
+                                    source_encoded.size() - written);
+        assert(count > 0);
+        written += static_cast<std::size_t>(count);
+    }
+    assert(fdatasync(source_fd) == 0);
+    close(source_fd);
+    assert(flock(spool_lock_fd, LOCK_EX) == 0);
+    PosixRomDiagnosticArchiveSink global_sink(directory, spool_directory, geteuid());
+    assert(global_sink.Commit(source_record));
+    assert(access(source_path.c_str(), F_OK) == 0);
+    assert(access((std::string(directory) + "/" +
+                   source_record.record_id + ".azdr").c_str(), F_OK) == 0);
+    assert(unlink(source_path.c_str()) == 0);
+    assert(unlink((std::string(directory) + "/" +
+                   source_record.record_id + ".azdr").c_str()) == 0);
+    assert(flock(spool_lock_fd, LOCK_UN) == 0);
+    close(spool_lock_fd);
+    assert(unlink(spool_lock_path.c_str()) == 0);
+    assert(rmdir(spool_directory) == 0);
+
     assert(unlink((std::string(directory) + "/boot-diagnostics.bin").c_str()) == 0);
     assert(unlink((std::string(directory) + "/boot-diagnostics.lock").c_str()) == 0);
     assert(rmdir(directory) == 0);
