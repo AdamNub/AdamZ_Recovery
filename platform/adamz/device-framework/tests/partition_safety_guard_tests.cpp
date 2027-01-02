@@ -37,7 +37,7 @@ int main() {
     AcceptingPresenceVerifier verifier;
     FixedMonotonicClock clock;
     security::AuthorizationRegistry approvals(verifier, clock);
-    security::ApprovalScope scope{"ui", "flash", "system", "fp-123", 1000};
+    security::ApprovalScope scope{"ui", "flash", "system", "fp-123", 220};
     assert(approvals.RegisterApproval("grant-1", scope, "presence-1").ok());
 
     device::PartitionSafetyGuard guard;
@@ -52,7 +52,7 @@ int main() {
     assert(!guard.Authorize(catalog, current, mapping, request, approvals).ok());
 
     security::AuthorizationRegistry wrong_scope_approvals(verifier, clock);
-    security::ApprovalScope wrong_scope{"ui", "wipe", "system", "fp-123", 1000};
+    security::ApprovalScope wrong_scope{"ui", "wipe", "system", "fp-123", 220};
     assert(wrong_scope_approvals.RegisterApproval("grant-2", wrong_scope, "presence-2").ok());
     auto wrong_operation = request;
     wrong_operation.approval_reference = "grant-2";
@@ -95,7 +95,7 @@ int main() {
                             readonly_approvals).ok());
 
     security::AuthorizationRegistry format_approvals(verifier, clock);
-    security::ApprovalScope format_scope{"ui", "format", "system", "fp-format", 1000};
+    security::ApprovalScope format_scope{"ui", "format", "system", "fp-format", 220};
     assert(format_approvals.RegisterApproval("grant-7", format_scope, "presence-7").ok());
     auto format_request = request;
     format_request.operation = device::PartitionOperation::kFormat;
