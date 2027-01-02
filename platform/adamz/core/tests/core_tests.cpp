@@ -306,6 +306,8 @@ int main() {
     auto denied = coordinator.Submit(protected_request);
     assert(!denied.ok());
     assert(mock_bridge.submit_count == submissions_before_denial);
+    assert(audit_sink.events.back().action == "operation.deny");
+    assert(audit_sink.events.back().decision == "deny");
     assert(coordinator_approvals.ConsumeApproval(
         "grant-readiness-denied", protected_scope).ok());
     readiness_gate.allowed = true;
