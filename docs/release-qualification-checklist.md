@@ -4,10 +4,10 @@ Items are marked `[x]` **only** when implemented and verified in this repository
 
 ## 15. Testing & Qualification
 - [x] Diagnostics retention unit tests (`posix_diagnostics_retention_manager_tests`)
-- [ ] Cross-OS global diagnostics retention qualification (in progress on `audit-remediation`)
-- [x] Host concurrency tests (registry race & concurrent no-replace publication in audit framework PR #6)
-- [x] Host crash-recovery & fault-injection tests (PR #6 `transaction_recovery_auditor`, `archive_restore_security_auditor`)
-- [x] Archive security tests (PR #6 `PosixBackupArchiveStore` & `PosixFileBackupArchive` tampering/traversal/stale recovery)
+- [ ] Cross-OS global diagnostics retention qualification (host auditor `diagnostics_retention_auditor` added; on-device SELinux/UID/power-loss qualification pending)
+- [x] Host concurrency tests (registry race, concurrent no-replace publication, and 4-thread boot diagnostics store stress in `tools/security-audit/`)
+- [x] Host crash-recovery & fault-injection tests (`transaction_recovery_auditor`, `archive_restore_security_auditor`)
+- [x] Archive & mount/trust security tests (`PosixBackupArchiveStore`, `PosixFileBackupArchive`, `storage_mount_identity_auditor`, `device_trust_mapping_auditor`)
 - [ ] Device compatibility tests on real hardware
 - [ ] Native TWRP UI interaction tests on device
 - [ ] Live ADB & MTP integration tests on device
@@ -50,8 +50,9 @@ Items are marked `[x]` **only** when implemented and verified in this repository
 - [ ] Automated post-release update policy enforcement
 
 ## Sequential CI Gate Order
-1. Host CI (`source-validation.yml` / CMake + CTest) — must pass first.
-2. Source & manifest/patch validation (`validate-adamz-tree.py`, `twrp-ui-patch-validation.yml`) — after Host CI.
-3. Android Soong smoke validation (`android-soong-smoke.yml`) — after Source Validation.
-4. Cleanup & final integrated parallel verification — only after all sequential gates pass.
-5. Merge to `main` — only after final review.
+1. Host CI (`restore-validation.yml`) — must pass first.
+2. Source & manifest/patch validation (`source-validation.yml`, `validate-adamz-tree.py`, `twrp-ui-patch-validation.yml`) — after Host CI.
+3. Security & Reliability Audit Framework (`security-audit-framework.yml` — 7 dynamic C++17 auditors + static analyzer) — after Source Validation.
+4. Android Soong smoke validation (`android-soong-smoke.yml`) — after Audit Framework.
+5. Cleanup & final integrated parallel verification — only after all sequential gates pass.
+6. Merge to `main` — only after final review.
