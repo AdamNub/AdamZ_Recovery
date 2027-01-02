@@ -390,10 +390,14 @@ int main(int argc, char** argv) {
         const bool approval_not_burned = (always_approve.consumed_calls.load() == 0);
 
         // RecoverPendingTransactions must reject generation 0 and missing persistent mount identity.
-        const bool zero_gen_rejected = !restore.RecoverPendingTransactions(loc, "target-1", 0).ok();
+        const std::string restore_backup_reference =
+            committed.ok() ? committed.value() : "invalid";
+        const bool zero_gen_rejected = !restore.RecoverPendingTransactions(
+            restore_backup_reference, loc, "target-1", 0).ok();
         storage_dirs.provide_persistent_identity = false;
-        const bool no_identity_rejected =
-            !restore.RecoverPendingTransactions(loc, "target-1", storage_dirs.mount_generation).ok();
+        const bool no_identity_rejected = !restore.RecoverPendingTransactions(
+            restore_backup_reference, loc, "target-1",
+            storage_dirs.mount_generation).ok();
 
         collector.Check(
             denied_all && nothing_written && approval_not_burned &&
