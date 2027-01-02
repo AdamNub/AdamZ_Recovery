@@ -388,11 +388,12 @@ bool PosixDiagnosticsRetentionManager::MakeRoomLocked(
     return false;
 }
 
-bool PosixDiagnosticsRetentionManager::EnforceGlobalLocked(
+bool PosixDiagnosticsRetentionManager::MakeRoomGlobalLocked(
         int archive_dirfd, int spool_dirfd, uid_t expected_spool_owner_uid,
+        std::uint64_t incoming_bytes, const std::string& protected_spool_record_id,
         std::uint64_t max_bytes) try {
     if (archive_dirfd < 0 || spool_dirfd < 0 || max_bytes == 0 ||
-        max_bytes > kMaxCombinedBytes ||
+        max_bytes > kMaxCombinedBytes || incoming_bytes > max_bytes ||
         !RemoveStaleRetentionTemp(archive_dirfd)) return false;
     struct stat archive_stat{}, spool_stat{};
     if (fstat(archive_dirfd, &archive_stat) != 0 ||
@@ -421,13 +422,16 @@ bool PosixDiagnosticsRetentionManager::EnforceGlobalLocked(
         if (a.in_rom_spool != b.in_rom_spool) return a.in_rom_spool < b.in_rom_spool;
         return a.offset < b.offset;
     });
+    const std::uint64_t target_bytes = max_bytes - incoming_bytes;
     for (auto& item : items) {
-        if (total <= max_bytes) break;
-        if (item.protected_marker) continue;
+        if (total <= target_bytes) break;
+        if (item.protected_marker ||
+            (item.in_rom_spool && !protected_spool_record_id.empty() &&
+             item.name == protected_spool_record_id + ".azdr")) continue;
         item.evict = true;
         total -= item.bytes;
     }
-    if (total > max_bytes) return false;
+    if (total > target_bytes) return false;
 
     bool rewrite_events = false;
     for (const auto& item : items) {
@@ -443,6 +447,13 @@ bool PosixDiagnosticsRetentionManager::EnforceGlobalLocked(
     return fsync(archive_dirfd) == 0 && fsync(spool_dirfd) == 0;
 } catch (...) {
     return false;
+}
+
+bool PosixDiagnosticsRetentionManager::EnforceGlobalLocked(
+        int archive_dirfd, int spool_dirfd, uid_t expected_spool_owner_uid,
+        std::uint64_t max_bytes) {
+    return MakeRoomGlobalLocked(archive_dirfd, spool_dirfd, expected_spool_owner_uid,
+                                0, {}, max_bytes);
 }
 
 bool PosixDiagnosticsRetentionManager::EnforceGlobal(
