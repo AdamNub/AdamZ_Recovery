@@ -22,6 +22,10 @@ public:
     }
     std::string path_;
 };
+class FixedClock final : public IAuditClock {
+public:
+    std::uint64_t NowSeconds() const override { return 5678; }
+};
 AuditEvent Event(std::uint64_t sequence){
     return {sequence,1234,"core","operation.request","partition:boot",
             "pending","request_received"};
@@ -73,6 +77,38 @@ void TestStaleWriterCannotAppendDuplicateSequence() {
     Check(second.Append(Event(2)),"resynchronized writer appends sequence two");
     RemoveDirectory(path);
 }
+void TestSecurityAuditLogResumesDurableSequence() {
+    const auto path=MakeDirectory();Directory provider(path);FixedClock clock;
+    {
+        PosixAuditSink sink(provider);
+        Check(sink.Initialize(),"initialize durable audit logger");
+        SecurityAuditLog log(sink,clock);
+        Check(log.Record("core","operation.request","partition:boot","pending","request_received"),
+              "first logger records event");
+        Check(log.Record("core","operation.submit","partition:boot","allow","policy_passed"),
+              "first logger records second event");
+    }
+    {
+        PosixAuditSink restarted(provider);
+        Check(restarted.Initialize(),"reinitialize durable audit sink");
+        SecurityAuditLog resumed(restarted,clock);
+        Check(resumed.Record("core","operation.complete","partition:boot","success","verified"),
+              "new logger resumes durable sequence after restart");
+        Check(restarted.Append(Event(4)),
+              "durable sequence advances after resumed logger write");
+    }
+    {
+        PosixAuditSink first(provider),second(provider);
+        Check(first.Initialize()&&second.Initialize(),"initialize independent audit loggers");
+        SecurityAuditLog first_log(first,clock),second_log(second,clock);
+        Check(first_log.Record("core","writer.one","partition:boot","allow","test"),
+              "first independent logger writes");
+        Check(second_log.Record("core","writer.two","partition:boot","allow","test"),
+              "second independent logger resynchronizes and writes");
+    }
+    RemoveDirectory(path);
+}
+
 void TestCorruptChecksumRejected() {
     const auto path=MakeDirectory();Directory provider(path);
     {
@@ -137,6 +173,7 @@ void TestWritableAuditDirectoryRejected() {
 int main(){
     TestRestartAndTornTail();
     TestStaleWriterCannotAppendDuplicateSequence();
+    TestSecurityAuditLogResumesDurableSequence();
     TestCorruptChecksumRejected();
     TestUnsafePermissionsRejected();
     TestSymlinkRejected();
