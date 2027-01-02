@@ -94,7 +94,7 @@ public:
 
 enum class FileRestoreCheckpoint {
     kJournalCreated, kStageIdentityJournaled, kStageDurable, kPublished,
-    kPublicationDurable, kFinalized,
+    kPublicationDurable, kFinalized, kJournalRetired,
 };
 
 // Deterministic interruption seam for host crash-consistency tests. Production
