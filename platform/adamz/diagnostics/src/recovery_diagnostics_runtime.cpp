@@ -39,7 +39,8 @@ RecoveryDiagnosticsRuntime::RecoveryDiagnosticsRuntime(
       clock_(clock), persistent_directory_(persistent_directory),
       rom_spool_directory_(rom_spool_directory), rom_spool_owner_uid_(rom_spool_owner_uid) {
     if (!rom_spool_directory.empty()) {
-        rom_sink_ = std::make_unique<PosixRomDiagnosticArchiveSink>(persistent_directory);
+        rom_sink_ = std::make_unique<PosixRomDiagnosticArchiveSink>(
+            persistent_directory, rom_spool_directory, rom_spool_owner_uid);
         rom_importer_ = std::make_unique<PosixRomDiagnosticImporter>(
             std::move(rom_spool_directory), rom_spool_owner_uid, *rom_sink_);
         startup_.SetRomImporter(rom_importer_.get());
