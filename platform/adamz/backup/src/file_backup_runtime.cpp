@@ -103,6 +103,7 @@ core::Result<std::string> FileBackupRuntime::Create(
 }
 
 core::Result<bool> FileBackupRuntime::RecoverRestoreTarget(
+    const std::string& backup_reference,
     const storage::StorageLocation& target_location,
     const std::string& target_reference,
     std::uint64_t expected_mount_generation) {
