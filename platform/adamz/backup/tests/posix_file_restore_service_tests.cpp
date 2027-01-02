@@ -392,6 +392,7 @@ int main() {
     // Simulate process loss immediately after atomic publication. A newly
     // constructed service must reconcile the durable journal and preserve the
     // already-published payload rather than deleting or duplicating it.
+    approvals.accepted_name = "CrashAfterPublish";
     OneShotFaultInjector crash_after_publish(backup::FileRestoreCheckpoint::kPublished);
     backup::PosixFileRestoreService interrupted_service(
         directories, staging, tokens, archive, digests, approvals, enablement, {}, &crash_after_publish);
@@ -412,6 +413,7 @@ int main() {
     assert(unlink((root + "/CrashAfterPublish/docs/hello.txt").c_str()) == 0);
     assert(rmdir((root + "/CrashAfterPublish/docs").c_str()) == 0);
     assert(rmdir((root + "/CrashAfterPublish").c_str()) == 0);
+    approvals.accepted_name = "Restored";
 
     // The target root must never contain restore staging names anymore.
     assert(!HasStaging(root));
@@ -478,7 +480,7 @@ int main() {
     // The journal intentionally remains because the staging inode was
     // substituted. The test performs explicit reconciliation of that record.
     assert(unlink(((root + "/.adamz-restore-private") +
-                   "/.adamz-restore-journal-restore-token-2").c_str()) == 0);
+                   "/.adamz-restore-journal-restore-token-3").c_str()) == 0);
     DIR* substituted_scan = opendir((root + "/.adamz-restore-private").c_str());
     assert(substituted_scan != nullptr);
     std::string substituted_name;
