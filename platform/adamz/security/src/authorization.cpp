@@ -7,6 +7,13 @@ namespace {
 core::Error MakeError(core::ErrorCode code, const char* message) {
     return core::Error{code, message, "", false, false};
 }
+bool SafeField(const std::string& value, std::size_t maximum) {
+    if (value.empty() || value.size() > maximum) return false;
+    for (unsigned char c : value) {
+        if (c < 0x20 || c == 0x7f) return false;
+    }
+    return true;
+}
 }  // namespace
 
 AuthorizationRegistry::AuthorizationRegistry(
@@ -29,14 +36,16 @@ core::Result<bool> AuthorizationRegistry::RegisterApproval(
     try { now_monotonic_seconds = clock_.NowSeconds(); }
     catch (...) { return core::Result<bool>::Failure(
         MakeError(core::ErrorCode::kInternalError, "Trusted monotonic clock failed.")); }
-    if (reference.empty() || reference.size() > 128 ||
-        scope.caller_id.empty() || scope.operation_type.empty() ||
-        scope.target.empty() || scope.parameters_fingerprint.empty() ||
+    if (!SafeField(reference, 128) ||
+        !SafeField(scope.caller_id, 96) ||
+        !SafeField(scope.operation_type, 96) ||
+        !SafeField(scope.target, 2048) ||
+        !SafeField(scope.parameters_fingerprint, 192) ||
         scope.expires_at_monotonic_seconds == 0 || now_monotonic_seconds == 0 ||
         now_monotonic_seconds >= scope.expires_at_monotonic_seconds ||
         scope.expires_at_monotonic_seconds - now_monotonic_seconds >
             kMaximumApprovalLifetimeSeconds ||
-        evidence_reference.empty() || evidence_reference.size() > 192) {
+        !SafeField(evidence_reference, 192)) {
         return core::Result<bool>::Failure(
             MakeError(core::ErrorCode::kInvalidArgument,
                       "Approval reference, live expiry, scope and trusted evidence are required."));
