@@ -68,8 +68,9 @@ public:
     virtual std::string ScopedApprovalReference(workflows::WorkflowKind kind) = 0;
 };
 
-// Native submission boundary. Core still performs identity, preflight,
-// capability, policy and one-time approval validation.
+// Native submission boundary. Requests pass through the Core workflow
+// coordinator. Mutating/critical workflows remain blocked until a trusted
+// Core approval adapter is integrated; UI booleans/references are not authority.
 class WorkflowSubmissionAdapter {
 public:
     WorkflowSubmissionAdapter(WorkflowScreenPresenter& presenter,
