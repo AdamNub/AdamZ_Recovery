@@ -52,21 +52,15 @@ diff --git a/twrp.cpp b/twrp.cpp
 diff --git a/openrecoveryscript.cpp b/openrecoveryscript.cpp
 --- a/openrecoveryscript.cpp
 +++ b/openrecoveryscript.cpp
-@@ -682,6 +682,17 @@
+@@ -680,5 +680,11 @@
+ void OpenRecoveryScript::Run_CLI_Command(const char* command) {
+ 	string tmp = command;
  	std::vector<string> parts =
  		TWFunc::Split_String(tmp, " ");  // pats[0] is cmd, parts[1...] are args
-+	if (parts.empty()) {
-+		LOGERR("Adamz: blocked empty recovery CLI command.\n");
-+		call_after_cli_command();
-+		return;
-+	}
  	string cmd_str = parts[0];
 +	if (cmd_str != "get") {
-+		LOGERR("Adamz: blocked native recovery CLI command '%s'; Core authorization is not qualified.\n", cmd_str.c_str());
++		LOGERR("Adamz: blocked native recovery CLI command '%s'; Core authorization is not qualified.\\n", cmd_str.c_str());
 +		call_after_cli_command();
-+		LOGINFO("Done reading ORS command from command line\n");
++		LOGINFO("Done reading ORS command from command line\\n");
 +		return;
 +	}
- 
- 	if (cmd_str == "runscript") {
- 		if (parts.size() > 1) {
