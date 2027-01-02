@@ -75,6 +75,7 @@ public:
     adamz::core::OperationReadiness Check(
         const adamz::core::OperationRequest& request) override {
         ++checks;
+        observed_risk = request.risk;
         if (throw_on_check) throw std::runtime_error("readiness fixture failure");
         const bool safe = allowed && hardware_id == "fixture-hw-01" &&
             request.risk == adamz::security::RiskLevel::kReadOnly &&
@@ -85,6 +86,7 @@ public:
     std::string hardware_id{"fixture-hw-01"};
     bool allowed{true};
     bool throw_on_check{false};
+    adamz::security::RiskLevel observed_risk{adamz::security::RiskLevel::kCritical};
     int checks{0};
 };
 
@@ -290,6 +292,7 @@ int main() {
     forged_read_only.risk = adamz::security::RiskLevel::kReadOnly;
     const int submissions_before_forged = mock_bridge.submit_count;
     assert(!coordinator.Submit(forged_read_only).ok());
+    assert(readiness_gate.observed_risk == adamz::security::RiskLevel::kCritical);
     assert(mock_bridge.submit_count == submissions_before_forged);
 
     // Fresh discovery and bridge identity must agree exactly.
