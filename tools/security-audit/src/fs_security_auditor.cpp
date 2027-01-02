@@ -30,6 +30,16 @@ using adamz::storage::SafeMoveFileAt;
 using namespace adamz_audit;
 
 namespace {
+template <typename T>
+bool MutationDisabled(const adamz::core::Result<T>& result) {
+    return !result.ok() &&
+        result.error().code == adamz::core::ErrorCode::kUnsupportedCapability;
+}
+bool EntryAbsent(int dir_fd, const std::string& name) {
+    struct stat st{};
+    return fstatat(dir_fd, name.c_str(), &st, AT_SYMLINK_NOFOLLOW) != 0 &&
+           errno == ENOENT;
+}
 
 bool HostSupportsLinkat(int dir_fd) {
     const std::string probe_a = ".adamz-link-probe-a";
@@ -135,7 +145,8 @@ int main(int argc, char** argv) {
             auto r_copy = SafeCopyFileAt(src_fd, name, dst_fd, "out.txt", true);
             auto r_move = SafeMoveFileAt(src_fd, name, dst_fd, "out2.txt", true);
             auto r_del = SafeDeleteFileAt(src_fd, name, true);
-            if (r_copy.ok() || r_move.ok() || r_del.ok()) {
+            if (!MutationDisabled(r_copy) || !MutationDisabled(r_move) ||
+                !MutationDisabled(r_del)) {
                 all_rejected = false;
                 accepted = name;
                 break;
@@ -159,10 +170,10 @@ int main(int argc, char** argv) {
         const bool hardlink_ok = linkat(src_fd, "valid.txt", src_fd, "hard_src", 0) == 0;
 
         bool sym_blocked = sym_src_ok && sym_dst_ok &&
-            !SafeCopyFileAt(src_fd, "sym_src", dst_fd, "copied_sym", true).ok() &&
-            !SafeCopyFileAt(src_fd, "valid.txt", dst_fd, "sym_dst", true).ok() &&
-            !SafeMoveFileAt(src_fd, "sym_src", dst_fd, "moved_sym", true).ok() &&
-            !SafeDeleteFileAt(src_fd, "sym_src", true).ok();
+            MutationDisabled(SafeCopyFileAt(src_fd, "sym_src", dst_fd, "copied_sym", true)) &&
+            MutationDisabled(SafeCopyFileAt(src_fd, "valid.txt", dst_fd, "sym_dst", true)) &&
+            MutationDisabled(SafeMoveFileAt(src_fd, "sym_src", dst_fd, "moved_sym", true)) &&
+            MutationDisabled(SafeDeleteFileAt(src_fd, "sym_src", true));
 
         std::vector<std::uint8_t> secret_after;
         ReadFileAt(outside_fd, "secret.txt", &secret_after);
@@ -191,21 +202,18 @@ int main(int argc, char** argv) {
         // Hard-link check: SafeCopyFileAt should succeed without mutating original or reject multi-link.
         // We check outside canary untouched and record hard-link behavior explicitly for review.
         if (hardlink_ok) {
-            const bool hl_copy_res = SafeCopyFileAt(src_fd, "hard_src", dst_fd, "hl_out", true).ok();
-            const bool hl_del_res = SafeDeleteFileAt(src_fd, "hard_src", true).ok();
+            const auto hl_copy = SafeCopyFileAt(src_fd, "hard_src", dst_fd, "hl_out", true);
+            const auto hl_del = SafeDeleteFileAt(src_fd, "hard_src", true);
             struct stat orig_st{};
             const bool orig_intact = (fstatat(src_fd, "valid.txt", &orig_st, AT_SYMLINK_NOFOLLOW) == 0);
             collector.Check(
-                orig_intact && !hl_copy_res,
+                orig_intact && MutationDisabled(hl_copy) && MutationDisabled(hl_del),
                 "FS-HARDLINK-001", "medium",
-                "platform/adamz/storage/src/posix_safe_file_ops.cpp", "SafeCopyFileAt",
-                !hl_copy_res
-                    ? "Hard-linked source (st_nlink > 1) rejected by SafeCopyFileAt."
-                    : "Note: SafeCopyFileAt allowed reading a hard-linked source (st_nlink > 1); review policy.",
-                "linkat(valid.txt, hard_src) then invoke SafeCopyFileAt on hard_src.",
-                "Reject st_nlink != 1 on untrusted directories where hard-link substitution is in threat model.",
+                "platform/adamz/storage/src/posix_safe_file_ops.cpp", "SafeCopy/DeleteFileAt",
+                "Hard-link mutation attempts are blocked because all direct file mutations remain disabled.",
+                "Create hard_src as a hard link, then attempt copy and delete through the low-level API.",
+                "Keep direct mutation disabled until trusted Core approval is integrated.",
                 "fs_security_auditor:FS-HARDLINK-001");
-            (void)hl_del_res;
             (void)unlinkat(dst_fd, "hl_out", 0);
             (void)unlinkat(src_fd, "hard_src", 0);
         }
@@ -233,15 +241,9 @@ int main(int argc, char** argv) {
         });
         for (int i = 0; i < 60; ++i) {
             const std::string out_name = "race_out_" + std::to_string(i);
-            if (SafeCopyFileAt(src_fd, "race.txt", dst_fd, out_name, true).ok()) {
-                std::vector<std::uint8_t> got;
-                if (ReadFileAt(dst_fd, out_name, &got)) {
-                    const std::string s(got.begin(), got.end());
-                    if (s.find("OUTSIDE-CANARY") != std::string::npos) {
-                        leaked_secret = true;
-                    }
-                }
-                (void)unlinkat(dst_fd, out_name.c_str(), 0);
+            const auto attempt = SafeCopyFileAt(src_fd, "race.txt", dst_fd, out_name, true);
+            if (!MutationDisabled(attempt) || !EntryAbsent(dst_fd, out_name)) {
+                leaked_secret = true;
             }
         }
         stop.store(true);
@@ -258,8 +260,10 @@ int main(int argc, char** argv) {
 
     // 4. Unsafe descriptor handling & fd leak audit.
     {
-        const int bad_copy = SafeCopyFileAt(-1, "valid.txt", dst_fd, "bad_fd_out", true).ok() ? 1 : 0;
-        const int bad_del = SafeDeleteFileAt(-1, "valid.txt", true).ok() ? 1 : 0;
+        const int bad_copy = MutationDisabled(
+            SafeCopyFileAt(-1, "valid.txt", dst_fd, "bad_fd_out", true)) ? 0 : 1;
+        const int bad_del = MutationDisabled(
+            SafeDeleteFileAt(-1, "valid.txt", true)) ? 0 : 1;
         const int fd_before = CountOpenFds();
         for (int i = 0; i < 25; ++i) {
             (void)SafeCopyFileAt(src_fd, "valid.txt", dst_fd, "leak_test.txt", true);
@@ -290,32 +294,22 @@ int main(int argc, char** argv) {
         int repl_fd = open(live_dir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
         WriteTextFileAt(repl_fd, "orig.txt", "ATTACKER-REPLACEMENT", 0600);
 
-        const bool copied_ok = replaced && SafeCopyFileAt(pinned_fd, "orig.txt", dst_fd, "anchored.txt", true).ok();
-        std::vector<std::uint8_t> got;
-        const bool read_ok = copied_ok && ReadFileAt(dst_fd, "anchored.txt", &got);
-        const std::string content(got.begin(), got.end());
+        const auto copy_attempt = SafeCopyFileAt(
+            pinned_fd, "orig.txt", dst_fd, "anchored.txt", true);
+        const bool mutation_disabled = MutationDisabled(copy_attempt) &&
+                                       EntryAbsent(dst_fd, "anchored.txt");
         close(repl_fd);
         close(pinned_fd);
         (void)unlinkat(dst_fd, "anchored.txt", 0);
 
-        if (!linkat_supported && !copied_ok) {
-            collector.RecordUnverified(
-                "FS-MOUNT-001", "high",
-                "platform/adamz/storage/src/posix_safe_file_ops.cpp", "SafeCopyFileAt",
-                "Unverified on this host: kernel/SELinux denied linkat() required by SafeCopyFileAt.",
-                "Move directory aside, create replacement, and invoke SafeCopyFileAt via original dirfd.",
-                "Re-run on Linux x86_64 CI runner or target kernel with linkat() permitted.",
-                "fs_security_auditor:FS-MOUNT-001");
-        } else {
-            collector.Check(
-                read_ok && content == "original-mount-data",
-                "FS-MOUNT-001", "high",
-                "platform/adamz/storage/src/posix_safe_file_ops.cpp", "SafeCopyFileAt",
-                "Descriptor-anchored copy stayed pinned to original directory inode after path replacement.",
-                "Move directory aside, create replacement with attacker orig.txt, then copy via original dirfd.",
-                "Pin mount directory descriptors and combine with mount-generation verification in higher layers.",
-                "fs_security_auditor:FS-MOUNT-001");
-        }
+        collector.Check(
+            replaced && mutation_disabled,
+            "FS-MOUNT-001", "high",
+            "platform/adamz/storage/src/posix_safe_file_ops.cpp", "SafeCopyFileAt",
+            "Path-replacement mutation attempt was blocked; no write occurred through the stale directory descriptor.",
+            "Move directory aside, create replacement, and attempt SafeCopyFileAt via original dirfd.",
+            "Keep the direct mutation API disabled until trusted Core authorization and mount identity are integrated.",
+            "fs_security_auditor:FS-MOUNT-001");
     }
 
     // 6. Unsafe recursive deletion protection.
@@ -323,8 +317,11 @@ int main(int argc, char** argv) {
         const int nested_fd = sandbox.MakeSubDir("victim_dir", 0700);
         WriteTextFileAt(nested_fd, "keep.txt", "must-survive", 0600);
         close(nested_fd);
-        const bool dir_del_blocked = !SafeDeleteFileAt(sandbox.fd(), "victim_dir", true).ok();
-        const bool unconfirmed_blocked = !SafeDeleteFileAt(src_fd, "valid.txt", false).ok();
+        const bool dir_del_blocked = MutationDisabled(
+            SafeDeleteFileAt(sandbox.fd(), "victim_dir", true));
+        const auto unconfirmed_delete = SafeDeleteFileAt(src_fd, "valid.txt", false);
+        const bool unconfirmed_blocked = !unconfirmed_delete.ok() &&
+            unconfirmed_delete.error().code == adamz::core::ErrorCode::kAuthorizationRequired;
         struct stat st{};
         const bool dir_survived = (fstatat(sandbox.fd(), "victim_dir", &st, AT_SYMLINK_NOFOLLOW) == 0);
         collector.Check(
@@ -339,27 +336,17 @@ int main(int argc, char** argv) {
 
     // 7. File permissions & ownership check.
     {
-        const bool copy_ok = SafeCopyFileAt(src_fd, "valid.txt", dst_fd, "perm_check.txt", true).ok();
-        mode_t observed = 0;
-        const bool mode_safe = copy_ok && VerifyFileModeOwnerPrivate(dst_fd, "perm_check.txt", &observed);
-        if (!linkat_supported && !copy_ok) {
-            collector.RecordUnverified(
-                "FS-PERM-001", "high",
-                "platform/adamz/storage/src/posix_safe_file_ops.cpp", "SafeCopyFileAt",
-                "Unverified on this host: kernel/SELinux denied linkat() required by SafeCopyFileAt.",
-                "Copy 0600 source via SafeCopyFileAt and inspect resulting st_mode.",
-                "Re-run on Linux x86_64 CI runner or target kernel with linkat() permitted.",
-                "fs_security_auditor:FS-PERM-001");
-        } else {
-            collector.Check(
-                mode_safe, "FS-PERM-001", "high",
-                "platform/adamz/storage/src/posix_safe_file_ops.cpp", "SafeCopyFileAt",
-                mode_safe ? ("Copied file has owner-private mode (0" + std::to_string(observed) + " decimal bits check passed).")
-                          : "Copied file had overly permissive group/other bits.",
-                "Copy 0600 source via SafeCopyFileAt and inspect resulting st_mode.",
-                "Create staging files with mode 0600 and ensure group/other read/write bits are never set.",
-                "fs_security_auditor:FS-PERM-001");
-        }
+        const auto permission_attempt = SafeCopyFileAt(
+            src_fd, "valid.txt", dst_fd, "perm_check.txt", true);
+        const bool mode_safe = MutationDisabled(permission_attempt) &&
+                               EntryAbsent(dst_fd, "perm_check.txt");
+        collector.Check(
+            mode_safe, "FS-PERM-001", "high",
+            "platform/adamz/storage/src/posix_safe_file_ops.cpp", "SafeCopyFileAt",
+            "No file was created because direct mutation is disabled; permission exposure is unreachable.",
+            "Attempt to copy a 0600 source and verify that the destination is not created.",
+            "Do not re-enable writes until trusted Core authorization and private staging permissions are validated.",
+            "fs_security_auditor:FS-PERM-001");
         (void)unlinkat(dst_fd, "perm_check.txt", 0);
 
         // Negative fixture: verify world-writable 0666 detection works.
@@ -423,29 +410,20 @@ int main(int argc, char** argv) {
         for (int t = 0; t < 8; ++t) {
             threads.emplace_back([&, t]() {
                 auto r = SafeCopyFileAt(src_fd, "valid.txt", dst_fd, "single_winner.txt", true, false);
-                if (r.ok()) winners.fetch_add(1);
+                if (!MutationDisabled(r)) winners.fetch_add(1);
                 (void)t;
             });
         }
         for (auto& th : threads) th.join();
         const int w = winners.load();
-        if (!linkat_supported && w == 0) {
-            collector.RecordUnverified(
-                "FS-PUBLISH-RACE-001", "critical",
-                "platform/adamz/storage/src/posix_safe_file_ops.cpp", "SafeCopyFileAt(allow_overwrite=false)",
-                "Unverified on this host: kernel/SELinux denied linkat() (0 winners, failed closed without clobbering).",
-                "Launch 8 threads simultaneously calling SafeCopyFileAt to the same destination with allow_overwrite=false.",
-                "Re-run on Linux x86_64 CI runner or target kernel with linkat() permitted.",
-                "fs_security_auditor:FS-PUBLISH-RACE-001");
-        } else {
-            collector.Check(
-                w == 1, "FS-PUBLISH-RACE-001", "critical",
-                "platform/adamz/storage/src/posix_safe_file_ops.cpp", "SafeCopyFileAt(allow_overwrite=false)",
-                "Concurrent no-replace publication allowed exactly " + std::to_string(w) + " winner (expected 1).",
-                "Launch 8 threads simultaneously calling SafeCopyFileAt to the same destination with allow_overwrite=false.",
-                "Publish synced staging inode with atomic linkat()/renameat2(RENAME_NOREPLACE).",
-                "fs_security_auditor:FS-PUBLISH-RACE-001");
-        }
+        collector.Check(
+            w == 0 && EntryAbsent(dst_fd, "single_winner.txt"),
+            "FS-PUBLISH-RACE-001", "critical",
+            "platform/adamz/storage/src/posix_safe_file_ops.cpp", "SafeCopyFileAt(allow_overwrite=false)",
+            "All concurrent copy attempts were rejected by the trusted-authorization gate; no destination was published.",
+            "Launch 8 threads simultaneously calling the low-level copy API with a caller confirmation boolean.",
+            "Require a trusted one-time Core approval before enabling any publication primitive.",
+            "fs_security_auditor:FS-PUBLISH-RACE-001");
         (void)unlinkat(dst_fd, "single_winner.txt", 0);
     }
 
