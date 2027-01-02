@@ -191,13 +191,27 @@ Result<OperationSubmission> OperationCoordinator::Submit(
     auto submitted = bridge_.SubmitApprovedOperation(
         request.operation_type, request.logical_target,
         request.parameters_fingerprint, request.approval_reference);
-    if (!submitted.ok() || !submitted.value().accepted ||
-        submitted.value().operation_id != request.operation_id) {
-        states_.Transition(request.operation_id, OperationState::kFailed,
-                           "Recovery Bridge rejected or mismatched submission.");
+    if (!submitted.ok()) {
+        // An error result does not prove that the platform did not start work.
+        states_.Transition(request.operation_id, OperationState::kRecoveryRequired,
+                           "Recovery Bridge returned an error with an unknown submission outcome.");
         return Result<OperationSubmission>::Failure(
             MakeError(ErrorCode::kIoFailure,
-                      "Recovery Bridge did not accept the requested operation."));
+                      "Submission outcome is unknown; recovery is required."));
+    }
+    if (!submitted.value().accepted) {
+        states_.Transition(request.operation_id, OperationState::kFailed,
+                           "Recovery Bridge explicitly rejected the submission.");
+        return Result<OperationSubmission>::Failure(
+            MakeError(ErrorCode::kIoFailure,
+                      "Recovery Bridge rejected the requested operation."));
+    }
+    if (submitted.value().operation_id != request.operation_id) {
+        states_.Transition(request.operation_id, OperationState::kRecoveryRequired,
+                           "Recovery Bridge accepted a mismatched operation identifier.");
+        return Result<OperationSubmission>::Failure(
+            MakeError(ErrorCode::kIntegrityFailure,
+                      "Submission identity mismatch; recovery is required."));
     }
 
     auto snapshot = states_.Get(request.operation_id);
