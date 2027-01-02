@@ -166,8 +166,8 @@ int main() {
     WorkflowRequest wipe{WorkflowKind::kWipePartition, "partition:data", "", "", ""};
     Check(!presenter.Start(wipe_screen, wipe, false, "approval:2", coordinator, started),
           "critical screen requires local confirmation");
-    Check(presenter.Start(wipe_screen, wipe, true, "approval:2", coordinator, started),
-          "confirmed critical screen delegates scoped approval to Core backend");
+    Check(!presenter.Start(wipe_screen, wipe, true, "approval:2", coordinator, started),
+          "UI confirmation and a supplied reference cannot authorize a critical workflow");
 
     SubmissionInput submission_input;
     WorkflowSubmissionAdapter submission_adapter(presenter, coordinator, submission_input);
@@ -181,8 +181,8 @@ int main() {
     Check(!submission_adapter.SubmitActionId("wipe", started),
           "native adapter still requires independent scoped approval");
     submission_input.approval = "approval:adapter";
-    Check(submission_adapter.SubmitActionId("wipe", started),
-          "native adapter submits after confirmation and scoped approval");
+    Check(!submission_adapter.SubmitActionId("wipe", started),
+          "native adapter remains fail-closed without trusted Core authorization");
     submission_input.build_ok = false;
     Check(!submission_adapter.SubmitActionId("inspect", started),
           "native adapter fails closed when UI input cannot be built");
