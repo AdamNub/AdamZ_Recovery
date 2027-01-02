@@ -66,6 +66,19 @@ if startup_call in twrp:
 if "blocked automatic OpenRecoveryScript execution" not in twrp:
     raise SystemExit("Startup OpenRecoveryScript block is not auditable")
 
+startup_hooks = (
+    'TWFunc::check_and_run_script("/system/bin/runatboot.sh"',
+    'TWFunc::check_and_run_script("/system/bin/postfastboot.sh"',
+    'TWFunc::check_and_run_script("/system/bin/postrecoveryboot.sh"',
+)
+if any(hook in twrp for hook in startup_hooks):
+    raise SystemExit("External TWRP startup script hook remains executable")
+if "PartitionManager.Enable_MTP()" in twrp:
+    raise SystemExit("Automatic MTP enable remains reachable during recovery startup")
+if "blocked automatic MTP enable" not in twrp:
+    raise SystemExit("Automatic MTP block is not auditable")
+
+
 cli_start = ors.find("void OpenRecoveryScript::Run_CLI_Command")
 cli_end = ors.find("\nint OpenRecoveryScript::remountrw", cli_start)
 if cli_start < 0 or cli_end < 0:
