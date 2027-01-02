@@ -34,7 +34,8 @@ RecoveryDiagnosticsRuntime::RecoveryDiagnosticsRuntime(
         const IBootDiagnosticsClock& clock, std::string boot_session_id,
         std::string rom_spool_directory, uid_t rom_spool_owner_uid)
     : store_(persistent_directory), recorder_(store_, clock),
-      pstore_collector_(std::move(pstore_directory), persistent_directory),
+      pstore_collector_(std::move(pstore_directory), persistent_directory,
+                        rom_spool_directory, rom_spool_owner_uid),
       startup_(store_, recorder_, pstore_collector_, ResolveBootSessionId(std::move(boot_session_id))),
       clock_(clock), persistent_directory_(persistent_directory),
       rom_spool_directory_(rom_spool_directory), rom_spool_owner_uid_(rom_spool_owner_uid) {

@@ -28,6 +28,8 @@ public:
 private:
     std::string pstore_directory_;
     std::string archive_directory_;
+    std::string rom_spool_directory_;
+    uid_t rom_spool_owner_uid_{0};
 };
 
 }  // namespace adamz::diagnostics

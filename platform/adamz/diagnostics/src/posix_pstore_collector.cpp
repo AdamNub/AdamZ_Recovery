@@ -195,7 +195,7 @@ bool CopyRecord(int source_dir, int destination_dir, const char* name,
     struct stat existing{};
     if (fstatat(destination_dir, final_name, &existing, AT_SYMLINK_NOFOLLOW) == 0)
         return false;
-    if (errno != ENOENT || !MakeArchiveRoom(destination_dir, amount)) return false;
+    if (errno != ENOENT || !make_room(amount)) return false;
 
     Fd output(openat(destination_dir, temporary_name,
         O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600));
@@ -241,10 +241,13 @@ bool CopyRecord(int source_dir, int destination_dir, const char* name,
 }
 }  // namespace
 
-PosixPstoreCollector::PosixPstoreCollector(std::string pstore_directory,
-                                           std::string archive_directory)
+PosixPstoreCollector::PosixPstoreCollector(
+        std::string pstore_directory, std::string archive_directory,
+        std::string rom_spool_directory, uid_t rom_spool_owner_uid)
     : pstore_directory_(std::move(pstore_directory)),
-      archive_directory_(std::move(archive_directory)) {}
+      archive_directory_(std::move(archive_directory)),
+      rom_spool_directory_(std::move(rom_spool_directory)),
+      rom_spool_owner_uid_(rom_spool_owner_uid) {}
 
 PstoreCaptureReport PosixPstoreCollector::Capture(
         std::uint64_t capture_timestamp) const try {
@@ -263,6 +266,27 @@ PstoreCaptureReport PosixPstoreCollector::Capture(
         (destination_stat.st_mode & 0077) != 0) return report;
     report.destination_available = true;
 
+    // When the ROM spool is configured, acquire its lock before the archive
+    // lock so every writer uses the same global retention lock order.
+    Fd spool_directory(rom_spool_directory_.empty() ? -1 :
+        open(rom_spool_directory_.c_str(),
+             O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+    Fd spool_lock(-1);
+    if (!rom_spool_directory_.empty()) {
+        struct stat spool_status{};
+        if (spool_directory.value < 0 || fstat(spool_directory.value, &spool_status) != 0 ||
+            !S_ISDIR(spool_status.st_mode) || spool_status.st_uid != rom_spool_owner_uid_ ||
+            (spool_status.st_mode & 0077) != 0) return report;
+        spool_lock = Fd(openat(spool_directory.value, ".adamz-rom-spool.lock",
+                               O_RDWR | O_CLOEXEC | O_NOFOLLOW));
+        struct stat spool_lock_status{};
+        if (spool_lock.value < 0 || fstat(spool_lock.value, &spool_lock_status) != 0 ||
+            !S_ISREG(spool_lock_status.st_mode) ||
+            spool_lock_status.st_uid != rom_spool_owner_uid_ ||
+            spool_lock_status.st_nlink != 1 || (spool_lock_status.st_mode & 0077) != 0 ||
+            flock(spool_lock.value, LOCK_EX) != 0) return report;
+    }
+
     Fd lock(openat(destination.value, kDiagnosticsLock,
                    O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600));
     struct stat lock_stat{};
@@ -270,8 +294,14 @@ PstoreCaptureReport PosixPstoreCollector::Capture(
         !S_ISREG(lock_stat.st_mode) || lock_stat.st_uid != geteuid() ||
         lock_stat.st_nlink != 1 || (lock_stat.st_mode & 0077) != 0 ||
         flock(lock.value, LOCK_EX) != 0) return report;
-    if (!RemoveStalePstoreTemps(destination.value) ||
-        !MakeArchiveRoom(destination.value, 0)) return report;
+    auto make_room = [&](std::uint64_t incoming) {
+        if (spool_directory.value >= 0)
+            return PosixDiagnosticsRetentionManager::MakeRoomGlobalLocked(
+                destination.value, spool_directory.value, rom_spool_owner_uid_,
+                incoming, {});
+        return MakeArchiveRoom(destination.value, incoming);
+    };
+    if (!RemoveStalePstoreTemps(destination.value) || !make_room(0)) return report;
 
     struct stat active_log{};
     if (fstatat(destination.value, kActiveLog, &active_log, AT_SYMLINK_NOFOLLOW) == 0) {
