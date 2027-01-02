@@ -25,6 +25,7 @@ public:
 
     bool Initialize();
     bool Append(const AuditEvent& event) override;
+    bool GetNextSequence(std::uint64_t& next) override;
 
 private:
     IAuditDirectoryProvider& directories_;
