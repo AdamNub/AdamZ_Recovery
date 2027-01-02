@@ -54,7 +54,8 @@ core::Result<bool> AuthorizationRegistry::RegisterApproval(
     try {
         std::lock_guard<std::mutex> lock(mutex_);
         if (grants_.find(reference) != grants_.end() ||
-            pending_references_.find(reference) != pending_references_.end()) {
+            pending_references_.find(reference) != pending_references_.end() ||
+            revoked_references_.find(reference) != revoked_references_.end()) {
             return core::Result<bool>::Failure(
                 MakeError(core::ErrorCode::kInvalidArgument,
                           "Approval reference already exists or is being registered."));
@@ -108,6 +109,11 @@ core::Result<bool> AuthorizationRegistry::RegisterApproval(
 
     std::lock_guard<std::mutex> lock(mutex_);
     pending_references_.erase(reference);
+    if (revoked_references_.find(reference) != revoked_references_.end()) {
+        return core::Result<bool>::Failure(
+            MakeError(core::ErrorCode::kAuthorizationRequired,
+                      "Approval registration was revoked while presence verification was pending."));
+    }
     try {
         const auto inserted = grants_.emplace(reference, ApprovalGrant{reference, scope, verified_at, false});
         if (!inserted.second) {
@@ -170,8 +176,20 @@ core::Result<bool> AuthorizationRegistry::ConsumeApproval(
 }
 
 bool AuthorizationRegistry::Revoke(const std::string& reference) {
-    std::lock_guard<std::mutex> lock(mutex_);
-    return grants_.erase(reference) == 1;
+    if (reference.empty()) return false;
+    try {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const bool pending = pending_references_.find(reference) != pending_references_.end();
+        const bool granted = grants_.find(reference) != grants_.end();
+        if (!pending && !granted) return false;
+        // Tombstone before removing a live grant so the same reference can
+        // never be registered again after revoke or an in-flight verifier.
+        if (!revoked_references_.insert(reference).second) return false;
+        if (granted) grants_.erase(reference);
+        return true;
+    } catch (...) {
+        return false;
+    }
 }
 
 }  // namespace adamz::security
