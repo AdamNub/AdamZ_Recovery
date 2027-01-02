@@ -17,11 +17,18 @@ permissions:
 
 jobs:
   source-validation:
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
     name: Manifest, Soong and CMake validation
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
+      - name: Require successful Host CI
+        env:
+          HOST_CI_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+        run: |
+          if [[ "$HOST_CI_CONCLUSION" != "success" ]]; then
+            echo "::error::Host CI did not pass; source validation is blocked."
+            exit 1
+          fi
       - name: Check out source
         uses: actions/checkout@v4
         with:
