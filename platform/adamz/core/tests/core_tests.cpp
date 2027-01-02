@@ -1,6 +1,7 @@
 #include <cassert>
 #include <iostream>
 #include <stdexcept>
+#include <type_traits>
 #include <vector>
 
 #include "adamz/core/capability_registry.h"
@@ -24,6 +25,17 @@ using adamz::core::CapabilityStatus;
 using adamz::core::ErrorCode;
 using adamz::core::OperationState;
 using adamz::core::OperationStateMachine;
+
+static_assert(!std::is_constructible_v<
+    adamz::core::OperationCoordinator,
+    adamz::core::CapabilityRegistry&,
+    adamz::core::OperationStateMachine&,
+    adamz::security::PolicyEngine&,
+    adamz::security::AuthorizationRegistry&,
+    adamz::security::SecurityAuditLog&,
+    adamz::core::IOperationReadinessGate&,
+    adamz::recovery::IRecoveryBridge&>,
+    "OperationCoordinator must require GuardedRecoveryBridge");
 
 class MemoryAuditSink final : public adamz::security::IAuditSink {
 public:
