@@ -15,7 +15,7 @@ int main() {
     assert(directory != nullptr);
     assert(chmod(directory, 0700) == 0);
 
-    PosixRomDiagnosticSpool spool(directory, 350);
+    PosixRomDiagnosticSpool spool(directory, 900);
     assert(spool.Initialize());
 
     RomDiagnosticRecord first;
@@ -55,13 +55,16 @@ int main() {
     auto too_large = first;
     too_large.record_id = "too-large";
     too_large.sequence = 4;
-    too_large.payload.assign(400, 120);
+    too_large.payload.assign(1000, 120);
     assert(!spool.Append(too_large));  // reject rather than truncate a record
 
     std::vector<RomDiagnosticRecord> records;
     assert(spool.ReadAll(&records));
-    assert(!records.empty() && records.size() < 3);
-    for (const auto& record : records) assert(record.record_id != first.record_id);
+    assert(records.size() == 3);
+    bool retained_boot_start = false;
+    for (const auto& record : records)
+        if (record.record_id == first.record_id) retained_boot_start = true;
+    assert(retained_boot_start);
 
     const std::string abandoned = std::string(directory) + "/.azdr-tmp-interrupted";
     const int abandoned_fd = open(abandoned.c_str(), O_WRONLY|O_CREAT|O_EXCL, 0600);
@@ -70,7 +73,7 @@ int main() {
     assert(write(abandoned_fd, partial, sizeof(partial)) == sizeof(partial));
     assert(fsync(abandoned_fd) == 0);
     close(abandoned_fd);
-    PosixRomDiagnosticSpool restarted(directory, 350);
+    PosixRomDiagnosticSpool restarted(directory, 900);
     assert(restarted.Initialize());
     assert(access(abandoned.c_str(), F_OK) != 0);
     assert(restarted.ReadAll(&records));
@@ -91,7 +94,7 @@ int main() {
            static_cast<ssize_t>(recovered_bytes.size()));
     assert(fdatasync(recovered_fd) == 0);
     close(recovered_fd);
-    PosixRomDiagnosticSpool recover_unpublished(directory, 350);
+    PosixRomDiagnosticSpool recover_unpublished(directory, 900);
     assert(recover_unpublished.Initialize());
     assert(access(recovered_temp.c_str(), F_OK) != 0);
     assert(recover_unpublished.ReadAll(&records));
@@ -107,12 +110,40 @@ int main() {
     // Simulate a crash after no-replace link publication but before temp unlink.
     const std::string published_temp = std::string(directory) + "/.azdr-tmp-boot1-failure";
     assert(link(third_path.c_str(), published_temp.c_str()) == 0);
-    PosixRomDiagnosticSpool after_publish_crash(directory, 350);
+    PosixRomDiagnosticSpool after_publish_crash(directory, 900);
     assert(after_publish_crash.Initialize());
     assert(access(published_temp.c_str(), F_OK) != 0);
     struct stat published_stat{};
     assert(stat(third_path.c_str(), &published_stat) == 0 && published_stat.st_nlink == 1);
 
+
+    // Retention may remove ordinary capture records, but never a boot lifecycle marker.
+    char marker_path[] = "/tmp/adamz-rom-spool-markers-XXXXXX";
+    char* marker_directory = mkdtemp(marker_path);
+    assert(marker_directory != nullptr && chmod(marker_directory, 0700) == 0);
+    PosixRomDiagnosticSpool marker_spool(marker_directory, 600);
+    assert(marker_spool.Initialize());
+    RomDiagnosticRecord marker = first;
+    marker.record_id = "marker-boot-start";
+    marker.boot_session_id = "marker-session";
+    marker.sequence = 1;
+    marker.type = RomDiagnosticRecordType::kBootStart;
+    marker.payload = {'s'};
+    assert(marker_spool.Append(marker));
+    RomDiagnosticRecord ordinary = marker;
+    ordinary.record_id = "ordinary-log";
+    ordinary.sequence = 2;
+    ordinary.type = RomDiagnosticRecordType::kLogSnapshot;
+    ordinary.timestamp_unix_ms += 1000;
+    ordinary.payload.assign(350, 'x');
+    assert(marker_spool.Append(ordinary));
+    std::vector<RomDiagnosticRecord> marker_records;
+    assert(marker_spool.ReadAll(&marker_records));
+    assert(marker_records.size() == 1);
+    assert(marker_records.front().record_id == marker.record_id);
+    assert(unlink((std::string(marker_directory) + "/marker-boot-start.azdr").c_str()) == 0);
+    assert(unlink((std::string(marker_directory) + "/.adamz-rom-spool.lock").c_str()) == 0);
+    assert(rmdir(marker_directory) == 0);
 
     // An untrusted symlink with a valid-looking record filename fails closed.
     const std::string symlink_path = std::string(directory) + "/forged.azdr";
