@@ -161,10 +161,10 @@ bool MakeArchiveRoom(int dirfd, std::uint64_t incoming) {
         dirfd, incoming, PosixDiagnosticsRetentionManager::kMaxArchiveBytes);
 }
 
-bool CopyRecord(int source_dir, int destination_dir, const char* name,
-                std::uint64_t timestamp, std::size_t index,
-                std::uint64_t remaining, std::uint64_t& copied,
-                bool& truncated) {
+bool CopyRecord(int source_dir, int destination_dir, int spool_dirfd,
+                uid_t spool_owner_uid, const char* name, std::uint64_t timestamp,
+                std::size_t index, std::uint64_t remaining,
+                std::uint64_t& copied, bool& truncated) {
     copied = 0;
     truncated = false;
     Fd source(openat(source_dir, name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
@@ -271,14 +271,15 @@ PstoreCaptureReport PosixPstoreCollector::Capture(
     Fd spool_directory(rom_spool_directory_.empty() ? -1 :
         open(rom_spool_directory_.c_str(),
              O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
-    Fd spool_lock(-1);
+    Fd spool_lock(rom_spool_directory_.empty() ? -1 :
+        (spool_directory.value < 0 ? -1 :
+         openat(spool_directory.value, ".adamz-rom-spool.lock",
+                O_RDWR | O_CLOEXEC | O_NOFOLLOW)));
     if (!rom_spool_directory_.empty()) {
         struct stat spool_status{};
         if (spool_directory.value < 0 || fstat(spool_directory.value, &spool_status) != 0 ||
             !S_ISDIR(spool_status.st_mode) || spool_status.st_uid != rom_spool_owner_uid_ ||
             (spool_status.st_mode & 0077) != 0) return report;
-        spool_lock = Fd(openat(spool_directory.value, ".adamz-rom-spool.lock",
-                               O_RDWR | O_CLOEXEC | O_NOFOLLOW));
         struct stat spool_lock_status{};
         if (spool_lock.value < 0 || fstat(spool_lock.value, &spool_lock_status) != 0 ||
             !S_ISREG(spool_lock_status.st_mode) ||
@@ -294,14 +295,11 @@ PstoreCaptureReport PosixPstoreCollector::Capture(
         !S_ISREG(lock_stat.st_mode) || lock_stat.st_uid != geteuid() ||
         lock_stat.st_nlink != 1 || (lock_stat.st_mode & 0077) != 0 ||
         flock(lock.value, LOCK_EX) != 0) return report;
-    auto make_room = [&](std::uint64_t incoming) {
-        if (spool_directory.value >= 0)
-            return PosixDiagnosticsRetentionManager::MakeRoomGlobalLocked(
-                destination.value, spool_directory.value, rom_spool_owner_uid_,
-                incoming, {});
-        return MakeArchiveRoom(destination.value, incoming);
-    };
-    if (!RemoveStalePstoreTemps(destination.value) || !make_room(0)) return report;
+    const bool initial_room = spool_directory.value >= 0
+        ? PosixDiagnosticsRetentionManager::MakeRoomGlobalLocked(
+              destination.value, spool_directory.value, rom_spool_owner_uid_, 0, {})
+        : MakeArchiveRoom(destination.value, 0);
+    if (!RemoveStalePstoreTemps(destination.value) || !initial_room) return report;
 
     struct stat active_log{};
     if (fstatat(destination.value, kActiveLog, &active_log, AT_SYMLINK_NOFOLLOW) == 0) {
@@ -351,8 +349,9 @@ PstoreCaptureReport PosixPstoreCollector::Capture(
         bool truncated = false;
         const std::uint64_t remaining =
             kMaxCaptureBytes - report.bytes_preserved;
-        if (CopyRecord(source.value, destination.value, entry->d_name,
-                       capture_timestamp, index, remaining, copied, truncated)) {
+        if (CopyRecord(source.value, destination.value, spool_directory.value,
+                       rom_spool_owner_uid_, entry->d_name, capture_timestamp,
+                       index, remaining, copied, truncated)) {
             ++report.files_preserved;
             report.bytes_preserved += copied;
             if (truncated) ++report.files_truncated;
