@@ -596,7 +596,7 @@ bool ValidJournalRecord(const RestoreJournalRecord& r, const struct stat& target
     if (std::memcmp(r.magic,"ADMRSTJ1",8)!=0 || r.version!=2 ||
         r.target_device!=static_cast<std::uint64_t>(target.st_dev) ||
         r.target_inode!=static_cast<std::uint64_t>(target.st_ino) ||
-        std::memchr(r.filesystem_identity, '\\0', sizeof(r.filesystem_identity)) == nullptr ||
+        std::memchr(r.filesystem_identity, '\0', sizeof(r.filesystem_identity)) == nullptr ||
         filesystem_identity != r.filesystem_identity ||
         r.checksum!=JournalChecksum(r) ||
         std::memchr(r.stage_name,'\0',sizeof(r.stage_name))==nullptr ||
