@@ -22,7 +22,6 @@ To additionally fetch each pinned project commit from its declared GitHub owner:
 python3 scripts/validate-adamz-tree.py --verify-remote-revisions
 ```
 
-GitHub Actions runs the same manifest/source checks and complete host CTest suite on
-pushes to `main`, pull requests, and manual dispatch. The clean host build and all 32 CTest tests passed in [CI run 52308641232](https://github.com/AdamNub/AdamZ_Recovery/actions/runs/52308641232). This workflow does not build a
+GitHub Actions runs the host build and complete CTest suite first. Source validation is triggered only after successful host CI, and Android Soong smoke compilation is triggered only after successful source validation. Host CI currently reports 118 tests; Android Soong smoke builds the declared test modules but does not execute device-test binaries. The final integrated verification runs all three workflows after remediation and cleanup. This workflow does not build a
 full Android recovery image and does not certify hardware behavior. The nashc manifest
 is intentionally marked bootstrap-only and is not a release manifest.

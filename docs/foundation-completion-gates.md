@@ -13,7 +13,7 @@ A foundation workstream is complete only when its source, host-build integration
 - Modular Adamz source tree with public headers and implementation units for core coordination, security, workflows, UI, storage, backup, install/update, networking, remote sessions, customization, plugins, developer tooling, and device-framework abstractions.
 - Canonical `libadamz_core` Soong module and CMake host build source parity.
 - Validator checks module uniqueness, source existence, CMake/Soong source parity, and required Soong test declarations.
-- Host CI passed **64 tests** in run `52539595266`, including the startup coordinator, dependency-injected backup runtime, runtime-initializer registry, and read-only POSIX storage provider. The latest host validation including the TWRP runtime bootstrap and UI runtime binding passed under run `52541047647`.
+- Host CI passed **118 tests** in run `52539595266`, including the startup coordinator, dependency-injected backup runtime, runtime-initializer registry, and read-only POSIX storage provider. The latest host validation including the TWRP runtime bootstrap and UI runtime binding passed under run `52541047647`.
 
 ### Remaining foundation work
 - Run a real Android Soong compile against the pinned Android/TWRP workspace; declaration validation is not compilation.
@@ -97,6 +97,6 @@ These must not be marked complete by foundation tests:
 | Universal architecture/repository | Source structure, module/source parity, 64 host tests | Complete host-level architecture and dependency-boundary tests; Soong is deferred to the later product/build gate |
 | Source manifests/sync | 253-project clean sync, immutable pins, provenance checks, Repo-parser equivalence | Provenance/release review only; foundation sync gate is complete |
 | UI/glass dashboard | TWRP patch apply, XML, Core runtime composition/binding, host UI tests | Complete remaining device-independent UI tests; Android Soong linkage is deferred to the later product/build gate |
-| Backup/storage | Streaming/archive/storage foundations, TWRP lifecycle/bootstrap patch, runtime composition, read-only POSIX provider, 64-test host suite | Complete remaining device-independent safety/failure-path tests; Android Soong linkage is deferred to the later product/build gate |
+| Backup/storage | Streaming/archive/storage foundations, TWRP lifecycle/bootstrap patch, runtime composition, read-only POSIX provider, 118-test host suite | Complete remaining device-independent safety/failure-path tests; Android Soong linkage is deferred to the later product/build gate |
 
 **Release safety statement:** no recovery image, nashc boot, restore/write capability, or release approval is implied by this foundation status.

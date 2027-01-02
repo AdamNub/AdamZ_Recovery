@@ -107,11 +107,16 @@ jobs:
             exit 1
           fi
           printf 'Building core, TWRP UI, patched TWRP GUI and %s Android test modules.\n' "${#test_modules[@]}"
-          m -j2 libadamz_core libadamz_twrp_ui libguitwrp "${test_modules[@]}" 2>&1 | tee "$RUNNER_TEMP/adamz-soong-build.log"
+          m -j2 libadamz_core libadamz_twrp_ui libguitwrp adamz-rom-diagnostics "${test_modules[@]}" 2>&1 | tee "$RUNNER_TEMP/adamz-soong-build.log"
           find out/soong/.intermediates -type f -name 'libadamz_core.a' -print -quit | grep -q .
           find out/soong/.intermediates -type f -name 'libadamz_twrp_ui.a' -print -quit | grep -q .
           find out/soong/.intermediates -type f -name 'libguitwrp.a' -print -quit | grep -q .
-          find out/soong/.intermediates -type f -name 'adamz_*_tests' -print -quit | grep -q .
+          find out/soong/.intermediates -type f -name 'adamz-rom-diagnostics' -print -quit | grep -q .
+          built_test_count=$(find out/soong/.intermediates -type f -name 'adamz_*_tests' | wc -l)
+          if (( built_test_count < ${#test_modules[@]} )); then
+            echo "::error::Only $built_test_count Android test executables were found; expected at least the declared module count."
+            exit 1
+          fi
 
       - name: Upload Soong build evidence
         if: always()
