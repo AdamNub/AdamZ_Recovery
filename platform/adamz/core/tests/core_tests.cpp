@@ -400,6 +400,8 @@ int main() {
     assert(mock_bridge.submit_count == submissions_before_readiness_exception);
     assert(coordinator_states.Get("op-readiness-exception").value().state ==
            OperationState::kFailed);
+    assert(audit_sink.events.back().action == "operation.deny");
+    assert(audit_sink.events.back().decision == "deny");
     readiness_gate.throw_on_check = false;
 
     // Once the bridge call begins, a thrown exception has an unknown outcome.
@@ -412,6 +414,8 @@ int main() {
     assert(submit_exception.error().code == ErrorCode::kIoFailure);
     assert(coordinator_states.Get("op-submit-exception").value().state ==
            OperationState::kRecoveryRequired);
+    assert(audit_sink.events.back().action == "operation.outcome");
+    assert(audit_sink.events.back().decision == "unknown");
     mock_bridge.throw_on_submit = false;
 
     mock_bridge.return_submit_error = true;
