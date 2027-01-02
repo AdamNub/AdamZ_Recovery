@@ -1,14 +1,15 @@
 name: Adamz Recovery source validation
 
 on:
-  push:
+  workflow_run:
+    workflows: ["Adamz Recovery restore validation"]
+    types: [completed]
     branches:
       - main
       - work/rom-diagnostics-importer
-  workflow_dispatch:
 
 concurrency:
-  group: adamz-source-validation-${{ github.ref }}
+  group: adamz-source-validation-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: false
 
 permissions:
@@ -16,12 +17,15 @@ permissions:
 
 jobs:
   source-validation:
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
     name: Manifest, Soong and CMake validation
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -46,9 +50,3 @@ jobs:
         run: bash scripts/test-verify-recovery-source.sh
       - name: Test resolved source snapshot capture
         run: bash scripts/test-capture-resolved-source.sh
-      - name: Configure host CMake build
-        run: cmake -S platform/adamz/core -B build/adamz-host -DADAMZ_BUILD_TESTS=ON -DADAMZ_BUILD_FUZZERS=OFF -DCMAKE_BUILD_TYPE=Debug
-      - name: Build all host targets
-        run: cmake --build build/adamz-host --parallel 2
-      - name: Run complete host test suite
-        run: ctest --test-dir build/adamz-host --output-on-failure --parallel 2

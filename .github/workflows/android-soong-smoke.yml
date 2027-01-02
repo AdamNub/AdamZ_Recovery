@@ -1,11 +1,12 @@
 name: Adamz Android Soong module smoke build
 
 on:
-  push:
+  workflow_run:
+    workflows: ["Adamz Recovery source validation"]
+    types: [completed]
     branches:
       - main
       - work/rom-diagnostics-importer
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -16,12 +17,15 @@ concurrency:
 
 jobs:
   android-soong-smoke:
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
     name: Compile universal Core, TWRP UI and Android tests in the pinned workspace
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
       - name: Check out Adamz bootstrap
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
 
       - name: Install Android Repo launcher and prerequisites
         run: |
