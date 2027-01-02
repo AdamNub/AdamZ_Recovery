@@ -92,6 +92,19 @@ public:
         std::uint64_t target_mount_generation) override;
 };
 
+enum class FileRestoreCheckpoint {
+    kJournalCreated, kStageIdentityJournaled, kStageDurable, kPublished,
+    kPublicationDurable, kFinalized,
+};
+
+// Deterministic interruption seam for host crash-consistency tests. Production
+// callers leave this unset; a true result preserves state for startup recovery.
+class IFileRestoreFaultInjector {
+public:
+    virtual ~IFileRestoreFaultInjector() = default;
+    virtual bool InterruptAfter(FileRestoreCheckpoint checkpoint) noexcept = 0;
+};
+
 // POSIX restore implementation. It never overwrites an existing target:
 // selected content is staged below a trusted directory FD and published with
 // renameat2(RENAME_NOREPLACE). Unsupported atomic publication fails closed.
@@ -105,7 +118,8 @@ public:
         IBackupDigestProvider& digests,
         IFileRestoreApprovalGate& approvals,
         const IFileRestoreEnablementPolicy& enablement,
-        FileRestoreLimits limits = {});
+        FileRestoreLimits limits = {},
+        IFileRestoreFaultInjector* fault_injector = nullptr);
 
     // Must be called for each mounted target before exposing restore capability.
     // Reconciles durable restore journals left by a prior recovery process.
@@ -133,6 +147,7 @@ private:
     IFileRestoreApprovalGate& approvals_;
     const IFileRestoreEnablementPolicy& enablement_;
     FileRestoreLimits limits_;
+    IFileRestoreFaultInjector* fault_injector_{nullptr};
     std::mutex mutex_;
 };
 
