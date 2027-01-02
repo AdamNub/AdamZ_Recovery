@@ -19,7 +19,7 @@ ors = ors_path.read_text()
 init_rc = init_path.read_text()
 
 match = re.search(
-    r"kAdamzAllowedActions\\s*=\\s*\\{(.*?)\\};", action, re.DOTALL
+    r"kAdamzAllowedActions\s*=\s*\{(.*?)\};", action, re.DOTALL
 )
 if not match:
     raise SystemExit("TWRP action dispatcher has no explicit Adamz allowlist")
@@ -28,7 +28,7 @@ allowed = set(re.findall(r'"([A-Za-z0-9_]+)"', match.group(1)))
 do_action_start = action.find("int GUIAction::doAction(Action action)")
 if do_action_start < 0:
     raise SystemExit("GUIAction::doAction was not found")
-do_action_end = action.find("\\nvoid GUIAction::operation_start", do_action_start)
+do_action_end = action.find("\nvoid GUIAction::operation_start", do_action_start)
 if do_action_end < 0:
     raise SystemExit("Could not isolate GUIAction::doAction")
 do_action = action[do_action_start:do_action_end]
@@ -82,7 +82,7 @@ if "blocked automatic MTP enable" not in twrp:
     raise SystemExit("Automatic MTP block is not auditable")
 
 cli_start = ors.find("void OpenRecoveryScript::Run_CLI_Command")
-cli_end = ors.find("\\nint OpenRecoveryScript::remountrw", cli_start)
+cli_end = ors.find("\nint OpenRecoveryScript::remountrw", cli_start)
 if cli_start < 0 or cli_end < 0:
     raise SystemExit("Could not isolate OpenRecoveryScript CLI dispatcher")
 cli = ors[cli_start:cli_end]
@@ -97,7 +97,7 @@ if "openrecoveryscript" in allowed:
     raise SystemExit("GUI action allowlist exposes OpenRecoveryScript")
 
 set_match = re.search(
-    r"kAdamzSafeSetVariables\\s*=\\s*\\{(.*?)\\};", action, re.DOTALL
+    r"kAdamzSafeSetVariables\s*=\s*\{(.*?)\};", action, re.DOTALL
 )
 if not set_match:
     raise SystemExit("TWRP set action has no variable allowlist")
