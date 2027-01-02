@@ -31,6 +31,12 @@
 - Device-specific profile, partition map, kernel/recovery configuration, storage adapters, image packaging, artifact/hash verification, hardware boot and recovery-device validation.
 - Licensing/provenance, security review, release review and branch-protection verification.
 
+## Licensing and provenance
+
+- Apache-2.0 is the selected license for original Adamz Recovery code. Add the top-level license files and original-code notices only when the universal recovery platform is complete.
+- Preserve every upstream and third-party license and notice; do not apply Apache-2.0 to separately licensed components.
+- Complete license/provenance review before release approval.
+
 ## Validation policy
 
 - Keep all features above disabled or blocked until their exact gates pass.
