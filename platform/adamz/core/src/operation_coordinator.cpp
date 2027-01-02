@@ -268,6 +268,13 @@ Result<OperationSubmission> OperationCoordinator::Submit(
     return Result<OperationSubmission>::Success(OperationSubmission{
         snapshot.value(), submitted.value(), preflight.value()});
     } catch (const std::exception&) {
+        (void)audit_log_.Record(
+            request.caller_id,
+            submission_started ? "operation.outcome" : "operation.deny",
+            request.logical_target,
+            submission_started ? "unknown" : "deny",
+            submission_started ? "coordinator_exception_after_submit"
+                               : "coordinator_dependency_exception");
         best_effort_transition(
             submission_started ? OperationState::kRecoveryRequired
                                : OperationState::kFailed,
@@ -280,6 +287,13 @@ Result<OperationSubmission> OperationCoordinator::Submit(
                     ? "Submission outcome is unknown; recovery is required."
                     : "Operation was denied because a coordinator dependency failed."));
     } catch (...) {
+        (void)audit_log_.Record(
+            request.caller_id,
+            submission_started ? "operation.outcome" : "operation.deny",
+            request.logical_target,
+            submission_started ? "unknown" : "deny",
+            submission_started ? "coordinator_exception_after_submit"
+                               : "coordinator_dependency_exception");
         best_effort_transition(
             submission_started ? OperationState::kRecoveryRequired
                                : OperationState::kFailed,
