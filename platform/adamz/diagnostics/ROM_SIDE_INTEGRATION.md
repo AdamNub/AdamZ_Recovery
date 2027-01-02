@@ -310,7 +310,8 @@ network upload is part of this design.
 - [x] Implement bounded, lock-coordinated search/retrieval of imported AZDR records by install, session, fingerprint, source, type, time and text.
 - [x] Implement durable archive sink and shared 2 MiB recovery retention
       manager; separate 2 MiB ROM spool keeps combined persistent data bounded
-      to 4 MiB (cross-pool global oldest-first ordering still pending).
+      to 4 MiB. Recovery import and pstore writes reserve space across both
+      pools; strict Android-side append-time global ordering remains deferred.
 - [x] Implement Android boot identity/fingerprint adapter and a ROM-only
       executable target with bounded logcat, tombstone, init/service and pstore capture.
 - [x] Add an init-service template; it is deliberately not installed by the

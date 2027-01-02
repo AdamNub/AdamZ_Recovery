@@ -70,8 +70,10 @@ the markers. The recovery archive has a separate 2 MiB bound.
 Recovery startup now performs a cross-pool reconciliation pass under both
 inter-process locks, using the fixed spool-then-archive lock order, and removes
 the globally oldest complete records if the combined committed records exceed
-4 MiB. During import, the archive sink reserves capacity before publication,
-so source and destination copies remain within the two individual pool bounds.
+4 MiB. During import, the archive sink now reserves capacity across both pools
+before publication while protecting the source record until the durable archive
+commit completes. Recovery pstore capture uses the same spool-then-archive lock
+order and global reservation when a ROM spool is configured.
 
 Important limitation: while Android is running, the ROM service can enforce
 the spool's local 2 MiB bound but cannot compare its records with the recovery
