@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <sys/types.h>
 
 namespace adamz::diagnostics {
 
@@ -22,7 +23,9 @@ struct PstoreCaptureReport {
 class PosixPstoreCollector final {
 public:
     explicit PosixPstoreCollector(std::string pstore_directory,
-                                  std::string archive_directory);
+                                  std::string archive_directory,
+                                  std::string rom_spool_directory = {},
+                                  uid_t rom_spool_owner_uid = 0);
     PstoreCaptureReport Capture(std::uint64_t capture_timestamp) const;
 
 private:
