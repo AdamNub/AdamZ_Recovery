@@ -415,6 +415,33 @@ int main() {
     assert(rmdir((root + "/CrashAfterPublish").c_str()) == 0);
     approvals.accepted_name = "Restored";
 
+    // Interrupt only after journal unlink and private-namespace fsync. The
+    // published payload is already committed; a fresh service must preserve it
+    // even though there is no pending journal left to replay.
+    approvals.accepted_name = "CrashAfterJournalRetirement";
+    OneShotFaultInjector crash_after_retirement(backup::FileRestoreCheckpoint::kJournalRetired);
+    backup::PosixFileRestoreService retirement_interrupted_service(
+        directories, staging, tokens, archive, digests, approvals, enablement, {}, &crash_after_retirement);
+    auto interrupted_retirement = retirement_interrupted_service.Restore(
+        long_backup_reference, location, long_target_reference, 7,
+        "CrashAfterJournalRetirement", {"docs"}, "one-time-approval");
+    assert(!interrupted_retirement.ok() && crash_after_retirement.triggered() &&
+           interrupted_retirement.error().code == core::ErrorCode::kRecoveryRequired &&
+           Exists(root + "/CrashAfterJournalRetirement") &&
+           ReadFile(root + "/CrashAfterJournalRetirement/docs/hello.txt") == "hello" &&
+           !HasJournal(root + "/.adamz-restore-private"));
+    backup::PosixFileRestoreService retirement_restarted_service(
+        directories, staging, tokens, archive, digests, approvals, enablement);
+    auto retirement_recovery = retirement_restarted_service.RecoverPendingTransactions(
+        long_backup_reference, location, long_target_reference, 7);
+    assert(retirement_recovery.ok() && retirement_recovery.value() &&
+           ReadFile(root + "/CrashAfterJournalRetirement/docs/hello.txt") == "hello" &&
+           !HasJournal(root + "/.adamz-restore-private"));
+    assert(unlink((root + "/CrashAfterJournalRetirement/docs/hello.txt").c_str()) == 0);
+    assert(rmdir((root + "/CrashAfterJournalRetirement/docs").c_str()) == 0);
+    assert(rmdir((root + "/CrashAfterJournalRetirement").c_str()) == 0);
+    approvals.accepted_name = "Restored";
+
     // The target root must never contain restore staging names anymore.
     assert(!HasStaging(root));
     struct stat target_status {}, restored_status {}, restored_file_status {};
