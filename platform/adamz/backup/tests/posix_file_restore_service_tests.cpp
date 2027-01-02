@@ -413,6 +413,75 @@ int main() {
     assert(unlink((root + "/CrashAfterPublish/docs/hello.txt").c_str()) == 0);
     assert(rmdir((root + "/CrashAfterPublish/docs").c_str()) == 0);
     assert(rmdir((root + "/CrashAfterPublish").c_str()) == 0);
+    // Simulate process loss across every remaining durable checkpoint. Pre-
+    // publish crashes must roll back staging and retire the journal with no
+    // target created; post-publish crashes must preserve and finalize the
+    // already-published payload and retire the journal.
+    struct CheckpointCase {
+        backup::FileRestoreCheckpoint checkpoint;
+        const char* dir_name;
+        bool expect_published;
+    };
+    const CheckpointCase checkpoint_cases[] = {
+        {backup::FileRestoreCheckpoint::kJournalCreated, "CrashJournalCreated", false},
+        {backup::FileRestoreCheckpoint::kStageIdentityJournaled, "CrashStageIdentity", false},
+        {backup::FileRestoreCheckpoint::kStageDurable, "CrashStageDurable", false},
+        {backup::FileRestoreCheckpoint::kPublicationDurable, "CrashPubDurable", true},
+        {backup::FileRestoreCheckpoint::kFinalized, "CrashFinalized", true},
+    };
+    struct stat checkpoint_root_status {};
+    assert(stat(root.c_str(), &checkpoint_root_status) == 0);
+    for (const auto& tc : checkpoint_cases) {
+        approvals.accepted_name = tc.dir_name;
+        OneShotFaultInjector injector(tc.checkpoint);
+        backup::PosixFileRestoreService crashed(
+            directories, staging, tokens, archive, digests, approvals, enablement, {}, &injector);
+        auto interrupted = crashed.Restore(
+            long_backup_reference, location, long_target_reference, 7,
+            tc.dir_name, {"docs"}, "one-time-approval");
+        const std::string target_dir = root + "/" + tc.dir_name;
+        assert(!interrupted.ok() && injector.triggered() &&
+               interrupted.error().code == core::ErrorCode::kRecoveryRequired &&
+               HasJournal(root + "/.adamz-restore-private") &&
+               Exists(target_dir) == tc.expect_published);
+        backup::PosixFileRestoreService restarted(
+            directories, staging, tokens, archive, digests, approvals, enablement);
+        auto recovered = restarted.RecoverPendingTransactions(
+            long_backup_reference, location, long_target_reference, 7);
+        assert(recovered.ok() && recovered.value() &&
+               !HasJournal(root + "/.adamz-restore-private") &&
+               !HasStaging(root + "/.adamz-restore-private") &&
+               Exists(target_dir) == tc.expect_published);
+        if (tc.expect_published) {
+            const std::string file_path = target_dir + "/docs/hello.txt";
+            struct stat dir_st {}, file_st {};
+            assert(ReadFile(file_path) == "hello");
+            assert(stat(target_dir.c_str(), &dir_st) == 0 &&
+                   stat(file_path.c_str(), &file_st) == 0 &&
+                   dir_st.st_uid == checkpoint_root_status.st_uid &&
+                   dir_st.st_gid == checkpoint_root_status.st_gid &&
+                   (dir_st.st_mode & 0777) == 0700 &&
+                   file_st.st_uid == checkpoint_root_status.st_uid &&
+                   file_st.st_gid == checkpoint_root_status.st_gid &&
+                   (file_st.st_mode & 0777) == 0644);
+            assert(unlink(file_path.c_str()) == 0);
+            assert(rmdir((target_dir + "/docs").c_str()) == 0);
+            assert(rmdir(target_dir.c_str()) == 0);
+        } else if (tc.checkpoint == backup::FileRestoreCheckpoint::kStageDurable) {
+            // After a pre-publish crash is reconciled, a fresh restore to the
+            // same target name must succeed cleanly.
+            auto retried = restarted.Restore(
+                long_backup_reference, location, long_target_reference, 7,
+                tc.dir_name, {"docs"}, "one-time-approval");
+            assert(retried.ok() && retried.value() == tc.dir_name &&
+                   ReadFile(target_dir + "/docs/hello.txt") == "hello" &&
+                   !HasJournal(root + "/.adamz-restore-private") &&
+                   !HasStaging(root + "/.adamz-restore-private"));
+            assert(unlink((target_dir + "/docs/hello.txt").c_str()) == 0);
+            assert(rmdir((target_dir + "/docs").c_str()) == 0);
+            assert(rmdir(target_dir.c_str()) == 0);
+        }
+    }
     approvals.accepted_name = "Restored";
 
     // The target root must never contain restore staging names anymore.
@@ -479,8 +548,20 @@ int main() {
     assert(rmdir(((root + "/.adamz-restore-private") + "/.captured-restore-stage").c_str()) == 0);
     // The journal intentionally remains because the staging inode was
     // substituted. The test performs explicit reconciliation of that record.
-    assert(unlink(((root + "/.adamz-restore-private") +
-                   "/.adamz-restore-journal-restore-token-3").c_str()) == 0);
+    DIR* substituted_journal_scan = opendir((root + "/.adamz-restore-private").c_str());
+    assert(substituted_journal_scan != nullptr);
+    std::string substituted_journal_name;
+    while (auto* item = readdir(substituted_journal_scan)) {
+        const std::string name(item->d_name);
+        if (name.rfind(".adamz-restore-journal-", 0) == 0) {
+            assert(substituted_journal_name.empty());
+            substituted_journal_name = name;
+        }
+    }
+    closedir(substituted_journal_scan);
+    assert(!substituted_journal_name.empty());
+    assert(unlink(((root + "/.adamz-restore-private") + "/" +
+                   substituted_journal_name).c_str()) == 0);
     DIR* substituted_scan = opendir((root + "/.adamz-restore-private").c_str());
     assert(substituted_scan != nullptr);
     std::string substituted_name;

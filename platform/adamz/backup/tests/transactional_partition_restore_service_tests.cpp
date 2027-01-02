@@ -104,6 +104,7 @@ public:
     bool throw_abort{false};
     bool throw_commit{false};
     bool recovery_clean{true};
+    bool fail_recovery{false};
     bool throw_recovery{false};
     int recovery_calls{0};
     Bytes staged;
@@ -111,6 +112,8 @@ public:
         const backup::BackupDeviceSnapshot&) override {
         ++recovery_calls;
         if (throw_recovery) throw std::runtime_error("recovery exception");
+        if (fail_recovery) return core::Result<bool>::Failure(
+            {core::ErrorCode::kIoFailure, "recovery io failure", {}, false, false});
         return core::Result<bool>::Success(recovery_clean);
     }
     core::Result<std::string> BeginRestore(
@@ -208,6 +211,32 @@ int main() {
     assert(!unresolved.ok() && unresolved.error().code == core::ErrorCode::kRecoveryRequired &&
            unresolved_writer.recovery_calls == 1 && !unresolved_writer.began &&
            unresolved_archive.read_calls == 0 && unresolved_approval.calls == 0);
+
+    // Startup reconciliation errors and exceptions must also fail closed
+    // before reading the archive, consuming approval, or beginning writes.
+    Writer fail_recovery_writer;
+    fail_recovery_writer.fail_recovery = true;
+    Approvals fail_recovery_approval;
+    Archive fail_recovery_archive;
+    Configure(source, fail_recovery_archive);
+    backup::TransactionalPartitionRestoreService fail_recovery_service(
+        source, fail_recovery_archive, digests, fail_recovery_writer, fail_recovery_approval);
+    auto fail_recovery = fail_recovery_service.Restore("archive-1", {"boot"}, "approved");
+    assert(!fail_recovery.ok() && fail_recovery.error().code == core::ErrorCode::kIoFailure &&
+           fail_recovery_writer.recovery_calls == 1 && !fail_recovery_writer.began &&
+           fail_recovery_archive.read_calls == 0 && fail_recovery_approval.calls == 0);
+
+    Writer throw_recovery_writer;
+    throw_recovery_writer.throw_recovery = true;
+    Approvals throw_recovery_approval;
+    Archive throw_recovery_archive;
+    Configure(source, throw_recovery_archive);
+    backup::TransactionalPartitionRestoreService throw_recovery_service(
+        source, throw_recovery_archive, digests, throw_recovery_writer, throw_recovery_approval);
+    auto throw_recovery = throw_recovery_service.Restore("archive-1", {"boot"}, "approved");
+    assert(!throw_recovery.ok() && throw_recovery.error().code == core::ErrorCode::kInternalError &&
+           throw_recovery_writer.recovery_calls == 1 && !throw_recovery_writer.began &&
+           throw_recovery_archive.read_calls == 0 && throw_recovery_approval.calls == 0);
 
     // Target-size preflight must reject the request before reading even
     // one byte from the archive or consuming approval.
