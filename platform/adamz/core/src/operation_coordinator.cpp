@@ -1,5 +1,7 @@
 #include "adamz/core/operation_coordinator.h"
 
+#include <exception>
+
 namespace adamz::core {
 namespace {
 Error MakeError(ErrorCode code, const std::string& message,
@@ -49,6 +51,8 @@ Result<OperationSubmission> OperationCoordinator::Submit(
                       "Operation identity, capability, target and parameter fingerprint are required."));
     }
 
+    bool submission_started = false;
+    try {
     auto created = states_.Create(request.operation_id, request.caller_id,
                                   request.logical_target);
     if (!created.ok()) {
@@ -181,6 +185,9 @@ Result<OperationSubmission> OperationCoordinator::Submit(
         return Result<OperationSubmission>::Failure(running.error());
     }
 
+    // From this point onward, an exception or ambiguous result means the
+    // bridge may have accepted work. Never report a definite failure.
+    submission_started = true;
     auto submitted = bridge_.SubmitApprovedOperation(
         request.operation_type, request.logical_target,
         request.parameters_fingerprint, request.approval_reference);
@@ -199,6 +206,31 @@ Result<OperationSubmission> OperationCoordinator::Submit(
     }
     return Result<OperationSubmission>::Success(OperationSubmission{
         snapshot.value(), submitted.value(), preflight.value()});
+    } catch (const std::exception&) {
+        states_.Transition(request.operation_id,
+            submission_started ? OperationState::kRecoveryRequired
+                               : OperationState::kFailed,
+            submission_started
+                ? "Recovery Bridge submission outcome is unknown after an exception."
+                : "Operation coordinator dependency threw before submission.");
+        return Result<OperationSubmission>::Failure(
+            MakeError(ErrorCode::kIoFailure,
+                submission_started
+                    ? "Submission outcome is unknown; recovery is required."
+                    : "Operation was denied because a coordinator dependency failed."));
+    } catch (...) {
+        states_.Transition(request.operation_id,
+            submission_started ? OperationState::kRecoveryRequired
+                               : OperationState::kFailed,
+            submission_started
+                ? "Recovery Bridge submission outcome is unknown after an exception."
+                : "Operation coordinator dependency threw before submission.");
+        return Result<OperationSubmission>::Failure(
+            MakeError(ErrorCode::kIoFailure,
+                submission_started
+                    ? "Submission outcome is unknown; recovery is required."
+                    : "Operation was denied because a coordinator dependency failed."));
+    }
 }
 
 }  // namespace adamz::core
