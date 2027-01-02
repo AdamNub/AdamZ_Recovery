@@ -41,14 +41,22 @@ Result<MonitoredOperation> OperationMonitor::Poll(
                          "Operation state is unknown; recovery is required."));
     }
     if (!progress.ok()) {
+        auto recovery = states_.Transition(
+            operation_id, OperationState::kRecoveryRequired,
+            "Recovery Bridge could not establish the operation's current outcome.");
+        if (!recovery.ok()) return Result<MonitoredOperation>::Failure(recovery.error());
         return Result<MonitoredOperation>::Failure(progress.error());
     }
     const auto& p = progress.value();
     if (p.operation_id != operation_id || p.total == 0 ||
         p.completed > p.total || p.phase.empty()) {
+        auto recovery = states_.Transition(
+            operation_id, OperationState::kRecoveryRequired,
+            "Recovery Bridge returned mismatched or invalid operation progress.");
+        if (!recovery.ok()) return Result<MonitoredOperation>::Failure(recovery.error());
         return Result<MonitoredOperation>::Failure(
             MonitorError(ErrorCode::kIntegrityFailure,
-                         "Recovery Bridge returned mismatched or invalid progress."));
+                         "Operation progress is untrusted; recovery is required."));
     }
 
     OperationSnapshot updated = current.value();
@@ -78,13 +86,13 @@ Result<MonitoredOperation> OperationMonitor::Poll(
                                  "Completion could not be verified; recovery is required."));
             }
             if (!verified.ok() || !verified.value()) {
-                auto failed = states_.Transition(
-                    operation_id, OperationState::kFailed,
-                    "Bridge completion verification failed.");
-                if (!failed.ok()) {
-                    return Result<MonitoredOperation>::Failure(failed.error());
+                auto recovery = states_.Transition(
+                    operation_id, OperationState::kRecoveryRequired,
+                    "Bridge completion could not be verified; operation outcome is untrusted.");
+                if (!recovery.ok()) {
+                    return Result<MonitoredOperation>::Failure(recovery.error());
                 }
-                updated = failed.value();
+                updated = recovery.value();
             } else {
                 auto succeeded = states_.Transition(
                     operation_id, OperationState::kSucceeded);
