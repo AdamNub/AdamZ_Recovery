@@ -230,7 +230,7 @@ int main() {
     assert(!approvals.RegisterApproval("grant-too-long", long_lived_scope,
         "local-presence:fixture").ok());
     auto control_scope = scope;
-    control_scope.caller_id = "ui.wipe\\nforged";
+    control_scope.caller_id = std::string("ui.wipe") + static_cast<char>(1) + "forged";
     assert(!approvals.RegisterApproval("grant-control", control_scope,
         "local-presence:fixture").ok());
     auto oversized_scope = scope;
