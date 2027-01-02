@@ -5,6 +5,8 @@ on:
     workflows: ["Adamz Recovery restore validation"]
     types: [completed]
 
+  workflow_dispatch:
+
 concurrency:
   group: adamz-source-validation-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: false
@@ -19,6 +21,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Require successful Host CI
+        if: ${{ github.event_name == 'workflow_run' }}
         env:
           HOST_CI_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
         run: |
@@ -29,7 +32,7 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
