@@ -193,7 +193,6 @@ void CaptureTombstones(const std::string& path, RomDiagnosticsAgent* agent,
         dirent* entry = readdir(dir);
         if (entry == nullptr || captured >= kMaxTombstonesPerPass) break;
         if (std::strncmp(entry->d_name, "tombstone_", 10) != 0) continue;
-        ++captured;
         struct stat st{};
         if (fstatat(dirfd, entry->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0 ||
             !S_ISREG(st.st_mode) || st.st_size <= 0 ||
@@ -205,10 +204,10 @@ void CaptureTombstones(const std::string& path, RomDiagnosticsAgent* agent,
         if (!BuildFileCapturePayload(entry->d_name,
                 static_cast<std::int64_t>(opened.st_mtime), bytes.size(), bytes,
                 kFileLimit + 512U, &payload)) continue;
-        if (!AlreadyCaptured(spool, RomDiagnosticRecordType::kTombstone,
-                             "tombstone", payload))
-            (void)agent->RecordCapture(RomDiagnosticRecordType::kTombstone,
-                                       "tombstone", payload);
+        if (AlreadyCaptured(spool, RomDiagnosticRecordType::kTombstone,
+                            "tombstone", payload)) continue;
+        if (agent->RecordCapture(RomDiagnosticRecordType::kTombstone,
+                                 "tombstone", payload)) ++captured;
     }
     closedir(dir);
     close(dirfd);
@@ -235,7 +234,6 @@ void CapturePstore(const std::string& path, RomDiagnosticsAgent* agent,
         dirent* entry = readdir(dir);
         if (entry == nullptr || captured >= kMaxPstorePerPass) break;
         if (!IsPstoreName(entry->d_name)) continue;
-        ++captured;
         std::vector<std::uint8_t> bytes;
         struct stat st{};
         if (!ReadBoundedFileAt(dirfd, entry->d_name, &bytes, kFileLimit, &st) ||
@@ -244,10 +242,10 @@ void CapturePstore(const std::string& path, RomDiagnosticsAgent* agent,
         if (!BuildFileCapturePayload(entry->d_name,
                 static_cast<std::int64_t>(st.st_mtime), bytes.size(), bytes,
                 kFileLimit + 512U, &payload)) continue;
-        if (!AlreadyCaptured(spool, RomDiagnosticRecordType::kPstoreReference,
-                             "pstore", payload))
-            (void)agent->RecordCapture(RomDiagnosticRecordType::kPstoreReference,
-                                       "pstore", payload);
+        if (AlreadyCaptured(spool, RomDiagnosticRecordType::kPstoreReference,
+                            "pstore", payload)) continue;
+        if (agent->RecordCapture(RomDiagnosticRecordType::kPstoreReference,
+                                 "pstore", payload)) ++captured;
     }
     closedir(dir);
     close(dirfd);
