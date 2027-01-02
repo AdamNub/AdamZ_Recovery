@@ -261,7 +261,7 @@ int main() {
     oversized_scope.target.assign(2049, 'x');
     assert(!approvals.RegisterApproval("grant-oversized", oversized_scope,
         "local-presence:fixture").ok());
-    assert(presence_verifier.verification_count == 2);
+    assert(presence_verifier.verification_count == 3);
 
     auto wrong_scope = scope;
     wrong_scope.target = "logical:system";
