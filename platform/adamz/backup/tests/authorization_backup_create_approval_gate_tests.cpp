@@ -114,6 +114,22 @@ int main() {
  assert(presence.calls.load()==calls_while_pending);
  { std::lock_guard<std::mutex> lock(presence.block_mutex); presence.release=true; presence.block=false; }
  presence.block_cv.notify_all(); registering.join(); assert(first_registered.load());
+
+ auto revoked_pending_scope=gate.BuildApprovalScope("verified-device",7,names,"storage:pending-revoked"); assert(revoked_pending_scope.ok());
+ revoked_pending_scope.value().expires_at_monotonic_seconds=20;
+ presence.block=true; presence.entered=false; presence.release=false;
+ std::atomic<bool> revoked_pending_registered{true};
+ std::thread revoked_registering([&] {
+  auto result=registry.RegisterApproval("grant-pending-revoked",revoked_pending_scope.value(),"evidence-pending-revoked");
+  revoked_pending_registered.store(result.ok());
+ });
+ { std::unique_lock<std::mutex> lock(presence.block_mutex); presence.block_cv.wait(lock,[&]{return presence.entered;}); }
+ assert(registry.Revoke("grant-pending-revoked"));
+ { std::lock_guard<std::mutex> lock(presence.block_mutex); presence.release=true; presence.block=false; }
+ presence.block_cv.notify_all(); revoked_registering.join();
+ assert(!revoked_pending_registered.load());
+ assert(!registry.RegisterApproval("grant-pending-revoked",revoked_pending_scope.value(),"evidence-pending-revoked-reuse").ok());
+
  auto racing=gate.BuildApprovalScope("verified-device",7,names,"storage:race"); assert(racing.ok());
  racing.value().expires_at_monotonic_seconds=20;
  assert(registry.RegisterApproval("grant-race",racing.value(),"trusted-evidence-race").ok());
