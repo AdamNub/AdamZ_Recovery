@@ -97,7 +97,7 @@ if "openrecoveryscript" in allowed:
     raise SystemExit("GUI action allowlist exposes OpenRecoveryScript")
 
 set_match = re.search(
-    r"kAdamzSafeSetVariables\\s*=\\s*\\{(.*?)\\};", action, re.DOTALL
+    r"kAdamzSafeSetVariables\s*=\s*\{(.*?)\};", action, re.DOTALL
 )
 if not set_match:
     raise SystemExit("TWRP set action has no variable allowlist")
