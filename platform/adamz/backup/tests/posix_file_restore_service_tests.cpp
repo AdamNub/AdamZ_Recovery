@@ -294,6 +294,23 @@ void RemoveTree(const std::string& path) {
 }
 }  // namespace
 
+class OneShotFaultInjector final : public backup::IFileRestoreFaultInjector {
+public:
+    explicit OneShotFaultInjector(backup::FileRestoreCheckpoint checkpoint)
+        : checkpoint_(checkpoint) {}
+    bool InterruptAfter(backup::FileRestoreCheckpoint checkpoint) noexcept override {
+        if (!triggered_ && checkpoint == checkpoint_) {
+            triggered_ = true;
+            return true;
+        }
+        return false;
+    }
+    bool triggered() const noexcept { return triggered_; }
+private:
+    backup::FileRestoreCheckpoint checkpoint_;
+    bool triggered_{false};
+};
+
 int main() {
     char target_template[] = "/tmp/adamz-file-restore-test-XXXXXX";
     char* target = mkdtemp(target_template);
@@ -371,6 +388,31 @@ int main() {
     assert(approvals.calls == 1 && !approvals.seen_fingerprint.empty());
     assert(!HasStaging(root + "/.adamz-restore-private"));
     assert(!HasJournal(root + "/.adamz-restore-private"));
+
+    // Simulate process loss immediately after atomic publication. A newly
+    // constructed service must reconcile the durable journal and preserve the
+    // already-published payload rather than deleting or duplicating it.
+    OneShotFaultInjector crash_after_publish(backup::FileRestoreCheckpoint::kPublished);
+    backup::PosixFileRestoreService interrupted_service(
+        directories, staging, tokens, archive, digests, approvals, enablement, {}, &crash_after_publish);
+    auto interrupted_publish = interrupted_service.Restore(
+        long_backup_reference, location, long_target_reference, 7,
+        "CrashAfterPublish", {"docs"}, "one-time-approval");
+    assert(!interrupted_publish.ok() && crash_after_publish.triggered() &&
+           interrupted_publish.error().code == core::ErrorCode::kRecoveryRequired &&
+           Exists(root + "/CrashAfterPublish"));
+    backup::PosixFileRestoreService restarted_service(
+        directories, staging, tokens, archive, digests, approvals, enablement);
+    auto reconciled_publish = restarted_service.RecoverPendingTransactions(
+        long_backup_reference, location, long_target_reference, 7);
+    assert(reconciled_publish.ok() && reconciled_publish.value() &&
+           ReadFile(root + "/CrashAfterPublish/docs/hello.txt") == "hello" &&
+           !HasJournal(root + "/.adamz-restore-private") &&
+           !HasStaging(root + "/.adamz-restore-private"));
+    assert(unlink((root + "/CrashAfterPublish/docs/hello.txt").c_str()) == 0);
+    assert(rmdir((root + "/CrashAfterPublish/docs").c_str()) == 0);
+    assert(rmdir((root + "/CrashAfterPublish").c_str()) == 0);
+
     // The target root must never contain restore staging names anymore.
     assert(!HasStaging(root));
     struct stat target_status {}, restored_status {}, restored_file_status {};
