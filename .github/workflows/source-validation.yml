@@ -3,6 +3,7 @@ name: Adamz Recovery source validation
 on:
   push:
     branches:
+      - main
       - work/rom-diagnostics-importer
   workflow_dispatch:
 
