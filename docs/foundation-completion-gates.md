@@ -47,7 +47,7 @@ A foundation workstream is complete only when its source, host-build integration
 - Adamz glass renderer, minui canvas adapter, panel factory, dashboard, navigation/workflow presentation and theme foundations exist in the platform tree.
 - TWRP integration patches are pinned to the selected upstream base and have passed patch-application and XML validation.
 - The Soong UI adapter declaration is consolidated; source validation checks its sources, include paths, core/minui dependencies, and patched GUI linkage.
-- `CoreWorkflowSubmissionDispatcher` now connects validated native-form action requests to `WorkflowSubmissionAdapter` and `RecoveryWorkflowCoordinator`; `CoreWorkflowRuntime` composes the dashboard submission path, and `TwrpWorkflowRuntimeBinding` supplies a scoped TWRP binding. Host tests cover capability and risk downgrade rejection and the composed action path.
+- `CoreWorkflowSubmissionDispatcher` connects validated Adamz workflow submissions to `WorkflowSubmissionAdapter` and `RecoveryWorkflowCoordinator`; `CoreWorkflowRuntime` composes the dashboard submission path, and `TwrpWorkflowRuntimeBinding` supplies a scoped TWRP binding. This generic seam does not yet authorize native TWRP flash, wipe, nandroid or fix-contexts actions: the integration patch now blocks those native mutating actions until exact operation context, production Core authorization and runtime binding are qualified. Host tests cover capability and risk downgrade rejection and the composed Adamz submission path.
 - Host UI renderer/workflow tests are part of the passing host suite.
 
 ### Remaining foundation work
@@ -55,7 +55,7 @@ A foundation workstream is complete only when its source, host-build integration
 - Prove navigation/action dispatch against the patched TWRP GUI in an Android Soong build.
 - Validate rendering, touch, scaling, and lifecycle on a real recovery display; visual host tests cannot establish hardware behavior.
 
-**Status:** UI framework, generic runtime composition and TWRP binding seam are implemented and host-tested. Device providers and real-display validation remain later integration work; Android Soong linkage is deferred to the final build gate.
+**Status:** UI framework, generic runtime composition and TWRP binding seam are implemented and host-tested. Native destructive TWRP actions are blocked pending production Core mediation. Device providers and real-display validation remain later integration work; Android Soong linkage is deferred to the final build gate.
 
 ## 4. Backup and storage foundations
 
