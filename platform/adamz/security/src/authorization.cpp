@@ -34,6 +34,8 @@ core::Result<bool> AuthorizationRegistry::RegisterApproval(
         scope.target.empty() || scope.parameters_fingerprint.empty() ||
         scope.expires_at_monotonic_seconds == 0 || now_monotonic_seconds == 0 ||
         now_monotonic_seconds >= scope.expires_at_monotonic_seconds ||
+        scope.expires_at_monotonic_seconds - now_monotonic_seconds >
+            kMaximumApprovalLifetimeSeconds ||
         evidence_reference.empty() || evidence_reference.size() > 192) {
         return core::Result<bool>::Failure(
             MakeError(core::ErrorCode::kInvalidArgument,
