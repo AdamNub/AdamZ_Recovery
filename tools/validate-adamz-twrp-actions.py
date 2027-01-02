@@ -55,10 +55,12 @@ if overlap:
     raise SystemExit("Dangerous native actions are allowlisted: " + ", ".join(overlap))
 required_allowed = {
     "adamz_workflow", "adamz_submit", "adamz_blocked",
-    "page", "home", "set", "clear", "reload",
+    "page", "home", "set", "reload",
 }
 if not required_allowed.issubset(allowed):
     raise SystemExit("Adamz UI allowlist is missing required safe actions")
+if {"clear", "compute", "addsubtract"} & allowed:
+    raise SystemExit("Unrestricted state mutation actions must remain blocked")
 
 startup_call = "OpenRecoveryScript::Run_OpenRecoveryScript();"
 if startup_call in twrp:
