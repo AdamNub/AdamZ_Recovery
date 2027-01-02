@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/restore-validation.yml"
       - "platform/adamz/backup/**"
+      - "platform/adamz/diagnostics/**"
       - "platform/adamz/core/CMakeLists.txt"
   workflow_dispatch:
 
