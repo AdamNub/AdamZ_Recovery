@@ -4,9 +4,6 @@ on:
   workflow_run:
     workflows: ["Adamz Recovery restore validation"]
     types: [completed]
-    branches:
-      - main
-      - work/rom-diagnostics-importer
 
 concurrency:
   group: adamz-source-validation-${{ github.event.workflow_run.head_branch }}
