@@ -353,10 +353,18 @@ bool PosixDiagnosticsRetentionManager::MakeRoomLocked(
         return a.offset < b.offset;
     });
     const std::uint64_t target_bytes = max_bytes - incoming_bytes;
+    std::fprintf(stderr, "RETDBG before=%llu target=%llu items=%zu\\n",
+                 static_cast<unsigned long long>(total),
+                 static_cast<unsigned long long>(target_bytes), items.size());
     for (auto& item : items) {
+        std::fprintf(stderr, "RETDBG item name=%s ts=%llu bytes=%llu kind=%d\\n",
+                     item.name.c_str(), static_cast<unsigned long long>(item.timestamp_ms),
+                     static_cast<unsigned long long>(item.bytes), static_cast<int>(item.kind));
         if (total <= target_bytes) break;
         item.evict = true;
         total -= item.bytes;
+        std::fprintf(stderr, "RETDBG evict name=%s remaining=%llu\\n", item.name.c_str(),
+                     static_cast<unsigned long long>(total));
     }
     if (total > target_bytes) return false;
 
