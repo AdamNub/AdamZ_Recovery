@@ -285,7 +285,7 @@ int main() {
     // Recovery bootstrap must reconcile the target volume before the UI
     // advertises file/folder restore for this mount generation.
     auto target_recovery = runtime.RecoverRestoreTarget(
-        {"test", "source"}, "source-target", 7);
+        backup.value(), {"test", "source"}, "source-target", 7);
     if (!target_recovery.ok() || !target_recovery.value() ||
         !runtime.IsRestoreTargetReady("source-target", 7)) return 21;
     auto restored = runtime.Restore(
