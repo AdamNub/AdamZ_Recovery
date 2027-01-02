@@ -701,8 +701,8 @@ bool RecoverStaleStages(int root_fd, int target_fd, const std::string& filesyste
         Fd fd(openat(root_fd,name.c_str(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK));
         struct stat js{}; if(fd.value<0||fstat(fd.value,&js)!=0||!S_ISREG(js.st_mode)||
             js.st_uid!=geteuid()||(js.st_mode&0777)!=0600||js.st_nlink!=1||
-            (js.st_size!=static_cast<off_t>(sizeof(RestoreJournalRecord))&&
-             js.st_size!=static_cast<off_t>(2*sizeof(RestoreJournalRecord)))) return false;
+            (js.st_size<static_cast<off_t>(sizeof(RestoreJournalRecord))||
+             js.st_size>static_cast<off_t>(2*sizeof(RestoreJournalRecord)))) return false;
         RestoreJournalRecord r[2]{};
         if(!ReadJournalRecord(fd.value,&r[0],0)||
            !ValidJournalRecord(r[0],target,filesystem_identity)) return false;
