@@ -310,7 +310,7 @@ int main() {
     coordinator_request.required_capability = "partition.metadata.read";
     coordinator_request.operation_type = "inspect";
     coordinator_request.logical_target = "cache";
-    coordinator_request.parameters_fingerprint = "sha256:inspect-params";
+    coordinator_request.parameters_fingerprint = "sha256-inspect-params";
     coordinator_request.risk = adamz::security::RiskLevel::kReadOnly;
     // A denied fresh readiness check must happen before approval consumption
     // and before any Recovery Bridge submission.
