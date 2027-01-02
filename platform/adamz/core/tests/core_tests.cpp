@@ -110,12 +110,12 @@ public:
     }
     adamz::core::Result<std::vector<adamz::recovery::PartitionInfo>> QueryPartitions() override {
         return adamz::core::Result<std::vector<adamz::recovery::PartitionInfo>>::Success(
-            {{"logical:cache", 4096, "ext4", true, false, "catalog-cache"}});
+            {{"cache", 4096, "ext4", true, false, "catalog-cache"}});
     }
     adamz::core::Result<adamz::recovery::PreflightEvidence> Preflight(
         const std::string&, const std::string& target) override {
         return adamz::core::Result<adamz::recovery::PreflightEvidence>::Success(
-            {true, "identity-evidence", "target:" + target, "capability-evidence", {}, {}});
+            {true, "identity-evidence", "target-" + target, "capability-evidence", {}, {}});
     }
     adamz::core::Result<adamz::recovery::BridgeResult> SubmitApprovedOperation(
         const std::string&, const std::string&, const std::string&,
@@ -214,7 +214,7 @@ int main() {
     policy_request.caller_id = "ui.wipe";
     policy_request.capability = "partition.wipe";
     policy_request.operation_type = "wipe";
-    policy_request.target = "logical:cache";
+    policy_request.target = "cache";
     policy_request.device_identity_verified = true;
     policy_request.preflight_passed = true;
     policy_request.risk = adamz::security::RiskLevel::kCritical;
@@ -235,7 +235,7 @@ int main() {
     adamz::security::AuthorizationRegistry approvals(
         presence_verifier, authorization_clock);
     adamz::security::ApprovalScope scope{
-        "ui.wipe", "wipe", "logical:cache", "sha256:params-a", 1100};
+        "ui.wipe", "wipe", "cache", "sha256:params-a", 1100};
     assert(!approvals.RegisterApproval("grant-1", scope, "").ok());
     presence_verifier.allow = false;
     assert(!approvals.RegisterApproval("grant-1", scope, "local-presence:fixture").ok());
@@ -309,13 +309,13 @@ int main() {
     coordinator_request.caller_id = "ui.inspect";
     coordinator_request.required_capability = "partition.metadata.read";
     coordinator_request.operation_type = "inspect";
-    coordinator_request.logical_target = "logical:cache";
+    coordinator_request.logical_target = "cache";
     coordinator_request.parameters_fingerprint = "sha256:inspect-params";
     coordinator_request.risk = adamz::security::RiskLevel::kReadOnly;
     // A denied fresh readiness check must happen before approval consumption
     // and before any Recovery Bridge submission.
     adamz::security::ApprovalScope protected_scope{
-        "ui.inspect", "wipe", "logical:cache", "sha256:protected", 1100};
+        "ui.inspect", "wipe", "cache", "sha256:protected", 1100};
     assert(coordinator_approvals.RegisterApproval(
         "grant-readiness-denied", protected_scope, "local-presence:fixture").ok());
     auto protected_request = coordinator_request;
