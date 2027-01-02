@@ -180,13 +180,29 @@ bool AlreadyCaptured(PosixRomDiagnosticSpool& spool, RomDiagnosticRecordType typ
     return false;
 }
 
+void RecordAgentStatus(RomDiagnosticsAgent* agent, PosixRomDiagnosticSpool& spool,
+                       const std::string& source, const std::string& status) {
+    if (agent == nullptr || source.empty() || status.empty()) return;
+    const std::string message = "source=" + source + ";status=" + status;
+    std::vector<std::uint8_t> payload(message.begin(), message.end());
+    if (AlreadyCaptured(spool, RomDiagnosticRecordType::kAgentStatus, "agent", payload))
+        return;
+    (void)agent->RecordCapture(RomDiagnosticRecordType::kAgentStatus, "agent", payload);
+}
+
+
 void CaptureTombstones(const std::string& path, RomDiagnosticsAgent* agent,
                        PosixRomDiagnosticSpool& spool) {
     const int dirfd = open(path.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
-    if (dirfd < 0) return;
+    if (dirfd < 0) { RecordAgentStatus(agent, spool, "tombstone", "directory_unavailable"); return; }
     const int copy = dup(dirfd);
     DIR* dir = copy >= 0 ? fdopendir(copy) : nullptr;
-    if (dir == nullptr) { if (copy >= 0) close(copy); close(dirfd); return; }
+    if (dir == nullptr) {
+        if (copy >= 0) close(copy);
+        close(dirfd);
+        RecordAgentStatus(agent, spool, "tombstone", "enumeration_unavailable");
+        return;
+    }
     std::size_t captured = 0;
     for (;;) {
         errno = 0;
@@ -209,8 +225,11 @@ void CaptureTombstones(const std::string& path, RomDiagnosticsAgent* agent,
         if (agent->RecordCapture(RomDiagnosticRecordType::kTombstone,
                                  "tombstone", payload)) ++captured;
     }
+    const bool enumeration_failed = errno != 0;
     closedir(dir);
     close(dirfd);
+    if (enumeration_failed)
+        RecordAgentStatus(agent, spool, "tombstone", "enumeration_failed");
 }
 
 bool IsPstoreName(const char* name) {
@@ -224,10 +243,15 @@ bool IsPstoreName(const char* name) {
 void CapturePstore(const std::string& path, RomDiagnosticsAgent* agent,
                    PosixRomDiagnosticSpool& spool) {
     const int dirfd = open(path.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
-    if (dirfd < 0) return;
+    if (dirfd < 0) { RecordAgentStatus(agent, spool, "pstore", "directory_unavailable"); return; }
     const int copy = dup(dirfd);
     DIR* dir = copy >= 0 ? fdopendir(copy) : nullptr;
-    if (dir == nullptr) { if (copy >= 0) close(copy); close(dirfd); return; }
+    if (dir == nullptr) {
+        if (copy >= 0) close(copy);
+        close(dirfd);
+        RecordAgentStatus(agent, spool, "pstore", "enumeration_unavailable");
+        return;
+    }
     std::size_t captured = 0;
     for (;;) {
         errno = 0;
@@ -247,8 +271,11 @@ void CapturePstore(const std::string& path, RomDiagnosticsAgent* agent,
         if (agent->RecordCapture(RomDiagnosticRecordType::kPstoreReference,
                                  "pstore", payload)) ++captured;
     }
+    const bool enumeration_failed = errno != 0;
     closedir(dir);
     close(dirfd);
+    if (enumeration_failed)
+        RecordAgentStatus(agent, spool, "pstore", "enumeration_failed");
 }
 
 bool IsBootComplete() {
