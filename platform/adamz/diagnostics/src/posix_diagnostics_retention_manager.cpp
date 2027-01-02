@@ -219,7 +219,7 @@ bool ScanFiles(int dirfd, std::vector<Item>* items, std::uint64_t* total) {
                 record.type == RomDiagnosticRecordType::kBootComplete ||
                 record.type == RomDiagnosticRecordType::kBootFailure;
         }
-        items->push_back(std::move(item));
+        items->push_back(item);
     }
     closedir(stream);
     return ok;
