@@ -87,9 +87,11 @@ core::Result<bool> AuthorizationRegistry::RegisterApproval(
     }
 
     // Authentication may take time. Do not publish a grant whose expiry
-    // elapsed while the trusted verifier was running.
+    // elapsed while the trusted verifier was running. Store the post-verification
+    // monotonic time so a clock rollback cannot extend the grant's lifetime.
+    std::uint64_t verified_at = 0;
     try {
-        const auto verified_at = clock_.NowSeconds();
+        verified_at = clock_.NowSeconds();
         if (verified_at == 0 || verified_at >= scope.expires_at_monotonic_seconds) {
             release_pending();
             return core::Result<bool>::Failure(
@@ -106,7 +108,7 @@ core::Result<bool> AuthorizationRegistry::RegisterApproval(
     std::lock_guard<std::mutex> lock(mutex_);
     pending_references_.erase(reference);
     try {
-        const auto inserted = grants_.emplace(reference, ApprovalGrant{reference, scope, false});
+        const auto inserted = grants_.emplace(reference, ApprovalGrant{reference, scope, verified_at, false});
         if (!inserted.second) {
             return core::Result<bool>::Failure(
                 MakeError(core::ErrorCode::kInvalidArgument, "Approval reference already exists."));
@@ -149,10 +151,13 @@ core::Result<bool> AuthorizationRegistry::ConsumeApproval(
             MakeError(core::ErrorCode::kAuthorizationRequired,
                       "Approval has already been consumed."));
     }
-    if (now_monotonic_seconds >= grant.scope.expires_at_monotonic_seconds) {
+    if (now_monotonic_seconds < grant.registered_at_monotonic_seconds ||
+        now_monotonic_seconds - grant.registered_at_monotonic_seconds >=
+            kMaximumApprovalLifetimeSeconds ||
+        now_monotonic_seconds >= grant.scope.expires_at_monotonic_seconds) {
         return core::Result<bool>::Failure(
             MakeError(core::ErrorCode::kAuthorizationExpired,
-                      "Approval has expired."));
+                      "Approval has expired or the trusted monotonic clock moved backwards."));
     }
     if (!SameScope(grant.scope, requested_scope)) {
         return core::Result<bool>::Failure(
