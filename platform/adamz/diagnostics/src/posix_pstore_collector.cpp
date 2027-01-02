@@ -300,11 +300,12 @@ PstoreCaptureReport PosixPstoreCollector::Capture(
         !S_ISREG(lock_stat.st_mode) || lock_stat.st_uid != geteuid() ||
         lock_stat.st_nlink != 1 || (lock_stat.st_mode & 0077) != 0 ||
         flock(lock.value, LOCK_EX) != 0) return report;
+    if (!RemoveStalePstoreTemps(destination.value)) return report;
     const bool initial_room = spool_directory.value >= 0
         ? PosixDiagnosticsRetentionManager::MakeRoomGlobalLocked(
               destination.value, spool_directory.value, rom_spool_owner_uid_, 0, {})
         : MakeArchiveRoom(destination.value, 0);
-    if (!RemoveStalePstoreTemps(destination.value) || !initial_room) return report;
+    if (!initial_room) return report;
 
     struct stat active_log{};
     if (fstatat(destination.value, kActiveLog, &active_log, AT_SYMLINK_NOFOLLOW) == 0) {
