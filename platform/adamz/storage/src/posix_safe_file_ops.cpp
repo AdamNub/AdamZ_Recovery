@@ -200,6 +200,7 @@ core::Result<std::uint64_t> SafeCopyFileAt(int src_dir_fd,
 
     // A failed unlink leaves only a private, uniquely named staging hardlink.
     // The published destination remains valid and must be reported as success.
+    // adamz-audit-allow: SA-SYS-001 reason=post-linkat staging cleanup must not roll back committed copy
     (void)unlinkat(dst_dir_fd, temp_name.c_str(), 0);
 
     if (fsync(dst_dir_fd) != 0) {

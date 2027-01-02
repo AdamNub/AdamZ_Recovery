@@ -74,5 +74,10 @@ int main() {
     auto uncatalogued = model;
     uncatalogued.partitions.push_back({"product", "default", 0, {{0, 1, device::LogicalExtentTarget::kLinear, "super", 40}}});
     assert(!validator.Validate(catalog, uncatalogued).ok());
+
+    auto overflow_meta = model;
+    overflow_meta.geometry.metadata_max_size = 0xFFFFFFFFFFFFFFFFULL;
+    overflow_meta.geometry.slot_count = 4;
+    assert(!validator.Validate(catalog, overflow_meta).ok());
     return 0;
 }

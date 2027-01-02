@@ -274,7 +274,9 @@ bool AppendLocked(int dirfd, const RomDiagnosticRecord& record,
     if (!ok) {
         // If publication already happened, preserve the complete final record.
         // A later Initialize removes only the validated temporary link.
+        // adamz-audit-allow: SA-SYS-001 reason=best-effort temp link cleanup after failed publish
         (void)unlinkat(dirfd, temp_name.c_str(), 0);
+        // adamz-audit-allow: SA-SYS-001 reason=best-effort dir sync after already-failed publish
         (void)fsync(dirfd);
     }
     return ok;

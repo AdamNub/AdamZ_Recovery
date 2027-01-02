@@ -318,7 +318,9 @@ bool RewriteEventLog(int dirfd, const EventLog& log,
     if (ok) ok = renameat(dirfd, kTempLog, dirfd, kEventLog) == 0;
     if (ok) ok = fsync(dirfd) == 0;
     if (!ok) {
+        // adamz-audit-allow: SA-SYS-001 reason=best-effort temp log cleanup after failed rotation
         (void)unlinkat(dirfd, kTempLog, 0);
+        // adamz-audit-allow: SA-SYS-001 reason=best-effort dir sync after already-failed rotation
         (void)fsync(dirfd);
     }
     return ok;
