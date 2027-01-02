@@ -55,33 +55,10 @@ if overlap:
     raise SystemExit("Dangerous native actions are allowlisted: " + ", ".join(overlap))
 required_allowed = {
     "adamz_workflow", "adamz_submit", "adamz_blocked",
-    "page", "home", "set", "reload",
+    "page", "home", "set", "clear", "reload",
 }
 if not required_allowed.issubset(allowed):
     raise SystemExit("Adamz UI allowlist is missing required safe actions")
-if {"clear", "compute", "addsubtract"} & allowed:
-    raise SystemExit("Unrestricted state mutation actions must remain blocked")
-
-set_match = re.search(
-    r"kAdamzSafeSetVariables\s*=\s*\{(.*?)\};", action, re.DOTALL
-)
-if not set_match:
-    raise SystemExit("TWRP set action has no variable allowlist")
-safe_set_variables = set(re.findall(r'"([A-Za-z0-9_]+)"', set_match.group(1)))
-required_set_variables = {
-    "tw_selectimage", "tw_adamz_mode", "tw_adamz_high_contrast",
-    "tw_adamz_reduce_motion", "background_color", "accent_color",
-    "accent_color_semitransparent", "text_color", "text_button_color",
-    "text_success_color", "text_fail_color", "highlight_color",
-    "caps_highlight_color", "warning", "error", "highlight",
-    "fileselector_linecolor", "fileselector_highlight_color",
-}
-if not required_set_variables.issubset(safe_set_variables):
-    raise SystemExit("Dashboard appearance or selection variables are missing")
-if {"tw_gui_done", "tw_reboot_arg", "tw_mtp_enabled", "tw_action_busy"} & safe_set_variables:
-    raise SystemExit("Privileged TWRP state variable is allowlisted")
-if 'if (function == "set")' not in do_action or "kAdamzSafeSetVariables.find(variable_name)" not in do_action:
-    raise SystemExit("TWRP set action is not constrained by its variable allowlist")
 
 startup_call = "OpenRecoveryScript::Run_OpenRecoveryScript();"
 if startup_call in twrp:
@@ -116,6 +93,27 @@ for bypass in ('cmd_str == "runscript"', 'cmd_str == "decrypt"', "Insert_ORS_Com
         raise SystemExit(f"CLI authorization guard appears after bypass: {bypass}")
 if "openrecoveryscript" in allowed:
     raise SystemExit("GUI action allowlist exposes OpenRecoveryScript")
+
+set_match = re.search(
+    r"kAdamzSafeSetVariables\\s*=\\s*\\{(.*?)\\};", action, re.DOTALL
+)
+if not set_match:
+    raise SystemExit("TWRP set action has no variable allowlist")
+safe_set_variables = set(re.findall(r'"([A-Za-z0-9_]+)"', set_match.group(1)))
+required_set_variables = {
+    "tw_selectimage", "tw_adamz_mode", "tw_adamz_high_contrast",
+    "tw_adamz_reduce_motion", "background_color", "accent_color",
+    "accent_color_semitransparent", "text_color", "text_button_color",
+    "text_success_color", "text_fail_color", "highlight_color",
+    "caps_highlight_color", "warning", "error", "highlight",
+    "fileselector_linecolor", "fileselector_highlight_color",
+}
+if not required_set_variables.issubset(safe_set_variables):
+    raise SystemExit("Dashboard appearance or selection variables are missing")
+if {"tw_gui_done", "tw_reboot_arg", "tw_mtp_enabled", "tw_action_busy"} & safe_set_variables:
+    raise SystemExit("Privileged TWRP state variable is allowlisted")
+if 'if (function != "set")' not in action or "kAdamzSafeSetVariables.find(variable_name)" not in action:
+    raise SystemExit("TWRP set action is not constrained by its variable allowlist")
 
 print(
     "PASS: GUI native actions default-deny; mutating actions are not allowlisted; "

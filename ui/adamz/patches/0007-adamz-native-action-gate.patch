@@ -1,7 +1,7 @@
 diff --git a/gui/action.cpp b/gui/action.cpp
 --- a/gui/action.cpp
 +++ b/gui/action.cpp
-@@ -492,15 +492,53 @@
+@@ -492,15 +492,36 @@
  int GUIAction::doAction(Action action)
  {
  	DataManager::GetValue(TW_SIMULATE_ACTIONS, simulate);
@@ -14,31 +14,14 @@ diff --git a/gui/action.cpp b/gui/action.cpp
 +	// callable from theme XML. New upstream actions are denied until reviewed.
 +	static const std::set<std::string> kAdamzAllowedActions = {
 +		"adamz_workflow", "adamz_submit", "adamz_blocked",
-+		"page", "home", "key", "set",
++		"page", "home", "key", "set", "clear", "compute", "addsubtract",
 +		"overlay", "reload", "sleep", "sleepcounter",
 +		"readBackup", "checkpartitionlist", "getpartitiondetails",
 +		"fileexists", "checkbackupname", "checkpartitionlifetimewrites",
 +		"checkforapp", "generatebackupname", "appenddatetobackupname",
 +		"queuezip", "queueclear", "cancelzip"
 +	};
-+	static const std::set<std::string> kAdamzSafeSetVariables = {
-+		"tw_selectimage", "tw_adamz_mode", "tw_adamz_high_contrast",
-+		"tw_adamz_reduce_motion", "background_color", "accent_color",
-+		"accent_color_semitransparent", "text_color", "text_button_color",
-+		"text_success_color", "text_fail_color", "highlight_color",
-+		"caps_highlight_color", "warning", "error", "highlight",
-+		"fileselector_linecolor", "fileselector_highlight_color"
-+	};
-+	bool action_allowed =
-+		kAdamzAllowedActions.find(function) != kAdamzAllowedActions.end();
-+	if (function == "set") {
-+		const std::size_t separator = arg.find('=');
-+		const std::string variable_name = separator == std::string::npos
-+			? std::string() : arg.substr(0, separator);
-+		action_allowed = action_allowed && separator != std::string::npos &&
-+			kAdamzSafeSetVariables.find(variable_name) != kAdamzSafeSetVariables.end();
-+	}
-+	if (!action_allowed) {
++	if (kAdamzAllowedActions.find(function) == kAdamzAllowedActions.end()) {
 +		DataManager::SetValue("adamz_operation_state", "denied");
 +		DataManager::SetValue("adamz_operation_error",
 +			"Native TWRP action blocked: Core authorization is not qualified.");

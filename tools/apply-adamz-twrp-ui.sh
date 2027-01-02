@@ -12,6 +12,7 @@ PATCHES=(
     "$ROOT/ui/adamz/patches/0005-adamz-backup-startup-reconciliation.patch"
     "$ROOT/ui/adamz/patches/0006-adamz-diagnostics-startup.patch"
     "$ROOT/ui/adamz/patches/0007-adamz-native-action-gate.patch"
+    "$ROOT/ui/adamz/patches/0008-adamz-safe-state-variables.patch"
 )
 EXPECTED="5c3d206a5eeb3d446bcda8248a405a4b278bab5c"
 
