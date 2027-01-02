@@ -67,13 +67,14 @@ AZDR records oldest-first. Boot lifecycle markers (`boot_start`, `boot_complete`
 and `boot_failure`) are protected from retention eviction; if protected records
 alone exceed a configured budget, the writer fails closed rather than deleting
 the markers. The recovery archive has a separate 2 MiB bound.
-Recovery startup now performs a cross-pool reconciliation pass under both
-inter-process locks, using the fixed spool-then-archive lock order, and removes
-the globally oldest complete records if the combined committed records exceed
-4 MiB. During import, the archive sink now reserves capacity across both pools
+Recovery startup performs a cross-pool reconciliation pass under both
+inter-process locks, using the fixed spool-then-archive lock order. The
+coordinator enforces the 4 MiB combined ceiling and the 2 MiB per-pool ceilings
+by selecting complete evictable records in global timestamp order. During import, the archive sink now reserves capacity across both pools
 before publication while protecting the source record until the durable archive
-commit completes. Recovery pstore capture uses the same spool-then-archive lock
-order and global reservation when a ROM spool is configured.
+commit completes. Pstore capture uses the same spool-then-archive lock order and
+global reservation. ROM spool appends reserve local capacity before publication,
+so the physical 2 MiB spool limit is not exceeded during a write.
 
 Important limitation: while Android is running, the ROM service can enforce
 the spool's local 2 MiB bound but cannot compare its records with the recovery
