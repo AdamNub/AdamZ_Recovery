@@ -111,6 +111,15 @@ core::Result<std::string> TransactionalPartitionRestoreService::Restore(
                 "Restore requires a verified device identity and current partition catalog."));
         }
 
+        // Reconcile durable writer state before archive processing or consuming
+        // a one-time approval. A writer that cannot prove the target is clean
+        // must refuse admission; the service never guesses an abort target.
+        auto reconciled = writer_.RecoverPendingTransactions(initial.value());
+        if (!reconciled.ok()) return core::Result<std::string>::Failure(reconciled.error());
+        if (!reconciled.value()) return core::Result<std::string>::Failure(Failure(
+            core::ErrorCode::kRecoveryRequired,
+            "Partition restore has unresolved transactions; target remains unavailable."));
+
         auto manifest = archive_.LoadManifest(backup_reference);
         if (!manifest.ok()) return core::Result<std::string>::Failure(manifest.error());
         if (manifest.value().encrypted || !manifest.value().crypto_profile.empty()) {
