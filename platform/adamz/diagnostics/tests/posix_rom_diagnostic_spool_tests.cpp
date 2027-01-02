@@ -121,7 +121,7 @@ int main() {
     char marker_path[] = "/tmp/adamz-rom-spool-markers-XXXXXX";
     char* marker_directory = mkdtemp(marker_path);
     assert(marker_directory != nullptr && chmod(marker_directory, 0700) == 0);
-    PosixRomDiagnosticSpool marker_spool(marker_directory, 600);
+    PosixRomDiagnosticSpool marker_spool(marker_directory, 500);
     assert(marker_spool.Initialize());
     RomDiagnosticRecord marker = first;
     marker.record_id = "marker-boot-start";
